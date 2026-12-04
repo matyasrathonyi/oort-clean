@@ -28,6 +28,10 @@ public struct AppPart: Codable, Sendable, Equatable, Identifiable {
     /// Other installed apps that use it.
     public var sharedWith: [String]
     public var id: String { placeId + "\u{0}" + path }
+
+    public init(placeId: String, title: String, path: String, evidence: AppEvidence, evidenceId: String, because: String, identity: ItemIdentity, allocated: Int64, privateBytes: Int64?, removable: Bool, tickedByDefault: Bool, note: String?, sharedWith: [String]) {
+        self.placeId = placeId; self.title = title; self.path = path; self.evidence = evidence; self.evidenceId = evidenceId; self.because = because; self.identity = identity; self.allocated = allocated; self.privateBytes = privateBytes; self.removable = removable; self.tickedByDefault = tickedByDefault; self.note = note; self.sharedWith = sharedWith
+    }
 }
 
 /// An installed app with everything that belongs to it.
@@ -42,6 +46,10 @@ public struct AppEntry: Codable, Sendable, Equatable, Identifiable {
     /// The true size: the app and what belongs to it, hint folders left out.
     public var trueSize: Int64 { parts.filter { $0.evidence != .nameHint }.reduce(0) { $0 + $1.allocated } }
     public var isApple: Bool { bundle.bundleId.lowercased().hasPrefix("com.apple.") }
+
+    public init(bundle: AppBundle, parts: [AppPart], running: Bool, notRemovable: String?) {
+        self.bundle = bundle; self.parts = parts; self.running = running; self.notRemovable = notRemovable
+    }
 }
 
 /// Support files of an app that is no longer on this Mac.
@@ -52,6 +60,10 @@ public struct Leftover: Codable, Sendable, Equatable, Identifiable {
     public var why: String
     public var id: String { bundleId }
     public var allocated: Int64 { parts.reduce(0) { $0 + $1.allocated } }
+
+    public init(bundleId: String, parts: [AppPart], why: String) {
+        self.bundleId = bundleId; self.parts = parts; self.why = why
+    }
 }
 
 public struct AppsReport: Codable, Sendable, Equatable {
@@ -63,6 +75,10 @@ public struct AppsReport: Codable, Sendable, Equatable {
     public var unseen: [String]
     public var fullDiskAccess: Bool
     public var seconds: Double
+
+    public init(rulesVersion: String, home: String, apps: [AppEntry], leftovers: [Leftover], unseen: [String], fullDiskAccess: Bool, seconds: Double) {
+        self.rulesVersion = rulesVersion; self.home = home; self.apps = apps; self.leftovers = leftovers; self.unseen = unseen; self.fullDiskAccess = fullDiskAccess; self.seconds = seconds
+    }
 }
 
 /// Finds apps, what belongs to each by evidence, and what removed apps left. Read-only. Nothing here removes.

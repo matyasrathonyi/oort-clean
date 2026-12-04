@@ -74,7 +74,9 @@ struct AppsView: View {
         header
         if model.detail { controls }
         switch model.phase {
-        case .idle, .scanning where model.report == nil:
+        case .idle:
+            Text("Reading the apps in Applications.").font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
+        case .scanning where model.report == nil:
             Text("Reading the apps in Applications.").font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
         case .failed(let why):
             Text("The apps could not be read. \(why)").font(TypeStyle.body).foregroundStyle(Palette.problem)

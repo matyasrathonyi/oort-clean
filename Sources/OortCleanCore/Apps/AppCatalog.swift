@@ -31,6 +31,10 @@ public struct AppBundle: Codable, Sendable, Equatable {
     public var identity: ItemIdentity
 
     public var allIds: [String] { [bundleId] + nestedIds }
+
+    public init(path: String, bundleId: String, name: String, version: String?, teamId: String?, groupIds: [String], nestedIds: [String], executables: [String], fromAppStore: Bool, hasSystemExtension: Bool, movable: Bool, moveBlock: String?, identity: ItemIdentity) {
+        self.path = path; self.bundleId = bundleId; self.name = name; self.version = version; self.teamId = teamId; self.groupIds = groupIds; self.nestedIds = nestedIds; self.executables = executables; self.fromAppStore = fromAppStore; self.hasSystemExtension = hasSystemExtension; self.movable = movable; self.moveBlock = moveBlock; self.identity = identity
+    }
 }
 
 /// Reads app bundles. No AppKit, no prompt: it reads Info.plist files and code signatures and lists two folders.

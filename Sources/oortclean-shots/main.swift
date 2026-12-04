@@ -23,6 +23,13 @@ if args.first == "--bench" {
     print(MapBench.table(MapBench.run(sizes: sizes.isEmpty ? [200, 2_000, 20_000] : sizes)))
     exit(0)
 }
+if args.first == "--apps-bench" {
+    // 300 synthetic apps; reads nothing from the disk. Main-thread time to lay out the grid, and to lay out and draw
+    // a whole frame of it off screen.
+    let n = Int(args.dropFirst().first ?? "") ?? 300
+    print(await MainActor.run { AppsBench.run(apps: n) })
+    exit(0)
+}
 if args.first == "--files-bench" {
     // Synthetic read of 100,000 files; reads nothing from the disk.
     print(await MainActor.run { FilesBench.run() })
