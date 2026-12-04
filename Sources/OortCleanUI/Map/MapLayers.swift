@@ -37,7 +37,7 @@ public enum MapLabels {
         let r = b.rect
         let available = r.width - 2 * MapRenderer.labelInset
         guard r.width >= MapRenderer.minLabelWidth, r.height >= MapRenderer.sizeOnlyHeight else { return nil }
-        let labelHex = MapTones.label(b.kind, shade: b.depth, dark: dark)
+        let labelHex = MapTones.label(b.kind, shade: b.depth, dark: dark, tint: b.tint)
         let c = MapTones.color(labelHex)
         let size = line(b.sizeText, sizeFont, c)
         let sizeW = CGFloat(CTLineGetTypographicBounds(size, nil, nil, nil))
@@ -156,9 +156,9 @@ public final class MapLayers {
             if abs(rad - x.radius) > 0.05 { x.layer.cornerRadius = rad; x.radius = rad; sets += 1 }
             let a = b.opacity
             if abs(a - x.opacity) > 0.004 || (a == 0) != (x.opacity == 0) { x.layer.opacity = Float(a); x.opacity = a; sets += 1 }
-            let ck = Int(b.block.kind.rawValue) << 2 | (b.block.depth & 1) << 1 | (dark ? 1 : 0)
+            let ck = MapTones.key(b.block, dark: dark)
             if ck != x.colour {
-                x.layer.backgroundColor = MapTones.color(MapTones.fill(b.block.kind, shade: b.block.depth, dark: dark))
+                x.layer.backgroundColor = MapTones.color(MapTones.fill(b.block.kind, shade: b.block.depth, dark: dark, tint: b.block.tint))
                 x.colour = ck
                 setHatch(x, b.block.kind == .notVisible, dark: dark)
                 sets += 1

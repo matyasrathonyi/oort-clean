@@ -1,0 +1,157 @@
+// oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+// Licensed under the GNU General Public License version 3 or later. See LICENSE.
+
+// The sidebar and the change of tab (docs/DESIGN.md section 8). Each tab's glyph sits on a small squircle in the
+// colour of what the tab is about; Junk carries what can go, live, at the right of its row. The selection is one
+// block that slides between rows on the stage spring. A tab change moves the new stage 12 pt into place while the
+// old one fades; with Reduce Motion both only fade.
+
+import SwiftUI
+
+extension Tab {
+    /// The colour of the tab's squircle: the category the tab shows. The Overview is the whole disk, drawn in the
+    /// system colour.
+    var category: MapKind {
+        switch self {
+        case .overview: .system
+        case .junk: .canGo
+        case .files: .yourFiles
+        case .apps: .apps
+        }
+    }
+
+    var index: Int { Tab.allCases.firstIndex(of: self) ?? 0 }
+}
+
+extension EnvironmentValues {
+    /// A fixed moment of a tab change for the offscreen renders: the tab before, and seconds since the press.
+    @Entry var tabStill: TabStill? = nil
+}
+
+public struct TabStill: Equatable, Sendable {
+    public var from: Tab
+    public var t: Double
+    public init(from: Tab, t: Double) { self.from = from; self.t = t }
+}
+
+struct Sidebar: View {
+    @Bindable var model: AppModel
+    @Environment(\.live) private var live
+    @Environment(\.tabStill) private var still
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    static let glyphBlock: CGFloat = 22 // off-scale: the tab's squircle
+    static let glyphRadius: CGFloat = 6 // off-scale: its corner, continuous
+
+    private var rowStep: CGFloat { Size.sidebarRow + Space.xxs }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            // The selection: one block that slides between rows.
+            RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
+                .fill(Palette.sidebarSelected)
+                .frame(height: Size.sidebarRow)
+                .offset(y: selectionY)
+                .animation(reduceMotion ? .easeOut(duration: Motion.fade)
+                           : .interpolatingSpring(mass: 1, stiffness: SceneMotion.omega * SceneMotion.omega / (Motion.slowdown * Motion.slowdown),
+                                                  damping: 2 * SceneMotion.omega / Motion.slowdown),
+                           value: model.tab)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: Space.xxs) {
+                ForEach(Tab.allCases) { t in row(t) }
+                Spacer(minLength: 0)
+                // A clean an agent proposed, waiting for the person (SPEC section 5).
+                ProposalLine(app: model)
+            }
+        }
+        .padding(.horizontal, Space.xs)
+        .padding(.top, Size.titleBar)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background {
+            if live {
+                SidebarMaterial().clipShape(RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+            } else {
+                RoundedRectangle(cornerRadius: Radius.small, style: .continuous).fill(Palette.sidebarMaterial)
+            }
+        }
+    }
+
+    /// Where the selection is: at its row, or between rows at a still's moment.
+    private var selectionY: CGFloat {
+        let to = CGFloat(model.tab.index) * rowStep
+        guard let s = still else { return to }
+        let from = CGFloat(s.from.index) * rowStep
+        if reduceMotion { return to }
+        return CGFloat(SceneMotion.spring(Double(from), 0, Double(to), s.t).0)
+    }
+
+    private func row(_ t: Tab) -> some View {
+        Button { withAnimation(Motion.curve(Motion.glide)) { model.tab = t } } label: {
+            HStack(spacing: Space.xs) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: Self.glyphRadius, style: .continuous).fill(MapTones.swatch(t.category))
+                    Image(systemName: t.symbol)
+                        .font(.system(size: TypeStyle.bodySize - 1, weight: .semibold))
+                        .foregroundStyle(Tone(Category.label(on: Category.fill(t.category, step: 0, dark: false)),
+                                              Category.label(on: Category.fill(t.category, step: 0, dark: true))))
+                }
+                .frame(width: Self.glyphBlock, height: Self.glyphBlock)
+                Text(t.title).font(TypeStyle.medium).foregroundStyle(Palette.text)
+                Spacer(minLength: 0)
+                if t == .junk, model.junk.phase == .ready, model.junk.total > 0 {
+                    // What can go, live: the same figure as Junk's headline and the Clean button.
+                    Text(Format.bytes(model.junk.total)).font(TypeStyle.amount).foregroundStyle(Palette.secondaryText)
+                        .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(model.junk.total)))
+                        .animation(Motion.curve(Motion.roll), value: model.junk.total)
+                        .lineLimit(1)
+                }
+            }
+            .padding(.horizontal, Space.xxs + 1) // the squircle sits as far from the row's edge as from its text
+            .frame(height: Size.sidebarRow)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(t == .junk && model.junk.total > 0 ? "Junk, \(Format.bytes(model.junk.total)) can go" : t.title)
+        .accessibilityAddTraits(model.tab == t ? .isSelected : [])
+    }
+}
+
+/// The page of the selected tab. A new stage rises 12 pt into place while the old one fades.
+struct TabPages<Page: View>: View {
+    var tab: Tab
+    @ViewBuilder var page: (Tab) -> Page
+    @Environment(\.tabStill) private var still
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        if let s = still, s.from != tab {
+            // A still moment: both stages, the old fading out and the new moving in.
+            let k = Motion.ease(min(1, s.t / 0.240))
+            let dir: CGFloat = 1 // the new stage always rises into place, as in the app
+            ZStack(alignment: .top) {
+                page(s.from).opacity(1 - min(1, 2 * k)).offset(y: reduceMotion ? 0 : -dir * StageMetrics.tabShift * CGFloat(k))
+                page(tab).opacity(k).offset(y: reduceMotion ? 0 : dir * StageMetrics.tabShift * CGFloat(1 - k))
+            }
+        } else {
+            page(tab)
+                .id(tab)
+                .transition(reduceMotion ? .opacity
+                            : .asymmetric(insertion: .opacity.combined(with: .offset(y: StageMetrics.tabShift)),
+                                         // The old stage leaves in half the time, so the two pictures barely overlap.
+                                         removal: .opacity.animation(.easeOut(duration: Motion.glide / 2))))
+        }
+    }
+}
+
+extension Motion {
+    /// The ease-out curve cubic-bezier(.16, 1, .3, 1) at `x` (0 to 1), for still moments.
+    static func ease(_ x: Double) -> Double {
+        let x = min(1, max(0, x))
+        if x == 0 || x == 1 { return x }
+        let (x1, y1, x2, y2) = (0.16, 1.0, 0.3, 1.0)
+        func bx(_ t: Double) -> Double { 3 * (1 - t) * (1 - t) * t * x1 + 3 * (1 - t) * t * t * x2 + t * t * t }
+        func by(_ t: Double) -> Double { 3 * (1 - t) * (1 - t) * t * y1 + 3 * (1 - t) * t * t * y2 + t * t * t }
+        var lo = 0.0, hi = 1.0
+        for _ in 0..<40 { let m = (lo + hi) / 2; if bx(m) < x { lo = m } else { hi = m } }
+        return by((lo + hi) / 2)
+    }
+}

@@ -98,9 +98,11 @@ Built 2026-12-04.
 
 ### Junk
 
-- It opens simple (`docs/DESIGN.md` section 7): what can go, a few tiles with size bars, and the Clean button. Every
-  item with its tick and its reason is behind "Review", one step away. The Clean button always shows the exact list
-  first (rule 7). Decided by the owner 2026-12-04.
+- It opens simple (`docs/DESIGN.md` section 7): what can go, the pile (one block per rule that found something, sized
+  by what it frees; `docs/DESIGN.md` section 8), and the Clean button. Pressing a block opens that rule's items in
+  place. Changed 2026-12-04 from a few tiles with size bars. Every item with its tick and its reason is behind
+  "Review", one step away. The Clean button always shows the exact list first (rule 7). Decided by the owner
+  2026-12-04.
 
 ### Junk, first groups
 

@@ -125,6 +125,8 @@ public final class JunkModel {
     public internal(set) var proposal: ProposalShown?
     @ObservationIgnored var ticksBeforeProposal: (Set<String>, Set<String>)?
     @ObservationIgnored public var onProposal: (@MainActor (String, ProposalStatus) -> Void)?
+    /// The rule whose review is open on the stage, from a press on its block of the pile. Nil: the pile.
+    public var openRule: String?
     public private(set) var held: [HeldClean] = []
     public private(set) var heldError: String?
     /// Held cleans freed while the app ran, so the Map can take their items out of the places the scan saw.

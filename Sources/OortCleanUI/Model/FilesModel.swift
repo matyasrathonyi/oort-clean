@@ -123,6 +123,18 @@ public final class FilesModel: CleanFlow {
     public private(set) var streamed: [(path: String, record: FileRecord)]?
     public var show: Show = .largest { didSet { rebuildRows() } }
     /// The detail level the person chose: the list, the folders and Full Disk Access. Remembered between launches.
+    /// The legend's filter: only files of this kind stand out on the Map; the rest of each folder is set aside in
+    /// one block. Nil shows every kind.
+    public var kindFilter: Category.FileTint? { didSet { if kindFilter != oldValue { rebuildMap(arrival: .reflow) } } }
+
+    /// What each kind of file takes in the chosen folders, for the legend: kinds present, in the legend's order.
+    public var kindTotals: [(Category.FileTint, Int64)] {
+        guard let idx = index else { return [] }
+        var t: [Category.FileTint: Int64] = [:]
+        for f in idx.files { t[FilesMap.tint(f.kind), default: 0] += f.allocated }
+        return Category.FileTint.allCases.compactMap { k in t[k].flatMap { $0 > 0 ? (k, $0) : nil } }
+    }
+
     public var detail: Bool = false { didSet { if detail != oldValue { services.flags.save(Self.detailKey, detail) } } }
     static let detailKey = "OortCleanFilesDetail"
     /// What the files not used for `oldAfter` take: the page's headline figure.
@@ -444,7 +456,7 @@ public final class FilesModel: CleanFlow {
         guard let idx = index else { return }
         let sel = selection
         let opened = lastOpened
-        let r = FilesMap.tree(idx, selected: sel) { i in
+        let r = FilesMap.tree(idx, selected: sel, only: kindFilter) { i in
             let m = idx.files[i].modifiedDate
             if let o = opened[idx.path(file: i)], o > m { return o }
             return m

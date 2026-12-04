@@ -123,18 +123,18 @@ public final class AppModel {
 public struct RootView: View {
     @Bindable var model: AppModel
     @Environment(\.live) private var live
-    @Namespace private var selection
 
     public init(model: AppModel) { self.model = model }
 
     public var body: some View {
         HStack(spacing: 0) {
-            sidebar
+            Sidebar(model: model)
                 .frame(width: Size.pane)
                 .padding(Space.xs)
             // A clean's steps are states of the page itself; nothing is put on top of it.
-            page
+            TabPages(tab: model.tab) { t in page(t) }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .clipped()
         }
         .background(Palette.windowGround)
         .foregroundStyle(Palette.text)
@@ -146,52 +146,14 @@ public struct RootView: View {
         .task { await model.proposals.start() }
     }
 
-    private var sidebar: some View {
-        VStack(alignment: .leading, spacing: Space.xxs) {
-            ForEach(Tab.allCases) { t in
-                Button { withAnimation(Motion.curve(Motion.glide)) { model.tab = t } } label: {
-                    HStack(spacing: Space.xs) {
-                        Image(systemName: t.symbol)
-                            .font(.system(size: TypeStyle.bodySize + 1))
-                            .frame(width: Size.icon, height: Size.icon)
-                        Text(t.title).font(TypeStyle.medium)
-                        Spacer(minLength: 0)
-                    }
-                    .foregroundStyle(Palette.text)
-                    .padding(.horizontal, Space.xs)
-                    .frame(height: Size.sidebarRow)
-                    .background {
-                        if model.tab == t {
-                            RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
-                                .fill(Palette.sidebarSelected)
-                                .matchedGeometryEffect(id: "selection", in: selection)
-                        }
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-            Spacer(minLength: 0)
-            ProposalLine(app: model)
-        }
-        .padding(.horizontal, Space.xs)
-        .padding(.top, Size.titleBar)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .background {
-            if live {
-                SidebarMaterial().clipShape(RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
-            } else {
-                RoundedRectangle(cornerRadius: Radius.small, style: .continuous).fill(Palette.sidebarMaterial)
-            }
-        }
-    }
-
-    @ViewBuilder private var page: some View {
-        switch model.tab {
+    @ViewBuilder private func page(_ tab: Tab) -> some View {
+        switch tab {
         case .overview: OverviewView(app: model)
-        case .junk: JunkView(model: model.junk)
-        case .files: FilesView(model: model.files)
-        case .apps: AppsView(model: model.apps)
+        case .junk:
+            JunkView(model: model.junk, capacity: model.overview.overview?.volume.totalCapacity,
+                     free: model.map.free ?? model.overview.overview?.volume.available)
+        case .files: FilesView(model: model.files, capacity: model.overview.overview?.volume.totalCapacity)
+        case .apps: AppsView(model: model.apps, capacity: model.overview.overview?.volume.totalCapacity)
         }
     }
 }

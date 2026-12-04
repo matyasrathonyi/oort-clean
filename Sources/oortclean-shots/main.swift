@@ -22,6 +22,8 @@ if args.first == "--bench" {
     // Synthetic trees only; reads nothing from the disk.
     let sizes = args.dropFirst().compactMap { Int($0) }
     print(MapBench.table(MapBench.run(sizes: sizes.isEmpty ? [200, 2_000, 20_000] : sizes)))
+    print("")
+    print(await MainActor.run { StageBench.run(blocks: 12) })
     exit(0)
 }
 if args.first == "--apps-bench" {
@@ -315,8 +317,10 @@ let noop: @Sendable (URL) -> Void = { _ in }
 }
 
 if args.contains("--apps-only") {
-    let atmp = resolved((NSTemporaryDirectory() as NSString).appendingPathComponent("oortclean-apps-shots-" + UUID().uuidString))
-    try FileManager.default.createDirectory(atPath: atmp + "/home/Applications", withIntermediateDirectories: true)
+    // Made first, then resolved: realpath only resolves a folder that exists, and the receipts hold resolved paths.
+    let atmp0 = (NSTemporaryDirectory() as NSString).appendingPathComponent("oortclean-apps-shots-" + UUID().uuidString)
+    try FileManager.default.createDirectory(atPath: atmp0 + "/home/Applications", withIntermediateDirectories: true)
+    let atmp = resolved(atmp0)
     let ah = atmp + "/home"
     func put(_ rel: String, mb: Double) {
         let p = ah + "/" + rel
@@ -604,7 +608,7 @@ for dark in [false, true] {
     render(window(m), "overview-\(suffix)", dark: dark, height: 660)
     // After "Details": the legend, the bands, the remainder and Full Disk Access below the Map.
     m.overview.detail = true
-    render(window(m), "overview-details-\(suffix)", dark: dark, top: 1300)
+    render(window(m), "overview-details-\(suffix)", dark: dark, height: 660)
     m.overview.detail = false
     if dark, let tree = m.map.tree, let files = tree.children.first(where: { $0.kind == .yourFiles }) ?? tree.children.first {
         // Zoomed into a group, with the hover card on its largest block.
@@ -624,9 +628,106 @@ for dark in [false, true] {
     m.junk.detail = false
     render(window(m), "junk-\(suffix)", dark: dark, height: 660)
     m.junk.detail = true
-    render(window(m), "junk-review-\(suffix)", dark: dark)
+    render(window(m), "junk-review-\(suffix)", dark: dark, height: 660)
     m.junk.detail = false
 }
+// MARK: the stage: filmstrips of the pile arriving, a clean as a scene, a tab change and the sidebar
+
+/// One frame of the window, drawn at scale 1.
+@MainActor func frame(_ v: AnyView) -> CGImage? {
+    let r = ImageRenderer(content: v.frame(width: 1000, height: 660))
+    r.scale = 1
+    r.proposedSize = ProposedViewSize(width: 1000, height: 660)
+    return r.cgImage
+}
+
+/// Frames at half size, four to a row, each with its caption; `crop` keeps only part of each frame.
+@MainActor func strip(_ frames: [(CGImage?, String)], _ name: String, dark: Bool, crop: CGRect = CGRect(x: 0, y: 0, width: 1000, height: 660)) {
+    let k: CGFloat = 0.5, gap: CGFloat = 12, cap: CGFloat = 26
+    let fw = crop.width * k, fh = crop.height * k
+    let cols = min(frames.count, crop.width < 500 ? 6 : 4), rows = (frames.count + cols - 1) / cols
+    let total = CGSize(width: CGFloat(cols) * fw + CGFloat(cols - 1) * gap, height: CGFloat(rows) * (fh + cap + gap))
+    let ctx = MapBench.context(total, scale: 2)
+    ctx.setFillColor(MapTones.color(dark ? 0x1E1E1E : 0xFFFFFF)); ctx.fill(CGRect(origin: .zero, size: total))
+    for (i, (v, caption)) in frames.enumerated() {
+        guard let img = v, let c = img.cropping(to: crop) else { continue }
+        let x = CGFloat(i % cols) * (fw + gap), y = CGFloat(i / cols) * (fh + cap + gap)
+        ctx.saveGState()
+        ctx.translateBy(x: x, y: y + fh); ctx.scaleBy(x: 1, y: -1)
+        ctx.interpolationQuality = .high
+        ctx.draw(c, in: CGRect(x: 0, y: 0, width: fw, height: fh))
+        ctx.restoreGState()
+        MapFilm.caption(ctx, caption, at: CGPoint(x: x, y: y + fh + 18), dark: dark)
+    }
+    writePNG(ctx.makeImage()!, name)
+}
+
+@MainActor func stageFilms() async {
+    let gb: Int64 = 1_000_000_000
+    for dark in [false, true] {
+        let sfx = dark ? "dark" : "light"
+        let m = AppModel(overview: OverviewModel(services: sample, overview: ov, folders: folders), junk: JunkModel(services: sample), tab: .junk)
+        m.junk.apply(report, privateSizes: sizes)
+        await m.refreshMap()
+        m.junk.detail = false
+        // The pile arriving: a first appearance, biggest first.
+        strip([0, 20, 40, 80, 120, 200, 320].map { ms in
+            (frame(StageFilm.window(m, junkFrom: .nothing, t: Double(ms) / 1000, dark: dark)), "\(ms) ms")
+        }, "film-pile-arrive-\(sfx)", dark: dark)
+        // A tab change, Overview to Junk: the selection slides, the new stage rises 12 pt as the old one fades.
+        let tabTimes = [0, 30, 60, 100, 160, 240]
+        strip(tabTimes.map { ms in (frame(StageFilm.window(m, t: Double(ms) / 1000, tabFrom: .overview, dark: dark)), "\(ms) ms") },
+              "film-tab-change-\(sfx)", dark: dark)
+        strip(tabTimes.map { ms in (frame(StageFilm.window(m, t: Double(ms) / 1000, tabFrom: .overview, dark: dark)), "\(ms) ms") },
+              "film-sidebar-\(sfx)", dark: dark, crop: CGRect(x: 0, y: 0, width: 240, height: 240))
+        // A clean as a scene. Small gain: the junk this Mac really has; big gain: a sample 38 GB.
+        let freeNow = ov.volume.available
+        for (label, gained) in [("small", m.junk.total), ("big", 38 * gb)] {
+            m.junk.step = .none
+            m.junk.askToClean()
+            guard case .confirming(let plan) = m.junk.step else { continue }
+            let moved = plan.items.compactMap { i -> ItemOutcome? in
+                let json = #"{"ruleId":"\#(i.ruleId)","path":"\#(i.path)","status":"moved","reasons":[],"allocated":\#(i.allocated)}"#
+                return try? JSONDecoder().decode(ItemOutcome.self, from: Data(json.utf8))
+            }
+            let cleaned = JunkModel.Step.cleaned(CleanOutcome(moved: moved, notMoved: [], commands: [], movedBytes: gained,
+                                                              cleanFolder: nil, gained: 0))
+            let freed = JunkModel.Step.freed(FreeOutcome(freedItems: moved.count, failed: [], expected: gained, gained: gained,
+                                                         freeBefore: freeNow, freeAfter: freeNow + gained))
+            var frames: [(CGImage?, String)] = []
+            m.junk.step = .none
+            frames.append((frame(StageFilm.window(m, dark: dark)), "pile"))
+            m.junk.step = .confirming(plan)
+            frames.append((frame(StageFilm.window(m, junkFrom: .pile, t: 0.08, dark: dark)), "review 80 ms"))
+            frames.append((frame(StageFilm.window(m, junkFrom: .pile, t: 0.3, dark: dark)), "review 300 ms"))
+            m.junk.step = cleaned
+            for ms in [40, 100, 200, 300] {
+                frames.append((frame(StageFilm.window(m, junkFrom: .review, t: Double(ms) / 1000, progress: Double(ms) / 350, dark: dark)), "moved \(ms) ms"))
+            }
+            m.junk.step = .freeing
+            frames.append((frame(StageFilm.window(m, junkFrom: .held, t: 0.06, dark: dark)), "freeing 60 ms"))
+            frames.append((frame(StageFilm.window(m, junkFrom: .held, t: 0.14, dark: dark)), "freeing 140 ms"))
+            m.junk.step = freed
+            for p in [0.3, 0.6, 1.0] {
+                frames.append((frame(StageFilm.window(m, junkFrom: .freeing, t: 0.3, progress: p, dark: dark)), "freed \(Int(p * 350)) ms"))
+            }
+            strip(frames, "film-clean-\(label)-\(sfx)", dark: dark)
+            render(StageFilm.window(m, junkFrom: .freeing, t: 1, progress: 1, dark: dark), "stage-freed-\(label)-\(sfx)", dark: dark, height: 660)
+            m.junk.step = cleaned
+            render(StageFilm.window(m, junkFrom: .review, t: 1, progress: 1, dark: dark), "stage-moved-\(label)-\(sfx)", dark: dark, height: 660)
+        }
+        m.junk.step = .none
+        // A rule's review, opened by pressing its block.
+        if let g = report.groups.first(where: { !$0.items.isEmpty }) {
+            m.junk.openRule = g.ruleId
+            render(StageFilm.window(m, dark: dark), "junk-rule-\(sfx)", dark: dark, height: 660)
+            m.junk.openRule = nil
+        }
+    }
+}
+await stageFilms()
+if args.contains("--stage-only") { exit(0) }
+
 // MARK: a clean as states of the Overview's pane: review, the rule 8 question, and the freeing moment
 
 @MainActor func pane(_ m: AppModel, progress: Double?, dark: Bool) -> CGImage? {
