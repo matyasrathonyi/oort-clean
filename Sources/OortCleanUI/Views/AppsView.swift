@@ -314,11 +314,18 @@ struct AppsGridLayout: Layout {
 /// A quiet search field.
 struct SearchField: View {
     @Binding var text: String
+    @Environment(\.live) private var live
 
     var body: some View {
         HStack(spacing: Space.xxs) {
             Image(systemName: "magnifyingglass").foregroundStyle(Palette.secondaryText)
-            TextField("Search apps", text: $text).textFieldStyle(.plain).font(TypeStyle.body)
+            if live {
+                TextField("Search apps", text: $text).textFieldStyle(.plain).font(TypeStyle.body)
+            } else {
+                // An AppKit text field does not draw off screen; the renders show its placeholder.
+                Text(text.isEmpty ? "Search apps" : text).font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
+                Spacer(minLength: 0)
+            }
         }
         .padding(.horizontal, Space.s)
         .frame(width: 220, height: Size.control) // off-scale: the field's width

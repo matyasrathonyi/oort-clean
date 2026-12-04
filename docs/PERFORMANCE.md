@@ -237,6 +237,24 @@ under SPEC's targets (70 MB, 300 ms). This guest's home folder is far smaller th
 (84 MB), so the two guest figures are not comparable; the M1 figures are still the ones the targets name. Not
 measured: Files on an M1 Mac, and Files with a large real home folder.
 
+## Apps (measured 2026-12-04)
+
+Release builds. `oortclean apps` reads the same report as the tab: every app with its parts, true sizes and
+leftovers.
+
+| Where | Apps | Time to list with sizes | Notes |
+|---|---:|---|---|
+| This MacBook (M5 Pro), no Full Disk Access, load 2.8 to 3.4 | 29 (25.7 GB) | 1.37 s median of 7 (1.32 to 1.58) | Reading the app bundles is most of it: about 2.2 s of kernel time on the scanner's threads, for bundles such as Xcode |
+| Tart guest (4 cores, 8 GB, macOS 27.2), Full Disk Access through ssh | 4 (88.9 MB) plus 1 leftover | 0.55 s first run, then 0.05 s (4 runs) | |
+
+Memory of the release app in the same guest (`vmmap --summary`, physical footprint): 41.7 MB with Apps open after
+launch (peak 45.1 MB), 45.5 MB after visiting every tab (peak 46.2 MB). Under SPEC's 70 MB.
+
+The grid with 300 synthetic apps, offscreen (`oortclean-shots --apps-bench 300`, 3 runs): placing the tiles in rows
+takes 0.004 to 0.006 ms; laying out and drawing the whole grid of 300 tiles at 2x on the CPU takes 44.3 to 44.8 ms
+(median of 10). The second figure is a full redraw of every tile into one image, not a frame on screen, where the
+tiles are composited and only the visible rows draw. A frame time on a real screen with 300 apps was not measured.
+
 ## Not measured
 
 - SwiftUI's cost per update, and the app's peak memory during a first-ever scan.
@@ -244,4 +262,5 @@ measured: Files on an M1 Mac, and Files with a large real home folder.
 - A true cold cache on this Mac's own disk.
 - A full home folder with Full Disk Access (Documents, Containers and the rest are not entered without it).
 - Other Macs, and Intel Macs.
+- The Apps grid's frame time on a real screen, and the Apps tab on an M1 Mac.
 - How long the event history goes back. If it is shorter than the time since the last launch, the app scans in full.

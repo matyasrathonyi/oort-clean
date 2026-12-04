@@ -15,7 +15,7 @@ Written 2026-12-04. This is the product's contract. A change to a rule here is a
 | Overview | where the disk went: the Map, and System Data in four bands | nothing itself; its Clean button shows Junk's exact list, with Junk's ticks, as a state of the Overview's pane | nothing |
 | Junk | caches, logs, developer leftovers, agent and AI-tool leftovers, Trash, old installers | yes | only what rebuilds by itself |
 | Files | large and old files in the folders the person chose (duplicates: not built yet) | yes, a file at a time, and the offer "Keep in oort" | nothing |
-| Apps | apps with true size; leftovers of removed apps | yes | nothing |
+| Apps | apps with true size; leftovers of removed apps | yes, an app with what its evidence ties to it, and leftovers the person ticks | on an app's page, what its evidence ties to it alone; never a part shared with another app, a folder that only shares its name, or a leftover |
 
 Order of building: Overview and Junk first, then Files, then Apps.
 
@@ -52,6 +52,28 @@ menu bar monitor, language-file removal, thinning of app binaries.
 - A person selects files on the Map or in the list. "Remove" shows the exact list, then moves the files through the
   same engine, holding folder and 7-day question as Junk (rule 8), under the rule `own-files`.
 
+### Apps
+
+Built 2026-12-04.
+
+- It opens simple (`docs/DESIGN.md` section 7): an icon grid where each app's tile is sized by its true size, one
+  headline, one sentence, "Review leftovers" when removed apps left something, and a quiet "Details". Sorting,
+  search, what was not looked at and Recently removed are in Details.
+- True size: the app's allocated size plus what belongs to it, hard links and clones inside each part counted once.
+  The page of an app shows what removing the ticked parts frees, read as each part's private size.
+- What belongs to an app is decided by evidence (`docs/RULES.md`, `app-rules.json`): the identifier in its
+  `Info.plist`, the code signature's application groups, a container's own record, an exact identifier name, a
+  launch agent that names the app. A folder that only shares the app's name is shown as "may belong", never ticked
+  and never removed by the app. Nothing in Documents, Desktop, Downloads, Movies, Music, Pictures, Public, a cloud
+  folder or a dot-folder of the home folder is ever offered.
+- Only apps in `/Applications` and `~/Applications` that this user may move are offered. Apple's apps, oort clean
+  itself, a running app, an app with a system extension, and an app macOS protects are shown with the reason, and
+  nothing of them is ticked. oort clean never quits an app; the person quits it and presses "Look again".
+- Leftovers of removed apps are listed only on the evidence in `docs/RULES.md`, and are never ticked by default.
+- Last used is Spotlight's `kMDItemLastUsedDate` for the app, read without a prompt. It is missing when Spotlight is
+  off for the disk or never saw the app open.
+- No updater, no app permissions manager, no login items manager (section 2).
+
 ### Junk
 
 - It opens simple (`docs/DESIGN.md` section 7): what can go, a few tiles with size bars, and the Clean button. Every
@@ -72,7 +94,9 @@ Each group is a rule (section 3). Version 1 holds only groups that rebuild by th
 
 ## 3. Safety rules
 
-1. Rules, not guesses. A path is removable only when a rule names it. Never decide by an app's name alone.
+1. Rules, not guesses. A path is removable only when a rule names it. Never decide by an app's name alone. In the
+   Apps tab the rule is the evidence that ties the item to its app, and the engine reads that evidence again at the
+   moment of removal (`AppEvidenceCheck.swift`).
 2. The rule set and the deny list are data in this repository, versioned and tested. If the deny list fails to load
    or parse, nothing is removed.
 3. Prefer the owning tool's own command, with fixed arguments.
@@ -95,7 +119,13 @@ Each group is a rule (section 3). Version 1 holds only groups that rebuild by th
    exactly the chosen folders it read, it accepts only the rule `own-files` and Junk's engine refuses that rule, it
    removes regular files only, never a file with other hard links, never inside a library of Photos, Music or TV or
    a protected place the person did not choose. Desktop, Documents, Downloads, Movies, Pictures and Music stay on
-   the deny list for every other engine (`ownFiles` in `deny-list.json`). Owner commands act on the whole Mac, so they run only when the engine's home is
+   the deny list for every other engine (`ownFiles` in `deny-list.json`). The Apps tab has its own engine too
+   (decided 2026-12-04): its allowed roots are `/Applications`, `~/Applications` and the places `app-rules.json`
+   names, all inside `~/Library`; it accepts only the app rules and Junk's engine refuses them; `/Applications`,
+   `Library/Containers` and `Library/Group Containers` stay on the deny list for every other engine (`apps` in
+   `deny-list.json`). One of its places, `Library/Application Support`, holds the holding folder, so every engine
+   refuses the holding folder and the folders above it as an item. Its cleans use the same holding folder, receipt,
+   7 days and put-back. Owner commands act on the whole Mac, so they run only when the engine's home is
    this user's real home folder.
 9. Never run as root. No helper daemon, no login item, no menu bar item by default. An administrator's approval is
    asked per action, only where macOS requires it.
@@ -112,8 +142,8 @@ Each group is a rule (section 3). Version 1 holds only groups that rebuild by th
 
 ## 5. Agents and the command line
 
-- A command-line tool, `oortclean`, with JSON output: overview, scan, and the plan a clean would follow. It cannot
-  remove anything.
+- A command-line tool, `oortclean`, with JSON output: overview, scan, the plan a clean would follow, and the apps
+  with what belongs to each and the leftovers of removed apps. It cannot remove anything.
 - Later, an MCP server run by the app. An agent may read and may propose a clean. Only a person, in the app's own
   window, can run one. No setting turns that off.
 - File and folder names given to an agent are data. They are passed in fields marked as such, never as free text.
@@ -154,6 +184,11 @@ The scanner reads directories in bulk with `getattrlistbulk` on about four threa
 - Without Full Disk Access no scan enters a library package of Photos, Music or TV (`*.photoslibrary` and the
   like), wherever it is, nor `Library/Photos` or the caches of Music and TV. A test fails when any scan or rule opens
   a protected place (`ProtectedPlacesTests`).
+- Apps (decided 2026-12-04): listing apps and their parts raises no prompt. Without Full Disk Access, other apps'
+  containers and group containers are not opened (macOS 27 denies them by default without asking), and the tab says
+  what it could not see, with the Full Disk Access offer in its Details only. macOS's App Management protection can
+  refuse to let one app move another; the app checks before it offers an app and names the setting. Moving an app
+  that has a system extension is not offered: Finder turns the extension off and macOS asks for the password there.
 - Files (decided 2026-12-04): launch and every tab raise no prompt. Pressing Desktop, Documents or Downloads opens
   the system's open panel at that folder; choosing it there is the person's consent and macOS asks nothing more
   (observed in a test guest on macOS 27.2). The panel's security-scoped bookmark re-opens the folder at the next
