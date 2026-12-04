@@ -1,0 +1,681 @@
+// oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+// Licensed under the GNU General Public License version 3 or later. See LICENSE.
+
+import Darwin
+import Foundation
+
+public enum RemovalMode: String, Codable, Sendable {
+    /// Every check runs and nothing changes on disk. The default everywhere.
+    case dryRun
+    /// Items move into the holding folder and owner's commands run.
+    case remove
+}
+
+/// Everything the removal engine needs. There is no default for any path: the caller names the allowed roots,
+/// the holding folder and the home folder.
+public struct RemovalEnvironment: Sendable {
+    public var allowedRoots: [String]
+    public var holdingRoot: String
+    public var home: String
+    public var rules: RuleSet
+    public var denyList: DenyList
+    /// Nil means live state cannot be read, and then nothing is removed.
+    public var liveState: LiveStateChecking?
+    public var runner: CommandRunner
+    /// The device of a path, without following a symlink. Tests inject a fake to stand for a mount point.
+    /// The real lstat check runs as well; this can only add refusals.
+    public var deviceOf: @Sendable (String) -> Int32?
+    /// The effective user id. Injected only so a test can prove the engine refuses to run as root.
+    public var effectiveUserId: @Sendable () -> uid_t = { geteuid() }
+
+    /// The device of a path from lstat.
+    public static let realDevice: @Sendable (String) -> Int32? = { path in
+        var st = stat()
+        return lstat(path, &st) == 0 ? st.st_dev : nil
+    }
+
+    public init(allowedRoots: [String], holdingRoot: String, home: String, rules: RuleSet, denyList: DenyList,
+                liveState: LiveStateChecking?, runner: CommandRunner,
+                deviceOf: @escaping @Sendable (String) -> Int32? = RemovalEnvironment.realDevice) {
+        self.allowedRoots = allowedRoots; self.holdingRoot = holdingRoot; self.home = home; self.rules = rules
+        self.denyList = denyList; self.liveState = liveState; self.runner = runner; self.deviceOf = deviceOf
+    }
+}
+
+public enum RemovalSetupError: Error, CustomStringConvertible, Equatable {
+    case noAllowedRoots
+    case badRoot(String, String)
+    case badHolding(String, String)
+    case badHome(String)
+    case runningAsRoot
+    public var description: String {
+        switch self {
+        case .noAllowedRoots: return "no allowed roots were given"
+        case .badRoot(let p, let why): return "allowed root \(p) refused: \(why)"
+        case .badHolding(let p, let why): return "holding folder \(p) refused: \(why)"
+        case .badHome(let p): return "home folder \(p) cannot be resolved"
+        case .runningAsRoot: return "the removal engine never runs as root"
+        }
+    }
+}
+
+public enum OutcomeStatus: String, Codable, Sendable {
+    case wouldMove, moved, wouldRun, ran, failed, skipped, wouldPutBack, putBack, wouldFree, freed
+}
+
+public struct ItemOutcome: Codable, Sendable, Equatable {
+    public var ruleId: String
+    /// The path, as data.
+    public var path: String
+    public var status: OutcomeStatus
+    public var reasons: [Finding]
+    public var allocated: Int64
+}
+
+public struct CommandOutcome: Codable, Sendable, Equatable {
+    public var ruleId: String
+    public var executable: String
+    public var arguments: [String]
+    public var status: OutcomeStatus
+    public var reasons: [Finding]
+    public var exitStatus: Int32?
+}
+
+public struct RemovalReport: Codable, Sendable {
+    public var mode: RemovalMode
+    public var planId: String
+    public var items: [ItemOutcome]
+    public var commands: [CommandOutcome]
+    /// The holding folder of this clean, as data. Nil in a dry run or when nothing moved.
+    public var holdingFolder: String?
+    public var receiptPath: String?
+    public var availableBefore: Int64?
+    public var availableAfter: Int64?
+}
+
+/// One entry of a receipt: where an item was and where it is held.
+public struct ReceiptEntry: Codable, Sendable, Equatable {
+    public var ruleId: String
+    public var originalPath: String
+    /// Device and inode of the folder the item was in, to refuse a put-back into a folder that was swapped.
+    public var parentDevice: Int32
+    public var parentInode: UInt64
+    public var heldName: String
+    public var identity: ItemIdentity
+    public var allocated: Int64
+    public var putBack: Bool
+}
+
+/// The record of one clean, kept next to the held items.
+public struct Receipt: Codable, Sendable, Equatable {
+    public static let fileName = "receipt.json"
+    public static let itemsFolder = "items"
+    public var schemaVersion: Int
+    public var cleanId: String
+    public var planId: String
+    public var createdAt: Date
+    /// The person is asked to keep held items for 7 days or free the space now (SPEC section 3 rule 8).
+    public var keepUntil: Date
+    public var entries: [ReceiptEntry]
+    public var freed: Bool
+}
+
+/// Moves the items of a plan into a holding folder, puts them back, and frees the space. Every safety rule of
+/// SPEC section 3 is checked here, for every item, at the moment of removal.
+public final class RemovalEngine: @unchecked Sendable {
+    public let env: RemovalEnvironment
+    let roots: [String]
+    let holding: String
+    let home: String
+
+    public init(_ env: RemovalEnvironment) throws {
+        self.env = env
+        // Rule 9: never run as root.
+        guard env.effectiveUserId() != 0 else { throw RemovalSetupError.runningAsRoot }
+        guard !env.allowedRoots.isEmpty else { throw RemovalSetupError.noAllowedRoots }
+        guard strictComponents(env.home) != nil, let h = resolvedPath(env.home) else { throw RemovalSetupError.badHome(env.home) }
+        home = h
+        var rs: [String] = []
+        for r in env.allowedRoots {
+            guard let comps = strictComponents(r), !comps.isEmpty else { throw RemovalSetupError.badRoot(r, "not a plain absolute path") }
+            guard let c = resolvedPath(r) else { throw RemovalSetupError.badRoot(r, "does not exist") }
+            guard let st = lstatItem(c), st.st_mode & S_IFMT == S_IFDIR else { throw RemovalSetupError.badRoot(r, "not a folder") }
+            guard c != "/" else { throw RemovalSetupError.badRoot(r, "is the root folder") }
+            guard !isSameOrUnder(h, c) else { throw RemovalSetupError.badRoot(r, "is the home folder or holds it") }
+            guard !CloudPlaces.containsCloudComponent(c) else { throw RemovalSetupError.badRoot(r, "is in a cloud folder") }
+            rs.append(c)
+        }
+        roots = rs
+        guard strictComponents(env.holdingRoot).map({ !$0.isEmpty }) ?? false,
+              let hc = resolvedPath(env.holdingRoot),
+              let hst = lstatItem(hc), hst.st_mode & S_IFMT == S_IFDIR else {
+            throw RemovalSetupError.badHolding(env.holdingRoot, "must be an existing folder")
+        }
+        for r in rs where isSameOrUnder(hc, r) || isSameOrUnder(r, hc) {
+            throw RemovalSetupError.badHolding(env.holdingRoot, "overlaps the allowed root \(r)")
+        }
+        guard !CloudPlaces.containsCloudComponent(hc) else { throw RemovalSetupError.badHolding(env.holdingRoot, "is in a cloud folder") }
+        holding = hc
+    }
+
+    // MARK: checks
+
+    struct Checked { var canonical: String; var parent: String; var leaf: String; var root: String; var st: stat }
+
+    /// Runs every check for one item. Returns the resolved place, or the reasons it is refused.
+    func check(_ item: PlanItem) -> (Checked?, [Finding]) {
+        var why: [Finding] = []
+        // Rule 5: refuse an empty path, an empty component, "/", and anything not plain.
+        guard let comps = strictComponents(item.path) else {
+            return (nil, [Finding("badPath", "The path is empty, relative, or has an empty, \".\" or \"..\" part.", data: [item.path])])
+        }
+        guard !comps.isEmpty else { return (nil, [Finding("rootPath", "The root folder is never removed.")]) }
+        let leaf = comps.last!
+        let textParent = "/" + comps.dropLast().joined(separator: "/")
+        // Rule 5: resolve symlinks before any check. The leaf itself is not followed: a symlink is moved as a link.
+        guard let parent = resolvedPath(textParent) else {
+            return (nil, [Finding("missing", "The folder that held it is gone.", data: [item.path])])
+        }
+        let canonical = parent == "/" ? "/" + leaf : parent + "/" + leaf
+        if isSameOrUnder(home, canonical) {
+            return (nil, [Finding("homeOrRoot", "The home folder and the folders above it are never removed.", data: [canonical])])
+        }
+        guard let root = roots.first(where: { canonical != $0 && isSameOrUnder(canonical, $0) }) else {
+            let escaped = parent != textParent
+            return (nil, [Finding(escaped ? "symlinkEscape" : "outsideAllowedRoots",
+                                  escaped ? "A symlink leads out of the allowed folders." : "Not inside an allowed folder.",
+                                  data: [item.path, canonical])])
+        }
+        // Rule 1: a rule must name the path.
+        guard let rule = env.rules.rule(item.ruleId) else {
+            return (nil, [Finding("noRule", "No rule with this id.", data: [item.ruleId])])
+        }
+        if let f = ruleNames(rule, canonical: canonical, parent: parent, leaf: leaf) { why.append(f) }
+        // Rule 2: the deny list.
+        for p in Set([item.path, canonical]) {
+            if let d = env.denyList.denial(for: p, home: home) {
+                why.append(Finding("denied", "On the deny list: \(d.reason)", data: [d.pattern])); break
+            }
+        }
+        // Rule 4: cloud folders and cloud-only items.
+        if CloudPlaces.containsCloudComponent(canonical) || CloudPlaces.containsCloudComponent(item.path) {
+            why.append(Finding("cloud", "In a cloud folder. Never removed."))
+        }
+        guard let st = lstatItem(canonical) else {
+            return (nil, why + [Finding("missing", "It is gone.", data: [canonical])])
+        }
+        if st.st_flags & sfDataless != 0 || isUbiquitous(canonical) || ancestorIsCloudOnly(parent, root: root) {
+            why.append(Finding("cloud", "Cloud-only or synced by iCloud. Never removed."))
+        }
+        // Rule 7: the item must be the one the person saw.
+        let now = ItemIdentity(st)
+        if now != item.identity {
+            why.append(Finding("changed", "It changed after the plan was made.", data: changedFields(item.identity, now)))
+        }
+        // Rule 5: never cross a mount point, on the way down or inside the item.
+        if let f = mountCheck(canonical: canonical, root: root, st: st) { why.append(f) }
+        // Rule 6: live state.
+        why += liveCheck(rule: rule, item: item, canonical: canonical)
+        // Rule 8: the holding folder must be on the same volume, so the move is a rename.
+        let hDev = env.deviceOf(holding), iDev = env.deviceOf(canonical)
+        if hDev == nil || iDev == nil || hDev != iDev || lstatItem(holding)?.st_dev != st.st_dev {
+            why.append(Finding("holdingOnOtherVolume", "The holding folder is on another volume, so it could not be put back by a rename."))
+        }
+        return (Checked(canonical: canonical, parent: parent, leaf: leaf, root: root, st: st), why)
+    }
+
+    func ruleNames(_ r: Rule, canonical: String, parent: String, leaf: String) -> Finding? {
+        let base = r.target.base.map { resolvedPath(home + "/" + $0) ?? (home + "/" + $0) }
+        switch r.target.kind {
+        case .childrenOf, .filesIn:
+            guard parent == base else { return Finding("notNamedByRule", "The rule does not name this path.", data: [canonical]) }
+            if r.target.kind == .filesIn {
+                let ext = (leaf as NSString).pathExtension.lowercased()
+                if !(r.target.extensions ?? []).map({ $0.lowercased() }).contains(ext) {
+                    return Finding("notNamedByRule", "The rule does not name this kind of file.", data: [canonical])
+                }
+            }
+            return nil
+        case .projectArtifacts:
+            let names = (r.target.artifacts ?? []).map(\.folderName)
+            let searchRoots = (r.target.searchRoots ?? []).map { resolvedPath(home + "/" + $0) ?? (home + "/" + $0) }
+            guard names.contains(leaf), searchRoots.contains(where: { isSameOrUnder(canonical, $0) && canonical != $0 }) else {
+                return Finding("notNamedByRule", "The rule does not name this path.", data: [canonical])
+            }
+            let markers = (r.target.artifacts ?? []).first { $0.folderName == leaf }?.markers ?? []
+            if !markers.contains(where: { lstatItem(parent + "/" + $0) != nil }) {
+                return Finding("noMarker", "The project file next to it is gone.", data: [canonical])
+            }
+            return nil
+        case .none:
+            return Finding("notNamedByRule", "This rule removes nothing by path.", data: [canonical])
+        }
+    }
+
+    func isUbiquitous(_ path: String) -> Bool {
+        let v = try? URL(fileURLWithPath: path).resourceValues(forKeys: [.isUbiquitousItemKey])
+        return v?.isUbiquitousItem ?? false
+    }
+
+    func ancestorIsCloudOnly(_ parent: String, root: String) -> Bool {
+        var p = parent
+        while isSameOrUnder(p, root) {
+            if let st = lstatItem(p), st.st_flags & sfDataless != 0 { return true }
+            if p == root { break }
+            p = (p as NSString).deletingLastPathComponent
+        }
+        return false
+    }
+
+    func mountCheck(canonical: String, root: String, st: stat) -> Finding? {
+        guard let rootDev = env.deviceOf(root), let rst = lstatItem(root) else {
+            return Finding("mountPoint", "The device of the allowed folder cannot be read.")
+        }
+        // Every folder from the root down to the item, and the item itself, must be on the root's device.
+        var p = canonical
+        while p != root && isSameOrUnder(p, root) {
+            guard let d = env.deviceOf(p), d == rootDev, let s = lstatItem(p), s.st_dev == rst.st_dev else {
+                return Finding("mountPoint", "A mount point lies between the allowed folder and the item.", data: [p])
+            }
+            p = (p as NSString).deletingLastPathComponent
+        }
+        if st.st_mode & S_IFMT == S_IFDIR {
+            var opts = ScanOptions()
+            opts.keepIndex = false
+            opts.threads = 2
+            let dev = env.deviceOf
+            opts.hooks = ScanHooks(isMountPoint: { dev($0) != rootDev })
+            let t = Scanner(options: opts).scan(canonical).totals
+            if t.mountPointsSkipped > 0 { return Finding("mountPoint", "A mount point is inside it.", data: [canonical]) }
+            if t.cloudOnlyFoldersSkipped > 0 || t.cloudOnlyFiles > 0 {
+                return Finding("cloud", "It holds cloud-only items.", data: [canonical])
+            }
+            if t.firmlinksSkipped > 0 { return Finding("mountPoint", "A firmlink is inside it.", data: [canonical]) }
+            if t.refused > 0 { return Finding("refused", "Part of it cannot be read, so it is not moved.", data: [canonical]) }
+        }
+        return nil
+    }
+
+    func liveCheck(rule: Rule, item: PlanItem, canonical: String) -> [Finding] {
+        guard let live = env.liveState else {
+            return [Finding("liveStateUnknown", "Running apps and open files cannot be checked, so nothing is removed.")]
+        }
+        var why: [Finding] = []
+        // The rule's list wins over the plan's copy, so an edited plan cannot drop a requirement.
+        let closes = rule.mustBeClosed + item.mustBeClosed
+        var bundleIds = closes.flatMap(\.bundleIds)
+        if rule.ownerFromFolderName, let b = item.ownerBundleId ?? (item.path as NSString).lastPathComponent.nilIfNotBundleId {
+            bundleIds.append(b)
+        }
+        let names = closes.flatMap(\.processNames)
+        if !bundleIds.isEmpty || !names.isEmpty {
+            if let hits = live.runningMatches(bundleIds: bundleIds, processNames: names) {
+                if !hits.isEmpty { why.append(Finding("ownerRunning", "Must be closed first.", data: hits)) }
+            } else {
+                why.append(Finding("liveStateUnknown", "Cannot tell whether the owning app is running."))
+            }
+        }
+        if let holders = live.openHolders(of: canonical) {
+            if !holders.isEmpty { why.append(Finding("open", "Open in another process.", data: holders)) }
+        } else {
+            why.append(Finding("liveStateUnknown", "Cannot tell whether a process has it open."))
+        }
+        return why
+    }
+
+    func changedFields(_ a: ItemIdentity, _ b: ItemIdentity) -> [String] {
+        var f: [String] = []
+        if a.device != b.device { f.append("device") }
+        if a.inode != b.inode { f.append("inode") }
+        if a.type != b.type { f.append("type") }
+        if a.size != b.size { f.append("size") }
+        if a.mtimeNanos != b.mtimeNanos { f.append("modified") }
+        return f
+    }
+
+    // MARK: clean
+
+    /// Runs a plan. Dry run unless `mode` says otherwise.
+    public func run(_ plan: CleanPlan, mode: RemovalMode = .dryRun) -> RemovalReport {
+        var report = RemovalReport(mode: mode, planId: plan.id, items: [], commands: [], holdingFolder: nil,
+                                   receiptPath: nil, availableBefore: availableBytes(holding), availableAfter: nil)
+        var receipt: Receipt? = nil
+        var cleanDir: String? = nil
+        for item in plan.items {
+            let (checked, why) = check(item)
+            guard let c = checked, why.isEmpty else {
+                report.items.append(ItemOutcome(ruleId: item.ruleId, path: item.path, status: .skipped, reasons: why, allocated: item.allocated))
+                continue
+            }
+            if mode == .dryRun {
+                report.items.append(ItemOutcome(ruleId: item.ruleId, path: item.path, status: .wouldMove, reasons: [], allocated: item.allocated))
+                continue
+            }
+            if cleanDir == nil {
+                do {
+                    let (dir, r) = try makeCleanFolder(planId: plan.id)
+                    cleanDir = dir; receipt = r
+                    report.holdingFolder = dir
+                    report.receiptPath = dir + "/" + Receipt.fileName
+                } catch {
+                    report.items.append(ItemOutcome(ruleId: item.ruleId, path: item.path, status: .failed,
+                                                    reasons: [Finding("holdingFailed", "\(error)")], allocated: item.allocated))
+                    continue
+                }
+            }
+            let heldName = String(receipt!.entries.count)
+            switch move(c, expected: item.identity, toHeld: cleanDir! + "/" + Receipt.itemsFolder, name: heldName) {
+            case .success(let parentSt):
+                receipt!.entries.append(ReceiptEntry(ruleId: item.ruleId, originalPath: c.canonical, parentDevice: parentSt.st_dev,
+                                                     parentInode: parentSt.st_ino, heldName: heldName, identity: item.identity,
+                                                     allocated: item.allocated, putBack: false))
+                do { try writeReceipt(receipt!, in: cleanDir!) } catch {
+                    report.items.append(ItemOutcome(ruleId: item.ruleId, path: item.path, status: .moved,
+                                                    reasons: [Finding("receiptFailed", "Moved, but the receipt could not be written: \(error)")],
+                                                    allocated: item.allocated))
+                    continue
+                }
+                report.items.append(ItemOutcome(ruleId: item.ruleId, path: item.path, status: .moved, reasons: [], allocated: item.allocated))
+            case .failure(let f):
+                report.items.append(ItemOutcome(ruleId: item.ruleId, path: item.path, status: f.code == "changed" ? .skipped : .failed,
+                                                reasons: [f], allocated: item.allocated))
+            }
+        }
+        for cmd in plan.commands { report.commands.append(runCommand(cmd, mode: mode)) }
+        report.availableAfter = availableBytes(holding)
+        return report
+    }
+
+    func makeCleanFolder(planId: String) throws -> (String, Receipt) {
+        let stamp = ISO8601DateFormatter.string(from: Date(), timeZone: TimeZone(identifier: "UTC")!,
+                                                formatOptions: [.withYear, .withMonth, .withDay, .withTime])
+        let id = stamp + "-" + UUID().uuidString.prefix(8).lowercased()
+        let dir = holding + "/" + id
+        guard mkdir(dir, 0o700) == 0 else { throw PosixError("mkdir holding folder", errno) }
+        guard mkdir(dir + "/" + Receipt.itemsFolder, 0o700) == 0 else { throw PosixError("mkdir items folder", errno) }
+        let now = Date()
+        let r = Receipt(schemaVersion: 1, cleanId: id, planId: planId, createdAt: now,
+                        keepUntil: now.addingTimeInterval(7 * 86_400), entries: [], freed: false)
+        try writeReceipt(r, in: dir)
+        return (dir, r)
+    }
+
+    func writeReceipt(_ r: Receipt, in dir: String) throws {
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        enc.dateEncodingStrategy = .iso8601
+        let data = try enc.encode(r)
+        try data.write(to: URL(fileURLWithPath: dir + "/" + Receipt.fileName), options: [.atomic])
+    }
+
+    /// Moves one item by a rename relative to open folder descriptors, then checks the moved object is the one
+    /// that was checked. A swap in between is moved back and reported.
+    func move(_ c: Checked, expected: ItemIdentity, toHeld heldDir: String, name: String) -> Result<stat, Finding> {
+        let pfd = open(c.parent, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
+        guard pfd >= 0 else { return .failure(Finding("changed", "Its folder could not be opened without following a symlink.", data: [c.parent])) }
+        defer { close(pfd) }
+        let hfd = open(heldDir, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
+        guard hfd >= 0 else { return .failure(Finding("holdingFailed", "The holding folder could not be opened: \(errnoText(errno))")) }
+        defer { close(hfd) }
+        var pst = stat()
+        guard fstat(pfd, &pst) == 0, let rst = lstatItem(c.root), pst.st_dev == rst.st_dev else {
+            return .failure(Finding("mountPoint", "Its folder is not on the allowed folder's device."))
+        }
+        var st = stat()
+        guard fstatat(pfd, c.leaf, &st, AT_SYMLINK_NOFOLLOW) == 0, ItemIdentity(st) == expected else {
+            return .failure(Finding("changed", "It changed just before the move."))
+        }
+        guard renameatx_np(pfd, c.leaf, hfd, name, UInt32(RENAME_EXCL)) == 0 else {
+            return .failure(Finding("moveFailed", "The move failed: \(errnoText(errno))"))
+        }
+        var moved = stat()
+        if fstatat(hfd, name, &moved, AT_SYMLINK_NOFOLLOW) != 0 || moved.st_ino != expected.inode || moved.st_dev != expected.device {
+            // Not the object that was checked. Put it back where it was, never overwriting.
+            _ = renameatx_np(hfd, name, pfd, c.leaf, UInt32(RENAME_EXCL))
+            return .failure(Finding("changed", "It was replaced during the move and was put back."))
+        }
+        return .success(pst)
+    }
+
+    func runCommand(_ cmd: PlanCommand, mode: RemovalMode) -> CommandOutcome {
+        var out = CommandOutcome(ruleId: cmd.ruleId, executable: cmd.executable, arguments: cmd.arguments,
+                                 status: .skipped, reasons: [], exitStatus: nil)
+        // Rule 3: only the command and fixed arguments the rule names.
+        guard let r = env.rules.rule(cmd.ruleId), r.action.kind == .ownerCommand,
+              (r.action.executableCandidates ?? []).contains(cmd.executable), r.action.arguments == cmd.arguments else {
+            out.reasons = [Finding("notNamedByRule", "The rule does not name this command with these arguments.")]
+            return out
+        }
+        guard let st = lstatItem(cmd.executable), [S_IFREG, S_IFLNK].contains(st.st_mode & S_IFMT) else {
+            out.reasons = [Finding("toolMissing", "The tool is not installed.", data: [cmd.executable])]
+            return out
+        }
+        guard let live = env.liveState else {
+            out.reasons = [Finding("liveStateUnknown", "Running apps cannot be checked, so nothing runs.")]
+            return out
+        }
+        let closes = r.mustBeClosed
+        if let hits = live.runningMatches(bundleIds: closes.flatMap(\.bundleIds), processNames: closes.flatMap(\.processNames)) {
+            if !hits.isEmpty { out.reasons = [Finding("ownerRunning", "Must be closed first.", data: hits)]; return out }
+        } else {
+            out.reasons = [Finding("liveStateUnknown", "Cannot tell whether the tool is running.")]
+            return out
+        }
+        if mode == .dryRun { out.status = .wouldRun; return out }
+        let dir = (cmd.executable as NSString).deletingLastPathComponent
+        do {
+            let res = try env.runner.run(executable: cmd.executable, arguments: cmd.arguments,
+                                         environment: pinnedEnvironment(home: home, extraPathDirs: [dir]))
+            out.exitStatus = res.status
+            out.status = res.status == 0 ? .ran : .failed
+            if res.status != 0 { out.reasons = [Finding("toolFailed", "The tool exited with status \(res.status).")] }
+        } catch {
+            out.status = .failed
+            out.reasons = [Finding("toolFailed", "\(error)")]
+        }
+        return out
+    }
+
+    // MARK: undo
+
+    /// Reads a receipt from a clean folder inside this engine's holding folder.
+    public func receipt(cleanFolder: String) throws -> Receipt {
+        let dir = try ownCleanFolder(cleanFolder)
+        let data = try Data(contentsOf: URL(fileURLWithPath: dir + "/" + Receipt.fileName))
+        let dec = JSONDecoder()
+        dec.dateDecodingStrategy = .iso8601
+        return try dec.decode(Receipt.self, from: data)
+    }
+
+    /// Clean folders in the holding folder, oldest first.
+    public func cleanFolders() -> [String] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: holding)) ?? []
+        return names.sorted().map { holding + "/" + $0 }.filter { lstatItem($0 + "/" + Receipt.fileName) != nil }
+    }
+
+    func ownCleanFolder(_ path: String) throws -> String {
+        guard strictComponents(path) != nil, let c = resolvedPath(path),
+              (c as NSString).deletingLastPathComponent == holding else {
+            throw PosixError("not a clean folder inside the holding folder", EINVAL)
+        }
+        return c
+    }
+
+    /// Puts held items back where they were. Never overwrites: an item whose place is taken stays held.
+    public func putBack(cleanFolder: String, mode: RemovalMode = .dryRun) -> RemovalReport {
+        var report = RemovalReport(mode: mode, planId: "", items: [], commands: [], holdingFolder: cleanFolder,
+                                   receiptPath: nil, availableBefore: nil, availableAfter: nil)
+        guard let dir = try? ownCleanFolder(cleanFolder), var r = try? receipt(cleanFolder: dir) else {
+            report.items.append(ItemOutcome(ruleId: "", path: cleanFolder, status: .failed,
+                                            reasons: [Finding("noReceipt", "No readable receipt in this folder.")], allocated: 0))
+            return report
+        }
+        report.planId = r.planId
+        report.receiptPath = dir + "/" + Receipt.fileName
+        if r.freed {
+            report.items.append(ItemOutcome(ruleId: "", path: dir, status: .failed,
+                                            reasons: [Finding("alreadyFreed", "The space was freed. Nothing can be put back.")], allocated: 0))
+            return report
+        }
+        let heldDir = dir + "/" + Receipt.itemsFolder
+        for i in r.entries.indices where !r.entries[i].putBack {
+            let e = r.entries[i]
+            var why: [Finding] = []
+            guard let comps = strictComponents(e.originalPath), !comps.isEmpty else {
+                report.items.append(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .failed,
+                                                reasons: [Finding("badPath", "The receipt holds a bad path.")], allocated: e.allocated))
+                continue
+            }
+            let leaf = comps.last!
+            let parent = "/" + comps.dropLast().joined(separator: "/")
+            if !roots.contains(where: { isSameOrUnder(e.originalPath, $0) && e.originalPath != $0 }) {
+                why.append(Finding("outsideAllowedRoots", "The original place is not inside an allowed folder.", data: [e.originalPath]))
+            }
+            if let p = lstatItem(parent) {
+                if resolvedPath(parent) != parent || p.st_dev != e.parentDevice || p.st_ino != e.parentInode {
+                    why.append(Finding("parentChanged", "The folder it came from was replaced.", data: [parent]))
+                }
+            } else {
+                why.append(Finding("parentMissing", "The folder it came from is gone.", data: [parent]))
+            }
+            if lstatItem(e.originalPath) != nil {
+                why.append(Finding("destinationExists", "Something now has its name. It is never overwritten.", data: [e.originalPath]))
+            }
+            if let h = lstatItem(heldDir + "/" + e.heldName) {
+                if h.st_ino != e.identity.inode { why.append(Finding("heldChanged", "The held item is not the one that was moved.")) }
+            } else {
+                why.append(Finding("heldMissing", "The held item is gone."))
+            }
+            if !why.isEmpty {
+                report.items.append(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .skipped, reasons: why, allocated: e.allocated))
+                continue
+            }
+            if mode == .dryRun {
+                report.items.append(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .wouldPutBack, reasons: [], allocated: e.allocated))
+                continue
+            }
+            let pfd = open(parent, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
+            let hfd = open(heldDir, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
+            defer { if pfd >= 0 { close(pfd) }; if hfd >= 0 { close(hfd) } }
+            var pst = stat()
+            guard pfd >= 0, hfd >= 0, fstat(pfd, &pst) == 0, pst.st_ino == e.parentInode, pst.st_dev == e.parentDevice else {
+                report.items.append(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .skipped,
+                                                reasons: [Finding("parentChanged", "The folder it came from changed.")], allocated: e.allocated))
+                continue
+            }
+            // RENAME_EXCL makes "never overwrite" hold even if something appears after the check.
+            if renameatx_np(hfd, e.heldName, pfd, leaf, UInt32(RENAME_EXCL)) == 0 {
+                r.entries[i].putBack = true
+                report.items.append(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .putBack, reasons: [], allocated: e.allocated))
+            } else {
+                let code = errno == EEXIST ? "destinationExists" : "moveFailed"
+                report.items.append(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .skipped,
+                                                reasons: [Finding(code, "Not put back: \(errnoText(errno))")], allocated: e.allocated))
+            }
+        }
+        if mode == .remove { try? writeReceipt(r, in: dir) }
+        return report
+    }
+
+    /// Deletes the held items of one clean for good. Never follows a symlink and never crosses a mount point.
+    public func freeNow(cleanFolder: String, mode: RemovalMode = .dryRun) -> RemovalReport {
+        var report = RemovalReport(mode: mode, planId: "", items: [], commands: [], holdingFolder: cleanFolder,
+                                   receiptPath: nil, availableBefore: availableBytes(holding), availableAfter: nil)
+        guard let dir = try? ownCleanFolder(cleanFolder), var r = try? receipt(cleanFolder: dir) else {
+            report.items.append(ItemOutcome(ruleId: "", path: cleanFolder, status: .failed,
+                                            reasons: [Finding("noReceipt", "No readable receipt in this folder.")], allocated: 0))
+            return report
+        }
+        report.planId = r.planId
+        report.receiptPath = dir + "/" + Receipt.fileName
+        let heldDir = dir + "/" + Receipt.itemsFolder
+        let known = Set(r.entries.filter { !$0.putBack }.map(\.heldName))
+        let present = Set((try? FileManager.default.contentsOfDirectory(atPath: heldDir)) ?? [])
+        if !present.isSubset(of: known) {
+            report.items.append(ItemOutcome(ruleId: "", path: heldDir, status: .failed,
+                                            reasons: [Finding("unknownHeldItem", "The holding folder holds something the receipt does not list. Nothing is freed.",
+                                                              data: present.subtracting(known).sorted())], allocated: 0))
+            return report
+        }
+        guard let hst = lstatItem(heldDir), hst.st_mode & S_IFMT == S_IFDIR else {
+            report.items.append(ItemOutcome(ruleId: "", path: heldDir, status: .failed, reasons: [Finding("heldMissing", "No items folder.")], allocated: 0))
+            return report
+        }
+        for e in r.entries where !e.putBack && present.contains(e.heldName) {
+            if mode == .dryRun {
+                report.items.append(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .wouldFree, reasons: [], allocated: e.allocated))
+                continue
+            }
+            let hfd = open(heldDir, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
+            guard hfd >= 0 else {
+                report.items.append(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .failed,
+                                                reasons: [Finding("holdingFailed", errnoText(errno))], allocated: e.allocated))
+                continue
+            }
+            var errors: [String] = []
+            removeTree(parentFd: hfd, name: e.heldName, dev: hst.st_dev, errors: &errors)
+            close(hfd)
+            report.items.append(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: errors.isEmpty ? .freed : .failed,
+                                            reasons: errors.isEmpty ? [] : [Finding("freeFailed", "Some parts could not be deleted.", data: Array(errors.prefix(20)))],
+                                            allocated: e.allocated))
+        }
+        if mode == .remove {
+            let left = (try? FileManager.default.contentsOfDirectory(atPath: heldDir)) ?? []
+            if left.isEmpty {
+                r.freed = true
+                try? writeReceipt(r, in: dir)
+            }
+        }
+        report.availableAfter = availableBytes(holding)
+        return report
+    }
+
+    /// Deletes `name` inside the open folder `parentFd`, depth first, by descriptors only.
+    func removeTree(parentFd: Int32, name: String, dev: Int32, errors: inout [String]) {
+        var st = stat()
+        guard fstatat(parentFd, name, &st, AT_SYMLINK_NOFOLLOW) == 0 else { errors.append("\(name): \(errnoText(errno))"); return }
+        guard st.st_dev == dev else { errors.append("\(name): on another device, not entered"); return }
+        if st.st_mode & S_IFMT == S_IFDIR {
+            let fd = openat(parentFd, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+            guard fd >= 0 else { errors.append("\(name): \(errnoText(errno))"); return }
+            var fst = stat()
+            guard fstat(fd, &fst) == 0, fst.st_ino == st.st_ino, fst.st_dev == dev else {
+                close(fd); errors.append("\(name): changed while freeing"); return
+            }
+            if st.st_flags & sfDataless != 0 { close(fd); errors.append("\(name): cloud-only, not entered"); return }
+            var names: [String] = []
+            let dfd = dup(fd)
+            if let d = fdopendir(dfd) {
+                while let ent = readdir(d) {
+                    let n = withUnsafeBytes(of: ent.pointee.d_name) { String(decoding: $0.prefix(while: { $0 != 0 }), as: UTF8.self) }
+                    if n != "." && n != ".." { names.append(n) }
+                }
+                closedir(d)
+            } else { close(dfd) }
+            for n in names { removeTree(parentFd: fd, name: n, dev: dev, errors: &errors) }
+            close(fd)
+            if unlinkat(parentFd, name, AT_REMOVEDIR) != 0 { errors.append("\(name): \(errnoText(errno))") }
+        } else {
+            if unlinkat(parentFd, name, 0) != 0 { errors.append("\(name): \(errnoText(errno))") }
+        }
+    }
+
+    func availableBytes(_ path: String) -> Int64? {
+        var s = statfs()
+        guard statfs(path, &s) == 0 else { return nil }
+        return Int64(s.f_bavail) * Int64(s.f_bsize)
+    }
+}
+
+public struct PosixError: Error, CustomStringConvertible {
+    public var what: String
+    public var code: Int32
+    init(_ what: String, _ code: Int32) { self.what = what; self.code = code }
+    public var description: String { "\(what): \(errnoText(code))" }
+}
+
+extension String {
+    var nilIfNotBundleId: String? {
+        range(of: Matcher.bundleIdPattern, options: .regularExpression) != nil ? self : nil
+    }
+}
