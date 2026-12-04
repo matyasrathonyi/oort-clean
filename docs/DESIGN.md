@@ -43,11 +43,11 @@ The app is visual where a picture says more than a list, and only there. Each ta
 - Nested corners are concentric: an inner radius is the outer radius minus the inset. The Map's radii are 10, 6 and
   2 pt with a 4 pt inset.
 - A corner never exceeds half the shorter side, also while a block animates between sizes.
-- `MapTests.cornersAreContinuous` fails on a circular rounded rectangle, a Core Graphics rounded rect outside the
-  one fallback, or a layer corner radius in a file that sets no continuous curve.
+- `MapTests.cornersAreContinuous` fails on a circular rounded rectangle, a Core Graphics rounded rect (use
+  `blockPath`), or a layer corner radius in a file that sets no continuous curve.
 - Cost: on the Map's layers the corner curve is drawn by the GPU; the main thread's work per frame does not depend
-  on it. The still drawer (renders only) can fall back to circular corners for blocks thinner than
-  `mapContinuousMinSide`; it is 0, so every block is continuous today.
+  on it. The still drawer uses the system's continuous shape for every block; it serves the renders only, so its
+  cost is outside the frame budget. No block falls back to a circular corner.
 
 ## 3. Motion
 

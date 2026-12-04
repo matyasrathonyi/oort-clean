@@ -254,18 +254,13 @@ public final class MapRenderer {
     }
 }
 
-/// Blocks thinner than this use a circular corner, whose curve cannot be told apart at that size. See
-/// docs/DESIGN.md, Corners; `MapBench` measures both.
-nonisolated(unsafe) public var mapContinuousMinSide: CGFloat = 0
-
 /// A block's outline with Apple's continuous corner curve: the system's own shape, so it matches every other
-/// rounded rectangle in the app, at every size while a block animates.
+/// rounded rectangle in the app, at every size while a block animates. There is no circular fallback (AGENTS.md,
+/// Design).
 @inline(__always) func addBlock(_ path: CGMutablePath, _ r: CGRect, _ radius: CGFloat) {
     let rad = max(0, min(radius, r.width / 2, r.height / 2))
     if rad < 0.5 {
         path.addRect(r)
-    } else if min(r.width, r.height) < mapContinuousMinSide {
-        path.addRoundedRect(in: r, cornerWidth: rad, cornerHeight: rad) // corner-lint: allowed, the measured fallback
     } else {
         path.addPath(RoundedRectangle(cornerRadius: rad, style: .continuous).path(in: r).cgPath)
     }
