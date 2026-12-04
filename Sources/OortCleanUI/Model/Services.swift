@@ -1,6 +1,7 @@
 // oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 
+import AppKit
 import Darwin
 import Foundation
 import OortCleanCore
@@ -64,6 +65,14 @@ public struct Services: Sendable {
     public func oortInstalled() -> Bool { oortAppURL() != nil }
     /// Opens a web address or an app. Only ever on the person's press.
     public var openURL: @Sendable (URL) -> Void = { _ in }
+
+    // Apps.
+    /// Lists the apps with what belongs to each, and leftovers of removed apps. Read-only.
+    public var appsReport: @Sendable () throws -> AppsReport = { throw CocoaError(.featureUnsupported) }
+    /// The Apps tab's removal engine. With `create` false it returns nil when nothing was ever held.
+    public var appsEngine: @Sendable (_ create: Bool) throws -> RemovalEngine? = { _ in nil }
+    /// Shows a path in the Finder. Only ever on the person's press.
+    public var reveal: @Sendable (String) -> Void = { _ in }
 
     public init(home: String, rules: RuleSet, overview: @escaping @Sendable () throws -> Overview,
                 junkReport: @escaping @Sendable () throws -> JunkReport,
@@ -183,6 +192,23 @@ public struct Services: Sendable {
         s.offerCounter = LocalOfferCounter()
         s.oortAppURL = { OortOffer.installedURL() }
         s.openURL = openSettings
+        let appRules = try AppRuleLoader.loadBundled()
+        s.appsReport = {
+            LaunchServicesLookup.reader(rules: appRules, home: home, fullDiskAccess: ProtectedPlaces.fullDiskAccessGranted()).read()
+        }
+        s.appsEngine = { create in
+            let holding = EngineConfiguration.holdingFolder(home: home)
+            if create {
+                try EngineConfiguration.makeHoldingFolder(home: home)
+            } else if !FileManager.default.fileExists(atPath: holding) {
+                return nil
+            }
+            return try RemovalEngine(AppsRemoval.environment(home: home, rules: rules, appRules: appRules, denyList: deny,
+                                                            liveState: ProcessSnapshot.take(), holding: holding))
+        }
+        s.reveal = { p in
+            DispatchQueue.main.async { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: p)]) }
+        }
         return s
     }
 }

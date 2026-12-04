@@ -1,0 +1,283 @@
+// oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+// Licensed under the GNU General Public License version 3 or later. See LICENSE.
+
+import Foundation
+import Observation
+import OortCleanCore
+
+/// The Apps tab: apps by their true size, what belongs to each by evidence, and leftovers of removed apps. A
+/// removal runs through the same engine, holding folder and question as Junk and Files (SPEC section 3 rule 8).
+@MainActor @Observable
+public final class AppsModel: CleanFlow {
+    public enum Phase: Equatable { case idle, scanning, ready, failed(String) }
+    public enum Sort: String, CaseIterable, Sendable { case size, name, lastUsed }
+
+    public private(set) var phase: Phase = .idle
+    public private(set) var report: AppsReport?
+    /// The app whose page is open, by its path. Nil: the grid.
+    public var open: String?
+    /// The leftovers of removed apps are open in the pane.
+    public var leftoversOpen = false
+    /// Ticked parts of the open app, by part id. Set to what is ticked by default when an app is opened.
+    public var ticked: Set<String> = []
+    /// Ticked leftovers, by part id. Nothing is ticked by default.
+    public var leftoverTicked: Set<String> = []
+    public var search = ""
+    public var sort: Sort = .size
+    public var step: JunkModel.Step = .none
+    public private(set) var held: [HeldClean] = []
+    /// What removing each part gives back, by path, read when an app's page opens.
+    public private(set) var privateBytes: [String: Int64] = [:]
+    public private(set) var lastUsed: [String: Date] = [:]
+    /// The app being removed, so its tile can fold away in the pane.
+    public private(set) var removing: AppEntry?
+    public private(set) var message: String?
+
+    public let services: Services
+    public var home: String { services.home }
+    public var detail: Bool = false { didSet { if detail != oldValue { services.flags.save(Self.detailKey, detail) } } }
+    static let detailKey = "OortCleanAppsDetail"
+
+    public init(services: Services) { self.services = services; detail = services.flags.load(Self.detailKey) }
+
+    // MARK: reading
+
+    public func appear() async {
+        if phase == .idle { await scan() }
+    }
+
+    public func scan() async {
+        phase = .scanning
+        let read = services.appsReport
+        let result = await Task.detached(priority: .userInitiated) { Result { try read() } }.value
+        switch result {
+        case .success(let r): apply(r)
+        case .failure(let e): phase = .failed("\(e)")
+        }
+        await loadHeld()
+        let paths = report?.apps.map(\.bundle.path) ?? []
+        let last = services.lastOpened
+        let dates = await Task.detached { Dictionary(uniqueKeysWithValues: paths.compactMap { p in last(p).map { (p, $0) } }) }.value
+        lastUsed = dates
+    }
+
+    /// Sets a report directly. Used by `scan`, tests and the offscreen renderer.
+    public func apply(_ r: AppsReport) {
+        let before = openApp
+        report = r
+        phase = .ready
+        message = nil
+        let ids = Set(r.leftovers.flatMap { $0.parts.map(\.id) })
+        leftoverTicked = leftoverTicked.intersection(ids)
+        if let o = open, let a = r.apps.first(where: { $0.id == o }) {
+            // What the person chose stays chosen. A part that has just become removable (the app was quit) gets its
+            // default tick, as when the page opened.
+            let was = Set(before?.parts.filter(\.removable).map(\.id) ?? [])
+            let now = a.parts.filter(\.removable)
+            ticked = ticked.intersection(Set(now.map(\.id)))
+                .union(now.filter { $0.tickedByDefault && !was.contains($0.id) }.map(\.id))
+        } else if open != nil, step == .none {
+            open = nil
+        }
+    }
+
+    // MARK: what is shown
+
+    /// Every app, largest true size first.
+    public var apps: [AppEntry] { report?.apps ?? [] }
+
+    /// The apps the grid shows: all of them, or in Details, those that match the search, in the chosen order.
+    public var shown: [AppEntry] {
+        var a = apps
+        guard detail else { return a }
+        let q = search.trimmingCharacters(in: .whitespaces).lowercased()
+        if !q.isEmpty { a = a.filter { $0.bundle.name.lowercased().contains(q) || $0.bundle.bundleId.lowercased().contains(q) } }
+        switch sort {
+        case .size: break
+        case .name: a.sort { $0.bundle.name.localizedStandardCompare($1.bundle.name) == .orderedAscending }
+        case .lastUsed: a.sort { (lastUsed[$0.bundle.path] ?? .distantPast) < (lastUsed[$1.bundle.path] ?? .distantPast) }
+        }
+        return a
+    }
+
+    /// The one headline: what every app takes with what belongs to it. The tiles add up to it.
+    public var total: Int64 { apps.reduce(0) { $0 + $1.trueSize } }
+
+    public var leftovers: [Leftover] { report?.leftovers ?? [] }
+    public var leftoverBytes: Int64 { leftovers.reduce(0) { $0 + $1.allocated } }
+
+    public var openApp: AppEntry? { open.flatMap { o in apps.first { $0.id == o } } }
+
+    /// What removing a part gives back: its private size when read, else its allocated size.
+    public func frees(_ p: AppPart) -> Int64 { privateBytes[p.path] ?? p.allocated }
+
+    /// What removing the ticked parts of the open app gives back.
+    public var tickedFrees: Int64 {
+        guard let a = openApp else { return 0 }
+        return a.parts.filter { ticked.contains($0.id) }.reduce(0) { $0 + frees($1) }
+    }
+
+    public var leftoverTickedFrees: Int64 {
+        leftovers.flatMap(\.parts).filter { leftoverTicked.contains($0.id) }.reduce(0) { $0 + frees($1) }
+    }
+
+    // MARK: an app's page
+
+    /// Opens an app's page in the pane, with what is ticked by default, and reads what each part would free.
+    public func openPage(_ a: AppEntry) async {
+        message = nil
+        open = a.id
+        ticked = Set(a.parts.filter(\.tickedByDefault).map(\.id))
+        let paths = a.parts.map(\.path).filter { privateBytes[$0] == nil }
+        let read = services.privateSizes
+        let got = await Task.detached { read(paths) }.value
+        for (p, v) in got { if let v { privateBytes[p] = v } }
+    }
+
+    public func closePage() { open = nil; message = nil }
+
+    public func toggle(_ p: AppPart) {
+        guard p.removable else { return }
+        if ticked.contains(p.id) { ticked.remove(p.id) } else { ticked.insert(p.id) }
+    }
+
+    public func toggleLeftover(_ p: AppPart) {
+        guard p.removable else { return }
+        if leftoverTicked.contains(p.id) { leftoverTicked.remove(p.id) } else { leftoverTicked.insert(p.id) }
+    }
+
+    // MARK: removing
+
+    var cleanVerb: String { "Remove" }
+
+    func reviewSentence(_ plan: CleanPlan) -> String {
+        let n = plan.items.count
+        return "\(Format.count(n, "item moves", "items move")) to Recently removed and \(n == 1 ? "is" : "are") kept 7 days, so you can put \(n == 1 ? "it" : "them") back, unless you free the space. Nothing else is touched."
+    }
+
+    public func bytes(of plan: CleanPlan) -> Int64 { plan.items.reduce(0) { $0 + ($1.privateBytes ?? $1.allocated) } }
+
+    func withSizes(_ items: [PlanItem]) -> [PlanItem] {
+        items.map { var i = $0; i.privateBytes = privateBytes[i.path]; return i }
+    }
+
+    /// The exact list for the open app, before anything moves (SPEC rule 7).
+    public func askToRemoveApp() {
+        guard let a = openApp, a.notRemovable == nil else { return }
+        let items = withSizes(AppsRemoval.items(app: a, ticked: ticked))
+        guard !items.isEmpty else { return }
+        removing = a
+        step = .confirming(plan(items))
+    }
+
+    /// The exact list for the ticked leftovers.
+    public func askToRemoveLeftovers() async {
+        let items = AppsRemoval.items(leftovers: leftovers, ticked: leftoverTicked)
+        guard !items.isEmpty else { return }
+        let missing = items.map(\.path).filter { privateBytes[$0] == nil }
+        let read = services.privateSizes
+        let got = await Task.detached { read(missing) }.value
+        for (p, v) in got { if let v { privateBytes[p] = v } }
+        removing = nil
+        step = .confirming(plan(withSizes(items)))
+    }
+
+    func plan(_ items: [PlanItem]) -> CleanPlan {
+        CleanPlan(rulesVersion: report?.rulesVersion ?? "", denyListVersion: services.denyList?.listVersion ?? "", home: home,
+                  items: items, commands: [])
+    }
+
+    public func cancel() { step = .none; removing = nil }
+
+    public func confirmClean() async {
+        guard case .confirming(let plan) = step else { return }
+        step = .cleaning
+        let make = services.appsEngine
+        let result = await Task.detached(priority: .userInitiated) { () -> Result<RemovalReport, Error> in
+            Result {
+                guard let e = try make(true) else { throw CocoaError(.fileNoSuchFile) }
+                return e.run(plan, mode: .remove)
+            }
+        }.value
+        switch result {
+        case .failure(let e): step = .failed("Nothing was removed. \(e)")
+        case .success(let rep):
+            let shown = Dictionary(plan.items.map { ($0.path, $0.privateBytes ?? $0.allocated) }, uniquingKeysWith: { a, _ in a })
+            let moved = rep.items.filter { $0.status == .moved }
+            step = .cleaned(CleanOutcome(moved: moved, notMoved: rep.items.filter { $0.status != .moved }, commands: [],
+                                         movedBytes: moved.reduce(0) { $0 + (shown[$1.path] ?? $1.allocated) },
+                                         cleanFolder: rep.holdingFolder,
+                                         gained: zip2(rep.availableBefore, rep.availableAfter).map { $1 - $0 }))
+            // What moved leaves the report at once, so the grid has no tile for a removed app.
+            if var r = report {
+                let gone = Set(moved.map(\.path))
+                r.apps = r.apps.compactMap { a in
+                    if gone.contains(a.bundle.path) { return nil }
+                    var a = a; a.parts.removeAll { gone.contains($0.path) }; return a
+                }
+                r.leftovers = r.leftovers.compactMap { l in
+                    var l = l; l.parts.removeAll { gone.contains($0.path) }; return l.parts.isEmpty ? nil : l
+                }
+                report = r
+                leftoverTicked = leftoverTicked.filter { id in r.leftovers.contains { $0.parts.contains { $0.id == id } } }
+            }
+        }
+        await loadHeld()
+    }
+
+    public func keep() async { step = .none; removing = nil; open = nil; await scan() }
+
+    public func loadHeld() async {
+        let make = services.appsEngine
+        held = await Task.detached { () -> [HeldClean] in
+            guard let e = try? make(false) else { return [] }
+            return HeldClean.read(e, kind: .apps)
+        }.value
+    }
+
+    public func putBack(_ clean: HeldClean, only entry: HeldClean.Entry? = nil) async {
+        let make = services.appsEngine, folder = clean.folder
+        let only = entry.map { Set([$0.heldName]) }
+        let rep = await Task.detached { () -> RemovalReport? in
+            (try? make(false))?.putBack(cleanFolder: folder, only: only, mode: .remove)
+        }.value
+        let notBack = rep?.items.filter { $0.status != .putBack }.count ?? 1
+        message = notBack == 0 ? nil : "\(Format.count(notBack, "item was", "items were")) not put back. A put-back never overwrites, and the item stays held."
+        await loadHeld()
+        await scan()
+    }
+
+    public func putBackFromResult(_ clean: HeldClean) async { step = .none; removing = nil; open = nil; await putBack(clean) }
+
+    public func freeNow(_ folder: String) async {
+        step = .freeing
+        let wasHeld = held.first { $0.folder == folder }
+        let make = services.appsEngine
+        let result = await Task.detached { () -> Result<RemovalReport, Error> in
+            Result {
+                guard let e = try make(false) else { throw CocoaError(.fileNoSuchFile) }
+                return e.freeNow(cleanFolder: folder, mode: .remove)
+            }
+        }.value
+        switch result {
+        case .failure(let e): step = .failed("Nothing was freed. \(e)")
+        case .success(let rep):
+            let done = rep.items.filter { $0.status == .freed }
+            let failed = rep.items.filter { $0.status != .freed }
+            let removed: [RemovedItem] = failed.isEmpty
+                ? (wasHeld?.entries.map { RemovedItem(path: $0.originalPath, bytes: $0.allocated) } ?? [])
+                : done.map { RemovedItem(path: $0.path, bytes: $0.allocated) }
+            step = .freed(FreeOutcome(freedItems: done.count, failed: failed, expected: done.reduce(0) { $0 + $1.allocated },
+                                      gained: zip2(rep.availableBefore, rep.availableAfter).map { $1 - $0 },
+                                      freeBefore: rep.availableBefore, freeAfter: rep.availableAfter, removed: removed))
+        }
+        await loadHeld()
+    }
+
+    public func freeNowAfterClean() async {
+        guard case .cleaned(let o) = step, let f = o.cleanFolder else { step = .none; return }
+        await freeNow(f)
+    }
+
+    public func done() async { step = .none; removing = nil; open = nil; await scan() }
+}

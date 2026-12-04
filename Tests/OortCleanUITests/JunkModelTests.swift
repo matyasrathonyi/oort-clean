@@ -256,4 +256,24 @@ func services(_ t: TempHome, live: FakeLive = FakeLive(), now: Date = Date()) th
         #expect(m.total == 0)
         #expect(m.canClean == !m.tickedCommands.isEmpty)
     }
+
+    /// Seen in a test guest: "App caches" showed a partial tick while the figure said "Zero KB chosen". An empty
+    /// cache folder was ticked by default; it frees nothing, so it is now never ticked and says why.
+    @Test func anItemThatFreesNothingIsNeverTicked() async throws {
+        let t = TempHome()
+        try FileManager.default.createDirectory(atPath: t.home + "/Library/Caches/com.example.empty", withIntermediateDirectories: true)
+        let m = JunkModel(services: try services(t))
+        await m.scan()
+        let g = try #require(m.report?.groups.first { $0.ruleId == "user-caches" })
+        let empty = try #require(g.items.first { Format.name($0.path) == "com.example.empty" })
+        #expect(m.frees(empty) == 0)
+        #expect(!m.isTicked(empty))
+        #expect(!m.canTick(empty))
+        #expect(m.reason(empty) == "Frees no space")
+        #expect(m.groupTick(g) == .none)
+        #expect(m.total == 0)
+        m.toggleGroup(g)
+        #expect(!m.isTicked(empty))
+        #expect(m.plan()?.items.isEmpty == true)
+    }
 }

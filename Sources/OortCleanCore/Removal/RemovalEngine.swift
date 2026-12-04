@@ -19,6 +19,9 @@ public enum RemovalScope: String, Codable, Sendable {
     /// Files: the allowed roots are exactly the folders the person chose. Only a `chosenFiles` rule is accepted, a
     /// regular file at a time, and the deny list's own-files folders do not deny a file inside them.
     case chosenFolders
+    /// Apps: the allowed roots are `/Applications`, `~/Applications` and the folders the app rules name. Only the
+    /// app rules (`app-rules.json`) are accepted, and each item's evidence is checked again before it moves.
+    case apps
 }
 
 /// Everything the removal engine needs. There is no default for any path: the caller names the allowed roots,
@@ -38,6 +41,8 @@ public struct RemovalEnvironment: Sendable {
     /// The effective user id. Injected only so a test can prove the engine refuses to run as root.
     public var effectiveUserId: @Sendable () -> uid_t = { geteuid() }
     public var scope: RemovalScope = .rules
+    /// The app rules. Needed, and used, only by an engine with the `apps` scope.
+    public var appRules: AppRuleSet?
 
     /// The device of a path from lstat.
     public static let realDevice: @Sendable (String) -> Int32? = { path in
@@ -154,6 +159,14 @@ public final class RemovalEngine: @unchecked Sendable {
             guard c != "/" else { throw RemovalSetupError.badRoot(r, "is the root folder") }
             guard !isSameOrUnder(h, c) else { throw RemovalSetupError.badRoot(r, "is the home folder or holds it") }
             guard !CloudPlaces.containsCloudComponent(c) else { throw RemovalSetupError.badRoot(r, "is in a cloud folder") }
+            if env.scope == .apps {
+                // Only the app folders and the folders an app rule names. Never anything else.
+                guard let ar = env.appRules else { throw RemovalSetupError.badRoot(r, "the app rules are not loaded") }
+                let named = ar.appFolderPaths(home: h) + ar.places.compactMap { $0.base.map { h + "/" + $0 } }
+                guard named.contains(where: { $0 == c || resolvedPath($0) == c }) else {
+                    throw RemovalSetupError.badRoot(r, "is not a folder the app rules name")
+                }
+            }
             if env.scope == .chosenFolders {
                 // A chosen folder may be one of the own-files folders or lie inside one, never hold or lie inside
                 // anything else the deny list names.
@@ -172,7 +185,9 @@ public final class RemovalEngine: @unchecked Sendable {
               let hst = lstatItem(hc), hst.st_mode & S_IFMT == S_IFDIR else {
             throw RemovalSetupError.badHolding(env.holdingRoot, "must be an existing folder")
         }
-        for r in rs where isSameOrUnder(hc, r) || isSameOrUnder(r, hc) {
+        // The Apps engine names `Library/Application Support`, which holds the holding folder; there every item is
+        // checked against the holding folder instead (`check`). No root may lie inside the holding folder.
+        for r in rs where isSameOrUnder(r, hc) || (env.scope != .apps && isSameOrUnder(hc, r)) {
             throw RemovalSetupError.badHolding(env.holdingRoot, "overlaps the allowed root \(r)")
         }
         guard !CloudPlaces.containsCloudComponent(hc) else { throw RemovalSetupError.badHolding(env.holdingRoot, "is in a cloud folder") }
@@ -207,20 +222,34 @@ public final class RemovalEngine: @unchecked Sendable {
                                   escaped ? "A symlink leads out of the allowed folders." : "Not inside an allowed folder.",
                                   data: [item.path, canonical])])
         }
+        // The holding folder is never an item, and never inside one.
+        if isSameOrUnder(canonical, holding) || isSameOrUnder(holding, canonical) {
+            return (nil, [Finding("holding", "The holding folder is never removed.", data: [canonical])])
+        }
         // Rule 1: a rule must name the path.
-        guard let rule = env.rules.rule(item.ruleId) else {
-            return (nil, [Finding("noRule", "No rule with this id.", data: [item.ruleId])])
+        var rule: Rule? = nil
+        if env.scope == .apps {
+            guard let place = env.appRules?.place(item.ruleId) else {
+                return (nil, [Finding("noRule", "No app rule with this id.", data: [item.ruleId])])
+            }
+            if let f = appEvidence(place, item: item, canonical: canonical, parent: parent, leaf: leaf) { why.append(f) }
+        } else {
+            guard let r = env.rules.rule(item.ruleId) else {
+                return (nil, [Finding("noRule", "No rule with this id.", data: [item.ruleId])])
+            }
+            if (r.target.kind == .chosenFiles) != (env.scope == .chosenFolders) {
+                return (nil, [Finding("wrongEngine", env.scope == .chosenFolders
+                                      ? "The Files tab removes only files a person chose."
+                                      : "A person's own files are removed only from the Files tab.", data: [item.ruleId])])
+            }
+            if let f = ruleNames(r, canonical: canonical, parent: parent, leaf: leaf) { why.append(f) }
+            if r.target.kind == .chosenFiles, let f = chosenFileCheck(canonical: canonical, root: root) { why.append(f) }
+            rule = r
         }
-        if (rule.target.kind == .chosenFiles) != (env.scope == .chosenFolders) {
-            return (nil, [Finding("wrongEngine", env.scope == .chosenFolders
-                                  ? "The Files tab removes only files a person chose."
-                                  : "A person's own files are removed only from the Files tab.", data: [item.ruleId])])
-        }
-        if let f = ruleNames(rule, canonical: canonical, parent: parent, leaf: leaf) { why.append(f) }
-        if rule.target.kind == .chosenFiles, let f = chosenFileCheck(canonical: canonical, root: root) { why.append(f) }
         // Rule 2: the deny list.
+        let allowance: DenyAllowance = env.scope == .chosenFolders ? .ownFiles : env.scope == .apps ? .apps : .none
         for p in Set([item.path, canonical]) {
-            if let d = env.denyList.denial(for: p, home: home, allowingOwnFiles: env.scope == .chosenFolders) {
+            if let d = env.denyList.denial(for: p, home: home, allowing: allowance) {
                 why.append(Finding("denied", "On the deny list: \(d.reason)", data: [d.pattern])); break
             }
         }
@@ -346,16 +375,20 @@ public final class RemovalEngine: @unchecked Sendable {
         return nil
     }
 
-    func liveCheck(rule: Rule, item: PlanItem, canonical: String) -> [Finding] {
+    func liveCheck(rule: Rule?, item: PlanItem, canonical: String) -> [Finding] {
         guard let live = env.liveState else {
             return [Finding("liveStateUnknown", "Running apps and open files cannot be checked, so nothing is removed.")]
         }
         var why: [Finding] = []
         // The rule's list wins over the plan's copy, so an edited plan cannot drop a requirement.
-        let closes = rule.mustBeClosed + item.mustBeClosed
+        let closes = (rule?.mustBeClosed ?? []) + item.mustBeClosed
         var bundleIds = closes.flatMap(\.bundleIds)
-        if rule.ownerFromFolderName, let b = item.ownerBundleId ?? (item.path as NSString).lastPathComponent.nilIfNotBundleId {
+        if rule?.ownerFromFolderName == true, let b = item.ownerBundleId ?? (item.path as NSString).lastPathComponent.nilIfNotBundleId {
             bundleIds.append(b)
+        }
+        // Apps: the app the item belongs to, and the identifier its evidence names, must not run.
+        if env.scope == .apps {
+            bundleIds += [item.ownerBundleId, item.evidenceId].compactMap { $0 }.filter { $0.nilIfNotBundleId != nil }
         }
         let names = closes.flatMap(\.processNames)
         if !bundleIds.isEmpty || !names.isEmpty {

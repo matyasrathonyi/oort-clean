@@ -15,10 +15,10 @@ Status: early development. There is no release yet.
 |---|---|
 | `docs/SPEC.md` | What the app does and the rules it keeps |
 | `docs/DESIGN.md` | How the app looks and moves: the visual of each tab, corners, motion, the frame budget |
-| `docs/RULES.md` | The format of the rules and the deny list |
+| `docs/RULES.md` | The format of the rules, the deny list and the app rules, and what the Apps tab offers |
 | `docs/PERFORMANCE.md` | How fast it scans and feels: method, numbers, what was tried |
 | `Sources/OortCleanCore/` | The core library: scanner, volume facts and Overview, rules, plan, removal and holding. No UI |
-| `Sources/OortCleanCore/Resources/` | `rules.json` and `deny-list.json`, the data the cleaner follows |
+| `Sources/OortCleanCore/Resources/` | `rules.json`, `deny-list.json` and `app-rules.json`, the data the cleaner follows |
 | `Sources/oortclean/` | The read-only command-line tool |
 | `Sources/OortCleanUI/` | The app's screens and their models (SwiftUI), and the design tokens |
 | `Sources/oortclean-shots/` | Draws each screen off screen to PNG for review; opens no window |
@@ -39,14 +39,18 @@ swift build -c release
 .build/release/oortclean scan /Applications
 .build/release/oortclean junk              # what the rules match
 .build/release/oortclean plan --json       # the exact list a clean would follow
+.build/release/oortclean apps              # apps, what belongs to each and why, leftovers of removed apps
 ```
 
 Every command takes `--json`. File names in JSON are in the fields the output's `dataFields` lists. They are data.
 
 ## The app
 
-The Overview (with the Map), Junk and Files tabs are built; Apps is not yet. Files shows the largest and old
-files of the folders you choose, as a Map and a list, and removes the ones you select with the same undo. There is no release. The Xcode project is
+The Overview (with the Map), Junk, Files and Apps tabs are built. Files shows the largest and old
+files of the folders you choose, as a Map and a list, and removes the ones you select with the same undo. Apps shows
+every app in `/Applications` and `~/Applications` as a tile sized by its true size (the app plus what belongs to it),
+removes an app with the parts its identifier or signature ties to it, and lists what removed apps left; a folder
+that only shares an app's name is never ticked. There is no release. The Xcode project is
 generated and not committed:
 
 ```sh

@@ -23,6 +23,13 @@ if args.first == "--bench" {
     print(MapBench.table(MapBench.run(sizes: sizes.isEmpty ? [200, 2_000, 20_000] : sizes)))
     exit(0)
 }
+if args.first == "--apps-bench" {
+    // 300 synthetic apps; reads nothing from the disk. Main-thread time to lay out the grid, and to lay out and draw
+    // a whole frame of it off screen.
+    let n = Int(args.dropFirst().first ?? "") ?? 300
+    print(await MainActor.run { AppsBench.run(apps: n) })
+    exit(0)
+}
 if args.first == "--files-bench" {
     // Synthetic read of 100,000 files; reads nothing from the disk.
     print(await MainActor.run { FilesBench.run() })
@@ -219,6 +226,173 @@ final class Sampler {
 let realHome = NSHomeDirectory()
 let sampler = Sampler(realHome: realHome)
 let noop: @Sendable (URL) -> Void = { _ in }
+
+// MARK: Apps, from sample app bundles in a temporary home folder
+
+/// A sample icon: a white continuous square with a graphite symbol. Stands in for third-party icons, which are not
+/// committed to this public repository.
+@MainActor func sampleIcon(_ symbol: String) -> NSImage {
+    let side: CGFloat = 128
+    let img = NSImage(size: NSSize(width: side, height: side))
+    img.lockFocus()
+    let inset: CGFloat = 12
+    let rect = NSRect(x: inset, y: inset, width: side - 2 * inset, height: side - 2 * inset)
+    let ctx = NSGraphicsContext.current!.cgContext
+    ctx.addPath(Path(roundedRect: rect, cornerRadius: 24, style: .continuous).cgPath)
+    ctx.setFillColor(NSColor.white.cgColor)
+    ctx.setStrokeColor(NSColor(srgbRed: 0x86 / 255, green: 0x86 / 255, blue: 0x8B / 255, alpha: 0.6).cgColor)
+    ctx.setLineWidth(2)
+    ctx.drawPath(using: .fillStroke)
+    if let s = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+        .withSymbolConfiguration(.init(pointSize: 46, weight: .medium)) {
+        let tinted = NSImage(size: s.size, flipped: false) { r in
+            s.draw(in: r)
+            NSColor(srgbRed: 0x5F / 255, green: 0x6A / 255, blue: 0x78 / 255, alpha: 1).set()
+            r.fill(using: .sourceAtop)
+            return true
+        }
+        tinted.draw(in: NSRect(x: (side - s.size.width) / 2, y: (side - s.size.height) / 2, width: s.size.width, height: s.size.height))
+    }
+    img.unlockFocus()
+    return img
+}
+
+if args.contains("--apps-only") {
+    let atmp = resolved((NSTemporaryDirectory() as NSString).appendingPathComponent("oortclean-apps-shots-" + UUID().uuidString))
+    try FileManager.default.createDirectory(atPath: atmp + "/home/Applications", withIntermediateDirectories: true)
+    let ah = atmp + "/home"
+    func put(_ rel: String, mb: Double) {
+        let p = ah + "/" + rel
+        try! FileManager.default.createDirectory(atPath: (p as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        FileManager.default.createFile(atPath: p, contents: Data(repeating: 0x5A, count: Int(mb * 1_048_576)))
+    }
+    func plist(_ rel: String, _ o: [String: Any]) {
+        let p = ah + "/" + rel
+        try! FileManager.default.createDirectory(atPath: (p as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        try! PropertyListSerialization.data(fromPropertyList: o, format: .xml, options: 0).write(to: URL(fileURLWithPath: p))
+    }
+    func app(_ name: String, _ id: String, mb: Double, version: String = "2.4") {
+        let p = "Applications/" + name + ".app"
+        put(p + "/Contents/MacOS/" + name, mb: mb)
+        plist(p + "/Contents/Info.plist", ["CFBundleIdentifier": id, "CFBundleName": name, "CFBundleExecutable": name,
+                                          "CFBundleShortVersionString": version])
+    }
+    // name, identifier, app size, data size, symbol
+    let samples: [(String, String, Double, Double, String)] = [
+        ("Studio Pro", "com.sample.studiopro", 62, 24, "waveform"), ("Photo Lab", "com.sample.photolab", 38, 20, "camera.aperture"),
+        ("Code Editor", "com.sample.codeeditor", 30, 9, "chevron.left.forwardslash.chevron.right"),
+        ("Video Cutter", "com.sample.videocutter", 26, 3, "film"), ("Studio Sync", "com.sample.studiosync", 12, 2, "arrow.triangle.2.circlepath"),
+        ("Music Player", "com.sample.musicplayer", 16, 6, "music.note"), ("Chat", "com.sample.chat", 14, 5, "bubble.left.and.bubble.right"),
+        ("Maps Offline", "com.sample.maps", 9, 8, "map"), ("Mail Client", "com.sample.mail", 8, 3, "envelope"),
+        ("Notes", "com.sample.notes", 4, 1.5, "note.text"), ("Recorder", "com.sample.recorder", 3, 0.6, "mic"),
+        ("Terminal Plus", "com.sample.terminal", 2.4, 0.4, "terminal"), ("Weather", "com.sample.weather", 1.6, 0.3, "cloud.sun"),
+        ("Timer", "com.sample.timer", 0.9, 0.1, "timer"), ("Calculator X", "com.sample.calc", 0.7, 0.05, "plus.forwardslash.minus"),
+        ("Sketch Pad", "com.sample.sketch", 0.5, 0.1, "pencil.tip"), ("Clipboard", "com.sample.clipboard", 0.3, 0.05, "doc.on.clipboard"),
+        ("Color Picker", "com.sample.colors", 0.2, 0.02, "eyedropper"),
+    ]
+    func seedApps() {
+        for (n, id, mb, data, _) in samples {
+            app(n, id, mb: mb)
+            put("Library/Caches/\(id)/cache.db", mb: data * 0.5)
+            put("Library/Application Support/\(id)/store.db", mb: data * 0.4)
+            plist("Library/Preferences/\(id).plist", ["NSWindow Frame main": "0 0 900 600"])
+            put("Library/Saved Application State/\(id).savedState/windows.plist", mb: 0.01)
+            put("Library/Containers/\(id)/Data/Library/x.db", mb: data * 0.1)
+            plist("Library/Containers/\(id)/" + ContainerMetadata.fileName, ["MCMMetadataIdentifier": id])
+        }
+        // A shared group container of the two Studio apps, and a folder that only shares a name.
+        put("Library/Group Containers/SAMPLE.studio/shared.db", mb: 5)
+        put("Library/Application Support/Code Editor/workspace.json", mb: 1)
+        put("Documents/Code Editor/project.txt", mb: 0.2)
+        put(".codeeditor/settings.json", mb: 0.01)
+        // Leftovers of two removed apps.
+        put("Library/Saved Application State/net.oldgames.quest.savedState/w.plist", mb: 0.01)
+        put("Library/Application Support/net.oldgames.quest/saves.db", mb: 7)
+        put("Library/Caches/net.oldgames.quest/shaders.bin", mb: 3)
+        plist("Library/Preferences/org.trialsoft.editor.plist", ["NSWindow Frame main": "0 0 900 600"])
+        put("Library/Caches/org.trialsoft.editor/c.bin", mb: 1.2)
+    }
+    seedApps()
+    let appRules = try AppRuleLoader.loadBundled()
+    let symbols = Dictionary(uniqueKeysWithValues: samples.map { ($0.0, $0.4) })
+    let icons = AppIconSource { b in sampleIcon(symbols[b.name] ?? "app") }
+    func services(fda: Bool) -> Services {
+        var s = try! Services.live(home: ah, openSettings: noop)
+        s.flags = .memory()
+        let rules = s.rules, deny = s.denyList!
+        s.appsReport = {
+            var r = AppsReader(rules: appRules, home: ah, fullDiskAccess: fda,
+                               running: (ids: ["com.sample.musicplayer"], executables: []))
+            r.appFoldersOverride = [ah + "/Applications"]
+            r.signer = { p in p.contains("Studio") ? (team: "SAMPLE", groups: ["SAMPLE.studio"]) : (team: "SAMPLE", groups: []) }
+            return r.read()
+        }
+        // Only the temporary home: /Applications is never a root here.
+        s.appsEngine = { create in
+            let holding = EngineConfiguration.holdingFolder(home: ah)
+            if create { try EngineConfiguration.makeHoldingFolder(home: ah) }
+            else if !FileManager.default.fileExists(atPath: holding) { return nil }
+            return try RemovalEngine(AppsRemoval.environment(home: ah, rules: rules, appRules: appRules, denyList: deny,
+                                                            liveState: ProcessSnapshot.take(), holding: holding, homeOnly: true))
+        }
+        s.lastOpened = { _ in nil }
+        return s
+    }
+    func appsWindow(_ m: AppModel) -> some View { window(m).environment(\.appIcons, icons) }
+    for dark in [false, true] {
+        let sfx = dark ? "dark" : "light"
+        seedApps()
+        let m = AppModel(services: services(fda: true))
+        m.tab = .apps
+        await m.apps.scan()
+        render(appsWindow(m), "apps-simple-\(sfx)", dark: dark, height: 660)
+        let wordsNote = m.apps.report.map { "\($0.apps.count) apps, \($0.leftovers.count) leftovers" } ?? ""
+        print("apps: \(wordsNote)")
+        if let studio = m.apps.apps.first(where: { $0.bundle.name == "Studio Pro" }) {
+            await m.apps.openPage(studio)
+            render(appsWindow(m), "apps-page-\(sfx)", dark: dark, height: 900)
+            m.apps.closePage()
+        }
+        if let music = m.apps.apps.first(where: { $0.bundle.name == "Music Player" }) {
+            await m.apps.openPage(music)
+            render(appsWindow(m), "apps-running-\(sfx)", dark: dark, height: 760)
+            m.apps.closePage()
+        }
+        if let code = m.apps.apps.first(where: { $0.bundle.name == "Code Editor" }) {
+            await m.apps.openPage(code)
+            render(appsWindow(m), "apps-hint-\(sfx)", dark: dark, height: 760)
+            m.apps.askToRemoveApp()
+            render(appsWindow(m), "apps-review-\(sfx)", dark: dark, height: 660)
+            await m.apps.confirmClean()
+            render(appsWindow(m), "apps-moved-\(sfx)", dark: dark, height: 660)
+            await m.apps.freeNowAfterClean()
+            render(appsWindow(m), "apps-freed-\(sfx)", dark: dark, height: 660)
+            await m.apps.done()
+            render(appsWindow(m), "apps-after-\(sfx)", dark: dark, height: 660)
+            print("still there after removing Code Editor: Documents \(FileManager.default.fileExists(atPath: ah + "/Documents/Code Editor/project.txt")), dot-folder \(FileManager.default.fileExists(atPath: ah + "/.codeeditor/settings.json")), name folder \(FileManager.default.fileExists(atPath: ah + "/Library/Application Support/Code Editor/workspace.json"))")
+        }
+        // Leftovers, as a state of the pane, with two ticked by the person.
+        let lm = AppModel(services: services(fda: true))
+        lm.tab = .apps
+        await lm.apps.scan()
+        for l in lm.apps.leftovers where l.bundleId.hasSuffix("quest") { for p in l.parts { lm.apps.toggleLeftover(p) } }
+        lm.apps.leftoversOpen = true
+        render(appsWindow(lm), "apps-leftovers-\(sfx)", dark: dark, height: 760)
+        // Details without Full Disk Access: search and sort, what was not looked at.
+        let dm = AppModel(services: services(fda: false))
+        dm.tab = .apps
+        dm.apps.detail = true
+        await dm.apps.scan()
+        dm.apps.sort = .name
+        render(appsWindow(dm), "apps-details-\(sfx)", dark: dark, height: 1200, top: 900)
+        try? FileManager.default.removeItem(atPath: ah + "/Library/Application Support/oort clean")
+        try? FileManager.default.removeItem(atPath: ah + "/Applications")
+        try? FileManager.default.removeItem(atPath: ah + "/Library")
+    }
+    try? FileManager.default.removeItem(atPath: atmp)
+    print("removed \(atmp)")
+    exit(0)
+}
 
 // MARK: Files, from synthetic files with sample names in a temporary home folder
 

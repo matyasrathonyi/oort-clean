@@ -13,13 +13,16 @@ public struct PlanItem: Codable, Sendable, Equatable {
     public var privateBytes: Int64?
     /// Apps and tools that must be closed, copied from the rule.
     public var mustBeClosed: [CloseRequirement]
-    /// The app that owns a cache folder, when its name says so.
+    /// The app that owns a cache folder, when its name says so. In the Apps tab: the app the item belongs to.
     public var ownerBundleId: String?
+    /// Apps tab only: the identifier or path the evidence names. The engine checks the evidence again before a move.
+    public var evidenceId: String?
 
     public init(ruleId: String, path: String, identity: ItemIdentity, allocated: Int64, privateBytes: Int64? = nil,
-                mustBeClosed: [CloseRequirement] = [], ownerBundleId: String? = nil) {
+                mustBeClosed: [CloseRequirement] = [], ownerBundleId: String? = nil, evidenceId: String? = nil) {
         self.ruleId = ruleId; self.path = path; self.identity = identity; self.allocated = allocated
         self.privateBytes = privateBytes; self.mustBeClosed = mustBeClosed; self.ownerBundleId = ownerBundleId
+        self.evidenceId = evidenceId
     }
 }
 

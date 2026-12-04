@@ -12,7 +12,7 @@ The app is visual where a picture says more than a list, and only there. Each ta
 | Overview | The Map: a squarified treemap of the disk's used space | Built |
 | Junk | No map. A few tiles, one per group of rules, each with a size bar in the can-go colour to the scale of the largest; "Review" shows every item with its tick and its reason | Built |
 | Files | The same Map, drawn only inside the folders the person chose, with "Keep in oort" beside it (SPEC section 7: the oort offer appears only next to a person's own files) | Built |
-| Apps | An icon grid, each tile sized by the app's true size (the app plus its data), largest first | Proposed |
+| Apps | An icon grid, each tile sized by the app's true size (the app plus its data), largest first; pressing a tile opens the app's page in the pane | Built |
 
 ### The Map
 
@@ -64,6 +64,8 @@ The Map is colourful (the owner, 2026-12-04). The fills come from the oort websi
   the label still reaches 4.5:1 there, darker otherwise.
 - The label colour on every fill and step is white or #1D1D1F, whichever has more contrast, and it is at least 4.5:1.
   `CategoryTests` computes it for every fill and step in light and dark.
+- In Apps every tile is filled with categoryApps, with white labels. The tile's side grows with the square root of
+  the true size, between 64 and 168 pt, so its area follows the size; the icon is the app's own.
 - In Junk the size bars and the rows that leave after a clean use canGo. In the freeing moment the orange blocks
   leave and their space becomes free space.
 - No other colour is added without the owner.
@@ -110,6 +112,9 @@ The Map is colourful (the owner, 2026-12-04). The fills come from the oort websi
   it never meet mid-zoom.
 - Draw order is set by each layer's `zPosition` (level, then blocks that leave under blocks that stay), so a new
   layout adds and removes only the layers that changed.
+- Apps: a removal shows the app's tile above the exact list; when the items move, the tile folds to its centre and
+  fades on a spring with no bounce (280 ms), and the result is a state of the pane. Tiles that come or go when the
+  list is read again grow from or shrink to their centre. With Reduce Motion they fade.
 - Reduce Motion: nothing moves or resizes. The old picture fades out over the new one in 200 ms. Figures change in
   place with a fade, and still end on the exact number.
 
@@ -214,3 +219,10 @@ Files, by default (32 words in the sample render `docs/shots/files-simple-light.
 line, the chosen folders as quiet labels, the Map, "Keep these in oort instead" (quiet) and "Review" (filled), with
 "Details" at the top right. Details holds the largest and old list, the folders with "Choose a folder", Full Disk
 Access and Recently removed. With a selection the filled button becomes "Remove", which shows the exact list first.
+
+Apps, by default (21 words in `docs/shots/apps-simple-light.png`, 24 with leftovers in `apps-simple-dark.png`): the
+figure of every app with what belongs to it, "in 18 apps", one sentence ("Each app is sized with what belongs to it.
+Press one to see its parts."), the filled "Review leftovers" when removed apps left something, a quiet "Details",
+over the grid. The tiles add up to the figure. Details adds search, the order (largest, name, least used), what was
+not looked at with the Full Disk Access offer, Recently removed and "Look again". Pressing an app opens its page in
+the same pane: what it is, each part with its tick, its size and the evidence in a few words, "Back" and "Remove".

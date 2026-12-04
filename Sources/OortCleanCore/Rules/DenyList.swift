@@ -19,6 +19,14 @@ public struct DenyEntry: Codable, Sendable, Equatable {
     /// True for the folders that hold a person's own files. The Files tab's engine, and only it, may remove a file
     /// the person chose inside one (`RemovalScope.chosenFolders`). Every other engine is denied there.
     public var ownFiles: Bool?
+    /// True for the folders apps live in and keep their containers in. The Apps tab's engine, and only it, may
+    /// remove an item inside one, by the evidence its own rules ask for (`RemovalScope.apps`).
+    public var apps: Bool?
+}
+
+/// Which marked entries let a path inside them through, for one engine.
+public enum DenyAllowance: Sendable {
+    case none, ownFiles, apps
 }
 
 public enum DenyLoadError: Error, CustomStringConvertible, Equatable {
@@ -77,6 +85,12 @@ public struct DenyList: Codable, Sendable, Equatable {
             }
             guard ok else { throw DenyLoadError.invalid("pattern \(e.pattern) is not a plain path") }
             guard !e.reason.trimmingCharacters(in: .whitespaces).isEmpty else { throw DenyLoadError.invalid("\(e.pattern) has no reason") }
+            if e.apps == true {
+                // Only the app folder and the two container folders, named exactly.
+                let ok = (e.scope == .absolute && e.pattern == "/Applications")
+                    || (e.scope == .home && ["Library/Containers", "Library/Group Containers"].contains(e.pattern))
+                guard ok, e.ownFiles != true else { throw DenyLoadError.invalid("\(e.pattern) cannot be marked for apps") }
+            }
             if e.ownFiles == true {
                 // Only a plain folder of the home folder can hold a person's own files; never a cloud folder.
                 guard e.scope == .home, !e.pattern.contains("/"), !e.pattern.contains("*"), !e.pattern.contains("?"), !e.pattern.contains("["),
@@ -96,6 +110,12 @@ public struct DenyList: Codable, Sendable, Equatable {
     /// With `allowingOwnFiles`, entries marked `ownFiles` do not deny a path inside them. They still deny their
     /// own folder and every folder above it.
     public func denial(for path: String, home: String, allowingOwnFiles: Bool = false) -> DenyEntry? {
+        denial(for: path, home: home, allowing: allowingOwnFiles ? .ownFiles : .none)
+    }
+
+    /// With `.apps`, entries marked `apps` do not deny a path inside them. They still deny their own folder and every
+    /// folder above it.
+    public func denial(for path: String, home: String, allowing: DenyAllowance) -> DenyEntry? {
         var forms = [path]
         if let r = resolvedPath(path), r != path { forms.append(r) }
         var homes = [home]
@@ -105,11 +125,14 @@ public struct DenyList: Codable, Sendable, Equatable {
             for p in forms {
                 switch e.scope {
                 case .absolute:
-                    if Self.overlaps(Array(p.split(separator: "/").map(String.init)), pat) { return e }
+                    let comps = Array(p.split(separator: "/").map(String.init))
+                    if allowing == .apps && e.apps == true && comps.count > pat.count { continue }
+                    if Self.overlaps(comps, pat) { return e }
                 case .home:
                     for h in homes where isSameOrUnder(p, h) {
                         let rel = p == h ? [] : String(p.dropFirst(h == "/" ? 1 : h.count + 1)).split(separator: "/").map(String.init)
-                        if allowingOwnFiles && e.ownFiles == true && rel.count > pat.count { continue }
+                        if allowing == .ownFiles && e.ownFiles == true && rel.count > pat.count { continue }
+                        if allowing == .apps && e.apps == true && rel.count > pat.count { continue }
                         if Self.overlaps(rel, pat) { return e }
                     }
                 }

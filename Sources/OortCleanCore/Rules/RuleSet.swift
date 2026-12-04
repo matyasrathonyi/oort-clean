@@ -138,6 +138,8 @@ public enum RuleLoader {
         for r in s.rules {
             guard r.id.range(of: "^[a-z0-9]+(-[a-z0-9]+)*$", options: .regularExpression) != nil else { throw bad("rule id \(r.id)") }
             guard ids.insert(r.id).inserted else { throw bad("duplicate rule id \(r.id)") }
+            // "app-" belongs to the Apps tab's rules (`app-rules.json`), so a held clean's tab is known by its ids.
+            guard !r.id.hasPrefix("app-") else { throw bad("rule id \(r.id) starts with app-") }
             for (field, v) in [("title", r.title), ("what", r.what), ("whyItRebuilds", r.whyItRebuilds), ("group", r.group)] where v.trimmingCharacters(in: .whitespaces).isEmpty {
                 throw bad("\(r.id): \(field) is empty")
             }
@@ -225,7 +227,7 @@ enum StrictKeys {
         "ArtifactKind": ["folderName", "markers"],
         "RuleAction": ["kind", "executableCandidates", "arguments"],
         "DenyList": ["schemaVersion", "listVersion", "entries"],
-        "DenyEntry": ["pattern", "scope", "reason", "ownFiles"],
+        "DenyEntry": ["pattern", "scope", "reason", "ownFiles", "apps"],
     ]
 
     static func check(_ obj: Any, _ type: Any.Type) throws {

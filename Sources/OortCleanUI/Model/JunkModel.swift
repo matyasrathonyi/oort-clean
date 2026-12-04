@@ -27,11 +27,24 @@ extension HeldClean {
     /// The rule of a person's own files, removed from the Files tab.
     static let ownFilesRule = "own-files"
 
+    /// Which tab a clean belongs to, by the rules of its items: the Files tab's own files, the Apps tab's app rules
+    /// (every id starts with "app-"), or Junk.
+    enum Kind { case junk, files, apps }
+
+    static func kind(_ r: Receipt) -> Kind {
+        if r.entries.contains(where: { $0.ruleId == ownFilesRule }) { return .files }
+        if r.entries.contains(where: { $0.ruleId.hasPrefix("app-") }) { return .apps }
+        return .junk
+    }
+
     /// The cleans held in an engine's holding folder: Junk's, or the Files tab's.
-    static func read(_ e: RemovalEngine, ownFiles: Bool) -> [HeldClean] {
+    static func read(_ e: RemovalEngine, ownFiles: Bool) -> [HeldClean] { read(e, kind: ownFiles ? .files : .junk) }
+
+    /// The cleans of one tab held in an engine's holding folder.
+    static func read(_ e: RemovalEngine, kind: Kind) -> [HeldClean] {
         e.cleanFolders().compactMap { f -> HeldClean? in
             guard let r = try? e.receipt(cleanFolder: f), !r.freed else { return nil }
-            guard r.entries.contains(where: { $0.ruleId == ownFilesRule }) == ownFiles else { return nil }
+            guard Self.kind(r) == kind else { return nil }
             let entries = r.entries.filter { !$0.putBack }.map {
                 HeldClean.Entry(heldName: $0.heldName, ruleId: $0.ruleId, originalPath: $0.originalPath, allocated: $0.allocated)
             }
@@ -160,7 +173,9 @@ public final class JunkModel {
     public func apply(_ r: JunkReport, privateSizes: [String: Int64?]) {
         report = r
         privateBytes = privateSizes.compactMapValues { $0 }
-        ticked = Set(r.groups.flatMap { $0.items.filter(\.ticked).map(Self.key) })
+        // An item that frees nothing (an empty cache folder, or one whose blocks are all shared) is never ticked:
+        // ticking it changes no figure, and the group's box would show a partial tick next to "Zero KB chosen".
+        ticked = Set(r.groups.flatMap { $0.items.filter { $0.ticked && canTick($0) }.map(Self.key) })
         tickedCommands = Set(r.groups.compactMap { $0.command?.ticked == true ? $0.ruleId : nil })
         phase = .ready
     }
@@ -188,11 +203,12 @@ public final class JunkModel {
 
     public func isTicked(_ i: JunkItem) -> Bool { ticked.contains(Self.key(i)) }
 
-    public func canTick(_ i: JunkItem) -> Bool { i.blockers.isEmpty }
+    public func canTick(_ i: JunkItem) -> Bool { i.blockers.isEmpty && frees(i) > 0 }
 
     /// Why an item cannot be ticked, or why it is not ticked by default. Nil when nothing holds it back.
     public func reason(_ i: JunkItem) -> String? {
         if let b = i.blockers.first { return Self.text(b) }
+        if frees(i) <= 0 { return "Frees no space" }
         if let c = i.cautions.first { return Self.text(c) }
         return nil
     }
