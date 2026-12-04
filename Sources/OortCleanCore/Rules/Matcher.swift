@@ -57,6 +57,11 @@ public struct JunkGroup: Codable, Sendable, Equatable {
     public var tickedAllocated: Int64
     /// Places the rule looks in that could not be read, as data.
     public var refused: [String]
+    /// What the rule matched that is on the person's keep or skip list, or holds an entry of it. Never offered.
+    /// As data. Nil when none.
+    public var keptByYou: [String]? = nil
+    /// Places the rule looks in that the person asked never to read (their skip list). As data. Nil when none.
+    public var notLookedAt: [String]? = nil
 }
 
 public struct JunkReport: Codable, Sendable {
@@ -86,6 +91,9 @@ public struct Matcher: Sendable {
     public var avoid: [String] = []
     /// Passed to every scan the rules make (`ScanOptions.enterLibraries`).
     public var enterLibraries = false
+    /// The person's keep and skip lists (SPEC section 3, rule 11). What they keep is not offered; what they skip is
+    /// not read; what they took off a list is not ticked by itself.
+    public var personal = PersonalLists()
 
     public init(rules: RuleSet, denyList: DenyList, home: String, liveState: LiveStateChecking?, runner: CommandRunner,
                 now: Date = Date(), only: Set<String>? = nil) {
@@ -131,6 +139,26 @@ public struct Matcher: Sendable {
                 items[i].blockers.append(Finding("keptNewest", "One of the \(r.keepNewest) newest, kept."))
             }
         }
+        // The person's keep list: never offered, whatever the rule says.
+        var kept: [String] = []
+        items.removeAll { i in
+            guard personal.protecting(i.path) != nil else { return false }
+            kept.append(i.path)
+            return true
+        }
+        for i in items.indices where personal.isReleased(items[i].path) {
+            items[i].cautions.append(Finding("releasedByYou", "You took this off your keep list. It is not ticked until you tick it."))
+        }
+        if command != nil, let f = keptCommandBlocker(r) {
+            command?.blockers.append(f)
+            command?.ticked = false
+        }
+        var notLookedAt: [String] = []
+        refused.removeAll { p in
+            guard personal.isSkipped(p) else { return false }
+            notLookedAt.append(p)
+            return true
+        }
         for i in items.indices {
             items[i].ticked = r.tickedByDefault && items[i].blockers.isEmpty && items[i].cautions.isEmpty
         }
@@ -139,7 +167,8 @@ public struct Matcher: Sendable {
         let tickedAlloc = items.filter(\.ticked).reduce(Int64(0)) { $0 + $1.allocated }
         return JunkGroup(ruleId: r.id, group: r.group, title: r.title, what: r.what, whyItRebuilds: r.whyItRebuilds,
                          mustBeClosed: r.mustBeClosed.map(\.name), tickedByDefault: r.tickedByDefault, items: items,
-                         command: command, allocated: alloc, tickedAllocated: tickedAlloc, refused: refused)
+                         command: command, allocated: alloc, tickedAllocated: tickedAlloc, refused: refused,
+                         keptByYou: kept.isEmpty ? nil : kept.sorted(), notLookedAt: notLookedAt.isEmpty ? nil : notLookedAt)
     }
 
     // MARK: targets
@@ -150,11 +179,22 @@ public struct Matcher: Sendable {
     /// `Library/Caches` once entered the caches of Music and TV, and macOS asked for the media library.
     func scanOptions(keepIndex: Bool = true) -> ScanOptions {
         var o = ScanOptions()
-        o.threads = threads; o.keepIndex = keepIndex; o.avoid = avoid; o.enterLibraries = enterLibraries
+        o.threads = threads; o.keepIndex = keepIndex; o.avoid = avoid + personal.skip; o.enterLibraries = enterLibraries
         return o
     }
 
-    func isAvoided(_ path: String) -> Bool { avoid.contains { isSameOrUnder(path, $0) } }
+    func isAvoided(_ path: String) -> Bool { avoid.contains { isSameOrUnder(path, $0) } || personal.isSkipped(path) }
+
+    /// An owner's command works on its folders as a whole, so it is refused when one of them holds, or lies inside,
+    /// something the person keeps.
+    func keptCommandBlocker(_ r: Rule) -> Finding? {
+        for f in (r.target.sizeFrom ?? []).map(homePath) {
+            if let e = personal.protecting(f) {
+                return Finding("keptByYou", "Its folder holds something on your keep list.", data: [e])
+            }
+        }
+        return nil
+    }
 
     /// Lists a folder's direct entries without following symlinks. Nil when it cannot be read.
     func listNames(_ dir: String, _ refused: inout [String]) -> [String]? {

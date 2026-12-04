@@ -513,8 +513,8 @@ public final class FilesModel: CleanFlow {
         offer = nil
         // The review's Map shows every file that goes: the whole of the chosen folders, not the block it was inside.
         map.zoom(to: FilesMap.rootID)
-        step = .confirming(CleanPlan(rulesVersion: services.rules.rulesVersion, denyListVersion: services.denyList?.listVersion ?? "",
-                                     home: home, items: items, commands: []))
+        step = .confirming(services.keeping(CleanPlan(rulesVersion: services.rules.rulesVersion, denyListVersion: services.denyList?.listVersion ?? "",
+                                                      home: home, items: items, commands: [])))
     }
 
     public func cancel() { step = .none }

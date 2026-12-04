@@ -229,6 +229,8 @@ public final class JunkModel {
         case "ownerUnknown": return "Its app is not known"
         case "partlyUnread": return "Part of it cannot be read"
         case "liveStateUnknown": return "Cannot tell if it is in use"
+        case "keptByYou": return "On your keep list"
+        case "releasedByYou": return "You took it off your keep list"
         default: return f.message.hasSuffix(".") ? String(f.message.dropLast()) : f.message
         }
     }
@@ -303,7 +305,7 @@ public final class JunkModel {
                 r.groups[gi].command!.ticked = r.groups[gi].command!.blockers.isEmpty && tickedCommands.contains(r.groups[gi].ruleId)
             }
         }
-        var p = CleanPlan.fromReport(r, rules: services.rules)
+        var p = services.keeping(CleanPlan.fromReport(r, rules: services.rules))
         for i in p.items.indices { p.items[i].privateBytes = privateBytes[p.items[i].path] }
         return p
     }

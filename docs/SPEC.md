@@ -152,6 +152,16 @@ Each group is a rule (section 3). Version 1 holds only groups that rebuild by th
 9. Never run as root. No helper daemon, no login item, no menu bar item by default. An administrator's approval is
    asked per action, only where macOS requires it.
 10. Dry run is the default everywhere outside the app's own Clean button.
+11. A person's own lists (decided 2026-12-05 by the builder, from research that people want to name what a cleaner
+    must never touch, for example `~/.ssh`). In Settings a person adds files and folders to a keep list and folders
+    to a skip list, through the open panel, and removes them with a button. Nothing under a keep entry, nor a folder
+    that holds one, is offered, ticked or removed: Junk does not list it, the Apps tab shows it unticked and not
+    removable, every tab's plan leaves it out, and the removal engine refuses it again, whatever rule, tab or
+    agent's proposal put it in a plan. An owner's command whose folder overlaps an entry does not run. No scan enters
+    a skip folder; its size is shown as not looked at, never guessed, and it is kept too. If the lists cannot be
+    read, nothing is removed and no scan of the home folder runs. Taking an entry off a list ticks nothing: what lies
+    under it comes back unticked until the person ticks it. The lists are in the app's own preferences;
+    `oortclean keep list` shows them and the command-line tool cannot change them (`docs/RULES.md`).
 
 ## 4. Numbers
 
@@ -168,7 +178,8 @@ Each group is a rule (section 3). Version 1 holds only groups that rebuild by th
 
 - A command-line tool, `oortclean`, with JSON output: overview, scan, the plan a clean would follow, the apps
   with what belongs to each and the leftovers of removed apps, and the duplicates in given folders. It cannot remove
-  anything.
+  anything. It honours the person's keep and skip lists (section 3, rule 11), lists them with
+  `oortclean keep list`, and cannot change them.
 - Later, an MCP server run by the app. An agent may read and may propose a clean. Only a person, in the app's own
   window, can run one. No setting turns that off.
 - File and folder names given to an agent are data. They are passed in fields marked as such, never as free text.

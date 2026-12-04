@@ -127,6 +127,26 @@ another store or an app installed elsewhere is not listed:
 Leftovers are never ticked by default. Their parts are found in the places marked `forLeftovers`, by the same exact
 names and container records.
 
+## A person's own lists
+
+SPEC section 3, rule 11. Not data in this repository: each person's own, in the app's preferences (the domain
+`com.oortdrive.clean`, key `OortCleanPersonalLists`, written only by the app's Settings). The value is JSON:
+`schemaVersion` (1), `keep`, `skip` and `released`, each a list of absolute paths. `PersonalLists.decode` refuses a
+value that does not parse, has an unknown key, another schema version, or an entry that is not a plain absolute
+path or is `/`; then nothing is removed.
+
+| List | What it means |
+|---|---|
+| `keep` | A file or folder. Never offered, never ticked, never removed, nor anything inside it, nor a folder that holds it. |
+| `skip` | A folder no scan enters. Shown as not looked at. Kept too. |
+| `released` | Entries the person took off `keep` or `skip`. What lies under one is offered unticked until the person ticks it. Adding the entry again drops it from here. |
+
+Where it is enforced: `Matcher` (Junk: a kept item is not listed and is named in the group's `keptByYou`; a skipped
+place is not read and is named in `notLookedAt`), `AppsReader` (a kept part is shown, not removable, not ticked),
+`CleanPlan.keeping` (every tab's plan, and `oortclean plan`), `RemovalEngine` (every scope, read again at the start
+of each run), and the scans (`ScanOptions.avoid`, `FilesScanOptions.avoid`, the Apps sizes). An entry is compared as
+written and as resolved, so a symlink does not hide it.
+
 ## Changing a rule
 
 Change `rulesVersion` or `listVersion` (the app rules have their own `rulesVersion`). Say in the pull request why the items rebuild, what was checked, and what

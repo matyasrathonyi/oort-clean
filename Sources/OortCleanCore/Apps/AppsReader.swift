@@ -96,6 +96,9 @@ public struct AppsReader: Sendable {
     public var signer: AppBundleReader.Signer = { AppBundleReader.signing($0) }
     /// Folders to list instead of the rules' app folders. Tests only.
     public var appFoldersOverride: [String]? = nil
+    /// The person's keep and skip lists (SPEC section 3, rule 11): a part they keep is shown and never removable;
+    /// a place they skip is not read.
+    public var personal = PersonalLists()
 
     /// What macOS asks when an app moves another app, in plain words.
     public static let appManagementNote = "macOS protects apps from other apps. To remove it here, allow oort clean under App Management in Privacy & Security settings, or remove it in Finder."
@@ -109,6 +112,7 @@ public struct AppsReader: Sendable {
     func looks(_ p: AppPlace) -> Bool {
         if p.needsFullDiskAccess && !fullDiskAccess { return false }
         guard let b = p.base else { return true }
+        if personal.isSkipped(home + "/" + b) { return false }
         // Without Full Disk Access, no place macOS guards is opened (SPEC section 8).
         return fullDiskAccess || !ProtectedPlaces.isProtected(home + "/" + b, home: home)
     }
@@ -146,15 +150,29 @@ public struct AppsReader: Sendable {
         var groupUsers: [String: [String]] = [:]
         for a in bundles { for g in a.groupIds { groupUsers[g, default: []].append(a.name) } }
         var apps: [AppEntry] = []
-        var sizer = Sizer(avoid: ProtectedPlaces.toAvoid(home: home, fullDiskAccess: fullDiskAccess))
+        var sizer = Sizer(avoid: ProtectedPlaces.toAvoid(home: home, fullDiskAccess: fullDiskAccess) + personal.skip)
         for a in bundles {
             apps.append(entry(a, containers: containers, groupContainers: groupContainers, groupUsers: groupUsers,
                               agents: agents, byHost: byHost, sizer: &sizer))
         }
         apps.sort { $0.trueSize > $1.trueSize }
-        let left = leftovers(installed: bundles, containers: containers, byHost: byHost, sizer: &sizer)
+        var left = leftovers(installed: bundles, containers: containers, byHost: byHost, sizer: &sizer)
+        for i in apps.indices { apps[i].parts = apps[i].parts.map(applyPersonal) }
+        for i in left.indices { left[i].parts = left[i].parts.map(applyPersonal) }
         return AppsReport(rulesVersion: rules.rulesVersion, home: home, apps: apps, leftovers: left, unseen: unseen,
                           fullDiskAccess: fullDiskAccess, seconds: Date().timeIntervalSince(t0))
+    }
+
+    /// A part on the keep or skip list, inside one or holding one is never removable and never ticked. A part
+    /// under an entry the person took off a list is not ticked by itself.
+    func applyPersonal(_ part: AppPart) -> AppPart {
+        var p = part
+        if personal.protecting(p.path) != nil {
+            p.removable = false; p.tickedByDefault = false; p.note = "On your keep list."
+        } else if personal.isReleased(p.path) {
+            p.tickedByDefault = false
+        }
+        return p
     }
 
     func children(_ dir: String) -> [String] {

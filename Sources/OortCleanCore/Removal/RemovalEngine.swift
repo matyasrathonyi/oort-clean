@@ -43,6 +43,9 @@ public struct RemovalEnvironment: Sendable {
     public var scope: RemovalScope = .rules
     /// The app rules. Needed, and used, only by an engine with the `apps` scope.
     public var appRules: AppRuleSet?
+    /// The person's keep and skip lists, read again at the start of every run (SPEC section 3, rule 11). The app's
+    /// own preferences unless a test names another store. If they cannot be read, nothing is removed.
+    public var personal: PersonalListsStore = .preferences()
 
     /// The device of a path from lstat.
     public static let realDevice: @Sendable (String) -> Int32? = { path in
@@ -440,9 +443,11 @@ public final class RemovalEngine: @unchecked Sendable {
         var receipt: Receipt? = nil
         var cleanDir: String? = nil
         let planPaths = Set(plan.items.flatMap { [$0.path, resolvedPath($0.path) ?? $0.path] })
+        let lists = Result { try env.personal.load() }
         for item in plan.items {
             var (checked, why) = check(item)
             if let k = item.keeps, let f = keptCopyCheck(item, keeps: k, planPaths: planPaths) { why.append(f) }
+            if let f = keptCheck(item.path, canonical: checked?.canonical, lists: lists) { why.append(f) }
             guard let c = checked, why.isEmpty else {
                 report.items.append(ItemOutcome(ruleId: item.ruleId, path: item.path, status: .skipped, reasons: why, allocated: item.allocated))
                 continue
@@ -481,7 +486,14 @@ public final class RemovalEngine: @unchecked Sendable {
                                                 reasons: [f], allocated: item.allocated))
             }
         }
-        for cmd in plan.commands { report.commands.append(runCommand(cmd, mode: mode)) }
+        for cmd in plan.commands {
+            if let f = keptCommandCheck(cmd, lists: lists) {
+                report.commands.append(CommandOutcome(ruleId: cmd.ruleId, executable: cmd.executable, arguments: cmd.arguments,
+                                                      status: .skipped, reasons: [f], exitStatus: nil))
+                continue
+            }
+            report.commands.append(runCommand(cmd, mode: mode))
+        }
         report.availableAfter = availableBytes(holding)
         return report
     }
@@ -535,6 +547,29 @@ public final class RemovalEngine: @unchecked Sendable {
             return .failure(Finding("changed", "It was replaced during the move and was put back."))
         }
         return .success(pst)
+    }
+
+    /// Rule 11: nothing on the person's keep or skip list, inside an entry, or holding one, is removed, whatever
+    /// rule, tab or proposal put it in the plan. Lists that cannot be read refuse everything.
+    func keptCheck(_ path: String, canonical: String?, lists: Result<PersonalLists, Error>) -> Finding? {
+        switch lists {
+        case .failure(let e):
+            return Finding("personalListsUnreadable", "\(e)")
+        case .success(let l):
+            for p in Set([path, canonical ?? path]) {
+                if let e = l.protecting(p) { return Finding("keptByYou", "On your keep list, or holds something on it.", data: [e]) }
+            }
+            return nil
+        }
+    }
+
+    /// An owner's command works on its folders as a whole: refused when one of them overlaps a kept or skipped
+    /// entry, and when the lists cannot be read.
+    func keptCommandCheck(_ cmd: PlanCommand, lists: Result<PersonalLists, Error>) -> Finding? {
+        let folders = (env.rules.rule(cmd.ruleId)?.target.sizeFrom ?? []).map { home + "/" + $0 }
+        if case .failure(let e) = lists { return Finding("personalListsUnreadable", "\(e)") }
+        for f in folders { if let x = keptCheck(f, canonical: resolvedPath(f), lists: lists) { return x } }
+        return nil
     }
 
     func runCommand(_ cmd: PlanCommand, mode: RemovalMode) -> CommandOutcome {
