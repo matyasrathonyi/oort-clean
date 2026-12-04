@@ -26,5 +26,11 @@ python3 Benchmarks/speed/ab.py --target synth --tree PATH before=/path/to/old/oo
 python3 Benchmarks/speed/ab.py --target overview t4=.build/release/oortclean t6=.build/release/oortclean:THREADS=6
 ```
 
+`h2h.py` does the same for whole commands, for example `oortclean scan` against dua:
+
+```sh
+python3 Benchmarks/speed/h2h.py --rounds 7 "dua=dua --format bytes PATH" "oortclean=.build/release/oortclean scan PATH --top 3"
+```
+
 The generated tree (1,000,000 files in 10,000 folders, 1,000 hard links, 100 clones, 3 GB) comes from
 `Benchmarks/scan-bench`: `swift build -c release && .build/release/scanbench synth PATH 1000000`.

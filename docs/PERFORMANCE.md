@@ -72,7 +72,7 @@ command-line tool, not the app.
 | Buffer of 32 KB, 64 KB, 256 KB or 1 MB instead of 128 KB | No change beyond noise on the generated tree (99.5 to 105 %) [M] |
 | Fewer attributes per entry | A bare C probe over the same folder list took the same time with 3 attributes (name, error, type) as with the scanner's 13: 1.17 against 1.10 s on 4 threads. The cost is per entry inside the kernel, not per attribute [M] |
 | Opening folders relative to the parent (`openat`) | Not built. Opening every folder by full path costs 0.06 to 0.10 s of 1.1 s on the generated tree (open and close only, same probe), so the most it could save is about 5 % [M] |
-| Threads | 4 stays best. On the generated tree: 2 threads 1.65 s, 3 1.27 s, 4 1.10 s, 6 1.06 s, 8 1.18 s, 12 1.11 s; kernel time grows with every thread (4.3 s at 4, 12.7 s at 12). On home and the whole volume 6 threads tied with 4 and used 1.3 to 1.5 times the kernel time; 3 threads were 6 to 34 % slower [M] |
+| Threads | Replaced: see "Speed and memory, round 2" below, where 6 threads (one per fastest core) beat 4 on every tree. The first measurement: 4 stays best. On the generated tree: 2 threads 1.65 s, 3 1.27 s, 4 1.10 s, 6 1.06 s, 8 1.18 s, 12 1.11 s; kernel time grows with every thread (4.3 s at 4, 12.7 s at 12). On home and the whole volume 6 threads tied with 4 and used 1.3 to 1.5 times the kernel time; 3 threads were 6 to 34 % slower [M] |
 | Quality of service | Worker threads at user-initiated: no change against the default. At utility the walk took 1.9 times as long, so the workers now ask for user-initiated explicitly [M] |
 | Kernel lock contention | Not found without root. The walk does not churn vnodes (about 20 recycled for a million entries, `kern.num_recycledvnodes`), so the shared cost is inside APFS. dumac's author reports about 1.5 % of time in inode locking [M], [C] |
 | Work stealing, struct-of-arrays, fewer allocations | The scanner spends 0.02 to 0.1 s of user time on a million entries; everything else is kernel time. There is nothing left in user space to win [M] |
@@ -106,6 +106,136 @@ run, cold and warm took about the same (generated tree: before 2.72 to 3.61 s co
 volume: before 3.81 to 4.18 s, after 3.09 to 3.78 s; 3 runs each). The guest's disk is a file on the host, and the
 host keeps it in its own cache, so this is not a true cold read either. A launch from a saved index right after
 `purge` in the guest showed the saved Overview in 134 to 174 ms and the fresh one in 373 to 445 ms [M].
+
+## Speed and memory, round 2 (measured 2026-12-04, night)
+
+Goal: `oortclean scan` at or under dua's wall time on the same tree, and a scan's peak memory cut clearly, with the
+same results.
+
+### Result
+
+- The scanner now runs one thread per core of the fastest kind (`hw.perflevel0.physicalcpu`), at least 4 and at
+  most 8: 6 on the M5 Pro. 6 threads walked 6 to 17 % faster than 4 in the in-process sweep; 7 and 8 were slower
+  than 6, and 8 was slower than 4.
+- A scan's peak memory on a tree with many hard links went from about 41 MB to about 20 MB. The records of hard
+  links and clones are 40 bytes instead of 72, they are kept in chunks of 1,024 so growing never leaves freed
+  copies behind, and the totals group them by sorting 4-byte positions instead of building a dictionary.
+- Results are the same: totals and refused paths were equal, field by field, between the old and the new binary on
+  the generated trees, `/Applications`, `/usr`, `/opt/homebrew`, `/System/Library/Frameworks` and
+  `~/Library/Developer` (`ScanSpeedTests` checks the rules on a temporary tree, see below).
+- `VolumeObjectCounts.read(mountPoint:)` gives the volume's own count of objects, files and folders at once
+  (getattrlist(2), `ATTR_VOL_OBJCOUNT`, `FILECOUNT`, `DIRCOUNT`), so a whole-volume scan can show "N of M". Not
+  used by the app yet.
+
+### Method
+
+- The same MacBook Pro M5 Pro as above, release builds, warm cache. Other builders' builds and a virtual machine
+  guest ran at the same time; the 1-minute load average is given with each table.
+- dua 3.1.1, the project's own release binary for `aarch64-apple-darwin`, run from a temporary folder and deleted
+  after. No Rust toolchain was installed. dua uses 8 threads on macOS by default (`DEFAULT_THREADS` in its
+  `src/options.rs`) [C].
+- Head-to-head runs: whole commands under `/usr/bin/time -l`, the variants interleaved and their order reversed
+  every round, 7 rounds unless said (`Benchmarks/speed/h2h.py`). Wall time is the median, then the range. "Peak" is
+  the process's peak physical footprint.
+- Trees, made in a temporary folder and deleted after:
+  - "Package tree": shaped like a developer's home folder, 912,906 entries in 74,421 folders: four projects with
+    `node_modules`-like trees, one of them made of hard links into a package store (160,862 hard-link entries to
+    80,431 inodes), twenty source trees with git objects, deep document folders, 50,000 small images, 30 media files
+    of 8 to 192 MB and 120 clones of them, 30 of which are partly rewritten.
+  - "Generated tree": 1,000,000 files in 10,000 folders from `Benchmarks/scan-bench` (`scanbench synth`), 1,012,214
+    entries with 1,000 hard links and 100 clones.
+  - `/Applications` (421,168 entries) and `/usr` (23,042 entries), read only.
+- Cold cache was not measured: it needs `sudo purge`.
+
+### Before and after, against dua
+
+"Before" is `main` at cfe0916, "after" is this change. Wall time, kernel CPU time, peak footprint.
+
+| Tree | dua 3.1.1 | Before (4 threads) | After (6 threads) | Load |
+|---|---|---|---|---|
+| Package tree | 1.40 s (1.38 to 1.43), 10.2 s kernel, 13.4 MB | 1.40 s (1.39 to 1.45), 5.3 s, 41.2 MB | 1.30 s (1.25 to 1.87), 7.2 s, 19.6 MB | 5.7 to 6.9 |
+| Package tree, 11 rounds | 1.40 s (1.38 to 1.46), 13.2 MB | 1.41 s (1.38 to 1.47), 41.2 MB | 1.27 s (1.26 to 1.42), 19.7 MB | 8.0 to 8.5 |
+| Generated tree | 1.30 s (1.30 to 1.45), 9.9 s, 5.0 MB | 1.16 s (1.15 to 1.26), 4.5 s, 5.1 MB | 1.10 s (1.10 to 1.23), 6.4 s, 5.0 MB | 6.8 to 7.5 |
+| `/Applications` | 0.57 s (0.56 to 0.63), 4.2 s, 10.9 MB | 0.69 s (0.68 to 0.73), 2.6 s, 12.6 MB | 0.59 s (0.57 to 0.71), 3.3 s, 11.4 MB | 7.4 to 8.1 |
+| `/Applications`, again | 0.57 s (0.56 to 0.58), 11.0 MB | | 0.57 s (0.56 to 0.62), 11.4 MB | 7.0 to 7.6 |
+| `/usr` | 0.04 s, 4.1 MB | 0.06 s, 5.0 MB | 0.06 s, 4.5 MB | 8.0 |
+
+The scan is now faster than dua on both large trees and ties it on `/Applications`, with half dua's kernel time or
+less. dua stays ahead on `/usr` by 0.02 s; why is below ("Fewer extended attributes"). dua still uses less memory on
+the package tree (13.4 against 19.6 MB): it does not keep a per-folder index.
+
+The whole volume as the Overview reads it, 3.2 million entries here (the temporary trees included), `ab.py
+--target overview`, 3 runs after a warm-up: before 8.75 s (7.45 to 9.14), after 6.17 s (5.59 to 6.32), load 5.5 to
+6.5. One `oortclean overview` each: before 8.92 s and 81.2 MB peak, after 6.85 s and 46.6 MB peak.
+
+### Threads
+
+`ab.py`, in-process runs, 3 rounds of 3, median (range). The fastest kind of core on the M5 Pro has 6 cores.
+
+| Threads | Package tree (load 5.3 to 12.7) | Generated tree (load 9.4 to 12.4) | `/Applications` (load 5.4 to 6.4) |
+|---|---|---|---|
+| 4 | 1.398 s (1.316 to 2.028) | 1.208 s (1.146 to 1.422) | 0.638 s (0.635 to 0.644) |
+| 5 | 1.257 s | 1.156 s | 0.572 s |
+| 6 | 1.200 s (1.152 to 1.457) | 1.136 s (1.089 to 1.948) | 0.530 s (0.522 to 0.548) |
+| 7 | 1.339 s | 1.247 s | 0.610 s |
+| 8 | 1.557 s | 1.421 s | 0.629 s |
+| 18 | 1.328 s | 1.144 s | not run (10: 0.603 s) |
+
+Kernel time grows with every thread (package tree: 5.3 s at 4, 6.9 s at 6, 10.3 s at 8, 18.1 s at 18). The walk is
+bound by locks in the kernel; the drop after 6 fits threads that land on the slower cores holding those locks
+longer [I]. Under heavy load (load 10 to 13, an earlier sweep) more threads won on the package tree: 4 threads
+2.60 s, 6 2.19 s, 8 1.91 s, 12 1.81 s, 18 1.50 s, because they take a larger share of a busy machine. The default
+stays at the fastest cores: on a quiet Mac it is the fastest, and it does not crowd out the user's own work. The
+bounds 4 and 8 are not measured on other Macs: 4 is what the scanner used before, 8 is dua's choice.
+
+### Memory
+
+Where the package tree's 41 MB went before (`heap` and `vmmap --summary` paused after the walk, and the footprint
+read between the steps of the scan):
+
+| Part | Before | After |
+|---|---|---|
+| After the walk | 31.0 MB | 14.8 to 16.4 MB |
+| Records of hard links and clones | 161,012 records of 72 bytes in an array with room for 174,762: 12.6 MB | 160,897 records of 40 bytes in chunks: about 6.4 MB; the 115 large files in their own list |
+| Freed copies the array left while it doubled ("Malloc Large (empty)", dirty) | 9.2 MB | none |
+| The totals (dictionaries of groups) | plus 8.3 MB | plus 0.7 to 1.3 MB (sorted positions) |
+| Peak of the process | 38.4 to 42.4 MB | 19.4 to 20.3 MB |
+
+On the generated tree (1,012,214 entries, few hard links) the peak was already about 5 MB and stays there. The
+target "under 25 MB for a million files in the command-line tool" holds on both trees.
+
+### Tried and rejected
+
+| Idea | Result |
+|---|---|
+| Opening each folder relative to its open parent (`openat`, parents kept open while their subfolders wait) | No change: 1.36 s against 1.36 s on the package tree, 8 paired runs. `open` takes about a quarter of the threads' time on that tree (1.46 of 5.45 thread-seconds at 4 threads), but the cost is in opening the folder, not in looking up its path [M], [I] |
+| Fewer extended attributes | `ATTR_CMNEXT_EXT_FLAGS` costs time on some volumes: `/usr` (the sealed system volume) 0.06 s with it, 0.04 s without; `/Applications` 0.56 against 0.52 s; the package tree 1.24 against 1.23 s. The clone id costs nothing. Kept: the flags are what finds files that may share blocks and purgeable files, so leaving them out changes the totals [M] |
+| Reading the private size of large shared files later or on more threads | Not done. The 150 large files of the package tree take 3 ms in all (a scan of their folders: 0.001 to 0.003 s). In the earlier guest run the slow mode was `scan --private`, which reads the private size of every file on request; the default scan does not [M] |
+| Larger buffers, quality of service, fewer attributes per entry | Not tried again: see the first round above |
+| No paths in the work queue (each folder's path is built from the table when a thread takes it) | Kept, though it measured no change in memory (31.0 against 30.8 MB after the walk): it removes one allocation per folder |
+
+### Equality checks
+
+- `ScanSpeedTests.everyTrueSizeRuleHoldsAtEveryThreadCount` builds a temporary tree with plain files, 1,500
+  hard-linked inodes in two folders (more than one chunk), a group of three clones, a 16 MB file with a partial
+  copy, a 64 MB sparse file with one block, a symlink, a mount point and a cloud-only folder. It checks the exact
+  bytes and counts, compares the sorted grouping with the earlier dictionary grouping field by field, and checks
+  that 1, 2, 6, the default and 12 threads, a save and load, and an update that reads every folder give the same
+  totals.
+- The old and new binaries gave equal totals on the trees listed under "Result".
+
+### Not done here
+
+- Keeping the live-change state on disk instead of in memory (about 16.5 MB in the app before this change; its
+  records are now smaller, not measured in the app). It needs a save after every live change, which the session now
+  throttles. Left for a decision.
+- A guest run: the earlier comparison with dua was in a Tart guest with 4 cores. Not repeated, so the guest figures
+  for this change are not measured. With 4 cores the guest gets 4 threads, as before.
+- Which folder a hard-linked file is shown in. Totals are exact, but the folder is the one with the lowest id that
+  holds a link, and ids follow the order the threads find folders, so it can change from run to run. On the
+  package tree 2 of the first 5 runs of the new binary (with timing probes built in) put the package store's 800 MB
+  under the store instead of the project; 16 later runs and 12 runs of the old binary did not. The rule is the same
+  as before this change. Not fixed here.
 
 ## Design
 
