@@ -78,6 +78,10 @@ public struct FilesIndex: Sendable {
         public var looseBytes: Int64
         public var looseFiles: Int32
         public var notEntered: NotEntered
+
+        public init(name: String, parent: Int32, looseBytes: Int64, looseFiles: Int32, notEntered: NotEntered) {
+            self.name = name; self.parent = parent; self.looseBytes = looseBytes; self.looseFiles = looseFiles; self.notEntered = notEntered
+        }
     }
 
     /// The folders that were read: folder `i` for `i < roots.count` is root `i`.

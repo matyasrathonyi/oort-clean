@@ -33,11 +33,13 @@ public final class AppModel {
     public let overview: OverviewModel
     public let junk: JunkModel
     public let map: MapModel
+    public let files: FilesModel
 
     public init(services: Services) {
         overview = OverviewModel(services: services)
         junk = JunkModel(services: services)
         map = MapModel(services: services)
+        files = FilesModel(services: services)
         let map = map
         overview.onSavedTree = { t in if map.tree == nil { map.set(t, arrival: .instant) } }
     }
@@ -45,6 +47,7 @@ public final class AppModel {
     public init(overview: OverviewModel, junk: JunkModel, tab: Tab = .overview) {
         self.overview = overview; self.junk = junk; self.tab = tab
         map = MapModel(services: overview.services)
+        files = FilesModel(services: overview.services)
     }
 
     /// What the Map is built from. When it changes, the Map is built again and the free space read again.
@@ -146,7 +149,7 @@ public struct RootView: View {
         switch model.tab {
         case .overview: OverviewView(app: model)
         case .junk: JunkView(model: model.junk)
-        case .files: NotBuiltView(title: "Files", sentence: "Not built yet. Large and old files and duplicates come in a later version.")
+        case .files: FilesView(model: model.files)
         case .apps: NotBuiltView(title: "Apps", sentence: "Not built yet. Apps with their true size and the leftovers of removed apps come in a later version.")
         }
     }

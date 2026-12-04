@@ -23,6 +23,23 @@ public struct HeldClean: Identifiable, Equatable, Sendable {
     public var bytes: Int64 { entries.reduce(0) { $0 + $1.allocated } }
 }
 
+extension HeldClean {
+    /// The rule of a person's own files, removed from the Files tab.
+    static let ownFilesRule = "own-files"
+
+    /// The cleans held in an engine's holding folder: Junk's, or the Files tab's.
+    static func read(_ e: RemovalEngine, ownFiles: Bool) -> [HeldClean] {
+        e.cleanFolders().compactMap { f -> HeldClean? in
+            guard let r = try? e.receipt(cleanFolder: f), !r.freed else { return nil }
+            guard r.entries.contains(where: { $0.ruleId == ownFilesRule }) == ownFiles else { return nil }
+            let entries = r.entries.filter { !$0.putBack }.map {
+                HeldClean.Entry(heldName: $0.heldName, ruleId: $0.ruleId, originalPath: $0.originalPath, allocated: $0.allocated)
+            }
+            return entries.isEmpty ? nil : HeldClean(folder: f, createdAt: r.createdAt, keepUntil: r.keepUntil, entries: entries)
+        }.sorted { $0.createdAt > $1.createdAt }
+    }
+}
+
 /// What a clean did.
 public struct CleanOutcome: Equatable, Sendable {
     public var moved: [ItemOutcome]
@@ -313,13 +330,8 @@ public final class JunkModel {
         let result = await Task.detached { () -> Result<[HeldClean], Error> in
             Result {
                 guard let e = try make(false) else { return [] }
-                return e.cleanFolders().compactMap { f -> HeldClean? in
-                    guard let r = try? e.receipt(cleanFolder: f), !r.freed else { return nil }
-                    let entries = r.entries.filter { !$0.putBack }.map {
-                        HeldClean.Entry(heldName: $0.heldName, ruleId: $0.ruleId, originalPath: $0.originalPath, allocated: $0.allocated)
-                    }
-                    return entries.isEmpty ? nil : HeldClean(folder: f, createdAt: r.createdAt, keepUntil: r.keepUntil, entries: entries)
-                }.sorted { $0.createdAt > $1.createdAt }
+                // A Files clean is listed and put back by the Files tab, whose engine has the chosen folders.
+                return HeldClean.read(e, ownFiles: false)
             }
         }.value
         switch result {

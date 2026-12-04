@@ -31,7 +31,9 @@ struct MapSection: View {
             .frame(height: Self.mapHeight(pane))
             .animation(Motion.curve(Motion.hover), value: map.hover)
             switch pane {
-            case .none: legend
+            case .none:
+                legend
+                ownFilesLine
             case .review(let plan): CleanReview(model: app.junk, plan: plan).padding(.horizontal, Space.m)
             case .result(let step):
                 CleanResult(model: app.junk, step: step, capacity: app.overview.overview?.volume.totalCapacity)
@@ -118,6 +120,29 @@ struct MapSection: View {
         .frame(height: Size.textRow)
         .padding(.horizontal, Space.m)
         .animation(Motion.curve(Motion.fade), value: t.map(\.id))
+    }
+
+    // MARK: the own-files line (SPEC section 7)
+
+    /// One line when a person's own files are the largest part of the disk: the offer of oort with their true size.
+    @ViewBuilder private var ownFilesLine: some View {
+        if app.files.offerEnabled, let tree = map.tree {
+            let own = tree.bytes(of: .yourFiles)
+            let largest = MapKind.allCases.filter { $0 != .yourFiles }.map { tree.bytes(of: $0) }.max() ?? 0
+            if own > 0 && own > largest {
+                HStack(spacing: Space.s) {
+                    Text("Your own files take the most room: \(Format.bytes(own)).")
+                        .font(TypeStyle.body).monospacedDigit().foregroundStyle(Palette.secondaryText)
+                    Spacer(minLength: Space.m)
+                    QuietButton(title: OortOffer.title(own)) {
+                        app.tab = .files
+                        app.files.showOffer(own)
+                    }
+                    .onAppear { app.files.offerAppeared() }
+                }
+                .padding(.horizontal, Space.m)
+            }
+        }
     }
 
     // MARK: legend

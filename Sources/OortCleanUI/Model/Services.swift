@@ -32,6 +32,27 @@ public struct Services: Sendable {
     /// Opens a System Settings pane. The app never presses this itself.
     public var openSettings: @Sendable (URL) -> Void
 
+    // Files. Each has a harmless default, so tests and the renders name only what they use.
+    /// True when the app has Full Disk Access. Asks for nothing.
+    public var fullDiskAccess: @Sendable () -> Bool = { false }
+    /// Where the Files read is saved. Nil: not saved.
+    public var filesStorePath: String?
+    /// The Files tab's removal engine for the chosen folders. With `create` false it returns nil when nothing was
+    /// ever held.
+    public var filesEngine: @Sendable (_ chosen: [String], _ create: Bool) throws -> RemovalEngine? = { _, _ in nil }
+    public var chosenFolders: ChosenFolderStore = .memory()
+    public var denyList: DenyList?
+    /// True when iCloud keeps a folder (Desktop and Documents in iCloud Drive, for example). Reads one attribute.
+    public var isCloudFolder: @Sendable (String) -> Bool = { _ in false }
+    /// When Spotlight last saw a file opened in an app.
+    public var lastOpened: @Sendable (String) -> Date? = { _ in nil }
+    public var offerCounter: OfferCounting = MemoryOfferCounter()
+    /// Where oort is installed, through Launch Services. Nil when it is not.
+    public var oortAppURL: @Sendable () -> URL? = { nil }
+    public func oortInstalled() -> Bool { oortAppURL() != nil }
+    /// Opens a web address or an app. Only ever on the person's press.
+    public var openURL: @Sendable (URL) -> Void = { _ in }
+
     public init(home: String, rules: RuleSet, overview: @escaping @Sendable () throws -> Overview,
                 junkReport: @escaping @Sendable () throws -> JunkReport,
                 privateSizes: @escaping @Sendable ([String]) -> [String: Int64?],
@@ -85,7 +106,7 @@ public struct Services: Sendable {
             let folders = scan.index.map { MapFolders.read(index: $0, home: home, holdingFolder: EngineConfiguration.holdingFolder(home: home)) }
             return (o, folders)
         }
-        return Services(
+        var s = Services(
             home: home, rules: rules,
             overview: { try read().0 },
             junkReport: {
@@ -119,6 +140,29 @@ public struct Services: Sendable {
                 s.summarize = { idx in MapFolders.read(index: idx, home: home, holdingFolder: holding).encoded() }
                 return s
             })
+        s.fullDiskAccess = { ProtectedPlaces.fullDiskAccessGranted() }
+        s.filesStorePath = FilesIndex.storePath(home: home)
+        s.filesEngine = { chosen, create in
+            let holding = EngineConfiguration.holdingFolder(home: home)
+            if create {
+                try EngineConfiguration.makeHoldingFolder(home: home)
+            } else if !FileManager.default.fileExists(atPath: holding) {
+                return nil
+            }
+            return try RemovalEngine(EngineConfiguration.filesEnvironment(chosen: chosen, home: home, rules: rules, denyList: deny,
+                                                                          liveState: ProcessSnapshot.take()))
+        }
+        s.chosenFolders = .preferences
+        s.denyList = deny
+        s.isCloudFolder = { p in
+            let v = try? URL(fileURLWithPath: p).resourceValues(forKeys: [.isUbiquitousItemKey])
+            return v?.isUbiquitousItem ?? false
+        }
+        s.lastOpened = { LastOpened.read($0) }
+        s.offerCounter = LocalOfferCounter()
+        s.oortAppURL = { OortOffer.installedURL() }
+        s.openURL = openSettings
+        return s
     }
 }
 

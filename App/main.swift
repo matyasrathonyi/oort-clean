@@ -28,6 +28,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             })
             let model = AppModel(services: services)
             self.model = model
+            // "Choose a folder" in Files: the system's own open panel, only when the person presses it.
+            model.files.openPanel = { @MainActor in
+                let p = NSOpenPanel()
+                p.canChooseDirectories = true
+                p.canChooseFiles = false
+                p.allowsMultipleSelection = false
+                p.prompt = "Look at this folder"
+                p.message = "oort clean reads only the folder you choose."
+                return await withCheckedContinuation { c in p.begin { r in c.resume(returning: r == .OK ? p.url?.path : nil) } }
+            }
             // The saved Map is read while the window is built.
             model.overview.begin()
             content = NSHostingView(rootView: RootView(model: model))
@@ -56,6 +66,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         LaunchMarks.mark("window ordered front")
     }
 
+    private var settingsWindow: NSWindow?
+
+    /// The Settings window: the offer's switch and what the app counts.
+    @objc func showSettings() {
+        guard let model else { return }
+        if settingsWindow == nil {
+            let w = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
+            w.title = "Settings"
+            w.isReleasedWhenClosed = false
+            w.contentView = NSHostingView(rootView: SettingsView(app: model))
+            w.center()
+            settingsWindow = w
+        }
+        settingsWindow?.makeKeyAndOrderFront(nil)
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
     private func buildMenu() {
@@ -64,6 +90,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         main.addItem(appItem)
         let app = NSMenu()
         app.addItem(withTitle: "About oort clean", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        app.addItem(.separator())
+        app.addItem(withTitle: "Settings…", action: #selector(showSettings), keyEquivalent: ",").target = self
         app.addItem(.separator())
         app.addItem(withTitle: "Hide oort clean", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         app.addItem(withTitle: "Quit oort clean", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
