@@ -15,6 +15,8 @@ usage: oortclean <command> [options]
   scan PATH [--top N] [--private]     Walk a folder: totals and the largest folders.
   junk [--rule ID]...                 What the rules match, and what a clean would remove.
   plan [--rule ID]... [--private]     The exact list a clean would follow. Nothing is removed.
+  apps                                Installed apps with their true size, what belongs to each and why,
+                                      and leftovers of removed apps. Nothing is removed.
   bench [--runs N] [--tree PATH] [--only synth,applications,home,overview,home-again,overview-again,first-scan,launch]
         [--store DIR]                 Repeat the app's scans; median and range. Reads only; its own index
                                       goes to a temporary folder, or to DIR and is kept there.
@@ -191,6 +193,25 @@ case "junk", "plan":
         for c in plan.commands { print("    [\(c.ruleId)] would run \(c.executable) \(c.arguments.joined(separator: " "))") }
     }
 
+case "apps":
+    let rules: AppRuleSet
+    do { rules = try AppRuleLoader.loadBundled() } catch { fail("app rules: \(error)") }
+    let rep = LaunchServicesLookup.reader(rules: rules, home: home, fullDiskAccess: ProtectedPlaces.fullDiskAccessGranted()).read()
+    if json { emit(rep) } else {
+        for a in rep.apps {
+            let flag = a.notRemovable.map { "  (\($0))" } ?? ""
+            print("\(bytes(a.trueSize).padding(toLength: 10, withPad: " ", startingAt: 0)) \(a.bundle.name)\(flag)")
+            for p in a.parts.dropFirst() {
+                print("           \(p.tickedByDefault ? "[x]" : "[ ]") \(bytes(p.allocated)) \(p.title): \(p.path)\(p.note.map { "  (\($0))" } ?? "")")
+            }
+        }
+        print("\(rep.apps.count) apps, \(bytes(rep.apps.reduce(0) { $0 + $1.trueSize })) in all, read in \(String(format: "%.2f", rep.seconds)) s")
+        if !rep.unseen.isEmpty { print("Not looked at without Full Disk Access: \(rep.unseen.joined(separator: ", "))") }
+        for l in rep.leftovers {
+            print("leftover \(l.bundleId) \(bytes(l.allocated)): \(l.why)")
+            for p in l.parts { print("           [ ] \(bytes(p.allocated)) \(p.title): \(p.path)") }
+        }
+    }
 case "bench":
     let runs = Int(value("--runs") ?? "7") ?? 7
     let tree = value("--tree")

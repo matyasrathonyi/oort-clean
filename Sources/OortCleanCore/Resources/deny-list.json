@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "listVersion": "2026-12-04.2",
+  "listVersion": "2026-12-04.3",
   "entries": [
     { "pattern": "Library/Mobile Documents", "scope": "home", "reason": "iCloud Drive. A removal here reaches every device." },
     { "pattern": "Library/CloudStorage", "scope": "home", "reason": "File Provider folders. A removal here reaches the cloud copy." },
@@ -17,8 +17,8 @@
     { "pattern": "Library/Keychains", "scope": "home", "reason": "Passwords and keys." },
     { "pattern": "Library/Mail", "scope": "home", "reason": "Mail data." },
     { "pattern": "Library/Messages", "scope": "home", "reason": "Messages data." },
-    { "pattern": "Library/Containers", "scope": "home", "reason": "App data. Not part of version 1." },
-    { "pattern": "Library/Group Containers", "scope": "home", "reason": "Shared app data. Not part of version 1." },
+    { "pattern": "Library/Containers", "scope": "home", "reason": "App data. Only the Apps tab removes inside, a container whose own record names the app.", "apps": true },
+    { "pattern": "Library/Group Containers", "scope": "home", "reason": "Shared app data. Only the Apps tab removes inside, a group the app's signature names and no other app uses.", "apps": true },
     { "pattern": "Documents", "scope": "home", "reason": "The person's own files. Only the Files tab removes here, a file at a time, in folders the person chose.", "ownFiles": true },
     { "pattern": "Desktop", "scope": "home", "reason": "The person's own files. Only the Files tab removes here, a file at a time, in folders the person chose.", "ownFiles": true },
     { "pattern": "Pictures", "scope": "home", "reason": "The person's own files. Only the Files tab removes here, a file at a time, in folders the person chose.", "ownFiles": true },
@@ -35,7 +35,7 @@
     { "pattern": "/usr", "scope": "absolute", "reason": "System files." },
     { "pattern": "/bin", "scope": "absolute", "reason": "System files." },
     { "pattern": "/sbin", "scope": "absolute", "reason": "System files." },
-    { "pattern": "/Applications", "scope": "absolute", "reason": "Apps are removed in the Apps tab, by their own rules, not here." },
+    { "pattern": "/Applications", "scope": "absolute", "reason": "Apps are removed in the Apps tab, by their own rules, not here.", "apps": true },
     { "pattern": "/Library", "scope": "absolute", "reason": "Shared system and app data." },
     { "pattern": "/Volumes", "scope": "absolute", "reason": "Other disks." },
     { "pattern": "/private/var/db", "scope": "absolute", "reason": "macOS databases." }

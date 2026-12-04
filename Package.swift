@@ -16,7 +16,7 @@ let package = Package(
         .target(
             name: "OortCleanCore",
             path: "Sources/OortCleanCore",
-            resources: [.copy("Resources/rules.json"), .copy("Resources/deny-list.json")],
+            resources: [.copy("Resources/rules.json"), .copy("Resources/deny-list.json"), .copy("Resources/app-rules.json")],
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         .executableTarget(

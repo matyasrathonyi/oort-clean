@@ -225,7 +225,7 @@ enum StrictKeys {
         "ArtifactKind": ["folderName", "markers"],
         "RuleAction": ["kind", "executableCandidates", "arguments"],
         "DenyList": ["schemaVersion", "listVersion", "entries"],
-        "DenyEntry": ["pattern", "scope", "reason", "ownFiles"],
+        "DenyEntry": ["pattern", "scope", "reason", "ownFiles", "apps"],
     ]
 
     static func check(_ obj: Any, _ type: Any.Type) throws {
