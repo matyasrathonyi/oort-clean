@@ -177,4 +177,66 @@ import Testing
         let mode = try FileManager.default.attributesOfItem(atPath: store.directory + "/" + index)[.posixPermissions] as? Int
         #expect(mode == 0o600)
     }
+
+    @Test func keptPrivateSizesAreReadAgainWhenASharingFileGoes() throws {
+        let t = TempDir()
+        let mb = 1 << 20
+        let a = t.write("v/a/disk.img", bytes: 32 * mb, byte: 7)
+        t.mkdirs("v/b"); t.mkdirs("v/c")
+        // Two families of partial copies. With two, a stale private size changes the total (with one family the
+        // shared part hides it).
+        func partialCopy(_ from: String, _ to: String) throws {
+            #expect(clonefile(from, to, 0) == 0)
+            let fh = try #require(FileHandle(forWritingAtPath: to))
+            try fh.seek(toOffset: UInt64(4 * mb)); fh.write(Data(repeating: 9, count: mb)); try fh.synchronize(); try fh.close()
+        }
+        let b = t.path + "/v/b/disk.img"
+        try partialCopy(a, b)
+        let x = t.write("v/c/x.img", bytes: 32 * mb, byte: 5)
+        try partialCopy(x, t.path + "/v/c/y.img")
+        let root = t.path + "/v"
+        let first = Scanner().scan(root)
+        // Nothing changed: the kept sizes give the same totals.
+        let again = Scanner().scan(root, prior: first.state)
+        #expect(again.totals == first.totals)
+        // The copy goes. The original now holds all its blocks alone, and its kept private size is stale.
+        unlink(b)
+        let fresh = Scanner().scan(root)
+        #expect(fresh.totals.allocated > first.totals.allocated)  // the original's own blocks are now named
+        #expect(Scanner().scan(root, prior: first.state).totals == fresh.totals)
+        #expect(Scanner().update(first.state!, changed: [root + "/v/b", t.path + "/v/b"]).totals == fresh.totals)
+        // Saved and loaded, the sizes are kept the same way.
+        let store = IndexStore(directory: t.path + "/store")
+        try store.save(first.state!, options: ScanOptions())
+        let loaded = try #require(store.load(root: root, options: ScanOptions()))
+        #expect(Scanner().scan(root, prior: loaded).totals == fresh.totals)
+    }
+
+    @Test func sessionSeesAChangeWhileItRuns() async throws {
+        let t = TempDir()
+        let home = t.path + "/vol/Users/me"
+        t.write("vol/Users/me/Notes/a.bin", bytes: 40_000)
+        let volume = VolumeFacts(mountPoint: t.path + "/vol", fileSystem: "apfs", device: 1, totalCapacity: 1 << 30,
+                                 available: 1 << 29, availableForImportantUsage: nil, availableForOpportunisticUsage: nil,
+                                 volumeUsed: 1 << 20)
+        let s = OverviewSession(home: home, store: IndexStore(directory: t.path + "/store"))
+        s.volumeOverride = volume
+        // Ends the test if no change arrives in 20 s.
+        let timeout = Task { try await Task.sleep(nanoseconds: 20_000_000_000); s.cancel() }
+        defer { timeout.cancel() }
+        var before: Int64 = 0
+        var after: Int64?
+        for await u in s.updates() {
+            guard case .ready(let o, let src) = u else { continue }
+            if src == .fullScan {
+                before = o.named
+                t.write("vol/Users/me/Notes/b.bin", bytes: 200_000)
+            } else if src == .liveChange, o.named > before {
+                after = o.named
+                s.cancel()
+                break
+            }
+        }
+        #expect(after != nil)
+    }
 }

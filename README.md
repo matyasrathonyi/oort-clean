@@ -15,6 +15,7 @@ Status: early development. There is no release yet.
 |---|---|
 | `docs/SPEC.md` | What the app does and the rules it keeps |
 | `docs/RULES.md` | The format of the rules and the deny list |
+| `docs/PERFORMANCE.md` | How fast it scans and feels: method, numbers, what was tried |
 | `Sources/OortCleanCore/` | The core library: scanner, volume facts and Overview, rules, plan, removal and holding. No UI |
 | `Sources/OortCleanCore/Resources/` | `rules.json` and `deny-list.json`, the data the cleaner follows |
 | `Sources/oortclean/` | The read-only command-line tool |
@@ -25,6 +26,7 @@ Status: early development. There is no release yet.
 | `Tests/OortCleanCoreTests/` | The core's tests, one or more for each safety rule |
 | `Tests/OortCleanUITests/` | The screens' models with the real engine in temporary folders, and the app's engine configuration |
 | `Benchmarks/scan-bench/` | The scanner benchmark the scanner started from |
+| `Benchmarks/speed/` | `oortclean bench` and A/B runs; results in `docs/PERFORMANCE.md` |
 
 ## Command line
 

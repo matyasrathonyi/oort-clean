@@ -124,7 +124,9 @@ public struct Scanner: Sendable {
     public var options: ScanOptions
     public init(options: ScanOptions = ScanOptions()) { self.options = options }
 
-    public func scan(_ root: String, cancellation: ScanCancellation = ScanCancellation()) -> ScanResult {
+    /// `prior` is an earlier state of the same root; the private sizes of its large files are kept when the
+    /// files did not change.
+    public func scan(_ root: String, prior: ScanState? = nil, cancellation: ScanCancellation = ScanCancellation()) -> ScanResult {
         let t0 = monotonicSeconds()
         let eventId = currentEventId()
         let started = Date().timeIntervalSince1970
@@ -152,20 +154,27 @@ public struct Scanner: Sendable {
         let trie = PathTrie(root: root, avoid: options.avoid, watch: options.watch)
         let table = FolderTable(state: state, trie: trie, watchCount: options.watch.count, progress: options.onProgress,
                                 interval: options.progressInterval)
+        if let prior, prior.root == root { table.priorLarge = Self.largeCache(prior) }
         table.push(QueueItem(id: 0, path: root, dev: st.st_dev, trie: 0, oneLevel: false))
         run(table, cancellation)
-        if let last = table.finalSnapshot() { options.onProgress?(last) }
-        return finish(table.state, cancelled: cancellation.isCancelled, t0: t0)
+        let last = table.finalSnapshot()
+        var s = table.takeState()
+        if let prior, prior.root == root { refreshLarge(&s, before: Self.largeKeys(prior)) }
+        if let last { options.onProgress?(last) }
+        return finish(s, cancelled: cancellation.isCancelled, t0: t0)
     }
 
     /// Brings a state up to date after changes: each folder in `changed` is read again one level deep (its new
     /// subfolders are walked in full, the gone ones dropped), and each folder in `recursive` is walked again in
     /// full. A path not in the state is read through its nearest known parent. The result equals a full scan
     /// when the lists name every folder that changed.
-    public func update(_ old: ScanState, changed: [String], recursive: [String] = [],
+    /// `old` is taken over, not copied: pass a value nothing else holds (for example `saved.take()!`) and the
+    /// update needs no second copy of the state in memory.
+    public func update(_ old: consuming ScanState, changed: [String], recursive: [String] = [],
                        cancellation: ScanCancellation = ScanCancellation()) -> ScanResult {
         let t0 = monotonicSeconds()
-        var state = old
+        let priorCache = Self.largeCache(old), priorKeys = Self.largeKeys(old)
+        var state = consume old
         state.eventId = currentEventId()
         state.scannedAt = Date().timeIntervalSince1970
         let kids = state.childLists()
@@ -194,34 +203,76 @@ public struct Scanner: Sendable {
         }
         full = full.filter { !underFull($0) }
         oneLevel = oneLevel.filter { !full.contains($0) && !underFull($0) }
+        let fullPaths = full.map { state.path(Int($0)) }, onePaths = oneLevel.map { state.path(Int($0)) }
         // A folder walked in full keeps its id; what was under it goes.
         for id in full {
             for c in kids[Int(id)] { state.flags[Int(c)] |= FolderFlags.removed; state.removedCount += 1 }
         }
         state.clearOwn(full.union(oneLevel))
         state.compact()
+        // Sizes kept from before count as old, so `refreshLarge` reads them again if anything changed.
+        for i in state.shared.indices where state.shared[i].kind == .large { state.shared[i].fresh = false }
         // Ids changed: find the folders again.
         let fresh = state.childLists()
-        let fullPaths = full.map { old.path(Int($0)) }, onePaths = oneLevel.map { old.path(Int($0)) }
         let fullIds = fullPaths.compactMap { state.id(of: $0, children: fresh).map(Int32.init) }
         let oneIds = onePaths.compactMap { state.id(of: $0, children: fresh).map(Int32.init) }
 
         let trie = PathTrie(root: state.root, avoid: options.avoid, watch: options.watch)
-        let table = FolderTable(state: state, trie: trie, watchCount: options.watch.count, progress: options.onProgress,
-                                interval: options.progressInterval)
+        var existing: [Int32: [[UInt8]: Int32]] = [:]
         for id in oneIds {
             var m: [[UInt8]: Int32] = [:]
             for c in fresh[Int(id)] { m[state.nameBytes(Int(c))] = c }
-            table.existingChildren[id] = m
+            existing[id] = m
         }
-        for id in fullIds { table.push(QueueItem(id: id, path: state.path(Int(id)), dev: state.device,
-                                                 trie: trieNode(trie, state, Int(id)), oneLevel: false)) }
-        for id in oneIds { table.push(QueueItem(id: id, path: state.path(Int(id)), dev: state.device,
-                                                trie: trieNode(trie, state, Int(id)), oneLevel: true)) }
+        let items = fullIds.map { QueueItem(id: $0, path: state.path(Int($0)), dev: state.device, trie: trieNode(trie, state, Int($0)), oneLevel: false) }
+            + oneIds.map { QueueItem(id: $0, path: state.path(Int($0)), dev: state.device, trie: trieNode(trie, state, Int($0)), oneLevel: true) }
+        // The table takes the state over; nothing else holds it, so it is changed in place.
+        var handed = ScanState(root: state.root, device: state.device, options: ScanOptions())
+        swap(&handed, &state)
+        let table = FolderTable(state: consume handed, trie: trie, watchCount: options.watch.count, progress: options.onProgress,
+                                interval: options.progressInterval)
+        table.existingChildren = existing
+        table.priorLarge = priorCache
+        for item in items { table.push(item) }
         run(table, cancellation)
-        var s = table.state
+        var s = table.takeState()
         s.compact()
+        refreshLarge(&s, before: priorKeys)
         return finish(s, cancelled: cancellation.isCancelled, t0: t0)
+    }
+
+    static func largeCache(_ s: ScanState) -> [UInt64: (mtime: Int64, allocated: Int64, privateBytes: Int64)] {
+        var out: [UInt64: (mtime: Int64, allocated: Int64, privateBytes: Int64)] = [:]
+        for e in s.shared where e.kind == .large && e.mtime >= 0 { out[e.fileId] = (e.mtime, e.allocated, e.privateBytes) }
+        return out
+    }
+
+    struct LargeKey: Hashable { var id: UInt64; var mtime: Int64; var allocated: Int64 }
+
+    static func largeKeys(_ s: ScanState) -> Set<LargeKey> {
+        Set(s.shared.filter { $0.kind == .large }.map { LargeKey(id: $0.fileId, mtime: $0.mtime, allocated: $0.allocated) })
+    }
+
+    /// A large file's private size depends on the files it shares blocks with, which APFS does not name. When
+    /// any large file appeared, went or changed since the earlier scan (`before`), the kept sizes are read again.
+    private func refreshLarge(_ s: inout ScanState, before: Set<LargeKey>) {
+        guard !options.privateSizes else { return }
+        let now = Self.largeKeys(s)
+        if before == now { return }
+        let stale = s.shared.indices.filter { s.shared[$0].kind == .large && !s.shared[$0].fresh }
+        if stale.isEmpty { return }
+        let paths = stale.map { s.path(Int(s.shared[$0].dir)) + "/" + String(decoding: s.shared[$0].name, as: UTF8.self) }
+        final class Out: @unchecked Sendable { var v: [Int64?] = [] }
+        let out = Out(); out.v = [Int64?](repeating: nil, count: paths.count)
+        let lock = NSLock()
+        DispatchQueue.concurrentPerform(iterations: paths.count) { i in
+            let v = PrivateSize.read(paths[i])
+            lock.lock(); out.v[i] = v; lock.unlock()
+        }
+        for (k, i) in stale.enumerated() {
+            s.shared[i].privateBytes = out.v[k] ?? s.shared[i].allocated
+            s.shared[i].fresh = true
+        }
     }
 
     private func trieNode(_ trie: PathTrie, _ state: ScanState, _ id: Int) -> Int32 {
@@ -400,10 +451,25 @@ final class Worker {
                         if let limit = sharedLimit, alloc >= limit {
                             // A partial copy has its own clone id and shares only some blocks. Its private size
                             // says how many are its own. If it cannot be read, the file counts in full.
+                            // Reading it is slow for a big sparse file (0.6 to 1.7 s for a 90 GB virtual machine
+                            // disk, measured), so an unchanged file keeps the size an earlier scan read.
                             let off = Int(nameRef.loadUnaligned(as: Int32.self))
-                            let own = wantPrivate ? priv
-                                : (PrivateSize.read(dirFd: fd, name: (nameRef + off).assumingMemoryBound(to: CChar.self)) ?? alloc)
-                            r.shared.append(SharedEntry(dir: dirId, kind: .large, key: cloneid, allocated: alloc, logical: logical, privateBytes: own))
+                            let cname = (nameRef + off).assumingMemoryBound(to: CChar.self)
+                            var sb = stat()
+                            let mt: Int64 = fstatat(fd, cname, &sb, AT_SYMLINK_NOFOLLOW) == 0
+                                ? Int64(sb.st_mtimespec.tv_sec) * 1_000_000_000 + Int64(sb.st_mtimespec.tv_nsec) : -1
+                            var own = priv, fresh = true
+                            if !wantPrivate {
+                                if mt >= 0, let c = table.priorLarge[fileid], c.mtime == mt, c.allocated == alloc {
+                                    own = c.privateBytes; fresh = false
+                                } else {
+                                    own = PrivateSize.read(dirFd: fd, name: cname) ?? alloc
+                                }
+                            }
+                            let nlen = max(0, Int(nameRef.loadUnaligned(fromByteOffset: 4, as: UInt32.self)) - 1)
+                            r.shared.append(SharedEntry(dir: dirId, kind: .large, key: cloneid, allocated: alloc, logical: logical,
+                                                        privateBytes: own, fileId: fileid, mtime: mt,
+                                                        name: Array(UnsafeRawBufferPointer(start: nameRef + off, count: nlen)), fresh: fresh))
                         } else {
                             r.shared.append(SharedEntry(dir: dirId, kind: .clone, key: cloneid, allocated: alloc, logical: logical, privateBytes: priv))
                         }

@@ -15,7 +15,7 @@ usage: oortclean <command> [options]
   scan PATH [--top N] [--private]     Walk a folder: totals and the largest folders.
   junk [--rule ID]...                 What the rules match, and what a clean would remove.
   plan [--rule ID]... [--private]     The exact list a clean would follow. Nothing is removed.
-  bench [--runs N] [--tree PATH] [--only synth,applications,home,overview,first-scan,launch]
+  bench [--runs N] [--tree PATH] [--only synth,applications,home,overview,home-again,overview-again,first-scan,launch]
         [--store DIR]                 Repeat the app's scans; median and range. Reads only; its own index
                                       goes to a temporary folder, or to DIR and is kept there.
 

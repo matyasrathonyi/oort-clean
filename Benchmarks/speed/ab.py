@@ -4,6 +4,7 @@
 """A/B runs of `oortclean bench`, interleaved so a change in machine load falls on every variant alike. Read-only.
 
 Usage: ab.py --target synth [--tree PATH] [--rounds 3] [--runs 3] NAME=BINARY[:ENV=VAL,ENV=VAL] ...
+THREADS=N among the ENV pairs sets that variant's --threads.
 Prints, per variant, the median and range of all runs, the median system CPU, and the load average seen.
 """
 import argparse, json, os, statistics, subprocess
@@ -33,7 +34,8 @@ for r in range(a.rounds):
     for name, binary, env in order:
         cmd = [binary, "bench", "--json", "--runs", str(a.runs), "--only", a.target]
         if a.tree: cmd += ["--tree", a.tree]
-        if a.threads: cmd += ["--threads", str(a.threads)]
+        th = env.get("THREADS") or (str(a.threads) if a.threads else None)
+        if th: cmd += ["--threads", th]
         out = json.loads(subprocess.run(cmd, env=env, capture_output=True, text=True, check=True).stdout)
         t = out["result"]["targets"][0]
         res[name]["s"] += t["seconds"]; res[name]["sys"].append(t["systemMedian"]); res[name]["load"] += t["loadBefore"]

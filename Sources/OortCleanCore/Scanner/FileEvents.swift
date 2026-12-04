@@ -122,8 +122,8 @@ public enum FileEvents {
         public init?(root: String, since: UInt64, latency: Double = 1.0, handler: @escaping @Sendable (EventReplay) -> Void) {
             collector = Collector(root: root)
             let c = collector
-            collector.onBatch = { handler(c.take()) }
-            collector.onHistoryDone = { let r = c.take(); if r.events > 0 || r.mustRescan { handler(r) } }
+            collector.onBatch = { [unowned c] in handler(c.take()) }
+            collector.onHistoryDone = { [unowned c] in let r = c.take(); if r.events > 0 || r.mustRescan { handler(r) } }
             guard let s = collector.makeStream(paths: [root], since: since == 0 ? UInt64(kFSEventStreamEventIdSinceNow) : since,
                                                latency: latency) else { return nil }
             stream = s
@@ -131,6 +131,7 @@ public enum FileEvents {
             FSEventStreamStart(s)
         }
 
+        /// Do not call from the handler: it waits for the stream's queue.
         public func stop() {
             q.sync {
                 guard let s = stream else { return }

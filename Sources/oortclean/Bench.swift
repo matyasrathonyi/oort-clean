@@ -62,15 +62,6 @@ func peakFootprintBytes() -> UInt64 {
     return kr == KERN_SUCCESS ? UInt64(info.ledger_phys_footprint_peak) : 0
 }
 
-func currentFootprintBytes() -> UInt64 {
-    var info = task_vm_info_data_t()
-    var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
-    let kr = withUnsafeMutablePointer(to: &info) {
-        $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
-    }
-    return kr == KERN_SUCCESS ? UInt64(info.phys_footprint) : 0
-}
-
 func sysctlString(_ name: String) -> String {
     var size = 0
     guard sysctlbyname(name, nil, &size, nil, 0) == 0, size > 0 else { return "" }
@@ -120,6 +111,24 @@ func benchTargets(names: [String], tree: String?, home: String, threads: Int) ->
             var o = ScanOptions(); o.threads = threads
             o.avoid = ProtectedPlaces.toAvoid(home: home) + (tree.map { [$0] } ?? [])
             out.append(BenchTarget(name: n, root: home) { Scanner(options: o).scan(home) })
+        case "home-again", "overview-again":
+            // A full scan again with the earlier scan's state at hand: unchanged large files keep their private
+            // size. The app does this when the event history cannot be used.
+            let isHome = n == "home-again"
+            guard let volume = try? VolumeFacts.read(path: home) else { continue }
+            let setup = OverviewReader.scanSetup(home: home, volume: volume, threads: threads)
+            let root = isHome ? home : setup.root
+            var o = setup.options
+            if isHome { o.avoid = ProtectedPlaces.toAvoid(home: home) }
+            if let tree { o.avoid.append(root == "/" || tree.hasPrefix(root + "/") ? tree : root + tree) }
+            let opts = o
+            final class Prior: @unchecked Sendable { var state: ScanState? }
+            let prior = Prior()
+            out.append(BenchTarget(name: n, root: root) {
+                let r = Scanner(options: opts).scan(root, prior: prior.state)
+                prior.state = r.state
+                return r
+            })
         case "overview":
             // The whole volume and the four bands, as the app's Overview reads them.
             guard let volume = try? VolumeFacts.read(path: home) else { continue }
@@ -298,12 +307,9 @@ func benchStore() -> IndexStore {
     var source = ""
     for _ in 0..<runs {
         let p = SessionProbe()
-        weak var weakSession: OverviewSession?
-        do { let sess = session(); weakSession = sess; p.run(sess, force: false) }
-        if ProcessInfo.processInfo.environment["OC_MEMTRACE"] != nil { FileHandle.standardError.write(Data("session alive after run: \(weakSession != nil)\n".utf8)) }
+        p.run(session(), force: false)
         saved.append((p.firstSaved ?? .nan) * 1000); replay.append((p.ready ?? .nan) * 1000)
         handler.append(p.handlerMax * 1000); late.append(p.timerLateMax * 1000); source = p.readySource
-        if ProcessInfo.processInfo.environment["OC_MEMTRACE"] != nil { FileHandle.standardError.write(Data("footprint now \(currentFootprintBytes() / 1_048_576) MB, peak \(peakFootprintBytes() / 1_048_576) MB\n".utf8)) }
     }
     out += [timing("launch", "saved Overview shown", "ms", saved), timing("launch", "fresh Overview (\(source))", "ms", replay),
             timing("launch", "longest main-thread handler", "ms", handler), timing("launch", "120 Hz timer, latest firing", "ms", late)]

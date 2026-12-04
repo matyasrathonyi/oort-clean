@@ -53,7 +53,9 @@ public final class OverviewSession: @unchecked Sendable {
     // stayed until the thread's pool drained: about 11 MB more per save, measured.
     private let work = DispatchQueue(label: "oortclean.overview", qos: .userInitiated, autoreleaseFrequency: .workItem)
     private let cancellation = ScanCancellation()
+    private let lock = NSLock()
     private var watcher: FileEvents.Watcher?
+    private var continuation: AsyncStream<OverviewUpdate>.Continuation?
     private var state: ScanState?
     private var lastSave = 0.0
 
@@ -65,6 +67,7 @@ public final class OverviewSession: @unchecked Sendable {
     /// The stream of updates. Call once per session.
     public func updates(forceFullScan: Bool = false) -> AsyncStream<OverviewUpdate> {
         AsyncStream(bufferingPolicy: .unbounded) { cont in
+            lock.lock(); continuation = cont; lock.unlock()
             cont.onTermination = { [weak self] _ in self?.cancel() }
             work.async { [self] in
                 run(forceFullScan: forceFullScan) { cont.yield($0) }
@@ -73,10 +76,15 @@ public final class OverviewSession: @unchecked Sendable {
         }
     }
 
+    /// Stops the scan and the event stream, and ends the stream of updates.
     public func cancel() {
         cancellation.cancel()
-        watcher?.stop()
-        watcher = nil
+        lock.lock()
+        let w = watcher, c = continuation
+        watcher = nil; continuation = nil
+        lock.unlock()
+        w?.stop()
+        c?.finish()
     }
 
     private func overviewName(_ root: String, _ opts: ScanOptions) -> String {
@@ -104,10 +112,12 @@ public final class OverviewSession: @unchecked Sendable {
         // 2. The saved index brought up to date from the event history, or a full scan.
         var result: ScanResult?
         var source = OverviewUpdate.Source.replay
-        if !forceFullScan, let store, let old = store.load(root: root, options: saveOpts) {
-            let r = FileEvents.replay(root: root, since: old.eventId, historyId: old.historyId, device: old.device)
+        var saved = store?.load(root: root, options: saveOpts)
+        if !forceFullScan, let s = saved {
+            let r = FileEvents.replay(root: root, since: s.eventId, historyId: s.historyId, device: s.device)
             if !r.mustRescan {
-                result = Scanner(options: opts).update(old, changed: r.changed, recursive: r.recursive, cancellation: cancellation)
+                // Handed over, not copied: the update then changes the one copy in place.
+                result = Scanner(options: opts).update(saved.take()!, changed: r.changed, recursive: r.recursive, cancellation: cancellation)
             }
         }
         if result == nil {
@@ -119,7 +129,7 @@ public final class OverviewSession: @unchecked Sendable {
                 yield(.progress(OverviewProgress(seconds: p.seconds, entries: p.entries, namedSoFar: p.allocatedSoFar,
                                                  parts: Self.parts(p, chain: chain, root: root, home: homeInScan), volume: volume)))
             }
-            result = Scanner(options: opts).scan(root, cancellation: cancellation)
+            result = Scanner(options: opts).scan(root, prior: saved, cancellation: cancellation)
         }
         guard let scan = result, !cancellation.isCancelled else { return }
         let ov = OverviewReader.build(home: home, volume: volume, scan: scan)
@@ -129,18 +139,18 @@ public final class OverviewSession: @unchecked Sendable {
 
         // 3. Changes while the app runs.
         guard watchChanges, let st = state else { return }
-        var live = saveOpts
-        live.threads = threads
-        watcher = FileEvents.Watcher(root: root, since: st.eventId) { [weak self] events in
+        let live = saveOpts
+        let w = FileEvents.Watcher(root: root, since: st.eventId) { [weak self] events in
             guard let self else { return }
             self.work.async {
-                guard !self.cancellation.isCancelled, let old = self.state else { return }
+                guard !self.cancellation.isCancelled, self.state != nil else { return }
                 let r: ScanResult
                 if events.mustRescan {
-                    r = Scanner(options: live).scan(root, cancellation: self.cancellation)
+                    r = Scanner(options: live).scan(root, prior: self.state, cancellation: self.cancellation)
                 } else {
                     if events.changed.isEmpty && events.recursive.isEmpty { return }
-                    r = Scanner(options: live).update(old, changed: events.changed, recursive: events.recursive,
+                    // Handed over, not copied. If the update is cancelled the session is ending anyway.
+                    r = Scanner(options: live).update(self.state.take()!, changed: events.changed, recursive: events.recursive,
                                                       cancellation: self.cancellation)
                 }
                 guard !self.cancellation.isCancelled, r.state != nil else { return }
@@ -150,6 +160,10 @@ public final class OverviewSession: @unchecked Sendable {
                 self.save(r.state, o, root: root, opts: saveOpts, force: false)
             }
         }
+        lock.lock()
+        if cancellation.isCancelled { lock.unlock(); w?.stop(); return }
+        watcher = w
+        lock.unlock()
     }
 
     private func save(_ s: ScanState?, _ ov: Overview, root: String, opts: ScanOptions, force: Bool) {

@@ -120,7 +120,8 @@ public struct IndexStore: Sendable {
     }
 
     static let extraRecordBytes = 4 * 5 + 8 * 2
-    static let sharedRecordBytes = 4 * 2 + 8 * 4
+    /// Plus the name's bytes.
+    static let sharedRecordBytes = 4 * 2 + 8 * 4 + 8 * 2 + 4
 
     /// Writes prefix and payload. The payload's length is known before it is written, and its SHA-256 is
     /// computed while it is written and put in the prefix at the end.
@@ -128,7 +129,7 @@ public struct IndexStore: Sendable {
         let h = header(s)
         let n = s.parent.count
         let len = 4 + h.count + n * (4 + 4 + 4 + 1 + 8 + 8 + 4 + 4) + s.arena.count
-            + s.extras.count * extraRecordBytes + s.shared.count * sharedRecordBytes
+            + s.extras.count * extraRecordBytes + s.shared.reduce(0) { $0 + sharedRecordBytes + $1.name.count }
         var prefix = Data(magic)
         append(&prefix, version)
         append(&prefix, UInt64(len))
@@ -148,6 +149,7 @@ public struct IndexStore: Sendable {
         for e in s.shared {
             append(&chunk, e.dir); append(&chunk, UInt32(e.kind.rawValue)); append(&chunk, e.key); append(&chunk, e.allocated)
             append(&chunk, e.logical); append(&chunk, e.privateBytes)
+            append(&chunk, e.fileId); append(&chunk, e.mtime); append(&chunk, UInt32(e.name.count)); chunk.append(contentsOf: e.name)
             flush(false)
         }
         flush(true)
@@ -185,8 +187,11 @@ public struct IndexStore: Sendable {
             for _ in 0..<h.shared {
                 guard let dir = q.read(Int32.self), dir >= 0, Int(dir) < n, let k = q.read(UInt32.self),
                       let kind = SharedEntry.Kind(rawValue: UInt8(truncatingIfNeeded: k)), k < 3, let key = q.read(UInt64.self),
-                      let a = q.read(Int64.self), let l = q.read(Int64.self), let pb = q.read(Int64.self) else { return nil }
-                shared.append(SharedEntry(dir: dir, kind: kind, key: key, allocated: a, logical: l, privateBytes: pb))
+                      let a = q.read(Int64.self), let l = q.read(Int64.self), let pb = q.read(Int64.self),
+                      let fid = q.read(UInt64.self), let mt = q.read(Int64.self), let nl = q.read(UInt32.self),
+                      let nb = q.bytes(Int(nl)) else { return nil }
+                shared.append(SharedEntry(dir: dir, kind: kind, key: key, allocated: a, logical: l, privateBytes: pb,
+                                          fileId: fid, mtime: mt, name: Array(nb), fresh: false))
             }
             guard q.at == payload.count else { return nil }
             var o = ScanOptions()

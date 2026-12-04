@@ -38,6 +38,13 @@ struct SharedEntry: Sendable, Equatable {
     var allocated: Int64
     var logical: Int64
     var privateBytes: Int64
+    /// For a large file: its inode, modification time in nanoseconds and name, so its private size can be kept
+    /// from one scan to the next and read again by path.
+    var fileId: UInt64 = 0
+    var mtime: Int64 = 0
+    var name: [UInt8] = []
+    /// False when the private size came from an earlier scan.
+    var fresh = true
 }
 
 /// Folders whose path is given in advance, as a tree of names from the scan root: the folders to avoid, and the
@@ -117,6 +124,8 @@ final class FolderTable: @unchecked Sendable {
 
     var state: ScanState
     let trie: PathTrie
+    /// Private sizes of large files from an earlier scan, by inode.
+    var priorLarge: [UInt64: (mtime: Int64, allocated: Int64, privateBytes: Int64)] = [:]
     /// For a one-level read: the subfolders a folder had, by name.
     var existingChildren: [Int32: [[UInt8]: Int32]] = [:]
 
@@ -251,6 +260,14 @@ final class FolderTable: @unchecked Sendable {
     private func markRemoved(_ id: Int32) {
         state.flags[Int(id)] |= FolderFlags.removed
         state.removedCount += 1
+    }
+
+    /// Hands the state over and leaves an empty one, so the caller can change it without a copy.
+    func takeState() -> ScanState {
+        cond.lock(); defer { cond.unlock() }
+        var empty = ScanState(root: state.root, device: state.device, options: ScanOptions())
+        swap(&empty, &state)
+        return empty
     }
 
     func setFlag(_ id: Int32, _ f: UInt8) { cond.lock(); state.flags[Int(id)] |= f; cond.unlock() }
