@@ -54,6 +54,8 @@ public final class OverviewSession: @unchecked Sendable {
     public var saveInterval = 60.0
     /// Facts to use instead of the home folder's real volume. Tests set it so a scan stays in their folder.
     public var volumeOverride: VolumeFacts?
+    /// Folders of `ProtectedPlaces.askable` the person allowed one by one (relative names). They are entered.
+    public var allowedPlaces: [String] = []
     /// More folders not to enter, on top of the protected ones. The benchmark leaves out its generated tree.
     public var extraAvoid: [String] = []
     /// Made from each fresh scan's folder index while it is in memory, on the session's queue. It is saved next to
@@ -108,7 +110,7 @@ public final class OverviewSession: @unchecked Sendable {
         if let v = volumeOverride { volume = v } else {
             do { volume = try VolumeFacts.read(path: home) } catch { yield(.failed("\(error)")); return }
         }
-        let setup = OverviewReader.scanSetup(home: home, volume: volume, threads: threads)
+        let setup = OverviewReader.scanSetup(home: home, volume: volume, threads: threads, allowed: allowedPlaces)
         let root = setup.root
         var opts = setup.options
         opts.avoid += extraAvoid.map { root == "/" || $0.hasPrefix(root + "/") ? $0 : root + $0 }

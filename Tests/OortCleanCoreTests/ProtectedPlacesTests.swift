@@ -109,4 +109,46 @@ func protectedHome(_ t: TempDir) -> String {
         }
         #expect(!ProtectedPlaces.isProtected("/Users/x/Library/Caches/com.example.app", home: "/Users/x"))
     }
+
+    /// SPEC section 8: a folder macOS allowed one by one is entered; the other guarded places stay out.
+    @Test func anAllowedFolderIsEnteredAndTheRestAreNot() {
+        let t = TempDir()
+        let home = protectedHome(t)
+        let log = OpenLog(prefix: t.path)
+        let v = VolumeFacts(mountPoint: t.path, fileSystem: "apfs", device: 1, totalCapacity: 1 << 30, available: 1 << 29,
+                            availableForImportantUsage: nil, availableForOpportunisticUsage: nil, volumeUsed: 1 << 20)
+        let (root, opts) = OverviewReader.scanSetup(home: home, volume: v, fullDiskAccess: false, allowed: ["Documents", "Library/Mail"])
+        _ = Scanner(options: opts).scan(root)
+        let opened = log.opened
+        #expect(opened.contains(home + "/Documents"))
+        // Only Desktop, Documents and Downloads can be allowed one by one.
+        #expect(!opened.contains { isSameOrUnder($0, home + "/Library/Mail") })
+        let bad = opened.filter { ProtectedPlaces.isProtected($0, home: home) && !isSameOrUnder($0, home + "/Documents") }
+        #expect(bad.isEmpty, "opened protected places: \(bad)")
+        #expect(ProtectedPlaces.toAvoid(home: home, fullDiskAccess: true, allowed: []).isEmpty)
+        #expect(ProtectedPlaces.toAvoid(home: home, fullDiskAccess: false, allowed: ["Desktop"]).contains(home + "/Documents"))
+    }
+
+    /// SPEC section 8: a rule scan never reads the places of Photos, Music and TV, even with Full Disk Access.
+    @Test func ruleScansNeverReadMediaPlacesEvenWithFullDiskAccess() throws {
+        let t = TempDir()
+        let home = protectedHome(t)
+        let log = OpenLog(prefix: t.path)
+        var m = Matcher(rules: try RuleLoader.loadBundled(), denyList: try DenyList.loadBundled(), home: home,
+                        liveState: FakeLiveState(), runner: FakeRunner())
+        m.avoid = ProtectedPlaces.toAvoidForRules(home: home, fullDiskAccess: true)
+        m.enterLibraries = false
+        let report = m.report()
+        let opened = log.opened
+        let media = opened.filter { p in
+            ProtectedPlaces.media.contains { isSameOrUnder(p, home + "/" + $0) } || p.split(separator: "/").contains { ProtectedPlaces.isLibrary(name: $0) }
+        }
+        #expect(media.isEmpty, "rules opened: \(media)")
+        // With Full Disk Access the rest is read: the Trash's rule sees inside the Trash.
+        #expect(opened.contains { isSameOrUnder($0, home + "/.Trash") })
+        let caches = report.groups.first { $0.ruleId == "user-caches" }!
+        let music = caches.items.first { $0.path == home + "/Library/Caches/com.apple.Music" }
+        #expect(music?.blockers.contains { $0.code == "protected" } == true)
+        #expect(ProtectedPlaces.askable == ["Desktop", "Documents", "Downloads"])
+    }
 }

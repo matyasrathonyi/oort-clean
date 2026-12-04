@@ -197,16 +197,20 @@ public final class FilesModel: CleanFlow {
     /// Folders macOS guards with a prompt, as this person's paths. Desktop, Documents and Downloads, and every
     /// other protected place (`ProtectedPlaces.underHome`).
     func isGuarded(_ path: String) -> Bool { ProtectedPlaces.isProtected(path, home: home) }
+    /// True when this app may open a guarded folder without macOS asking: Full Disk Access, or macOS allowed that
+    /// folder when it was asked folder by folder (SPEC section 8).
+    func mayOpenGuarded(_ path: String) -> Bool {
+        services.fullDiskAccess() || services.access.load().allowed.contains { home + "/" + $0 == path }
+    }
 
     /// The remembered folders at launch. Nothing is opened here that could make macOS ask: a folder in a guarded
     /// place is re-opened only through the open panel's security-scoped bookmark, or with Full Disk Access, and
     /// otherwise waits for the person's press. Returns the folders to read.
     func reopenChosen() -> [String] {
         var chosen = services.chosenFolders.load()
-        let fda = services.fullDiskAccess()
         var changed = false
         for (i, c) in chosen.enumerated() {
-            guard isGuarded(c.path), !fda else { setStatus(c.path, .reading); continue }
+            guard isGuarded(c.path), !mayOpenGuarded(c.path) else { setStatus(c.path, .reading); continue }
             if c.scoped == true, let b = c.bookmark, let p = services.openScopedBookmark(b) {
                 if p != c.path, !chosen.contains(where: { $0.path == p }) { chosen[i].path = p; changed = true }
                 setStatus(chosen[i].path, .reading)
@@ -229,7 +233,7 @@ public final class FilesModel: CleanFlow {
     /// Documents, Downloads) opens the system's open panel at that folder when the app has one: choosing it there
     /// is the person's consent, macOS asks nothing more, and the panel's bookmark re-opens it at the next launch.
     public func press(_ path: String) async {
-        if isGuarded(path), !services.fullDiskAccess(), let panel = openPanel {
+        if isGuarded(path), !mayOpenGuarded(path), let panel = openPanel {
             guard let c = await panel(path) else { return }
             await choose(c.path, chosen: c)
         } else {

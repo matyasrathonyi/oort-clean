@@ -11,7 +11,7 @@ import OortCleanUI
 import os
 import SwiftUI
 
-let devLog = Logger(subsystem: "com.oortclean.app.dev", category: "dev")
+let devLog = Logger(subsystem: "com.oortdrive.clean.dev", category: "dev")
 
 /// Where the app's services come from.
 public enum DevMode: String, Sendable {
@@ -275,7 +275,7 @@ public struct DevLaunch: Sendable {
         let launch = DevLaunch(arguments: arguments)
         var lines = ["mode: \(launch.mode.rawValue)", "scenario: \(launch.scenario.rawValue)",
                      "bundle id: \(Bundle.main.bundleIdentifier ?? "none")", "support folder: \(AppSupport.folderName)"]
-        var ok = Bundle.main.bundleIdentifier == "com.oortclean.app.dev" && AppSupport.folderName == "oort clean Dev"
+        var ok = Bundle.main.bundleIdentifier == "com.oortdrive.clean.dev" && AppSupport.folderName == "oort clean Dev"
         if launch.mode == .dummy {
             let s = DummyDisk(DummyScenario.make(launch.scenario)).services()
             let engine = try? s.engine(true), files = try? s.filesEngine([], true), session = s.session?()

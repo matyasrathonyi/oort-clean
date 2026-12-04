@@ -41,6 +41,18 @@ enum DummyRules {
     ]
 }
 
+/// The first-launch choice on the made-up Mac: how long the person takes in System Settings, and macOS's answers
+/// when the app asks for Desktop, Documents and Downloads one by one.
+public struct DummyAccess: Sendable {
+    /// Seconds after System Settings opens at Full Disk Access until access appears. Nil: it never appears, as when
+    /// the person turns nothing on (the waiting screen then offers to open the app again).
+    public var grantAfter: Double?
+    /// The folders macOS refuses, by name. The rest are allowed.
+    public var refuse: Set<String> = []
+    /// Seconds the person takes to answer one of macOS's questions.
+    public var answerSeconds: Double = 1.4
+}
+
 /// An app on the made-up Mac, or what a removed app left behind, as the Apps tab reads it.
 public struct DummyApp: Sendable {
     public struct Part: Sendable {
@@ -60,6 +72,7 @@ public struct DummyApp: Sendable {
 public struct DummyScenario: Sendable {
     public enum Kind: String, CaseIterable, Sendable, Identifiable {
         case typical256, big2TB, developer, firstLaunch, nothingLeft, partlyHidden, skippedAndFailed
+        case accessChoice, accessOneRefused, accessAllRefused
         public var id: String { rawValue }
         public var title: String {
             switch self {
@@ -70,6 +83,9 @@ public struct DummyScenario: Sendable {
             case .nothingLeft: "Nothing left that can go"
             case .partlyHidden: "Part of the disk cannot be seen"
             case .skippedAndFailed: "A clean with skipped and failed items"
+            case .accessChoice: "First launch: the access choice, everything allowed"
+            case .accessOneRefused: "First launch: folder by folder, Documents refused"
+            case .accessAllRefused: "First launch: every request refused"
             }
         }
     }
@@ -107,17 +123,26 @@ public struct DummyScenario: Sendable {
     public var apps: [DummyApp] = []
     /// What removed apps left behind: `name` is empty, `bundleId` names the app that is gone.
     public var leftovers: [DummyApp] = []
+    /// The first-launch choice and how macOS answers. Nil: the scenario starts after the choice, as it says in
+    /// `fullDiskAccess`.
+    public var access: DummyAccess?
 
     public static func make(_ k: Kind) -> DummyScenario {
         var b = Builder(kind: k)
         switch k {
-        case .typical256, .firstLaunch, .skippedAndFailed: b.typical256()
+        case .typical256, .firstLaunch, .skippedAndFailed, .accessChoice, .accessOneRefused, .accessAllRefused: b.typical256()
         case .big2TB: b.big2TB()
         case .developer: b.developer()
         case .nothingLeft: b.nothingLeft()
         case .partlyHidden: b.partlyHidden()
         }
-        if k == .firstLaunch {
+        switch k {
+        case .accessChoice: b.s.access = DummyAccess(grantAfter: 4)
+        case .accessOneRefused: b.s.access = DummyAccess(grantAfter: 4, refuse: ["Documents"])
+        case .accessAllRefused: b.s.access = DummyAccess(grantAfter: nil, refuse: Set(AccessModel.folders))
+        default: break
+        }
+        if k == .firstLaunch || b.s.access != nil {
             b.s.savedMap = false
             b.s.held = []
             b.s.chosenFolders = []

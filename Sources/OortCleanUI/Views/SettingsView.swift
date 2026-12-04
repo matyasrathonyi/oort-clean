@@ -1,6 +1,7 @@
 // oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 
+import AppKit
 import SwiftUI
 
 /// Settings: the one switch for the offer of oort, and what the app counts, with the counts and exactly what a
@@ -20,6 +21,8 @@ public struct SettingsView: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: Space.l) {
+            // Changing it shows the choice in the main window; Settings closes so the choice is in view.
+            AccessSettings(access: app.access) { NSApp.keyWindow?.close() }
             HStack(alignment: .top, spacing: Space.s) {
                 CheckBox(state: enabled ? .on : .off) { setEnabled(!enabled) }
                     .padding(.top, 2)

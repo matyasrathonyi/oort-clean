@@ -16,7 +16,7 @@ public struct DevRootView: View {
     public init(model: AppModel, dev: DevSettings) { self.model = model; self.dev = dev }
 
     public var body: some View {
-        let root = RootView(model: model)
+        let root = AppRoot(model: model)
             .overlay(alignment: .topLeading) {
                 // In the title bar, right of the traffic lights: always in view, never over a control.
                 modeMark.padding(.leading, 84).padding(.top, 15)

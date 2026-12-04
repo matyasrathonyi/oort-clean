@@ -167,9 +167,9 @@ case "junk", "plan":
     var m = Matcher(rules: rules, denyList: deny, home: home, liveState: live, runner: ProcessCommandRunner(),
                     only: only.isEmpty ? nil : Set(only))
     m.threads = threads
-    let fda = ProtectedPlaces.fullDiskAccessGranted()
-    m.avoid = ProtectedPlaces.toAvoid(home: home, fullDiskAccess: fda)
-    m.enterLibraries = fda
+    // Rule scans never enter the places of Photos, Music and TV, nor a library package (SPEC section 8).
+    m.avoid = ProtectedPlaces.toAvoidForRules(home: home, fullDiskAccess: ProtectedPlaces.fullDiskAccessGranted())
+    m.enterLibraries = false
     let report = m.report()
     if command == "junk" {
         if json { emit(report); break }

@@ -86,6 +86,45 @@ raiseOpenFileLimit()
 Fonts.register()
 print("Funnel Display registered: \(Fonts.displayAvailable)")
 
+// MARK: the first-launch choice (SPEC section 8), from fixed answers: nothing is read or opened
+
+@MainActor func accessServices(_ record: AccessRecord) throws -> Services {
+    var s = Services(home: "/Users/sample", rules: try RuleLoader.loadBundled(), overview: { throw CocoaError(.featureUnsupported) },
+                     junkReport: { throw CocoaError(.featureUnsupported) }, privateSizes: { _ in [:] }, engine: { _ in nil },
+                     openSettings: { _ in })
+    s.fullDiskAccess = { false }
+    s.canOpenFolder = { _ in false }
+    s.access = .memory(record)
+    s.flags = .memory()
+    return s
+}
+
+@MainActor func renderAccess() async throws {
+    for dark in [false, true] {
+        let sfx = dark ? "dark" : "light"
+        let first = AccessModel(services: try accessServices(AccessRecord()))
+        render(AccessView(model: first).drawnOffscreen(), "access-choice-\(sfx)", dark: dark, height: 660)
+        first.pollSeconds = 0.01
+        first.hintSeconds = 60
+        first.chooseFull()
+        render(AccessView(model: first).drawnOffscreen(), "access-waiting-\(sfx)", dark: dark, height: 660)
+        first.hintSeconds = 0.02
+        first.chooseFull()
+        for _ in 0..<300 where !first.relaunchHint { try await Task.sleep(for: .milliseconds(10)) }
+        render(AccessView(model: first).drawnOffscreen(), "access-relaunch-\(sfx)", dark: dark, height: 660)
+        first.back()
+        // Opened again from the Map, after Documents was refused.
+        let again = AccessModel(services: try accessServices(AccessRecord(choice: .folders, answers: [
+            "Desktop": .allowed, "Documents": .refused, "Downloads": .allowed])))
+        again.reopen()
+        render(AccessView(model: again).drawnOffscreen(), "access-again-\(sfx)", dark: dark, height: 660)
+    }
+}
+if args.contains("--access-only") {
+    try await renderAccess()
+    exit(0)
+}
+
 // MARK: the Map from sample trees: filmstrips of each transition
 
 func writePNG(_ cg: CGImage, _ name: String) {

@@ -34,6 +34,8 @@ struct MapSection: View {
             .animation(Motion.curve(Motion.hover), value: map.hover)
             switch pane {
             case .none:
+                // Part of the disk not looked at: one sentence and the way back to the choice (SPEC section 8).
+                AccessLine(access: app.access)
                 if detail {
                     Group {
                         legend

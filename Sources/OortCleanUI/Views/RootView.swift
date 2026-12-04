@@ -35,8 +35,11 @@ public final class AppModel {
     public let map: MapModel
     public let files: FilesModel
     public let apps: AppsModel
+    /// What the app may see, and the first-launch choice (SPEC section 8).
+    public let access: AccessModel
 
     public init(services: Services) {
+        access = AccessModel(services: services)
         overview = OverviewModel(services: services)
         junk = JunkModel(services: services)
         map = MapModel(services: services)
@@ -44,10 +47,12 @@ public final class AppModel {
         apps = AppsModel(services: services)
         let map = map
         overview.onSavedTree = { t in if map.tree == nil { map.set(t, arrival: .instant) } }
+        access.onGained = { [weak self] in await self?.readAgain() }
     }
 
     public init(overview: OverviewModel, junk: JunkModel, tab: Tab = .overview) {
         self.overview = overview; self.junk = junk; self.tab = tab
+        access = AccessModel(services: overview.services)
         map = MapModel(services: overview.services)
         files = FilesModel(services: overview.services)
         apps = AppsModel(services: overview.services)
@@ -74,12 +79,31 @@ public final class AppModel {
         await map.readFree()
     }
 
-    /// At launch: free what the receipts say is past its 7 days, then read the disk. No permission is asked.
+    /// Before the window: starts reading the saved Map, unless the first-launch choice comes first.
+    public func begin() {
+        if access.screen == .none { overview.begin() }
+    }
+
+    /// At launch: the first-launch choice when there is one, then free what the receipts say is past its 7 days and
+    /// read the disk. With the folder-by-folder choice, macOS's questions for Desktop, Documents and Downloads come
+    /// now, one after another, while the Map draws what it can; an allowed folder is read when they are done.
     public func start() async {
+        await access.waitUntilChosen()
+        await access.refresh()
         // The Overview first and at once: the saved Map does not wait for expired cleans or Junk's rules.
         async let b: Void = overview.start()
         async let a: Void = { await self.junk.freeExpired(); await self.junk.scan() }()
-        _ = await (a, b)
+        async let c: Void = { if await self.access.askRemaining() { await self.readAgain() } }()
+        _ = await (a, b, c)
+    }
+
+    /// The app may see more than before: the Map and Junk read again.
+    public func readAgain() async {
+        let overview = overview
+        Task { await overview.start(forceFullScan: true) }
+        // A Junk read still running started before the change; the next one reads with the new access.
+        while junk.phase == .scanning { try? await Task.sleep(for: .milliseconds(100)) }
+        await junk.scan()
     }
 }
 

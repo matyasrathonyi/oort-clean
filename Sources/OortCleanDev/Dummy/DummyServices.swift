@@ -155,11 +155,19 @@ extension DummyDisk {
             },
             engine: { _ in engine },
             now: { Date() },
-            openSettings: { url in disk.notice("Dummy mode. Would open System Settings: \(url.absoluteString)") },
+            openSettings: { url in
+                disk.notice("Dummy mode. Would open System Settings: \(url.absoluteString)")
+                // The person turns on full access there after a believable while, when the scenario says so.
+                if url == Services.fullDiskAccessURL, let after = disk.scenario.access?.grantAfter {
+                    Task.detached { await disk.clock.pause(after); disk.grantFullAccess() }
+                }
+            },
             overviewWithFolders: { disk.clock.wait(2.9); let (o, f) = disk.overview(); return (o, f) },
             freeSpace: { disk.available },
             session: { DummySession(disk) })
-        s.fullDiskAccess = { disk.scenario.fullDiskAccess }
+        s.fullDiskAccess = { disk.fullAccessNow }
+        s.access = .memory()
+        s.relaunch = { disk.notice("Dummy mode. Would quit oort clean and open it again.") }
         s.filesStorePath = nil
         s.filesRead = { roots, options in
             // About a second for a few chosen folders, streaming the largest files as it goes.
@@ -179,7 +187,15 @@ extension DummyDisk {
         }
         s.filesEngine = { _, _ in engine }
         s.chosenFolders = ChosenFolderStore(load: { disk.chosenFolders }, save: { disk.saveChosen($0) })
-        s.canOpenFolder = { p in disk.clock.wait(0.05); return !disk.scenario.unreadable.contains(p) }
+        s.canOpenFolder = { p in
+            // Desktop, Documents and Downloads, asked one by one: macOS's question waits for the person's answer.
+            if let plan = disk.scenario.access, let name = AccessModel.folders.first(where: { DummyDisk.home + "/" + $0 == p }) {
+                disk.clock.wait(plan.answerSeconds)
+                return disk.answer(name)
+            }
+            disk.clock.wait(0.05)
+            return !disk.scenario.unreadable.contains(p)
+        }
         s.openScopedBookmark = { data in String(data: data, encoding: .utf8) }
         s.flags = .memory()
         s.denyList = nil

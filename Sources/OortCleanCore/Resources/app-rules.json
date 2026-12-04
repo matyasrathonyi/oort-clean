@@ -5,7 +5,7 @@
     { "path": "/Applications", "scope": "absolute" },
     { "path": "Applications", "scope": "home" }
   ],
-  "neverOfferedPrefixes": ["com.apple.", "group.com.apple.", "com.oortclean."],
+  "neverOfferedPrefixes": ["com.apple.", "group.com.apple.", "com.oortdrive.clean"],
   "neverLeftoverSuffixes": ["-setapp", ".setapp"],
   "places": [
     { "id": "app-bundle", "title": "The app", "evidence": "appBundle",

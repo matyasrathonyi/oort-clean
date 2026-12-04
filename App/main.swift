@@ -27,9 +27,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #if OORTCLEAN_DEV
         if let s = dev.services() { return s }
         #endif
-        return try Services.live(openSettings: { url in
+        var s = try Services.live(openSettings: { url in
             Task { @MainActor in NSWorkspace.shared.open(url) }
         })
+        s.relaunch = { Task { @MainActor in AppDelegate.relaunch() } }
+        return s
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -63,8 +65,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             #if OORTCLEAN_DEV
             folderPanel = model.files.openPanel
             #endif
-            // The saved Map is read while the window is built.
-            model.overview.begin()
+            // The saved Map is read while the window is built, unless the first-launch choice comes first.
+            model.begin()
             content = makeContent(model)
             Task { await model.start() }
         } catch {
@@ -102,7 +104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         dev.attach(model)
         return NSHostingView(rootView: DevRootView(model: model, dev: dev))
         #else
-        return NSHostingView(rootView: RootView(model: model))
+        return NSHostingView(rootView: AppRoot(model: model))
         #endif
     }
 
@@ -115,7 +117,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model = m
         settingsWindow?.close()
         settingsWindow = nil
-        m.overview.begin()
+        m.begin()
         window?.contentView = makeContent(m)
         m.overview.takeSaved(timeout: 0.05)
         Task { await m.start() }
@@ -124,6 +126,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     #endif
 
     private var settingsWindow: NSWindow?
+
+    /// Opens a new copy of this app and quits this one: macOS may give Full Disk Access only to a process started
+    /// after it was turned on. Only ever on the person's press ("Open again").
+    static func relaunch() {
+        let config = NSWorkspace.OpenConfiguration()
+        config.createsNewApplicationInstance = true
+        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: config) { _, error in
+            if error == nil { Task { @MainActor in NSApp.terminate(nil) } }
+        }
+    }
 
     /// The Settings window: the offer's switch and what the app counts.
     @objc func showSettings() {

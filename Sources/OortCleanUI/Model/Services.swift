@@ -7,7 +7,7 @@ import Foundation
 import OortCleanCore
 import os
 
-let log = Logger(subsystem: "com.oortclean.app", category: "scan")
+let log = Logger(subsystem: "com.oortdrive.clean", category: "scan")
 
 /// What the screens read and do, as functions, so tests and the offscreen renderer can give their own.
 public struct Services: Sendable {
@@ -56,6 +56,11 @@ public struct Services: Sendable {
     /// Resolves a security-scoped bookmark the open panel made and starts using it. Returns the folder's path, or
     /// nil when the bookmark cannot be used. Never opens the folder's contents, so it cannot make macOS ask.
     public var openScopedBookmark: @Sendable (Data) -> String? = { _ in nil }
+    /// The first-launch choice and macOS's answers for Desktop, Documents and Downloads (SPEC section 8).
+    public var access: AccessStore = .memory()
+    /// Quits the app and opens it again, for when macOS gives full access only after a relaunch. Only ever on the
+    /// person's press.
+    public var relaunch: @Sendable () -> Void = {}
     /// Small choices remembered between launches, such as the detail level of a page.
     public var flags: FlagStore = .memory()
     public var denyList: DenyList?
@@ -95,6 +100,9 @@ public struct Services: Sendable {
     /// The Full Disk Access pane of System Settings.
     public static let fullDiskAccessURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!
 
+    /// The Files and Folders pane of System Settings, where a refused folder can be allowed later.
+    public static let filesAndFoldersURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders")!
+
     /// This user's real home folder, from the user database.
     public static var userHome: String {
         guard let pw = getpwuid(getuid()), let dir = pw.pointee.pw_dir else { return "" }
@@ -113,6 +121,7 @@ public struct Services: Sendable {
         let rules = try RuleLoader.loadBundled()
         let deny = try DenyList.loadBundled()
         let ownerCommands = ownerCommandRunner(home: home)
+        let access = AccessStore.preferences
         let read: @Sendable () throws -> (Overview, MapFolders?) = {
             let volume = try VolumeFacts.read(path: home)
             // The home folder as the scan sees it: on the data volume it sits under the volume's mount point.
@@ -120,7 +129,7 @@ public struct Services: Sendable {
             let homeInScan = root == "/" || home.hasPrefix(root + "/") ? home : root + home
             var opts = ScanOptions()
             let fda = ProtectedPlaces.fullDiskAccessGranted()
-            opts.avoid = ProtectedPlaces.toAvoid(home: homeInScan, fullDiskAccess: fda)
+            opts.avoid = ProtectedPlaces.toAvoid(home: homeInScan, fullDiskAccess: fda, allowed: access.load().allowed)
             opts.enterLibraries = fda
             log.info("overview: full disk access \(fda, privacy: .public), \(opts.avoid.count, privacy: .public) places avoided, root \(root, privacy: .private)")
             let scan = Scanner(options: opts).scan(root)
@@ -137,9 +146,10 @@ public struct Services: Sendable {
             junkReport: {
                 var m = Matcher(rules: rules, denyList: deny, home: home, liveState: ProcessSnapshot.take(),
                                 runner: ProcessCommandRunner())
-                let fda = ProtectedPlaces.fullDiskAccessGranted()
-                m.avoid = ProtectedPlaces.toAvoid(home: home, fullDiskAccess: fda)
-                m.enterLibraries = fda
+                // Rule scans never enter the places of Photos, Music and TV, nor a library package (SPEC section 8).
+                m.avoid = ProtectedPlaces.toAvoidForRules(home: home, fullDiskAccess: ProtectedPlaces.fullDiskAccessGranted(),
+                                                          allowed: access.load().allowed)
+                m.enterLibraries = false
                 log.info("junk: \(m.avoid.count, privacy: .public) places avoided")
                 return m.report()
             },
@@ -160,12 +170,14 @@ public struct Services: Sendable {
             freeSpace: { try? VolumeFacts.read(path: home).available },
             session: { () -> any OverviewSource in
                 let s = OverviewSession(home: home, store: IndexStore.standard(home: home))
+                s.allowedPlaces = access.load().allowed
                 let holding = EngineConfiguration.holdingFolder(home: home)
                 // The Map's folders, made while the index is in memory and saved for the next launch.
                 s.summarize = { idx in MapFolders.read(index: idx, home: home, holdingFolder: holding).encoded() }
                 return s
             })
         s.fullDiskAccess = { ProtectedPlaces.fullDiskAccessGranted() }
+        s.access = access
         s.filesStorePath = FilesIndex.storePath(home: home)
         s.filesEngine = { chosen, create -> (any CleanEngine)? in
             let holding = EngineConfiguration.holdingFolder(home: home)

@@ -77,6 +77,9 @@ The Map is colourful (the owner, 2026-12-04). The fills come from the oort websi
 - SwiftUI: `RoundedRectangle(cornerRadius:style: .continuous)`. Core Animation: `cornerCurve = .continuous` on
   every layer with a corner radius. Core Graphics: `blockPath` or `addBlock` in `MapRenderer.swift`, which use the
   system's own continuous shape.
+- A picture of a piece of macOS keeps macOS's own shapes (the owner's exception, AGENTS.md). The first-launch
+  screen's picture of the Full Disk Access row (`SettingsRowPicture` in `AccessView.swift`) is the one in the app; its
+  box is still continuous, and its switch is a pill and a circle.
 - Nested corners are concentric: an inner radius is the outer radius minus the inset. The Map's radii are 10, 6 and
   2 pt with a 4 pt inset.
 - A corner never exceeds half the shorter side, also while a block animates between sizes.
@@ -115,6 +118,9 @@ The Map is colourful (the owner, 2026-12-04). The fills come from the oort websi
 - Apps: a removal shows the app's tile above the exact list; when the items move, the tile folds to its centre and
   fades on a spring with no bounce (280 ms), and the result is a state of the pane. Tiles that come or go when the
   list is read again grow from or shrink to their centre. With Reduce Motion they fade.
+- The first-launch screen changes between its choice and its waiting state as states of one pane, with the reveal
+  (a glide, or a fade with Reduce Motion), and fades into the app when the choice is made. Its waiting dot breathes
+  in opacity only, 0.9 s each way, the one repeating motion in the app; it is still with Reduce Motion.
 - Reduce Motion: nothing moves or resizes. The old picture fades out over the new one in 200 ms. Figures change in
   place with a fade, and still end on the exact number.
 
@@ -128,15 +134,15 @@ The Map is colourful (the owner, 2026-12-04). The fills come from the oort websi
   trees and prints, per transition: blocks drawn, layout time off the main thread, the one-time apply, and the
   main-thread time per frame (median, 99th percentile, worst). The layers are not on a screen there, so the render
   server's share is not counted.
-- Where nobody can press (a server Mac), `defaults write com.oortclean.app OortCleanZoomBench -int 6` zooms into the
+- Where nobody can press (a server Mac), `defaults write com.oortdrive.clean OortCleanZoomBench -int 6` zooms into the
   largest top blocks and back by itself once the Map is fresh.
 - Launch: every run logs, in category `launch`, how many ms after the process started each step came, ending with
   "first map frame".
-- On a real screen: `defaults write com.oortclean.app OortCleanFrameLog -bool YES`, then each transition writes one
+- On a real screen: `defaults write com.oortdrive.clean OortCleanFrameLog -bool YES`, then each transition writes one
   line to the log (category `frames`): frames, frame interval median, 99th percentile and worst, main-thread time
   per frame, and frames that took more than 1.5 intervals. Read with
-  `log show --last 5m --predicate 'subsystem == "com.oortclean.app" AND category == "frames"'`.
-- To film a transition, `defaults write com.oortclean.app OortCleanSlowMotion -float 10` plays the Map's motion ten
+  `log show --last 5m --predicate 'subsystem == "com.oortdrive.clean" AND category == "frames"'`.
+- To film a transition, `defaults write com.oortdrive.clean OortCleanSlowMotion -float 10` plays the Map's motion ten
   times slower. Frame times are read at normal speed.
 
 ## 5. A clean, and the freeing moment
@@ -226,3 +232,15 @@ Press one to see its parts."), the filled "Review leftovers" when removed apps l
 over the grid. The tiles add up to the figure. Details adds search, the order (largest, name, least used), what was
 not looked at with the Full Disk Access offer, Recently removed and "Look again". Pressing an app opens its page in
 the same pane: what it is, each part with its tick, its size and the evidence in a few words, "Back" and "Remove".
+
+The first-launch choice (SPEC section 8; 57 words in `docs/shots/access-choice-light.png`): the title "Let oort clean
+see your disk", one sentence (nothing leaves this Mac, nothing is removed until you press a button), and two boxes
+of equal weight side by side, each with a picture, a name, one or two lines and a quiet button: "Allow full access"
+and "Ask me folder by folder". Neither is filled, because neither is the default. When it is opened again later,
+"Not now" closes it, and after a refusal the second box offers to allow that folder in System Settings
+(`access-again-dark.png`). The waiting state (34 words in `access-waiting-dark.png`, 43 with the relaunch line in
+`access-relaunch-light.png`): "Turn on full access", the two steps with the row picture, "Waiting for full access"
+with the dot, "Back" and "Open System Settings"; "Open again" is the one filled button, and only once the relaunch
+line shows. Under the Map, while part of the disk is not looked at: one line ("Documents and the hatched part are
+not looked at.") and a quiet "See more" that returns to the choice; while macOS asks, the line names the folder it
+asks about. In a test guest the same screens are in `docs/shots/guest-first-*.png`.
