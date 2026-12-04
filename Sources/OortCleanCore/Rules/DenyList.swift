@@ -16,6 +16,9 @@ public struct DenyEntry: Codable, Sendable, Equatable {
     public var pattern: String
     public var scope: DenyScope
     public var reason: String
+    /// True for the folders that hold a person's own files. The Files tab's engine, and only it, may remove a file
+    /// the person chose inside one (`RemovalScope.chosenFolders`). Every other engine is denied there.
+    public var ownFiles: Bool?
 }
 
 public enum DenyLoadError: Error, CustomStringConvertible, Equatable {
@@ -74,6 +77,13 @@ public struct DenyList: Codable, Sendable, Equatable {
             }
             guard ok else { throw DenyLoadError.invalid("pattern \(e.pattern) is not a plain path") }
             guard !e.reason.trimmingCharacters(in: .whitespaces).isEmpty else { throw DenyLoadError.invalid("\(e.pattern) has no reason") }
+            if e.ownFiles == true {
+                // Only a plain folder of the home folder can hold a person's own files; never a cloud folder.
+                guard e.scope == .home, !e.pattern.contains("/"), !e.pattern.contains("*"), !e.pattern.contains("?"), !e.pattern.contains("["),
+                      !CloudPlaces.isCloud(relativeToHome: e.pattern) else {
+                    throw DenyLoadError.invalid("\(e.pattern) cannot be marked as own files")
+                }
+            }
         }
         for (p, s) in required where !list.entries.contains(where: { $0.pattern == p && $0.scope == s }) {
             throw DenyLoadError.invalid("required entry \(p) is missing")
@@ -83,7 +93,9 @@ public struct DenyList: Codable, Sendable, Equatable {
 
     /// The entry that denies `path`, if any. `path` is absolute; `home` is the home folder it is judged against.
     /// Both are compared as given and, where they exist, with symlinks resolved.
-    public func denial(for path: String, home: String) -> DenyEntry? {
+    /// With `allowingOwnFiles`, entries marked `ownFiles` do not deny a path inside them. They still deny their
+    /// own folder and every folder above it.
+    public func denial(for path: String, home: String, allowingOwnFiles: Bool = false) -> DenyEntry? {
         var forms = [path]
         if let r = resolvedPath(path), r != path { forms.append(r) }
         var homes = [home]
@@ -97,6 +109,7 @@ public struct DenyList: Codable, Sendable, Equatable {
                 case .home:
                     for h in homes where isSameOrUnder(p, h) {
                         let rel = p == h ? [] : String(p.dropFirst(h == "/" ? 1 : h.count + 1)).split(separator: "/").map(String.init)
+                        if allowingOwnFiles && e.ownFiles == true && rel.count > pat.count { continue }
                         if Self.overlaps(rel, pat) { return e }
                     }
                 }

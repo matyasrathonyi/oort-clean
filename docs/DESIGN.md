@@ -11,7 +11,7 @@ The app is visual where a picture says more than a list, and only there. Each ta
 |---|---|---|
 | Overview | The Map: a squarified treemap of the disk's used space | Built |
 | Junk | No map. A list of groups, each with a thin size bar in the can-go colour, to the scale of the largest group | Built |
-| Files | The same Map, drawn only inside the person's own files, with "Keep in oort" on a block (SPEC section 7: the oort offer appears only next to a person's own files) | Proposed |
+| Files | The same Map, drawn only inside the folders the person chose, with "Keep in oort" beside it (SPEC section 7: the oort offer appears only next to a person's own files) | Built |
 | Apps | An icon grid, each tile sized by the app's true size (the app plus its data), largest first | Proposed |
 
 ### The Map
@@ -180,3 +180,25 @@ The app is a serious tool that is a pleasure to use, like a well-made instrument
   width (tabular digits), radii and gaps from the tokens, dark mode checked, a focus ring where the keyboard is.
 - An empty state is earned and plain: "Nothing left that rebuilds by itself."
 - Ideas not built yet: an optional quiet sound for the freeing moment, off by default, with its own setting.
+
+## 7. Simple first, control on request
+
+Rule (the owner, 2026-12-04): a page opens simple, and control is one deliberate step away.
+
+- A page opens with the picture, one headline figure, at most one short sentence, one filled button and one or two
+  quiet controls. Nothing else.
+- It has no more words than CleanMyMac's equivalent screens: 19 to 70 words, counted on its screenshots on
+  2026-12-04. Counted here: every word and figure in the content area outside the picture; the sidebar and the
+  Map's own labels are not counted.
+- Detail is one step away, in the same pane: a quiet "Details" (or "Review") reveals it as a state change of the
+  pane, never a sheet or a new window. The detail level a person opened is remembered between launches.
+- Nothing is removed from the app by this rule. What is not on the simple page is still there, one step away.
+- Before any removal the exact list is shown (SPEC rule 7), whatever level the page is at.
+- The simple figure equals the detailed total. Files' headline ("in files you have not opened in a year") is the
+  total of the "Old" list, and the list says its total (`FilesModelTests.theHeadlineEqualsTheOldListsTotal`).
+- The reveal follows section 4: springs under 300 ms, a fade with Reduce Motion.
+
+Files, by default (32 words in the sample render `docs/shots/files-simple-light.png`): the headline figure and its
+line, the chosen folders as quiet labels, the Map, "Keep these in oort instead" (quiet) and "Review" (filled), with
+"Details" at the top right. Details holds the largest and old list, the folders with "Choose a folder", Full Disk
+Access and Recently removed. With a selection the filled button becomes "Remove", which shows the exact list first.

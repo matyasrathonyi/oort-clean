@@ -45,7 +45,8 @@ Every command takes `--json`. File names in JSON are in the fields the output's 
 
 ## The app
 
-The Overview (with the Map) and Junk tabs are built; Files and Apps are not yet. There is no release. The Xcode project is
+The Overview (with the Map), Junk and Files tabs are built; Apps is not yet. Files shows the largest and old
+files of the folders you choose, as a Map and a list, and removes the ones you select with the same undo. There is no release. The Xcode project is
 generated and not committed:
 
 ```sh

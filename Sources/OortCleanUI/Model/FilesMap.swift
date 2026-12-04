@@ -1,0 +1,114 @@
+// oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+// Licensed under the GNU General Public License version 3 or later. See LICENSE.
+
+import Foundation
+import OortCleanCore
+
+/// Turns the Files read into the Map's tree: the chosen folders, their folders, and each listed file as a block of
+/// its own, all in the files colour. A selected file is orange, the colour of what goes. Too many small blocks would
+/// not draw, so in each folder what is smaller than 1/2,000 of the whole is gathered into one "Smaller files" block.
+public enum FilesMap {
+    public static let rootID = mapID("files:")
+    public static let gatherFraction: Int64 = 2000
+
+    public struct Result: Sendable {
+        public var tree: MapNode
+        /// The file behind each file block, as an index into `FilesIndex.files`.
+        public var files: [MapID: Int32]
+    }
+
+    public static func fileID(_ path: String) -> MapID { mapID("file:" + path) }
+
+    public static func tree(_ idx: FilesIndex, selected: Set<Int32>, lastUsed: (Int) -> Date) -> Result {
+        let totals = idx.folderTotals()
+        let whole = max(1, totals.prefix(idx.roots.count).reduce(0, +))
+        let floor = whole / gatherFraction
+        var kidsFolders = [[Int32]](repeating: [], count: idx.folders.count)
+        for i in idx.folders.indices where idx.folders[i].parent >= 0 { kidsFolders[Int(idx.folders[i].parent)].append(Int32(i)) }
+        var kidsFiles = [[Int32]](repeating: [], count: idx.folders.count)
+        for i in idx.files.indices { kidsFiles[Int(idx.files[i].folder)].append(Int32(i)) }
+        var files: [MapID: Int32] = [:]
+
+        func folderNode(_ i: Int, path: String) -> MapNode {
+            var children: [MapNode] = []
+            var gathered: Int64 = idx.folders[i].looseBytes
+            for c in kidsFolders[i] {
+                let b = totals[Int(c)]
+                guard b > 0 else { continue }
+                let p = path + "/" + idx.folders[Int(c)].name
+                if b < floor { gathered += b; continue }
+                children.append(folderNode(Int(c), path: p))
+            }
+            for f in kidsFiles[i] {
+                let r = idx.files[Int(f)]
+                if r.allocated < floor && !selected.contains(f) { gathered += r.allocated; continue }
+                let p = path + "/" + r.name
+                let id = fileID(p)
+                files[id] = f
+                let used = lastUsed(Int(f))
+                children.append(MapNode(id: id, name: r.name, bytes: r.allocated, kind: selected.contains(f) ? .canGo : .yourFiles,
+                                        place: "\(kindName(r.kind)). Last used \(used.formatted(.dateTime.month(.wide).year())). Press to select it."))
+            }
+            if gathered > 0 {
+                children.append(MapNode(id: mapID("smaller:" + path), name: "Smaller files", bytes: gathered, kind: .yourFiles,
+                                        place: "Files under the size the Map draws one by one, and files under 1 MB."))
+            }
+            children.sort { $0.bytes > $1.bytes }
+            let name = idx.folders[i].parent < 0 ? (path as NSString).lastPathComponent : idx.folders[i].name
+            return MapNode(id: mapID("folder:" + path), name: name, bytes: totals[i], kind: .yourFiles,
+                           place: "Your files. Press to go inside.", children: children)
+        }
+
+        var tops: [MapNode] = []
+        for (i, r) in idx.roots.enumerated() where idx.folders[i].notEntered == .entered && totals[i] > 0 {
+            tops.append(folderNode(i, path: r))
+        }
+        tops.sort { $0.bytes > $1.bytes }
+        let tree = MapNode(id: rootID, name: "Your files", bytes: tops.reduce(0) { $0 + $1.bytes }, kind: .yourFiles,
+                           place: "The folders you chose.", children: tops)
+        return Result(tree: tree, files: files)
+    }
+
+    /// The Map of a first read still running: the largest files found so far, biggest first, in their chosen folder.
+    public static func tree(streamed: [(path: String, record: FileRecord)], roots: [String]) -> Result {
+        var byRoot: [String: [MapNode]] = [:]
+        for (p, r) in streamed {
+            guard let root = roots.first(where: { p.hasPrefix($0 + "/") }) else { continue }
+            let id = fileID(p)
+            byRoot[root, default: []].append(MapNode(id: id, name: r.name, bytes: r.allocated, kind: .yourFiles,
+                                                     place: kindName(r.kind)))
+        }
+        let tops = roots.compactMap { r -> MapNode? in
+            guard let kids = byRoot[r], !kids.isEmpty else { return nil }
+            return MapNode(id: mapID("folder:" + r), name: (r as NSString).lastPathComponent, bytes: kids.reduce(0) { $0 + $1.bytes },
+                           kind: .yourFiles, place: "Still reading.", children: kids)
+        }.sorted { $0.bytes > $1.bytes }
+        return Result(tree: MapNode(id: rootID, name: "Your files", bytes: tops.reduce(0) { $0 + $1.bytes }, kind: .yourFiles,
+                                    place: "", children: tops), files: [:])
+    }
+
+    public static func kindName(_ k: FileKind) -> String {
+        switch k {
+        case .movie: "Movie"
+        case .picture: "Picture"
+        case .audio: "Audio"
+        case .archive: "Archive"
+        case .diskImage: "Disk image"
+        case .document: "Document"
+        case .other: "File"
+        }
+    }
+
+    /// The SF Symbol of a kind: the list's quiet cue, in the secondary text colour.
+    public static func symbol(_ k: FileKind) -> String {
+        switch k {
+        case .movie: "film"
+        case .picture: "photo"
+        case .audio: "waveform"
+        case .archive: "archivebox"
+        case .diskImage: "externaldrive"
+        case .document: "doc.text"
+        case .other: "doc"
+        }
+    }
+}

@@ -38,6 +38,7 @@ Targets. Every path is relative to the home folder, with no leading slash, no `.
 | `childrenOf` | Each direct child of `base`. |
 | `filesIn` | Each regular file directly in `base` whose extension is in `extensions`. |
 | `projectArtifacts` | Folders named in `artifacts` under `searchRoots`, at most `maxDepth` deep, each with one of its `markers` next to it. Age is the newest of the folder, its parent and the marker. |
+| `chosenFiles` | Regular files inside the folders a person chose in the Files tab. Names no folder and takes no other target field; never ticked by default; `moveToHolding` only. Only the Files tab's engine accepts it, and Junk never lists it. |
 | `none` | No paths. For `ownerCommand` rules. `sizeFrom` names folders whose size is shown; the rule is listed only when one exists. |
 
 A rule with `ownerCommand` has no path target, and a rule with `moveToHolding` has no command. The removal engine
@@ -47,6 +48,10 @@ runs a command only if the plan's executable is one of the rule's candidates and
 
 Top level: `schemaVersion` (1), `listVersion`, `entries`. Each entry has `pattern`, `scope` (`home`: relative to the
 home folder; `absolute`: starts with `/`) and `reason`. Each part of a pattern may use `fnmatch(3)` wildcards.
+
+An entry may also have `ownFiles: true`: a plain folder of the home folder (one part, no wildcard, not a cloud
+folder) that holds a person's own files. For the Files tab's engine only, such an entry does not deny a file inside
+it; it still denies the folder itself and everything above it. Every other engine is denied there as before.
 
 A path is denied when it equals an entry, lies inside one, or holds one. So the home folder itself, and every folder
 above a denied place, is denied too. The list must hold `Library/Mobile Documents` and `Library/CloudStorage`, or it

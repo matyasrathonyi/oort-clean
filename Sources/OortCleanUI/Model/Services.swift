@@ -32,6 +32,39 @@ public struct Services: Sendable {
     /// Opens a System Settings pane. The app never presses this itself.
     public var openSettings: @Sendable (URL) -> Void
 
+    // Files. Each has a harmless default, so tests and the renders name only what they use.
+    /// True when the app has Full Disk Access. Asks for nothing.
+    public var fullDiskAccess: @Sendable () -> Bool = { false }
+    /// Where the Files read is saved. Nil: not saved.
+    public var filesStorePath: String?
+    /// The Files tab's removal engine for the chosen folders. With `create` false it returns nil when nothing was
+    /// ever held.
+    public var filesEngine: @Sendable (_ chosen: [String], _ create: Bool) throws -> RemovalEngine? = { _, _ in nil }
+    public var chosenFolders: ChosenFolderStore = .memory()
+    /// Opens a folder and closes it again: true when this app may read it. For a folder macOS guards this is the
+    /// moment macOS asks the person, and it waits for the answer. Only ever on the person's press.
+    public var canOpenFolder: @Sendable (String) -> Bool = { p in
+        let fd = open(p, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        if fd >= 0 { close(fd); return true }
+        return false
+    }
+    /// Resolves a security-scoped bookmark the open panel made and starts using it. Returns the folder's path, or
+    /// nil when the bookmark cannot be used. Never opens the folder's contents, so it cannot make macOS ask.
+    public var openScopedBookmark: @Sendable (Data) -> String? = { _ in nil }
+    /// Small choices remembered between launches, such as the detail level of a page.
+    public var flags: FlagStore = .memory()
+    public var denyList: DenyList?
+    /// True when iCloud keeps a folder (Desktop and Documents in iCloud Drive, for example). Reads one attribute.
+    public var isCloudFolder: @Sendable (String) -> Bool = { _ in false }
+    /// When Spotlight last saw a file opened in an app.
+    public var lastOpened: @Sendable (String) -> Date? = { _ in nil }
+    public var offerCounter: OfferCounting = MemoryOfferCounter()
+    /// Where oort is installed, through Launch Services. Nil when it is not.
+    public var oortAppURL: @Sendable () -> URL? = { nil }
+    public func oortInstalled() -> Bool { oortAppURL() != nil }
+    /// Opens a web address or an app. Only ever on the person's press.
+    public var openURL: @Sendable (URL) -> Void = { _ in }
+
     public init(home: String, rules: RuleSet, overview: @escaping @Sendable () throws -> Overview,
                 junkReport: @escaping @Sendable () throws -> JunkReport,
                 privateSizes: @escaping @Sendable ([String]) -> [String: Int64?],
@@ -75,6 +108,7 @@ public struct Services: Sendable {
             var opts = ScanOptions()
             let fda = ProtectedPlaces.fullDiskAccessGranted()
             opts.avoid = ProtectedPlaces.toAvoid(home: homeInScan, fullDiskAccess: fda)
+            opts.enterLibraries = fda
             log.info("overview: full disk access \(fda, privacy: .public), \(opts.avoid.count, privacy: .public) places avoided, root \(root, privacy: .private)")
             let scan = Scanner(options: opts).scan(root)
             let snaps = SnapshotList.read(mountPoint: volume.mountPoint == "/System/Volumes/Data" ? "/" : volume.mountPoint,
@@ -84,13 +118,15 @@ public struct Services: Sendable {
             let folders = scan.index.map { MapFolders.read(index: $0, home: home, holdingFolder: EngineConfiguration.holdingFolder(home: home)) }
             return (o, folders)
         }
-        return Services(
+        var s = Services(
             home: home, rules: rules,
             overview: { try read().0 },
             junkReport: {
                 var m = Matcher(rules: rules, denyList: deny, home: home, liveState: ProcessSnapshot.take(),
                                 runner: ProcessCommandRunner())
-                m.avoid = ProtectedPlaces.toAvoid(home: home)
+                let fda = ProtectedPlaces.fullDiskAccessGranted()
+                m.avoid = ProtectedPlaces.toAvoid(home: home, fullDiskAccess: fda)
+                m.enterLibraries = fda
                 log.info("junk: \(m.avoid.count, privacy: .public) places avoided")
                 return m.report()
             },
@@ -116,6 +152,38 @@ public struct Services: Sendable {
                 s.summarize = { idx in MapFolders.read(index: idx, home: home, holdingFolder: holding).encoded() }
                 return s
             })
+        s.fullDiskAccess = { ProtectedPlaces.fullDiskAccessGranted() }
+        s.filesStorePath = FilesIndex.storePath(home: home)
+        s.filesEngine = { chosen, create in
+            let holding = EngineConfiguration.holdingFolder(home: home)
+            if create {
+                try EngineConfiguration.makeHoldingFolder(home: home)
+            } else if !FileManager.default.fileExists(atPath: holding) {
+                return nil
+            }
+            return try RemovalEngine(EngineConfiguration.filesEnvironment(chosen: chosen, home: home, rules: rules, denyList: deny,
+                                                                          liveState: ProcessSnapshot.take()))
+        }
+        s.chosenFolders = .preferences
+        s.openScopedBookmark = { data in
+            var stale = false
+            guard let url = try? URL(resolvingBookmarkData: data, options: [.withSecurityScope, .withoutUI, .withoutMounting],
+                                     relativeTo: nil, bookmarkDataIsStale: &stale),
+                  url.startAccessingSecurityScopedResource() else { return nil }
+            // Kept for the life of the process: the read and a removal need it.
+            return url.path
+        }
+        s.flags = .preferences
+        s.denyList = deny
+        s.isCloudFolder = { p in
+            let v = try? URL(fileURLWithPath: p).resourceValues(forKeys: [.isUbiquitousItemKey])
+            return v?.isUbiquitousItem ?? false
+        }
+        s.lastOpened = { LastOpened.read($0) }
+        s.offerCounter = LocalOfferCounter()
+        s.oortAppURL = { OortOffer.installedURL() }
+        s.openURL = openSettings
+        return s
     }
 }
 

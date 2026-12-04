@@ -1,0 +1,623 @@
+// oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+// Licensed under the GNU General Public License version 3 or later. See LICENSE.
+
+import Darwin
+import Foundation
+import Observation
+import OortCleanCore
+
+/// A folder the person chose for Files, as it is remembered between launches.
+public struct ChosenFolder: Codable, Equatable, Sendable {
+    public var path: String
+    /// A bookmark, so a renamed or moved folder is found again.
+    public var bookmark: Data?
+    /// True when `bookmark` is security scoped and was made from the system's open panel. The panel is the person's
+    /// own act of choosing, and the bookmark carries it to the next launch: opening it there asks nothing. Only such
+    /// a bookmark re-opens a folder macOS guards (Desktop, Documents, Downloads) at launch; any other guarded folder
+    /// waits for a press (`FolderStatus.askAgain`).
+    public var scoped: Bool?
+    public init(path: String, bookmark: Data? = nil, scoped: Bool? = nil) { self.path = path; self.bookmark = bookmark; self.scoped = scoped }
+}
+
+/// Where the chosen folders are kept.
+public struct ChosenFolderStore: Sendable {
+    public var load: @Sendable () -> [ChosenFolder]
+    public var save: @Sendable ([ChosenFolder]) -> Void
+    public init(load: @escaping @Sendable () -> [ChosenFolder], save: @escaping @Sendable ([ChosenFolder]) -> Void) {
+        self.load = load; self.save = save
+    }
+
+    public static let defaultsKey = "OortCleanFilesFolders"
+
+    /// The app's preferences.
+    public static let preferences = ChosenFolderStore(
+        load: {
+            guard let d = UserDefaults.standard.data(forKey: defaultsKey),
+                  let v = try? JSONDecoder().decode([ChosenFolder].self, from: d) else { return [] }
+            return v
+        },
+        save: { v in UserDefaults.standard.set(try? JSONEncoder().encode(v), forKey: defaultsKey) })
+
+    /// In memory only, for tests and the renders.
+    public static func memory(_ initial: [ChosenFolder] = []) -> ChosenFolderStore {
+        final class Box: @unchecked Sendable { var v: [ChosenFolder] = [] }
+        let b = Box(); b.v = initial
+        return ChosenFolderStore(load: { b.v }, save: { b.v = $0 })
+    }
+}
+
+/// Small yes-or-no choices remembered between launches.
+public struct FlagStore: Sendable {
+    public var load: @Sendable (String) -> Bool
+    public var save: @Sendable (String, Bool) -> Void
+    public static let preferences = FlagStore(load: { UserDefaults.standard.bool(forKey: $0) }, save: { UserDefaults.standard.set($1, forKey: $0) })
+    public static func memory() -> FlagStore {
+        final class Box: @unchecked Sendable { var v: [String: Bool] = [:]; let lock = NSLock() }
+        let b = Box()
+        return FlagStore(load: { k in b.lock.lock(); defer { b.lock.unlock() }; return b.v[k] ?? false },
+                         save: { k, v in b.lock.lock(); b.v[k] = v; b.lock.unlock() })
+    }
+}
+
+/// An offer counter in memory, for tests and the renders.
+public final class MemoryOfferCounter: OfferCounting, @unchecked Sendable {
+    private let lock = NSLock()
+    private var counts: [OfferEvent: Int] = [:]
+    public init() {}
+    public func record(_ e: OfferEvent) { lock.lock(); counts[e, default: 0] += 1; lock.unlock() }
+    public func count(_ e: OfferEvent) -> Int { lock.lock(); defer { lock.unlock() }; return counts[e] ?? 0 }
+    public func payload(_ e: OfferEvent) -> String { #"{"event":"\#(e.rawValue)"}"# }
+}
+
+@MainActor @Observable
+public final class FilesModel: CleanFlow {
+    /// The folders offered as buttons: where a person's own files usually are.
+    public static let usual = ["Desktop", "Documents", "Downloads", "Movies", "Pictures", "Music"]
+
+    public enum FolderStatus: Equatable, Sendable {
+        /// Not chosen: shown as not looked at, never guessed.
+        case notLooked
+        /// Being read. For Desktop, Documents and Downloads, macOS may be asking the person now.
+        case reading
+        case read(Int64)
+        /// macOS did not allow it, or it could not be read.
+        case notAllowed
+        /// iCloud keeps it: not touched here.
+        case cloud
+        /// Not a folder oort clean looks in, with the reason.
+        case refused(String)
+        /// Chosen before, in a place macOS guards, and not opened at launch because opening it might make macOS ask.
+        /// Read again only when the person presses it.
+        case askAgain
+    }
+
+    public struct Folder: Identifiable, Equatable, Sendable {
+        public var path: String
+        public var status: FolderStatus
+        public var id: String { path }
+        public var name: String { (path as NSString).lastPathComponent }
+    }
+
+    public enum Show: String, CaseIterable, Sendable { case largest, old }
+
+    /// When a file counts as old: not changed, and not opened in an app as far as Spotlight knows, for this long.
+    public enum OldAfter: Int, CaseIterable, Sendable {
+        case halfYear = 182, year = 365, twoYears = 730
+        public var title: String {
+            switch self {
+            case .halfYear: "6 months"
+            case .year: "a year"
+            case .twoYears: "2 years"
+            }
+        }
+    }
+
+    public enum SortKey: String, Sendable { case size, lastUsed, name }
+
+    public private(set) var folders: [Folder] = []
+    public private(set) var index: FilesIndex?
+    /// When the read shown was saved, while a fresh read runs. Nil once it is fresh.
+    public private(set) var savedAt: Date?
+    public private(set) var scanning = false
+    /// The largest files of a first read that is still running.
+    public private(set) var streamed: [(path: String, record: FileRecord)]?
+    public var show: Show = .largest { didSet { rebuildRows() } }
+    /// The detail level the person chose: the list, the folders and Full Disk Access. Remembered between launches.
+    public var detail: Bool = false { didSet { services.flags.save(Self.detailKey, detail) } }
+    static let detailKey = "OortCleanFilesDetail"
+    /// What the files not used for `oldAfter` take: the page's headline figure.
+    public private(set) var oldBytes: Int64 = 0
+    public var oldAfter: OldAfter = .year { didSet { rebuildRows() } }
+    public var sortKey: SortKey = .size { didSet { rebuildRows() } }
+    public var ascending = false { didSet { rebuildRows() } }
+    /// The files listed now, as indexes into `index.files`, in the order shown.
+    public private(set) var rows: [Int32] = []
+    /// What the listed files take together. With "Old" it equals `oldBytes`, the headline.
+    public private(set) var rowsBytes: Int64 = 0
+    /// Bumped whenever `rows` or what a row shows changes, so the table reloads only then.
+    public private(set) var rowsVersion = 0
+    /// The selected files, as indexes into `index.files`. What "Remove" and "Keep in oort" act on.
+    public var selection: Set<Int32> = [] { didSet { if selection != oldValue { selectionChanged() } } }
+    /// What removing each selected file gives back, by path: its APFS private size.
+    public private(set) var privateBytes: [String: Int64] = [:]
+    /// When Spotlight last saw a file opened, for the files that look old by their last change.
+    public private(set) var lastOpened: [String: Date] = [:]
+    public var step: JunkModel.Step = .none
+    /// The offer of oort as the pane's state: the true size it was pressed for. Nil when not shown.
+    public private(set) var offer: Int64?
+    public private(set) var held: [HeldClean] = []
+    public private(set) var message: String?
+    public let map: MapModel
+    public let services: Services
+    public var home: String { services.home }
+    /// Set by the app: the system's open panel, opened at a folder or where it last was. Returns the chosen folder
+    /// with a security-scoped bookmark made from the panel's own URL.
+    public var openPanel: (@MainActor (_ at: String?) async -> ChosenFolder?)?
+    public var offerEnabled: Bool = OortOffer.isEnabled
+    public private(set) var oortInstalled = false
+    private var mapFiles: [MapID: Int32] = [:]
+    private var started = false
+    private var generation = 0
+
+    public init(services: Services) {
+        self.services = services
+        map = MapModel(services: services)
+        folders = Self.usual.map { Folder(path: services.home + "/" + $0, status: .notLooked) }
+        detail = services.flags.load(Self.detailKey)
+        map.onPick = { [weak self] id in self?.pick(id) }
+    }
+
+    // MARK: start
+
+    /// The first visit to Files: the remembered folders and the saved read, at once. Nothing is read before the
+    /// person opens the tab, and nothing outside the folders they chose.
+    public func appear() async {
+        guard !started else { return }
+        started = true
+        oortInstalled = services.oortInstalled()
+        let chosen = reopenChosen()
+        guard !chosen.isEmpty else { return }
+        if let path = services.filesStorePath {
+            let saved = await Task.detached(priority: .userInitiated) { FilesIndex.load(from: path) }.value
+            if let saved, Set(saved.roots) == Set(chosen) {
+                install(saved, arrival: .instant)
+                savedAt = Date(timeIntervalSince1970: saved.scannedAt)
+            }
+        }
+        await loadHeld()
+        await scan()
+    }
+
+    /// Every folder the person chose. The removal engine's allowed roots are exactly these.
+    var chosenPaths: [String] { services.chosenFolders.load().map(\.path) }
+    /// The chosen folders that are read now: all of them except those waiting for a press.
+    var readPaths: [String] { chosenPaths.filter { !waiting.contains($0) } }
+    /// Chosen folders in a guarded place that were not opened at launch (`FolderStatus.askAgain`).
+    private var waiting: Set<String> = []
+    /// Folders macOS guards with a prompt, as this person's paths. Desktop, Documents and Downloads, and every
+    /// other protected place (`ProtectedPlaces.underHome`).
+    func isGuarded(_ path: String) -> Bool { ProtectedPlaces.isProtected(path, home: home) }
+
+    /// The remembered folders at launch. Nothing is opened here that could make macOS ask: a folder in a guarded
+    /// place is re-opened only through the open panel's security-scoped bookmark, or with Full Disk Access, and
+    /// otherwise waits for the person's press. Returns the folders to read.
+    func reopenChosen() -> [String] {
+        var chosen = services.chosenFolders.load()
+        let fda = services.fullDiskAccess()
+        var changed = false
+        for (i, c) in chosen.enumerated() {
+            guard isGuarded(c.path), !fda else { setStatus(c.path, .reading); continue }
+            if c.scoped == true, let b = c.bookmark, let p = services.openScopedBookmark(b) {
+                if p != c.path, !chosen.contains(where: { $0.path == p }) { chosen[i].path = p; changed = true }
+                setStatus(chosen[i].path, .reading)
+            } else {
+                waiting.insert(c.path)
+                setStatus(c.path, .askAgain)
+            }
+        }
+        if changed { services.chosenFolders.save(chosen) }
+        return readPaths
+    }
+
+    private func setStatus(_ path: String, _ s: FolderStatus) {
+        if let i = folders.firstIndex(where: { $0.path == path }) { folders[i].status = s } else { folders.append(Folder(path: path, status: s)) }
+    }
+
+    // MARK: choosing
+
+    /// A press on one of the usual folders, or on a folder that waits for a press. A folder macOS guards (Desktop,
+    /// Documents, Downloads) opens the system's open panel at that folder when the app has one: choosing it there
+    /// is the person's consent, macOS asks nothing more, and the panel's bookmark re-opens it at the next launch.
+    public func press(_ path: String) async {
+        if isGuarded(path), !services.fullDiskAccess(), let panel = openPanel {
+            guard let c = await panel(path) else { return }
+            await choose(c.path, chosen: c)
+        } else {
+            await choose(path)
+        }
+    }
+
+    /// Chooses a folder. `chosen` carries the open panel's bookmark when it came from there.
+    public func choose(_ path: String, chosen: ChosenFolder? = nil) async {
+        if let why = refusal(path) {
+            setStatus(path, why == Self.cloudText ? .cloud : .refused(why))
+            return
+        }
+        let known = services.chosenFolders.load().contains(where: { $0.path == path })
+        guard !known || waiting.contains(path) else { return }
+        // A guarded folder is opened once on its own first, on this press, so if macOS asks, it asks now, and the
+        // read of the other folders never waits for the answer. A refusal is shown, not saved.
+        setStatus(path, .reading)
+        let probe = services.canOpenFolder
+        guard await Task.detached(priority: .userInitiated, operation: { probe(path) }).value else {
+            setStatus(path, known ? .askAgain : .notAllowed)
+            return
+        }
+        waiting.remove(path)
+        var c = services.chosenFolders.load()
+        let entry = chosen ?? ChosenFolder(path: path, bookmark: try? URL(fileURLWithPath: path).bookmarkData(options: []))
+        if let i = c.firstIndex(where: { $0.path == path }) {
+            if chosen != nil { c[i] = entry }
+        } else {
+            c.append(entry)
+        }
+        services.chosenFolders.save(c)
+        setStatus(path, .reading)
+        await scan()
+    }
+
+    /// "Choose a folder": the system's own open panel.
+    public func chooseOther() async {
+        guard let c = await openPanel?(nil) else { return }
+        await choose(c.path, chosen: c)
+    }
+
+    /// Stops looking at a folder. Nothing on disk changes.
+    public func forget(_ path: String) async {
+        waiting.remove(path)
+        services.chosenFolders.save(services.chosenFolders.load().filter { $0.path != path })
+        if Self.usual.contains((path as NSString).lastPathComponent) && (path as NSString).deletingLastPathComponent == home {
+            setStatus(path, .notLooked)
+        } else {
+            folders.removeAll { $0.path == path }
+        }
+        selection = selection.filter { !isSameOrUnderPath(self.path(row: $0), path) }
+        await scan()
+    }
+
+    static let cloudText = "Kept by iCloud, not touched here."
+
+    /// Why a folder is not one Files looks in, or nil.
+    public func refusal(_ path: String) -> String? {
+        let home = self.home
+        if CloudPlaces.containsCloudComponent(path) || services.isCloudFolder(path) { return Self.cloudText }
+        if path == "/" || isSameOrUnderPath(home, path) { return "That folder holds your whole home folder. Choose a folder inside it." }
+        var st = stat(), hs = stat()
+        if lstat(path, &st) == 0, lstat(home, &hs) == 0, st.st_dev != hs.st_dev {
+            return "oort clean looks only at folders on this Mac's startup disk for now."
+        }
+        if path.split(separator: "/").contains(where: { ProtectedPlaces.isLibrary(name: $0) }) {
+            return "Photos, Music and TV keep their own libraries. Manage them in those apps."
+        }
+        if let d = services.denyList?.denial(for: path, home: home, allowingOwnFiles: true),
+           d.ownFiles != true || !isSameOrUnderPath(path, home + "/" + d.pattern) {
+            return "oort clean does not look here: \(d.reason)"
+        }
+        return nil
+    }
+
+    // MARK: reading
+
+    public func scan() async {
+        let roots = readPaths
+        guard !roots.isEmpty else { index = nil; rows = []; rowsVersion += 1; return }
+        generation += 1
+        let g = generation
+        scanning = true
+        let first = index == nil
+        if first { streamed = [] }
+        var opts = FilesScanOptions.forChosen(roots, home: home, fullDiskAccess: services.fullDiskAccess())
+        opts.onProgress = { [weak self] p in
+            guard first, !p.finished else { return }
+            Task { @MainActor in self?.stream(p, roots: roots, generation: g) }
+        }
+        let o = opts
+        let idx = await Task.detached(priority: .userInitiated) { FilesScanner(options: o).scan(roots) }.value
+        guard g == generation else { return }
+        scanning = false
+        streamed = nil
+        savedAt = nil
+        for (i, r) in roots.enumerated() {
+            switch idx.folders[i].notEntered {
+            case .entered: setStatus(r, .read(idx.folderTotals()[i]))
+            case .cloud: setStatus(r, .cloud)
+            case .refused, .protected: setStatus(r, .notAllowed)
+            case .otherVolume: setStatus(r, .refused("Not on this Mac's startup disk."))
+            }
+        }
+        install(idx, arrival: first ? .biggestFirst : .reflow)
+        if let path = services.filesStorePath {
+            Task.detached(priority: .utility) { try? idx.save(to: path) }
+        }
+        await readLastOpened()
+    }
+
+    private func stream(_ p: FilesProgress, roots: [String], generation g: Int) {
+        guard g == generation, scanning, streamed != nil else { return }
+        streamed = p.largest
+        let r = FilesMap.tree(streamed: p.largest, roots: roots)
+        mapFiles = [:]
+        map.set(r.tree, arrival: map.tree == nil ? .biggestFirst : .reflow)
+    }
+
+    /// Shows a read directly. Used by the benchmark.
+    public func show(_ idx: FilesIndex) { install(idx, arrival: .instant) }
+
+    /// Shows a first read as it streams in. Used by the renders; the app reaches it through `scan`.
+    public func previewStreaming(_ largest: [(path: String, record: FileRecord)], roots: [String]) {
+        generation += 1
+        scanning = true
+        streamed = []
+        for r in roots { setStatus(r, .reading) }
+        stream(FilesProgress(seconds: 0.2, filesSeen: largest.count, bytesSoFar: 0, largest: largest, finished: false),
+               roots: roots, generation: generation)
+    }
+
+    private func install(_ idx: FilesIndex, arrival: MapArrival) {
+        // The selection follows its files into the new read, by path.
+        let wanted = Set(selectedPaths)
+        index = idx
+        var sel = Set<Int32>()
+        if !wanted.isEmpty {
+            for i in idx.files.indices where wanted.contains(idx.path(file: i)) { sel.insert(Int32(i)) }
+        }
+        selection = sel
+        rebuildRows()
+        rebuildMap(arrival: arrival)
+    }
+
+    /// Files that look old by their last change: ask Spotlight when they were last opened, off the main thread.
+    private func readLastOpened() async {
+        guard let idx = index else { return }
+        let cutoff = services.now().addingTimeInterval(-Double(OldAfter.halfYear.rawValue) * 86_400)
+        let candidates = idx.files.indices.filter { idx.files[$0].modifiedDate < cutoff }
+            .sorted { idx.files[$0].allocated > idx.files[$1].allocated }.prefix(20_000).map { idx.path(file: $0) }
+        guard !candidates.isEmpty else { return }
+        let read = services.lastOpened
+        let found = await Task.detached(priority: .utility) { () -> [String: Date] in
+            var out: [String: Date] = [:]
+            for p in candidates { if let d = read(p) { out[p] = d } }
+            return out
+        }.value
+        guard !found.isEmpty, found != lastOpened else { return }
+        lastOpened = found
+        rebuildRows()
+    }
+
+    /// When a file was last used, as far as this Mac records it: the later of its last change and the last time
+    /// Spotlight saw it opened in an app. Reading a file does not change its access time on APFS (measured), so the
+    /// access time is not used.
+    public func lastUsed(_ i: Int) -> Date {
+        guard let idx = index else { return .distantPast }
+        let m = idx.files[i].modifiedDate
+        if let o = lastOpened[idx.path(file: i)], o > m { return o }
+        return m
+    }
+
+    public func isOld(_ i: Int) -> Bool {
+        lastUsed(i) < services.now().addingTimeInterval(-Double(oldAfter.rawValue) * 86_400)
+    }
+
+    private func rebuildRows() {
+        guard let idx = index else { rows = []; rowsBytes = 0; oldBytes = 0; rowsVersion += 1; return }
+        var r = Array(idx.files.indices.map(Int32.init))
+        let old = r.filter { isOld(Int($0)) }
+        oldBytes = old.reduce(0) { $0 + idx.files[Int($1)].allocated }
+        if show == .old { r = old }
+        switch sortKey {
+        case .size: r.sort { idx.files[Int($0)].allocated > idx.files[Int($1)].allocated }
+        case .lastUsed:
+            let used = r.map { lastUsed(Int($0)) }
+            let order = r.indices.sorted { used[$0] < used[$1] }
+            r = order.map { r[$0] }
+        case .name: r.sort { idx.files[Int($0)].name.localizedStandardCompare(idx.files[Int($1)].name) == .orderedAscending }
+        }
+        if ascending { r.reverse() }
+        rows = r
+        rowsBytes = r.reduce(0) { $0 + idx.files[Int($1)].allocated }
+        rowsVersion += 1
+    }
+
+    private func rebuildMap(arrival: MapArrival) {
+        guard let idx = index else { return }
+        let sel = selection
+        let opened = lastOpened
+        let r = FilesMap.tree(idx, selected: sel) { i in
+            let m = idx.files[i].modifiedDate
+            if let o = opened[idx.path(file: i)], o > m { return o }
+            return m
+        }
+        mapFiles = r.files
+        map.set(r.tree, arrival: arrival)
+    }
+
+    // MARK: selection
+
+    public func path(row i: Int32) -> String { index?.path(file: Int(i)) ?? "" }
+
+    private func pick(_ id: MapID) {
+        guard step == .none, offer == nil, let i = mapFiles[id] else { return }
+        if selection.contains(i) { selection.remove(i) } else { selection.insert(i) }
+    }
+
+    public var selectedPaths: [String] {
+        guard let idx = index else { return [] }
+        return selection.filter { Int($0) < idx.files.count }.map { idx.path(file: Int($0)) }
+    }
+
+    private func selectionChanged() {
+        rebuildMap(arrival: .reflow)
+        let missing = selectedPaths.filter { privateBytes[$0] == nil }
+        guard !missing.isEmpty else { return }
+        let read = services.privateSizes
+        Task {
+            let got = await Task.detached(priority: .userInitiated) { read(missing) }.value
+            for (p, v) in got { if let v { privateBytes[p] = v } }
+        }
+    }
+
+    /// Allocated bytes of the selection.
+    public var selectedBytes: Int64 {
+        guard let idx = index else { return 0 }
+        return selection.reduce(0) { $0 + (Int($1) < idx.files.count ? idx.files[Int($1)].allocated : 0) }
+    }
+
+    /// What removing the selection would give back: each file's private size where read, else its allocated size.
+    public var selectedFrees: Int64 {
+        guard let idx = index else { return 0 }
+        return selection.reduce(0) { t, i in
+            guard Int(i) < idx.files.count else { return t }
+            return t + (privateBytes[idx.path(file: Int(i))] ?? idx.files[Int(i)].allocated)
+        }
+    }
+
+    // MARK: removing (the same engine, plan, checks, holding folder and question as Junk)
+
+    var cleanVerb: String { "Remove" }
+
+    func reviewSentence(_ plan: CleanPlan) -> String {
+        "These are your own files. \(Format.count(plan.items.count, "file moves", "files move")) to Recently removed and \(plan.items.count == 1 ? "is" : "are") kept 7 days, so you can put \(plan.items.count == 1 ? "it" : "them") back, unless you free the space. Nothing else is touched."
+    }
+
+    public func bytes(of plan: CleanPlan) -> Int64 { plan.items.reduce(0) { $0 + ($1.privateBytes ?? $1.allocated) } }
+
+    /// The exact list of the selection, before anything moves.
+    public func askToRemove() {
+        guard let idx = index, !selection.isEmpty else { return }
+        var items: [PlanItem] = []
+        for i in selection where Int(i) < idx.files.count {
+            let p = idx.path(file: Int(i))
+            let f = idx.files[Int(i)]
+            items.append(PlanItem(ruleId: HeldClean.ownFilesRule, path: p, identity: f.identity, allocated: f.allocated,
+                                  privateBytes: privateBytes[p]))
+        }
+        items.sort { $0.allocated > $1.allocated }
+        offer = nil
+        // The review's Map shows every file that goes: the whole of the chosen folders, not the block it was inside.
+        map.zoom(to: FilesMap.rootID)
+        step = .confirming(CleanPlan(rulesVersion: services.rules.rulesVersion, denyListVersion: services.denyList?.listVersion ?? "",
+                                     home: home, items: items, commands: []))
+    }
+
+    public func cancel() { step = .none }
+
+    public func confirmClean() async {
+        guard case .confirming(let plan) = step else { return }
+        step = .cleaning
+        let make = services.filesEngine, roots = readPaths
+        let result = await Task.detached(priority: .userInitiated) { () -> Result<RemovalReport, Error> in
+            Result {
+                guard let e = try make(roots, true) else { throw CocoaError(.fileNoSuchFile) }
+                return e.run(plan, mode: .remove)
+            }
+        }.value
+        switch result {
+        case .failure(let e): step = .failed("Nothing was removed. \(e)")
+        case .success(let rep):
+            let shown = Dictionary(plan.items.map { ($0.path, $0.privateBytes ?? $0.allocated) }, uniquingKeysWith: { a, _ in a })
+            let moved = rep.items.filter { $0.status == .moved }
+            step = .cleaned(CleanOutcome(moved: moved, notMoved: rep.items.filter { $0.status != .moved }, commands: [],
+                                         movedBytes: moved.reduce(0) { $0 + (shown[$1.path] ?? $1.allocated) },
+                                         cleanFolder: rep.holdingFolder,
+                                         gained: zip2(rep.availableBefore, rep.availableAfter).map { $1 - $0 }))
+            // The moved files leave the Map: their blocks fold away and the rest close over the room.
+            let gone = Set(moved.map(\.path))
+            if var idx = index {
+                selection = selection.filter { !gone.contains(idx.path(file: Int($0))) }
+                let keep = idx.files.indices.filter { !gone.contains(idx.path(file: $0)) }
+                idx.files = keep.map { idx.files[$0] }
+                install(idx, arrival: .reflow)
+            }
+        }
+        await loadHeld()
+    }
+
+    public func keep() async { step = .none; await scan() }
+
+    public func loadHeld() async {
+        let make = services.filesEngine, roots = chosenPaths
+        guard !roots.isEmpty else { held = []; return }
+        held = await Task.detached { () -> [HeldClean] in
+            guard let e = try? make(roots, false) else { return [] }
+            return HeldClean.read(e, ownFiles: true)
+        }.value
+    }
+
+    public func putBack(_ clean: HeldClean, only entry: HeldClean.Entry? = nil) async {
+        let make = services.filesEngine, roots = chosenPaths, folder = clean.folder
+        let only = entry.map { Set([$0.heldName]) }
+        let rep = await Task.detached { () -> RemovalReport? in
+            (try? make(roots, false))?.putBack(cleanFolder: folder, only: only, mode: .remove)
+        }.value
+        let notBack = rep?.items.filter { $0.status != .putBack }.count ?? 1
+        message = notBack == 0 ? nil : "\(Format.count(notBack, "file was", "files were")) not put back. A put-back never overwrites, and the file stays held."
+        await loadHeld()
+        await scan()
+    }
+
+    public func putBackFromResult(_ clean: HeldClean) async { step = .none; await putBack(clean) }
+
+    public func freeNow(_ folder: String) async {
+        step = .freeing
+        let wasHeld = held.first { $0.folder == folder }
+        let make = services.filesEngine, roots = chosenPaths
+        let result = await Task.detached { () -> Result<RemovalReport, Error> in
+            Result {
+                guard let e = try make(roots, false) else { throw CocoaError(.fileNoSuchFile) }
+                return e.freeNow(cleanFolder: folder, mode: .remove)
+            }
+        }.value
+        switch result {
+        case .failure(let e): step = .failed("Nothing was freed. \(e)")
+        case .success(let rep):
+            let done = rep.items.filter { $0.status == .freed }
+            let failed = rep.items.filter { $0.status != .freed }
+            let removed: [RemovedItem] = failed.isEmpty
+                ? (wasHeld?.entries.map { RemovedItem(path: $0.originalPath, bytes: $0.allocated) } ?? [])
+                : done.map { RemovedItem(path: $0.path, bytes: $0.allocated) }
+            step = .freed(FreeOutcome(freedItems: done.count, failed: failed, expected: done.reduce(0) { $0 + $1.allocated },
+                                      gained: zip2(rep.availableBefore, rep.availableAfter).map { $1 - $0 },
+                                      freeBefore: rep.availableBefore, freeAfter: rep.availableAfter, removed: removed))
+        }
+        await loadHeld()
+    }
+
+    public func freeNowAfterClean() async {
+        guard case .cleaned(let o) = step, let f = o.cleanFolder else { step = .none; return }
+        await freeNow(f)
+    }
+
+    public func done() async { step = .none; await scan() }
+
+    // MARK: the offer of oort
+
+    /// A "Keep in oort" control appeared. Counted once per launch.
+    public func offerAppeared() { if offerEnabled { services.offerCounter.record(.shown) } }
+
+    /// "Keep in oort" was pressed, for this many bytes: the pane shows what oort does.
+    public func showOffer(_ bytes: Int64) {
+        guard offerEnabled else { return }
+        services.offerCounter.record(.pressed)
+        step = .none
+        offer = bytes
+    }
+
+    public func closeOffer() { offer = nil }
+
+    /// Opens oort when it is on this Mac, otherwise oort's website. Nothing else is sent anywhere.
+    public func openOort() {
+        services.openURL(services.oortAppURL() ?? OortOffer.website)
+    }
+}
+
+func isSameOrUnderPath(_ p: String, _ root: String) -> Bool { p == root || p.hasPrefix(root == "/" ? "/" : root + "/") }

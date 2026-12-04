@@ -29,6 +29,7 @@ public struct IndexStore: Sendable {
     func fileName(root: String, options: ScanOptions) -> String {
         var key = "root=\(root)\nprivate=\(options.privateSizes)\nshared=\(options.sharedFileThreshold.map(String.init) ?? "nil")\n"
         for a in options.avoid { key += "avoid=\(a)\n" }
+        if options.enterLibraries { key += "libraries=enter\n" }
         let digest = SHA256.hash(data: Data(key.utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
         return "scan-\(digest).ocindex"
     }

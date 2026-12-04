@@ -28,6 +28,9 @@ public final class MapModel {
     public var still: [LiveBlock]?
     public var focus: MapID = MapAdapter.rootID
     public var hover: MapHover?
+    /// Called when a block with no children one level under the focus is pressed: a file in the Files Map. Nil in
+    /// the Overview, where such a press does nothing.
+    public var onPick: ((MapID) -> Void)?
     /// The volume's free space, read again after every clean and every freeing.
     public private(set) var free: Int64?
     private var generation = 0

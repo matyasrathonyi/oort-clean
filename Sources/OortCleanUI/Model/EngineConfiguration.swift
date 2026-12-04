@@ -24,7 +24,7 @@ public enum EngineConfiguration {
                 if let b = r.target.base { out.append(home + "/" + b) }
             case .projectArtifacts:
                 out += (r.target.searchRoots ?? []).map { home + "/" + $0 }
-            case .none:
+            case .none, .chosenFiles:
                 break
             }
         }
@@ -38,6 +38,17 @@ public enum EngineConfiguration {
             var st = stat()
             return lstat(p, &st) == 0 && (st.st_mode & S_IFMT == S_IFDIR || st.st_mode & S_IFMT == S_IFLNK)
         }
+    }
+
+    /// The Files tab's engine: its allowed roots are exactly the folders the person chose, never the whole home
+    /// folder (the engine refuses the home folder and every folder that holds it), and it accepts only the
+    /// `chosenFiles` rule. Same holding folder as Junk, so the 7 days and the put-back work the same way.
+    public static func filesEnvironment(chosen: [String], home: String, rules: RuleSet, denyList: DenyList,
+                                        liveState: LiveStateChecking?, holding: String? = nil) -> RemovalEnvironment {
+        var env = RemovalEnvironment(allowedRoots: chosen, holdingRoot: holding ?? holdingFolder(home: home), home: home,
+                                     rules: rules, denyList: denyList, liveState: liveState, runner: RefusingCommandRunner())
+        env.scope = .chosenFolders
+        return env
     }
 
     /// Makes the holding folder, readable by this user only. Called once, before the first clean.

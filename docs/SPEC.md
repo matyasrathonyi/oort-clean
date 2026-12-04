@@ -14,7 +14,7 @@ Written 2026-12-04. This is the product's contract. A change to a rule here is a
 |---|---|---|---|
 | Overview | where the disk went: the Map, and System Data in four bands | nothing itself; its Clean button shows Junk's exact list, with Junk's ticks, as a state of the Overview's pane | nothing |
 | Junk | caches, logs, developer leftovers, agent and AI-tool leftovers, Trash, old installers | yes | only what rebuilds by itself |
-| Files | large and old files, duplicates | yes, and "Keep in oort" | nothing |
+| Files | large and old files in the folders the person chose (duplicates: not built yet) | yes, a file at a time, and the offer "Keep in oort" | nothing |
 | Apps | apps with true size; leftovers of removed apps | yes | nothing |
 
 Order of building: Overview and Junk first, then Files, then Apps.
@@ -38,6 +38,16 @@ menu bar monitor, language-file removal, thinning of app binaries.
 - Four bands: named with no permission; named with Full Disk Access; named only with an administrator's approval;
   "macOS reports this and no app can see inside".
 - Each named part says where it can be dealt with, or that it cannot.
+
+### Files
+
+- Nothing is read until the person chooses a folder: Desktop, Documents, Downloads, Movies, Pictures, Music, or any
+  folder through the system's open panel. The home folder, a folder that holds it, a cloud folder, another volume
+  and the libraries of Photos, Music and TV are refused with the reason.
+- The page opens simple (`docs/DESIGN.md` section 7): what the files not opened in a year take, the Map of the
+  chosen folders, "Review" and the offer. The list of the largest and old files is in Details.
+- A person selects files on the Map or in the list. "Remove" shows the exact list, then moves the files through the
+  same engine, holding folder and 7-day question as Junk (rule 8), under the rule `own-files`.
 
 ### Junk, first groups
 
@@ -72,7 +82,11 @@ Each group is a rule (section 3). Version 1 holds only groups that rebuild by th
    launch, cleans whose 7 days are over are freed, and only the items their receipt lists; if anything else is in
    the items folder, nothing is freed.
    The app's allowed roots are the folders its moving rules name (`base` and `searchRoots` in `rules.json`) that
-   exist, never the home folder. Owner commands act on the whole Mac, so they run only when the engine's home is
+   exist, never the home folder. The Files tab has its own engine (decided 2026-12-04): its allowed roots are
+   exactly the chosen folders it read, it accepts only the rule `own-files` and Junk's engine refuses that rule, it
+   removes regular files only, never a file with other hard links, never inside a library of Photos, Music or TV or
+   a protected place the person did not choose. Desktop, Documents, Downloads, Movies, Pictures and Music stay on
+   the deny list for every other engine (`ownFiles` in `deny-list.json`). Owner commands act on the whole Mac, so they run only when the engine's home is
    this user's real home folder.
 9. Never run as root. No helper daemon, no login item, no menu bar item by default. An administrator's approval is
    asked per action, only where macOS requires it.
@@ -113,7 +127,11 @@ The scanner reads directories in bulk with `getattrlistbulk` on about four threa
 - The offer of oort appears only next to a person's own files (the Files tab, and the own-files band in Overview),
   with a true size. Nothing in Junk or Apps. No pop-up, badge, notification or countdown.
 - The app counts three events with no identifier: the oort offer was shown, was pressed, led to a purchase. It says
-  so in the app. It sends nothing else.
+  so in the app. It sends nothing else. As built (2026-12-04): the counts stay in the app's preferences on this Mac
+  and are sent nowhere; Settings shows them. A purchase is not counted, because the app cannot see one.
+- Settings has one switch that hides the offer everywhere.
+- "Learn about oort" opens `https://oortdrive.com/?from=oortclean` in the browser, or opens oort when it is
+  installed. Nothing else leaves the Mac.
 
 ## 8. Permissions
 
@@ -124,3 +142,11 @@ The scanner reads directories in bulk with `getattrlistbulk` on about four threa
   Trash) says it needs Full Disk Access. Decided 2026-12-04, after a test guest showed prompts for Documents,
   Downloads and the Apple Music library from a scan of the whole volume.
 - Full Disk Access is offered from the band it would unlock, never at launch.
+- Without Full Disk Access no scan enters a library package of Photos, Music or TV (`*.photoslibrary` and the
+  like), wherever it is, nor `Library/Photos` or the caches of Music and TV. A test fails when any scan or rule opens
+  a protected place (`ProtectedPlacesTests`).
+- Files (decided 2026-12-04): launch and every tab raise no prompt. Pressing Desktop, Documents or Downloads opens
+  the system's open panel at that folder; choosing it there is the person's consent and macOS asks nothing more
+  (observed in a test guest on macOS 27.2). The panel's security-scoped bookmark re-opens the folder at the next
+  launch without a prompt. A remembered folder in a guarded place with no such bookmark is not opened at launch: it
+  shows "Press to look again", and is read only after that press.

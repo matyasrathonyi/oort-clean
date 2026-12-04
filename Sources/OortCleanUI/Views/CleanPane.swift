@@ -15,6 +15,32 @@ extension EnvironmentValues {
     @Entry var stillProgress: Double?
 }
 
+/// What a pane of a clean needs from its model. Junk and Files both run a clean through the same engine, holding
+/// folder and question, so they share these views.
+@MainActor protocol CleanFlow: AnyObject {
+    var step: JunkModel.Step { get }
+    var home: String { get }
+    var held: [HeldClean] { get }
+    func bytes(of plan: CleanPlan) -> Int64
+    /// The verb of the clean button: "Clean" in Junk, "Remove" in Files.
+    var cleanVerb: String { get }
+    /// The one sentence under the figure before anything moves.
+    func reviewSentence(_ plan: CleanPlan) -> String
+    func cancel()
+    func confirmClean() async
+    func keep() async
+    func putBackFromResult(_ clean: HeldClean) async
+    func freeNowAfterClean() async
+    func done() async
+}
+
+extension JunkModel: CleanFlow {
+    var cleanVerb: String { "Clean" }
+    func reviewSentence(_ plan: CleanPlan) -> String {
+        "\(Format.count(plan.items.count, "item moves", "items move")) to Recently removed. They can be put back until the space is freed. Nothing else is touched."
+    }
+}
+
 /// Which state the pane of a clean is in.
 enum CleanPaneState: Equatable {
     case none
@@ -37,7 +63,7 @@ enum CleanPaneState: Equatable {
 /// The exact list a clean will follow (SPEC rule 7), as the pane's own state. Cancel at the lower left, the clean
 /// at the lower right.
 struct CleanReview: View {
-    var model: JunkModel
+    var model: any CleanFlow
     var plan: CleanPlan
     @Environment(\.live) private var live
 
@@ -45,9 +71,9 @@ struct CleanReview: View {
         let bytes = model.bytes(of: plan)
         VStack(alignment: .leading, spacing: Space.m) {
             VStack(alignment: .leading, spacing: Space.xxs) {
-                Text("Clean \(Format.bytes(bytes))").font(Fonts.display(size: CleanResult.figureSize).monospacedDigit())
+                Text("\(model.cleanVerb) \(Format.bytes(bytes))").font(Fonts.display(size: CleanResult.figureSize).monospacedDigit())
                     .foregroundStyle(Palette.text)
-                Text("\(Format.count(plan.items.count, "item moves", "items move")) to Recently removed. They can be put back until the space is freed. Nothing else is touched.")
+                Text(model.reviewSentence(plan))
                     .font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -56,7 +82,7 @@ struct CleanReview: View {
                 QuietButton(title: "Cancel") { model.cancel() }
                     .keyboardShortcut(.cancelAction)
                 Spacer()
-                FilledButton(title: "Clean \(Format.bytes(bytes))") { Task { await model.confirmClean() } }
+                FilledButton(title: "\(model.cleanVerb) \(Format.bytes(bytes))") { Task { await model.confirmClean() } }
             }
         }
     }
@@ -86,7 +112,7 @@ struct CleanReview: View {
 /// What a clean or a freeing did, as the pane's own state: a short title, the one big figure, the free space
 /// before and after, one calm line, the list on request at the lower left, and the next step at the lower right.
 struct CleanResult: View {
-    var model: JunkModel
+    var model: any CleanFlow
     var step: JunkModel.Step
     /// The volume's size, for the bar of free space.
     var capacity: Int64?

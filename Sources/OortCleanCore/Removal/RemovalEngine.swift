@@ -11,6 +11,16 @@ public enum RemovalMode: String, Codable, Sendable {
     case remove
 }
 
+/// Which rules an engine serves. The two never mix, so a Junk engine cannot remove a person's file and the Files
+/// engine cannot remove by a Junk rule.
+public enum RemovalScope: String, Codable, Sendable {
+    /// Junk: the allowed roots are the folders the rules name. A `chosenFiles` rule is refused.
+    case rules
+    /// Files: the allowed roots are exactly the folders the person chose. Only a `chosenFiles` rule is accepted, a
+    /// regular file at a time, and the deny list's own-files folders do not deny a file inside them.
+    case chosenFolders
+}
+
 /// Everything the removal engine needs. There is no default for any path: the caller names the allowed roots,
 /// the holding folder and the home folder.
 public struct RemovalEnvironment: Sendable {
@@ -27,6 +37,7 @@ public struct RemovalEnvironment: Sendable {
     public var deviceOf: @Sendable (String) -> Int32?
     /// The effective user id. Injected only so a test can prove the engine refuses to run as root.
     public var effectiveUserId: @Sendable () -> uid_t = { geteuid() }
+    public var scope: RemovalScope = .rules
 
     /// The device of a path from lstat.
     public static let realDevice: @Sendable (String) -> Int32? = { path in
@@ -143,6 +154,16 @@ public final class RemovalEngine: @unchecked Sendable {
             guard c != "/" else { throw RemovalSetupError.badRoot(r, "is the root folder") }
             guard !isSameOrUnder(h, c) else { throw RemovalSetupError.badRoot(r, "is the home folder or holds it") }
             guard !CloudPlaces.containsCloudComponent(c) else { throw RemovalSetupError.badRoot(r, "is in a cloud folder") }
+            if env.scope == .chosenFolders {
+                // A chosen folder may be one of the own-files folders or lie inside one, never hold or lie inside
+                // anything else the deny list names.
+                if let d = env.denyList.denial(for: c, home: h, allowingOwnFiles: true), d.ownFiles != true || !isSameOrUnder(c, h + "/" + d.pattern) {
+                    throw RemovalSetupError.badRoot(r, "is on the deny list: \(d.reason)")
+                }
+                if c.split(separator: "/").contains(where: { ProtectedPlaces.isLibrary(name: $0) }) {
+                    throw RemovalSetupError.badRoot(r, "is inside a library of Photos, Music or TV")
+                }
+            }
             rs.append(c)
         }
         roots = rs
@@ -190,10 +211,16 @@ public final class RemovalEngine: @unchecked Sendable {
         guard let rule = env.rules.rule(item.ruleId) else {
             return (nil, [Finding("noRule", "No rule with this id.", data: [item.ruleId])])
         }
+        if (rule.target.kind == .chosenFiles) != (env.scope == .chosenFolders) {
+            return (nil, [Finding("wrongEngine", env.scope == .chosenFolders
+                                  ? "The Files tab removes only files a person chose."
+                                  : "A person's own files are removed only from the Files tab.", data: [item.ruleId])])
+        }
         if let f = ruleNames(rule, canonical: canonical, parent: parent, leaf: leaf) { why.append(f) }
+        if rule.target.kind == .chosenFiles, let f = chosenFileCheck(canonical: canonical, root: root) { why.append(f) }
         // Rule 2: the deny list.
         for p in Set([item.path, canonical]) {
-            if let d = env.denyList.denial(for: p, home: home) {
+            if let d = env.denyList.denial(for: p, home: home, allowingOwnFiles: env.scope == .chosenFolders) {
                 why.append(Finding("denied", "On the deny list: \(d.reason)", data: [d.pattern])); break
             }
         }
@@ -249,7 +276,30 @@ public final class RemovalEngine: @unchecked Sendable {
             return nil
         case .none:
             return Finding("notNamedByRule", "This rule removes nothing by path.", data: [canonical])
+        case .chosenFiles:
+            // Only a regular file, never a folder or a link: a person picks files one by one.
+            guard let st = lstatItem(canonical), st.st_mode & S_IFMT == S_IFREG else {
+                return Finding("notAFile", "Only files are removed from the Files tab.", data: [canonical])
+            }
+            if st.st_nlink > 1 { return Finding("hardLinked", "Other names point to this file, so removing it frees nothing.", data: [canonical]) }
+            return nil
         }
+    }
+
+    /// A chosen file must not lie in a library of Photos, Music or TV, nor in a protected place inside the chosen
+    /// folder that the person did not choose (the Music library inside Music, for example).
+    func chosenFileCheck(canonical: String, root: String) -> Finding? {
+        let below = canonical.dropFirst(root.count).split(separator: "/")
+        if below.contains(where: { ProtectedPlaces.isLibrary(name: $0) }) {
+            return Finding("protected", "Inside a library of Photos, Music or TV. Its app manages it.", data: [canonical])
+        }
+        for rel in ProtectedPlaces.underHome {
+            let p = home + "/" + rel
+            if isSameOrUnder(canonical, p) && !isSameOrUnder(root, p) {
+                return Finding("protected", "Inside a place macOS guards that was not chosen.", data: [canonical])
+            }
+        }
+        return nil
     }
 
     func isUbiquitous(_ path: String) -> Bool {

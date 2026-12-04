@@ -59,6 +59,7 @@ public final class MapNSView: NSView {
     var dark = false
     var onZoom: (MapID) -> Void = { _ in }
     var onHover: (MapHover?) -> Void = { _ in }
+    var onPick: (MapID) -> Void = { _ in }
 
     let animator = MapAnimator()
     let layers = MapLayers()
@@ -295,7 +296,9 @@ public final class MapNSView: NSView {
 
     private func press(_ b: PlacedBlock) {
         // A press goes into the block one level under the focus that holds the pressed one.
-        guard let top = animator.layout?.blocks.first(where: { $0.id == b.top }), top.hasChildren else { return }
+        guard let top = animator.layout?.blocks.first(where: { $0.id == b.top }) else { return }
+        // A block with nothing inside (a file in the Files Map) is picked instead of entered.
+        guard top.hasChildren else { onPick(top.id); return }
         onZoom(top.id)
     }
 
@@ -513,6 +516,7 @@ struct MapRepresentable: NSViewRepresentable {
         let v = MapNSView(frame: .zero)
         v.onZoom = { id in model.zoom(to: id) }
         v.onHover = { h in model.hover = h }
+        v.onPick = { id in model.onPick?(id) }
         return v
     }
 

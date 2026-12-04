@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "rulesVersion": "2026-12-04.2",
+  "rulesVersion": "2026-12-04.3",
   "rules": [
     {
       "id": "xcode-derived-data",
@@ -191,6 +191,21 @@
       "keepNewest": 0,
       "requireGitIgnored": false,
       "target": { "kind": "filesIn", "base": "Downloads", "extensions": ["dmg", "pkg", "mpkg", "iso", "xip"] },
+      "action": { "kind": "moveToHolding" }
+    },
+    {
+      "id": "own-files",
+      "group": "Your files",
+      "title": "Files you chose in Files",
+      "what": "Files a person picked in the Files tab, inside the folders they chose to look at.",
+      "whyItRebuilds": "They do not. They are the person's own files, never ticked by default, and held 7 days unless the person frees the space.",
+      "mustBeClosed": [],
+      "ownerFromFolderName": false,
+      "tickedByDefault": false,
+      "minAgeDays": 0,
+      "keepNewest": 0,
+      "requireGitIgnored": false,
+      "target": { "kind": "chosenFiles" },
       "action": { "kind": "moveToHolding" }
     }
   ]
