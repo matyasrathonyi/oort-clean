@@ -22,6 +22,9 @@ public struct ScanOptions: Sendable {
     public var keepIndex: Bool = true
     /// Read the APFS private size of every file. Slow: use it only for items a person may remove.
     public var privateSizes: Bool = false
+    /// Files at least this large that may share blocks get their private size read, so that a partial copy (for
+    /// example a copied virtual machine disk) is not counted in full. Nil turns it off.
+    public var sharedFileThreshold: Int64? = 16 << 20
     /// How many refused folder paths to return. The count is always complete.
     public var maxRefusedPaths: Int = 500
     public var hooks = ScanHooks()
@@ -60,6 +63,10 @@ public struct ScanTotals: Codable, Sendable, Equatable {
     public var errors = 0
     public var purgeableFiles = 0
     public var purgeableAllocated: Int64 = 0
+    /// Large files that may share blocks with other files, whose private size was read to count shared blocks once.
+    public var sharedLargeFiles = 0
+    /// Bytes not counted again because large files share them. `allocated` is already reduced by this.
+    public var sharedLargeBytesCountedOnce: Int64 = 0
 
     public var entries: Int { files + folders + symlinks + other }
 }
@@ -126,7 +133,7 @@ public struct Scanner: Sendable {
         group.wait()
 
         let merged = collector.merge(into: &totals, maxRefused: options.maxRefusedPaths)
-        let index = options.keepIndex ? queue.makeIndex(perDir: merged.perDir, links: merged.links, clones: merged.clones) : nil
+        let index = options.keepIndex ? queue.makeIndex(perDir: merged.perDir + merged.shared, links: merged.links, clones: merged.clones) : nil
         return ScanResult(root: root, totals: totals, refusedPaths: merged.refusedPaths, index: index,
                           cancelled: cancellation.isCancelled, seconds: monotonicSeconds() - t0)
     }
@@ -268,13 +275,14 @@ final class Collector: @unchecked Sendable {
     private var workers: [Worker] = []
     func add(_ w: Worker) { lock.lock(); workers.append(w); lock.unlock() }
 
-    struct Merged { var perDir: [DirRecord]; var links: [UInt64: Shared]; var clones: [UInt64: Shared]; var refusedPaths: [String] }
+    struct Merged { var perDir: [DirRecord]; var links: [UInt64: Shared]; var clones: [UInt64: Shared]; var shared: [DirRecord]; var refusedPaths: [String] }
 
     func merge(into t: inout ScanTotals, maxRefused: Int) -> Merged {
         lock.lock(); defer { lock.unlock() }
         var perDir: [DirRecord] = []
         var links: [UInt64: Shared] = [:]
         var clones: [UInt64: Shared] = [:]
+        var large: [UInt64: Shared] = [:]
         var refused: [String] = []
         for w in workers {
             let o = w.t
@@ -290,6 +298,7 @@ final class Collector: @unchecked Sendable {
             perDir.append(contentsOf: w.perDir)
             for (k, v) in w.links { links[k] = combine(links[k], v) }
             for (k, v) in w.clones { clones[k] = combine(clones[k], v) }
+            for (k, v) in w.large { large[k] = combine(large[k], v) }
             for p in w.refusedPaths where refused.count < maxRefused { refused.append(p) }
         }
         t.hardLinkInodes = links.count
@@ -299,13 +308,41 @@ final class Collector: @unchecked Sendable {
             if t.privateBytes != nil { t.privateBytes! += s.privateBytes }
         }
         for s in clones.values { t.allocated += s.allocated }
-        return Merged(perDir: perDir, links: links, clones: clones, refusedPaths: refused.sorted())
+        let shared = Self.countShared(large)
+        t.cloneGroups += large.count
+        t.sharedLargeFiles = large.values.reduce(0) { $0 + $1.entries }
+        let counted = shared.reduce(Int64(0)) { $0 + $1.allocated }
+        t.allocated += counted
+        t.sharedLargeBytesCountedOnce = large.values.reduce(Int64(0)) { $0 + $1.allocated } - counted
+        return Merged(perDir: perDir, links: links, clones: clones, shared: shared, refusedPaths: refused.sorted())
+    }
+
+    /// Counts large files that may share blocks. Each data stream (clone id) is counted once. APFS does not say
+    /// which files share blocks with which, so the private sizes add up and the shared part is counted once, as the
+    /// largest shared part of any one file. With one family of copies this is exact. With several, the shared parts
+    /// of the others are not named: the figure is a lower bound and never more than the disk holds, and what is not
+    /// named stays in the remainder.
+    /// Returns bytes per folder: each stream's private part in its own folder, the shared part in the folder of
+    /// the file with the largest shared part.
+    static func countShared(_ large: [UInt64: Shared]) -> [DirRecord] {
+        var out: [DirRecord] = []
+        var maxShared: Int64 = 0
+        var sharedDir: Int32 = 0
+        for m in large.values.sorted(by: { $0.dir < $1.dir }) {
+            let priv = min(max(0, m.privateBytes), m.allocated)
+            out.append(DirRecord(id: m.dir, allocated: priv, files: 0))
+            let sh = m.allocated - priv
+            if sh > maxShared { maxShared = sh; sharedDir = m.dir }
+        }
+        if maxShared > 0 { out.append(DirRecord(id: sharedDir, allocated: maxShared, files: 0)) }
+        return out
     }
 
     private func combine(_ a: Shared?, _ b: Shared) -> Shared {
         guard var a = a else { return b }
         a.dir = min(a.dir, b.dir)
         a.entries += b.entries
+        a.privateBytes = min(a.privateBytes, b.privateBytes)
         return a
     }
 }
@@ -321,6 +358,8 @@ final class Worker {
     var perDir: [DirRecord] = []
     var links: [UInt64: Shared] = [:]
     var clones: [UInt64: Shared] = [:]
+    /// Large files that may share blocks, by clone id, with their private size.
+    var large: [UInt64: Shared] = [:]
     var refusedPaths: [String] = []
     private var children: [ChildFolder] = []
 
@@ -356,6 +395,7 @@ final class Worker {
         defer { close(fd) }
         let options = UInt64(FSOPT_NOFOLLOW) | UInt64(FSOPT_ATTR_CMN_EXTENDED)
         let wantPrivate = self.options.privateSizes
+        let sharedLimit = self.options.sharedFileThreshold
         let hooks = self.options.hooks
         while true {
             let n = getattrlistbulk(fd, &attrs, buf, bufSize, options)
@@ -432,7 +472,19 @@ final class Worker {
                         t.allocatedClonesSeparately += alloc
                         t.logical += logical
                         if wantPrivate { t.privateBytes! += priv }
-                        if let old = clones[cloneid] {
+                        if let limit = sharedLimit, alloc >= limit {
+                            // A partial copy has its own clone id and shares only some blocks. Its private size
+                            // says how many are its own. If it cannot be read, the file counts in full.
+                            let off = Int(nameRef.loadUnaligned(as: Int32.self))
+                            let own = wantPrivate ? priv
+                                : (PrivateSize.read(dirFd: fd, name: (nameRef + off).assumingMemoryBound(to: CChar.self)) ?? alloc)
+                            if let old = large[cloneid] {
+                                large[cloneid] = Shared(allocated: old.allocated, logical: old.logical, privateBytes: min(old.privateBytes, own),
+                                                        dir: min(old.dir, dirId), entries: old.entries + 1)
+                            } else {
+                                large[cloneid] = Shared(allocated: alloc, logical: logical, privateBytes: own, dir: dirId, entries: 1)
+                            }
+                        } else if let old = clones[cloneid] {
                             clones[cloneid] = Shared(allocated: old.allocated, logical: old.logical, privateBytes: 0,
                                                      dir: min(old.dir, dirId), entries: old.entries + 1)
                         } else {

@@ -74,6 +74,31 @@ import Testing
         #expect(Scanner(options: o).scan(t.path + "/c").totals.privateBytes == 0)
     }
 
+    @Test func partialCopyCountsSharedBlocksOnce() throws {
+        let t = TempDir()
+        let mb = 1 << 20
+        let a = t.write("v/a/disk.img", bytes: 32 * mb, byte: 7)
+        t.mkdirs("v/b")
+        let b = t.path + "/v/b/disk.img"
+        #expect(clonefile(a, b, 0) == 0)
+        // Change 1 MB of the copy, so it shares only part of its blocks and gets its own clone id.
+        let fh = try #require(FileHandle(forWritingAtPath: b))
+        try fh.seek(toOffset: UInt64(4 * mb))
+        fh.write(Data(repeating: 9, count: mb))
+        try fh.synchronize(); try fh.close()
+        let full = Scanner().scan(t.path + "/v/a").totals.allocated
+        let r = Scanner().scan(t.path + "/v")
+        #expect(r.totals.sharedLargeFiles == 2)
+        // Counted in full this would be about 2 x 32 MB. The disk holds 32 MB plus the changed 1 MB.
+        #expect(r.totals.allocated >= full)
+        #expect(r.totals.allocated <= full + Int64(2 * mb))
+        #expect(r.totals.allocatedClonesSeparately >= 2 * full)
+        #expect(r.index!.totalAllocated[0] == r.totals.allocated)
+        // Turned off, both files count in full.
+        var o = ScanOptions(); o.sharedFileThreshold = nil
+        #expect(Scanner(options: o).scan(t.path + "/v").totals.allocated >= 2 * full)
+    }
+
     @Test func privateSizeOnlyOnRequest() {
         let t = TempDir()
         t.write("p/a.bin", bytes: 50_000)

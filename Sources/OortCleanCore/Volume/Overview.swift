@@ -45,9 +45,9 @@ public struct Overview: Codable, Sendable {
     /// Used minus named. It holds the bands whose size is not visible, and is never shown as zero by mistake.
     public var remainder: Int64
     public var remainderLabel: String
-    /// True when the scan named more than the volume reports used. Partial clones (files that share only some
-    /// blocks) are counted in full for each file, and files change during a scan. The remainder is then zero and
-    /// the label says why.
+    /// True when the scan named more than the volume reports used. Large files that may share blocks are counted
+    /// by their private size, with the shared part once (see `Collector.countShared`), but small partial copies
+    /// are counted in full and files change during a scan. The remainder is then zero and the label says why.
     public var namedExceedsUsed: Bool
     public var bands: [OverviewBand]
     public var scanRoot: String
@@ -147,7 +147,7 @@ public enum OverviewBuilder {
         ]
         return Overview(volume: volume, snapshots: snapshots, used: used, named: named, remainder: remainder,
                         remainderLabel: named > used
-                            ? "The scan named more than the volume reports used, so the remainder is shown as zero. Files that share only part of their blocks, such as copies of virtual machine disks, are counted in full for each file; the private size of those files gives the true figure. Files that changed during the scan also count."
+                            ? "The scan named more than the volume reports used, so the remainder is shown as zero. Small files that share only part of their blocks are counted in full, and files changed during the scan."
                             : "Not named by this scan. It holds the last three bands. Their split is not visible without more access, and part of it no app can see.",
                         namedExceedsUsed: named > used, bands: bands, scanRoot: root, refusedFolders: scan.totals.refused,
                         scanSeconds: scan.seconds,

@@ -26,6 +26,24 @@ public enum PrivateSize {
         }
     }
 
+    /// Private size of `name` inside the open folder `dirFd`, without following a symlink. Nil when it cannot be
+    /// read. Used by the scanner for large files that may share blocks.
+    static func read(dirFd: Int32, name: UnsafePointer<CChar>) -> Int64? {
+        var al = attrlist()
+        al.bitmapcount = UInt16(ATTR_BIT_MAP_COUNT)
+        al.commonattr = attrgroup_t(ATTR_CMN_RETURNED_ATTRS)
+        al.forkattr = attrgroup_t(ATTR_CMNEXT_PRIVATESIZE)
+        var buf = (UInt64(0), UInt64(0), UInt64(0), UInt64(0), UInt64(0), UInt64(0), UInt64(0), UInt64(0))
+        let size = MemoryLayout.size(ofValue: buf)
+        return withUnsafeMutableBytes(of: &buf) { b -> Int64? in
+            let rc = getattrlistat(dirFd, name, &al, b.baseAddress, size, UInt(FSOPT_NOFOLLOW) | UInt(FSOPT_ATTR_CMN_EXTENDED))
+            if rc != 0 { return nil }
+            let returnedFork = b.loadUnaligned(fromByteOffset: 4 + 16, as: UInt32.self)
+            guard returnedFork & UInt32(ATTR_CMNEXT_PRIVATESIZE) != 0 else { return nil }
+            return b.loadUnaligned(fromByteOffset: 24, as: Int64.self)
+        }
+    }
+
     /// Private bytes of a file, or of a whole folder tree, for each given path. A folder is walked with the
     /// scanner in private-size mode. Paths that cannot be read map to nil.
     public static func read(paths: [String], threads: Int = 4) -> [String: Int64?] {
