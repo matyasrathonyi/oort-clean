@@ -9,10 +9,14 @@ import OortCleanCore
 /// A folder the person chose for Files, as it is remembered between launches.
 public struct ChosenFolder: Codable, Equatable, Sendable {
     public var path: String
-    /// A plain bookmark, so a renamed or moved folder is found again. oort clean is not sandboxed, so a
-    /// security-scoped bookmark does not apply: macOS keeps its own consent for Desktop, Documents and Downloads.
+    /// A bookmark, so a renamed or moved folder is found again.
     public var bookmark: Data?
-    public init(path: String, bookmark: Data? = nil) { self.path = path; self.bookmark = bookmark }
+    /// True when `bookmark` is security scoped and was made from the system's open panel. The panel is the person's
+    /// own act of choosing, and the bookmark carries it to the next launch: opening it there asks nothing. Only such
+    /// a bookmark re-opens a folder macOS guards (Desktop, Documents, Downloads) at launch; any other guarded folder
+    /// waits for a press (`FolderStatus.askAgain`).
+    public var scoped: Bool?
+    public init(path: String, bookmark: Data? = nil, scoped: Bool? = nil) { self.path = path; self.bookmark = bookmark; self.scoped = scoped }
 }
 
 /// Where the chosen folders are kept.
@@ -82,6 +86,9 @@ public final class FilesModel: CleanFlow {
         case cloud
         /// Not a folder oort clean looks in, with the reason.
         case refused(String)
+        /// Chosen before, in a place macOS guards, and not opened at launch because opening it might make macOS ask.
+        /// Read again only when the person presses it.
+        case askAgain
     }
 
     public struct Folder: Identifiable, Equatable, Sendable {
@@ -141,8 +148,9 @@ public final class FilesModel: CleanFlow {
     public let map: MapModel
     public let services: Services
     public var home: String { services.home }
-    /// Set by the app: the system's open panel for "Choose a folder". Returns the chosen path.
-    public var openPanel: (@MainActor () async -> String?)?
+    /// Set by the app: the system's open panel, opened at a folder or where it last was. Returns the chosen folder
+    /// with a security-scoped bookmark made from the panel's own URL.
+    public var openPanel: (@MainActor (_ at: String?) async -> ChosenFolder?)?
     public var offerEnabled: Bool = OortOffer.isEnabled
     public private(set) var oortInstalled = false
     private var mapFiles: [MapID: Int32] = [:]
@@ -165,12 +173,11 @@ public final class FilesModel: CleanFlow {
         guard !started else { return }
         started = true
         oortInstalled = services.oortInstalled()
-        let chosen = services.chosenFolders.load()
-        for c in chosen { setStatus(c.path, .reading) }
+        let chosen = reopenChosen()
         guard !chosen.isEmpty else { return }
         if let path = services.filesStorePath {
             let saved = await Task.detached(priority: .userInitiated) { FilesIndex.load(from: path) }.value
-            if let saved, Set(saved.roots) == Set(chosen.map(\.path)) {
+            if let saved, Set(saved.roots) == Set(chosen) {
                 install(saved, arrival: .instant)
                 savedAt = Date(timeIntervalSince1970: saved.scannedAt)
             }
@@ -179,7 +186,36 @@ public final class FilesModel: CleanFlow {
         await scan()
     }
 
+    /// Every folder the person chose. The removal engine's allowed roots are exactly these.
     var chosenPaths: [String] { services.chosenFolders.load().map(\.path) }
+    /// The chosen folders that are read now: all of them except those waiting for a press.
+    var readPaths: [String] { chosenPaths.filter { !waiting.contains($0) } }
+    /// Chosen folders in a guarded place that were not opened at launch (`FolderStatus.askAgain`).
+    private var waiting: Set<String> = []
+    /// Folders macOS guards with a prompt, as this person's paths. Desktop, Documents and Downloads, and every
+    /// other protected place (`ProtectedPlaces.underHome`).
+    func isGuarded(_ path: String) -> Bool { ProtectedPlaces.isProtected(path, home: home) }
+
+    /// The remembered folders at launch. Nothing is opened here that could make macOS ask: a folder in a guarded
+    /// place is re-opened only through the open panel's security-scoped bookmark, or with Full Disk Access, and
+    /// otherwise waits for the person's press. Returns the folders to read.
+    func reopenChosen() -> [String] {
+        var chosen = services.chosenFolders.load()
+        let fda = services.fullDiskAccess()
+        var changed = false
+        for (i, c) in chosen.enumerated() {
+            guard isGuarded(c.path), !fda else { setStatus(c.path, .reading); continue }
+            if c.scoped == true, let b = c.bookmark, let p = services.openScopedBookmark(b) {
+                if p != c.path, !chosen.contains(where: { $0.path == p }) { chosen[i].path = p; changed = true }
+                setStatus(chosen[i].path, .reading)
+            } else {
+                waiting.insert(c.path)
+                setStatus(c.path, .askAgain)
+            }
+        }
+        if changed { services.chosenFolders.save(chosen) }
+        return readPaths
+    }
 
     private func setStatus(_ path: String, _ s: FolderStatus) {
         if let i = folders.firstIndex(where: { $0.path == path }) { folders[i].status = s } else { folders.append(Folder(path: path, status: s)) }
@@ -187,24 +223,42 @@ public final class FilesModel: CleanFlow {
 
     // MARK: choosing
 
-    /// One of the usual folders. For Desktop, Documents and Downloads macOS asks the person itself, now.
-    public func choose(_ path: String) async {
+    /// A press on one of the usual folders, or on a folder that waits for a press. A folder macOS guards (Desktop,
+    /// Documents, Downloads) opens the system's open panel at that folder when the app has one: choosing it there
+    /// is the person's consent, macOS asks nothing more, and the panel's bookmark re-opens it at the next launch.
+    public func press(_ path: String) async {
+        if isGuarded(path), !services.fullDiskAccess(), let panel = openPanel {
+            guard let c = await panel(path) else { return }
+            await choose(c.path, chosen: c)
+        } else {
+            await choose(path)
+        }
+    }
+
+    /// Chooses a folder. `chosen` carries the open panel's bookmark when it came from there.
+    public func choose(_ path: String, chosen: ChosenFolder? = nil) async {
         if let why = refusal(path) {
             setStatus(path, why == Self.cloudText ? .cloud : .refused(why))
             return
         }
-        guard !services.chosenFolders.load().contains(where: { $0.path == path }) else { return }
-        // A folder macOS guards (Desktop, Documents, Downloads) is opened once on its own first, so macOS asks the
-        // person now, and the read of the other folders never waits for the answer. A refusal is shown, not saved.
+        let known = services.chosenFolders.load().contains(where: { $0.path == path })
+        guard !known || waiting.contains(path) else { return }
+        // A guarded folder is opened once on its own first, on this press, so if macOS asks, it asks now, and the
+        // read of the other folders never waits for the answer. A refusal is shown, not saved.
         setStatus(path, .reading)
         let probe = services.canOpenFolder
         guard await Task.detached(priority: .userInitiated, operation: { probe(path) }).value else {
-            setStatus(path, .notAllowed)
+            setStatus(path, known ? .askAgain : .notAllowed)
             return
         }
+        waiting.remove(path)
         var c = services.chosenFolders.load()
-        guard !c.contains(where: { $0.path == path }) else { return }
-        c.append(ChosenFolder(path: path, bookmark: try? URL(fileURLWithPath: path).bookmarkData(options: [])))
+        let entry = chosen ?? ChosenFolder(path: path, bookmark: try? URL(fileURLWithPath: path).bookmarkData(options: []))
+        if let i = c.firstIndex(where: { $0.path == path }) {
+            if chosen != nil { c[i] = entry }
+        } else {
+            c.append(entry)
+        }
         services.chosenFolders.save(c)
         setStatus(path, .reading)
         await scan()
@@ -212,12 +266,13 @@ public final class FilesModel: CleanFlow {
 
     /// "Choose a folder": the system's own open panel.
     public func chooseOther() async {
-        guard let p = await openPanel?() else { return }
-        await choose(p)
+        guard let c = await openPanel?(nil) else { return }
+        await choose(c.path, chosen: c)
     }
 
     /// Stops looking at a folder. Nothing on disk changes.
     public func forget(_ path: String) async {
+        waiting.remove(path)
         services.chosenFolders.save(services.chosenFolders.load().filter { $0.path != path })
         if Self.usual.contains((path as NSString).lastPathComponent) && (path as NSString).deletingLastPathComponent == home {
             setStatus(path, .notLooked)
@@ -252,7 +307,7 @@ public final class FilesModel: CleanFlow {
     // MARK: reading
 
     public func scan() async {
-        let roots = chosenPaths
+        let roots = readPaths
         guard !roots.isEmpty else { index = nil; rows = []; rowsVersion += 1; return }
         generation += 1
         let g = generation
@@ -445,6 +500,8 @@ public final class FilesModel: CleanFlow {
         }
         items.sort { $0.allocated > $1.allocated }
         offer = nil
+        // The review's Map shows every file that goes: the whole of the chosen folders, not the block it was inside.
+        map.zoom(to: FilesMap.rootID)
         step = .confirming(CleanPlan(rulesVersion: services.rules.rulesVersion, denyListVersion: services.denyList?.listVersion ?? "",
                                      home: home, items: items, commands: []))
     }
@@ -454,7 +511,7 @@ public final class FilesModel: CleanFlow {
     public func confirmClean() async {
         guard case .confirming(let plan) = step else { return }
         step = .cleaning
-        let make = services.filesEngine, roots = chosenPaths
+        let make = services.filesEngine, roots = readPaths
         let result = await Task.detached(priority: .userInitiated) { () -> Result<RemovalReport, Error> in
             Result {
                 guard let e = try make(roots, true) else { throw CocoaError(.fileNoSuchFile) }

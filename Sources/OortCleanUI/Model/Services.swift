@@ -48,6 +48,9 @@ public struct Services: Sendable {
         if fd >= 0 { close(fd); return true }
         return false
     }
+    /// Resolves a security-scoped bookmark the open panel made and starts using it. Returns the folder's path, or
+    /// nil when the bookmark cannot be used. Never opens the folder's contents, so it cannot make macOS ask.
+    public var openScopedBookmark: @Sendable (Data) -> String? = { _ in nil }
     /// Small choices remembered between launches, such as the detail level of a page.
     public var flags: FlagStore = .memory()
     public var denyList: DenyList?
@@ -162,6 +165,14 @@ public struct Services: Sendable {
                                                                           liveState: ProcessSnapshot.take()))
         }
         s.chosenFolders = .preferences
+        s.openScopedBookmark = { data in
+            var stale = false
+            guard let url = try? URL(resolvingBookmarkData: data, options: [.withSecurityScope, .withoutUI, .withoutMounting],
+                                     relativeTo: nil, bookmarkDataIsStale: &stale),
+                  url.startAccessingSecurityScopedResource() else { return nil }
+            // Kept for the life of the process: the read and a removal need it.
+            return url.path
+        }
         s.flags = .preferences
         s.denyList = deny
         s.isCloudFolder = { p in

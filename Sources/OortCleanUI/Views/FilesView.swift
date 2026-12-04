@@ -59,7 +59,7 @@ struct FilesView: View {
 
     private var chooser: some View {
         VStack(alignment: .leading, spacing: Space.m) {
-            Text("Choose which of your folders to look at. macOS asks first for Desktop, Documents and Downloads.")
+            Text("Choose which of your folders to look at. oort clean reads only those.")
                 .font(TypeStyle.sentence).foregroundStyle(Palette.text)
                 .fixedSize(horizontal: false, vertical: true)
             folderGrid
@@ -98,7 +98,13 @@ struct FilesView: View {
     private var chips: some View {
         let shown = model.folders.filter { $0.status != .notLooked }
         return HStack(spacing: Space.xs) {
-            ForEach(shown) { f in Chip(title: f.name, detail: f.chipDetail) }
+            ForEach(shown) { f in
+                if f.status == .askAgain {
+                    Chip(title: f.name, detail: f.chipDetail) { Task { await model.press(f.path) } }
+                } else {
+                    Chip(title: f.name, detail: f.chipDetail)
+                }
+            }
             Chip(title: adding ? "Done" : "Add a folder", symbol: adding ? nil : "plus") { withAnimation(Motion.curve(Motion.glide)) { adding.toggle() } }
             Spacer(minLength: 0)
         }
@@ -278,7 +284,7 @@ struct FolderTile: View {
     var model: FilesModel
 
     var body: some View {
-        Button { if folder.status == .notLooked { Task { await model.choose(folder.path) } } } label: {
+        Button { if folder.status == .notLooked || folder.status == .askAgain { Task { await model.press(folder.path) } } } label: {
             HStack(spacing: Space.xs) {
                 Image(systemName: symbol).font(.system(size: TypeStyle.bodySize + 2))
                     .foregroundStyle(folder.status == .notLooked ? Palette.press : Palette.graphite).frame(width: Size.icon)
@@ -322,6 +328,7 @@ struct FolderTile: View {
         case .notAllowed: "macOS did not allow it. Change it in Privacy and Security."
         case .cloud: "Kept by iCloud, not touched here."
         case .refused(let why): why
+        case .askAgain: "Press to look again"
         }
     }
 }
@@ -335,6 +342,7 @@ extension FilesModel.Folder {
         case .notAllowed: "Not allowed"
         case .cloud: "In iCloud"
         case .refused: "Not looked at"
+        case .askAgain: "Press to look again"
         case .notLooked: nil
         }
     }

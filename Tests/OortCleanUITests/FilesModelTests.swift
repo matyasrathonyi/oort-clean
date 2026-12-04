@@ -9,12 +9,14 @@ import OortCleanCore
 import Testing
 
 func filesServices(_ t: TempHome, live: FakeLive = FakeLive(), counter: OfferCounting = MemoryOfferCounter(),
-                   chosen: [String] = []) throws -> Services {
+                   chosen: [String] = [], scoped: Bool = true) throws -> Services {
     var s = try services(t, live: live)
     let rules = s.rules, home = t.home
     let deny = try DenyList.loadBundled()
     s.denyList = deny
-    s.chosenFolders = .memory(chosen.map { ChosenFolder(path: home + "/" + $0) })
+    // As the open panel leaves them: a security-scoped bookmark each. The fake bookmark is the path itself.
+    s.chosenFolders = .memory(chosen.map { ChosenFolder(path: home + "/" + $0, bookmark: Data((home + "/" + $0).utf8), scoped: scoped) })
+    s.openScopedBookmark = { String(decoding: $0, as: UTF8.self) }
     s.filesStorePath = t.root + "/files.ocfiles"
     s.offerCounter = counter
     s.filesEngine = { chosen, create in
@@ -49,6 +51,73 @@ func filesServices(_ t: TempHome, live: FakeLive = FakeLive(), counter: OfferCou
         #expect(m.folders.first { $0.name == "Movies" }?.status == .read(m.index!.totalBytes))
         // Folders not chosen stay not looked at, never guessed.
         #expect(m.folders.first { $0.name == "Documents" }?.status == .notLooked)
+    }
+
+    /// Launch and the Files tab raise no prompt: a remembered folder in a place macOS guards is opened at launch only
+    /// through the open panel's security-scoped bookmark. Without one it waits for a press, and nothing inside it is
+    /// opened, not even the probe that would make macOS ask.
+    @Test func aRememberedGuardedFolderIsNotOpenedAtLaunchWithoutItsBookmark() async throws {
+        let t = seeded()
+        var s = try filesServices(t, chosen: ["Documents", "Movies"], scoped: false)
+        let probes = Locked<[String]>([])
+        s.canOpenFolder = { p in probes.with { $0.append(p) }; return true }
+        let opened = Locked<[String]>([])
+        let home = t.home
+        let token = FolderOpens.listen { p in if p.hasPrefix(home + "/") { opened.with { $0.append(p) } } }
+        defer { FolderOpens.stopListening(token) }
+        let m = FilesModel(services: s)
+        await m.appear()
+        #expect(m.folders.first { $0.name == "Documents" }?.status == .askAgain)
+        #expect(m.index?.roots == [t.home + "/Movies"])
+        #expect(probes.value.isEmpty)
+        #expect(!opened.value.contains { $0.hasPrefix(t.home + "/Documents") })
+        #expect(opened.value.contains { $0.hasPrefix(t.home + "/Movies") })
+        // The press reads it, and only then.
+        await m.press(t.home + "/Documents")
+        #expect(probes.value == [t.home + "/Documents"])
+        if case .read = m.folders.first(where: { $0.name == "Documents" })?.status {} else { Issue.record("Documents not read") }
+        #expect(Set(m.index?.roots ?? []) == [t.home + "/Documents", t.home + "/Movies"])
+    }
+
+    @Test func aRememberedGuardedFolderOpensThroughItsScopedBookmark() async throws {
+        let t = seeded()
+        var s = try filesServices(t, chosen: ["Documents"], scoped: true)
+        let used = Locked<Int>(0)
+        s.openScopedBookmark = { d in used.with { $0 += 1 }; return String(decoding: d, as: UTF8.self) }
+        let m = FilesModel(services: s)
+        await m.appear()
+        #expect(used.value == 1)
+        #expect(m.index?.roots == [t.home + "/Documents"])
+        // A bookmark that cannot be used: the folder waits for a press instead.
+        var s2 = try filesServices(t, chosen: ["Documents"], scoped: true)
+        s2.openScopedBookmark = { _ in nil }
+        let m2 = FilesModel(services: s2)
+        await m2.appear()
+        #expect(m2.folders.first { $0.name == "Documents" }?.status == .askAgain)
+        #expect(m2.index == nil)
+    }
+
+    /// Pressing Desktop, Documents or Downloads opens the system's open panel at that folder before anything is
+    /// opened; what the panel returns is saved with its scoped bookmark.
+    @Test func pressingAGuardedFolderOpensThePanelFirst() async throws {
+        let t = seeded()
+        var s = try filesServices(t)
+        let probes = Locked<[String]>([])
+        s.canOpenFolder = { p in probes.with { $0.append(p) }; return true }
+        let m = FilesModel(services: s)
+        var asked: [String?] = []
+        m.openPanel = { at in asked.append(at); return nil }
+        await m.press(t.home + "/Documents")
+        #expect(asked == [t.home + "/Documents"])
+        #expect(probes.value.isEmpty && m.index == nil)
+        m.openPanel = { at in ChosenFolder(path: at!, bookmark: Data(at!.utf8), scoped: true) }
+        await m.press(t.home + "/Documents")
+        #expect(s.chosenFolders.load().first?.scoped == true)
+        #expect(m.index?.roots == [t.home + "/Documents"])
+        // Movies is not guarded: no panel, read at once.
+        m.openPanel = { _ in Issue.record("panel for Movies"); return nil }
+        await m.press(t.home + "/Movies")
+        #expect(m.index?.roots.count == 2)
     }
 
     @Test func choosingTheHomeFolderTheLibraryOrACloudFolderIsRefused() async throws {
@@ -170,4 +239,13 @@ func filesServices(_ t: TempHome, live: FakeLive = FakeLive(), counter: OfferCou
         #expect(r.tree.count < 6000, "\(r.tree.count) blocks")
         #expect(ms < 2000, "\(ms) ms")
     }
+}
+
+/// A value shared with a closure that may run on another thread.
+final class Locked<T>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var v: T
+    init(_ v: T) { self.v = v }
+    var value: T { lock.lock(); defer { lock.unlock() }; return v }
+    func with(_ f: (inout T) -> Void) { lock.lock(); f(&v); lock.unlock() }
 }

@@ -29,14 +29,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let model = AppModel(services: services)
             self.model = model
             // "Choose a folder" in Files: the system's own open panel, only when the person presses it.
-            model.files.openPanel = { @MainActor in
+            model.files.openPanel = { @MainActor at in
                 let p = NSOpenPanel()
                 p.canChooseDirectories = true
                 p.canChooseFiles = false
                 p.allowsMultipleSelection = false
+                p.canCreateDirectories = false
+                if let at { p.directoryURL = URL(fileURLWithPath: at, isDirectory: true) }
                 p.prompt = "Look at this folder"
                 p.message = "oort clean reads only the folder you choose."
-                return await withCheckedContinuation { c in p.begin { r in c.resume(returning: r == .OK ? p.url?.path : nil) } }
+                let url: URL? = await withCheckedContinuation { c in p.begin { r in c.resume(returning: r == .OK ? p.url : nil) } }
+                guard let url else { return nil }
+                // Made from the panel's own URL, so the next launch re-opens the folder without asking again.
+                let b = try? url.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil)
+                return ChosenFolder(path: url.path, bookmark: b, scoped: b != nil)
             }
             // The saved Map is read while the window is built.
             model.overview.begin()
