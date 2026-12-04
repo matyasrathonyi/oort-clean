@@ -14,6 +14,11 @@ public struct Services: Sendable {
     public var rules: RuleSet
     /// Reads the Overview. Read-only.
     public var overview: @Sendable () throws -> Overview
+    /// Reads the Overview and, while the scan index is in memory, the folders the Map shows. Read-only. When nil,
+    /// the Map is drawn from the Overview alone, one level deep.
+    public var overviewWithFolders: (@Sendable () throws -> (Overview, MapFolders?))?
+    /// The volume's free space now. Read-only.
+    public var freeSpace: @Sendable () -> Int64?
     /// Matches the rules against the disk. Read-only.
     public var junkReport: @Sendable () throws -> JunkReport
     /// The private size of each path: what removing it gives back. Read-only.
@@ -29,9 +34,12 @@ public struct Services: Sendable {
                 privateSizes: @escaping @Sendable ([String]) -> [String: Int64?],
                 engine: @escaping @Sendable (Bool) throws -> RemovalEngine?,
                 now: @escaping @Sendable () -> Date = { Date() },
-                openSettings: @escaping @Sendable (URL) -> Void) {
+                openSettings: @escaping @Sendable (URL) -> Void,
+                overviewWithFolders: (@Sendable () throws -> (Overview, MapFolders?))? = nil,
+                freeSpace: @escaping @Sendable () -> Int64? = { nil }) {
         self.home = home; self.rules = rules; self.overview = overview; self.junkReport = junkReport; self.privateSizes = privateSizes
         self.engine = engine; self.now = now; self.openSettings = openSettings
+        self.overviewWithFolders = overviewWithFolders; self.freeSpace = freeSpace
     }
 
     /// The Full Disk Access pane of System Settings.
@@ -55,22 +63,26 @@ public struct Services: Sendable {
         let rules = try RuleLoader.loadBundled()
         let deny = try DenyList.loadBundled()
         let ownerCommands = ownerCommandRunner(home: home)
+        let read: @Sendable () throws -> (Overview, MapFolders?) = {
+            let volume = try VolumeFacts.read(path: home)
+            // The home folder as the scan sees it: on the data volume it sits under the volume's mount point.
+            let root = volume.mountPoint
+            let homeInScan = root == "/" || home.hasPrefix(root + "/") ? home : root + home
+            var opts = ScanOptions()
+            let fda = ProtectedPlaces.fullDiskAccessGranted()
+            opts.avoid = ProtectedPlaces.toAvoid(home: homeInScan, fullDiskAccess: fda)
+            log.info("overview: full disk access \(fda, privacy: .public), \(opts.avoid.count, privacy: .public) places avoided, root \(root, privacy: .private)")
+            let scan = Scanner(options: opts).scan(root)
+            let snaps = SnapshotList.read(mountPoint: volume.mountPoint == "/System/Volumes/Data" ? "/" : volume.mountPoint,
+                                          runner: ProcessCommandRunner(), home: home)
+            let o = OverviewBuilder.build(volume: volume, snapshots: snaps, scan: scan, home: home)
+            // The Map's folders, read while the index is in memory; the index is dropped after this.
+            let folders = scan.index.map { MapFolders.read(index: $0, home: home, holdingFolder: EngineConfiguration.holdingFolder(home: home)) }
+            return (o, folders)
+        }
         return Services(
             home: home, rules: rules,
-            overview: {
-                let volume = try VolumeFacts.read(path: home)
-                // The home folder as the scan sees it: on the data volume it sits under the volume's mount point.
-                let root = volume.mountPoint
-                let homeInScan = root == "/" || home.hasPrefix(root + "/") ? home : root + home
-                var opts = ScanOptions()
-                let fda = ProtectedPlaces.fullDiskAccessGranted()
-                opts.avoid = ProtectedPlaces.toAvoid(home: homeInScan, fullDiskAccess: fda)
-                log.info("overview: full disk access \(fda, privacy: .public), \(opts.avoid.count, privacy: .public) places avoided, root \(root, privacy: .private)")
-                let scan = Scanner(options: opts).scan(root)
-                let snaps = SnapshotList.read(mountPoint: volume.mountPoint == "/System/Volumes/Data" ? "/" : volume.mountPoint,
-                                              runner: ProcessCommandRunner(), home: home)
-                return OverviewBuilder.build(volume: volume, snapshots: snaps, scan: scan, home: home)
-            },
+            overview: { try read().0 },
             junkReport: {
                 var m = Matcher(rules: rules, denyList: deny, home: home, liveState: ProcessSnapshot.take(),
                                 runner: ProcessCommandRunner())
@@ -90,7 +102,9 @@ public struct Services: Sendable {
                     home: home, rules: rules, denyList: deny, liveState: ProcessSnapshot.take(),
                     runner: ownerCommands))
             },
-            openSettings: openSettings)
+            openSettings: openSettings,
+            overviewWithFolders: read,
+            freeSpace: { try? VolumeFacts.read(path: home).available })
     }
 }
 

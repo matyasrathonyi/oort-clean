@@ -6,7 +6,8 @@
 // names before drawing. The steps of a clean are drawn from a real clean inside a temporary folder this tool makes
 // and removes; nothing outside it is moved.
 //
-// usage: oortclean-shots <output folder> [--scale N]
+// usage: oortclean-shots <output folder> [--scale N] [--map-only]
+//        oortclean-shots --bench [sizes...]     frame times of the Map's animations, as a Markdown table
 
 import AppKit
 import Darwin
@@ -16,6 +17,12 @@ import OortCleanUI
 import SwiftUI
 
 var args = Array(CommandLine.arguments.dropFirst())
+if args.first == "--bench" {
+    // Synthetic trees only; reads nothing from the disk.
+    let sizes = args.dropFirst().compactMap { Int($0) }
+    print(MapBench.table(MapBench.run(sizes: sizes.isEmpty ? [200, 2_000, 20_000] : sizes)))
+    exit(0)
+}
 guard let outDir = args.first else {
     FileHandle.standardError.write(Data("usage: oortclean-shots <output folder> [--scale N]\n".utf8))
     exit(2)
@@ -27,6 +34,66 @@ try forbidCloudDownloads()
 raiseOpenFileLimit()
 Fonts.register()
 print("Funnel Display registered: \(Fonts.displayAvailable)")
+
+// MARK: the Map from sample trees: filmstrips of each transition
+
+func writePNG(_ cg: CGImage, _ name: String) {
+    let rep = NSBitmapImageRep(cgImage: cg)
+    guard let png = rep.representation(using: .png, properties: [:]) else { return }
+    let path = outDir + "/" + name + ".png"
+    try? png.write(to: URL(fileURLWithPath: path))
+    print("\(path): \(cg.width)x\(cg.height), \(png.count / 1024) KB")
+}
+
+let film = CGSize(width: 400, height: 220)
+let mac = MapSamples.mac()
+let root = MapAdapter.rootID
+let dev = MapSamples.groupID(.developer)
+writePNG(MapFilm.strip(from: (mac, root), to: (mac, dev), times: [0, 40, 80, 120, 180, 300], size: film, dark: false, scale: 1.5),
+         "map-zoom-light")
+writePNG(MapFilm.strip(from: (mac, root), to: (MapSamples.mac(cleaned: true), root), times: [0, 40, 80, 120, 180, 300], size: film,
+                       dark: false, scale: 1.5), "map-clean-light")
+writePNG(MapFilm.strip(from: (mac, root), to: (mac, dev), times: [0, 50, 100, 150, 200, 300], size: film, dark: false,
+                       reduceMotion: true, scale: 1.5), "map-reduce-motion-light")
+writePNG(MapFilm.strip(from: (MapSamples.partial(mac, fraction: 0.34), root), to: (mac, root), times: [0, 40, 80, 120, 180, 300],
+                       size: film, dark: true, scale: 1.5), "map-scan-dark")
+
+// The freeing moment: the held block leaves the Map while the figure rolls up to what the disk gained.
+@MainActor func freeingStrip() {
+    let gb: Int64 = 1_000_000_000
+    let outcome = FreeOutcome(freedItems: 214, failed: [], expected: 38 * gb, gained: 38 * gb, freeBefore: 33 * gb, freeAfter: 71 * gb)
+    let times = [0, 60, 120, 180, 300]
+    let mapStrip = MapFilm.strip(from: (MapSamples.mac(cleaned: true), root), to: (MapSamples.mac(cleaned: true, freed: true), root),
+                                 times: times, size: film, dark: true, scale: 1.5)
+    let gap: CGFloat = 16, cardH: CGFloat = 190
+    let size = CGSize(width: CGFloat(mapStrip.width) / 1.5, height: CGFloat(mapStrip.height) / 1.5 + cardH + gap)
+    let ctx = MapBench.context(size, scale: 1.5)
+    ctx.setFillColor(MapTones.color(0x1E1E1E)); ctx.fill(CGRect(origin: .zero, size: size))
+    ctx.saveGState()
+    ctx.translateBy(x: 0, y: CGFloat(mapStrip.height) / 1.5); ctx.scaleBy(x: 1, y: -1)
+    ctx.draw(mapStrip, in: CGRect(x: 0, y: 0, width: CGFloat(mapStrip.width) / 1.5, height: CGFloat(mapStrip.height) / 1.5))
+    ctx.restoreGState()
+    for (i, t) in times.enumerated() {
+        let p = min(1, Double(t) / (Motion.roll * 1000))
+        let card = FreedMoment(outcome: outcome, still: p) {}
+            .frame(width: 520)
+            .background(Palette.lifted, in: RoundedRectangle(cornerRadius: Radius.box, style: .continuous))
+            .environment(\.colorScheme, .dark)
+            .drawnOffscreen()
+        let r = ImageRenderer(content: card)
+        r.scale = 1.5
+        guard let img = r.cgImage else { continue }
+        let w = film.width, h = w * CGFloat(img.height) / CGFloat(img.width)
+        let x = CGFloat(i) * (film.width + gap), y = CGFloat(mapStrip.height) / 1.5 + gap
+        ctx.saveGState()
+        ctx.translateBy(x: x, y: y + h); ctx.scaleBy(x: 1, y: -1)
+        ctx.draw(img, in: CGRect(x: 0, y: 0, width: w, height: h))
+        ctx.restoreGState()
+    }
+    writePNG(ctx.makeImage()!, "map-free-dark")
+}
+freeingStrip()
+if args.contains("--map-only") { exit(0) }
 
 // MARK: sample names
 
@@ -118,14 +185,17 @@ final class Sampler {
 
 // MARK: drawing
 
-@MainActor func render<V: View>(_ view: V, _ name: String, dark: Bool, height: CGFloat? = nil, scale: CGFloat = scale) {
+@MainActor func render<V: View>(_ view: V, _ name: String, dark: Bool, height: CGFloat? = nil, scale: CGFloat = scale,
+                                top: CGFloat? = nil) {
     let sized = view
         .environment(\.colorScheme, dark ? .dark : .light)
         .frame(width: 1000, height: height)
     let r = ImageRenderer(content: sized)
     r.scale = scale
     r.proposedSize = ProposedViewSize(width: 1000, height: height)
-    guard let cg = r.cgImage else { print("could not draw \(name)"); return }
+    guard var cg = r.cgImage else { print("could not draw \(name)"); return }
+    // The top of a tall page, as the window shows it when it opens.
+    if let top, CGFloat(cg.height) > top * scale, let c = cg.cropping(to: CGRect(x: 0, y: 0, width: cg.width, height: Int(top * scale))) { cg = c }
     let rep = NSBitmapImageRep(cgImage: cg)
     guard let png = rep.representation(using: .png, properties: [:]) else { return }
     let path = outDir + "/" + name + ".png"
@@ -145,8 +215,9 @@ let noop: @Sendable (URL) -> Void = { _ in }
 
 let live = try Services.live(home: realHome, openSettings: noop)
 let t0 = monotonicSeconds()
-var ov = try live.overview()
-print(String(format: "overview read in %.2f s", monotonicSeconds() - t0))
+var (ov, realFolders) = try live.overviewWithFolders!()
+print(String(format: "overview read in %.2f s, %d folders kept for the Map", monotonicSeconds() - t0, realFolders?.count ?? 0))
+let folders = realFolders?.renamed({ sampler.path($0) }, home: sampler.sampleHome)
 for b in ov.bands.indices {
     for p in ov.bands[b].parts.indices { ov.bands[b].parts[p].path = sampler.path(ov.bands[b].parts[p].path) }
 }
@@ -177,10 +248,23 @@ sample.engine = { _ in nil }
 
 for dark in [false, true] {
     let suffix = dark ? "dark" : "light"
-    let m = AppModel(overview: OverviewModel(services: sample, overview: ov), junk: JunkModel(services: sample), tab: .overview)
-    // The whole Overview is tall; a smaller scale keeps the file under 500 KB.
-    render(window(m), "overview-\(suffix)", dark: dark, scale: min(scale, 1.25))
+    let m = AppModel(overview: OverviewModel(services: sample, overview: ov, folders: folders), junk: JunkModel(services: sample), tab: .overview)
     m.junk.apply(report, privateSizes: sizes)
+    await m.refreshMap()
+    // The window as it opens: the Map, with the bands below the fold.
+    render(window(m), "overview-\(suffix)", dark: dark, top: 660)
+    if dark, let tree = m.map.tree, let files = tree.children.first(where: { $0.kind == .yourFiles }) ?? tree.children.first {
+        // Zoomed into a group, with the hover card on its largest block.
+        m.map.zoom(to: files.id)
+        let l = MapLayoutEngine.layout(root: tree, focus: files.id, bounds: CGRect(x: 0, y: 0, width: 672, height: 420))
+        if let b = l.blocks.first(where: { $0.level == 1 }) {
+            m.map.hover = MapHover(id: b.id, name: b.name, size: b.sizeText, place: b.place, kind: b.kind,
+                                   point: CGPoint(x: b.rect.midX, y: b.rect.minY + 40))
+        }
+        render(window(m), "map-zoomed-dark", dark: true, top: 660)
+        m.map.hover = nil
+        m.map.zoom(to: tree.id)
+    }
     if let g = report.groups.first(where: { $0.ruleId == "user-caches" && !$0.items.isEmpty }) { m.junk.expanded.insert(g.ruleId) }
     m.tab = .junk
     render(window(m), "junk-\(suffix)", dark: dark)

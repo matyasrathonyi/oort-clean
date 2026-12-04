@@ -67,7 +67,7 @@ struct QuietButton: View {
                 .animation(Motion.curve(Motion.hover), value: hover)
                 .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .focusEffectDisabled()
         .disabled(!enabled)
         .onHover { hover = $0 }
@@ -94,7 +94,7 @@ struct FilledButton: View {
                 .animation(Motion.curve(Motion.hover), value: hover)
                 .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .focusEffectDisabled()
         .disabled(!enabled)
         .onHover { hover = $0 }
@@ -240,6 +240,15 @@ struct ItemRow<Leading: View, Trailing: View>: View {
             trailing
         }
         .frame(minHeight: detail == nil ? Size.textRow : Size.row + Space.xs)
+    }
+}
+
+/// Every control gives a little under the pointer while pressed, and comes back on release.
+struct PressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? Motion.pressScale : 1)
+            .animation(Motion.curve(Motion.press), value: configuration.isPressed)
     }
 }
 

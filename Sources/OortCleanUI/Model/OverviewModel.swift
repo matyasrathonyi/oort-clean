@@ -12,14 +12,20 @@ public final class OverviewModel {
     }
 
     public private(set) var phase: Phase = .idle
+    /// The folders the Map shows, read with the last scan. Nil when the services read no scan index.
+    public private(set) var folders: MapFolders?
+    /// When the last scan finished. A clean after this changed the disk since the scan.
+    public private(set) var scannedAt: Date?
     let services: Services
     public var home: String { services.home }
 
     public init(services: Services) { self.services = services }
 
     /// Sets a result directly. Used by tests and the offscreen renderer.
-    public init(services: Services, overview: Overview) {
+    public init(services: Services, overview: Overview, folders: MapFolders? = nil) {
         self.services = services
+        self.folders = folders
+        scannedAt = services.now()
         phase = .ready(overview)
     }
 
@@ -36,12 +42,15 @@ public final class OverviewModel {
     public func scan() async {
         if isScanning { return }
         phase = .scanning
-        let read = services.overview
-        let result = await Task.detached(priority: .userInitiated) { () -> Result<Overview, Error> in
-            Result { try read() }
+        let plain = services.overview, withFolders = services.overviewWithFolders
+        let result = await Task.detached(priority: .userInitiated) { () -> Result<(Overview, MapFolders?), Error> in
+            Result { try withFolders?() ?? (try plain(), nil) }
         }.value
         switch result {
-        case .success(let o): phase = .ready(o)
+        case .success(let (o, f)):
+            folders = f
+            scannedAt = services.now()
+            phase = .ready(o)
         case .failure(let e): phase = .failed("\(e)")
         }
     }

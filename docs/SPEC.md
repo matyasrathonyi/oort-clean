@@ -12,7 +12,7 @@ Written 2026-12-04. This is the product's contract. A change to a rule here is a
 
 | Tab | Shows | Removes | Ticked by default |
 |---|---|---|---|
-| Overview | where the disk went; System Data in four bands | nothing | nothing |
+| Overview | where the disk went: the Map, and System Data in four bands | nothing itself; its Clean button opens Junk's confirmation with Junk's ticks | nothing |
 | Junk | caches, logs, developer leftovers, agent and AI-tool leftovers, Trash, old installers | yes | only what rebuilds by itself |
 | Files | large and old files, duplicates | yes, and "Keep in oort" | nothing |
 | Apps | apps with true size; leftovers of removed apps | yes | nothing |
@@ -24,6 +24,10 @@ menu bar monitor, language-file removal, thinning of app binaries.
 
 ### Overview
 
+- The Map: the volume's used space as blocks, bigger block for more space, orange for what Junk's ticks would remove,
+  hatched for what no app can see inside. Free space is not drawn. Decided by the owner 2026-12-04; how it looks and
+  moves is in `docs/DESIGN.md`.
+- The Clean button removes nothing itself. It opens the same confirmation as Junk, with the exact list (rule 7).
 - One bar for the whole volume.
 - System Data is not a set of folders; macOS computes it privately as what is left over. The app never claims to
   match the figure in Storage settings and says why.

@@ -5,25 +5,23 @@ import OortCleanCore
 import SwiftUI
 
 struct OverviewView: View {
-    var model: OverviewModel
+    var app: AppModel
     @State private var showAll = false
+    private var model: OverviewModel { app.overview }
 
     var body: some View {
         Page(title: "Overview") {
             QuietButton(title: "Scan again", enabled: !model.isScanning) { Task { await model.scan() } }
         } content: {
-            switch model.phase {
-            case .idle, .scanning:
-                Box {
-                    Text("Reading the disk").font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
-                        .frame(minHeight: Size.textRow)
-                }
-            case .failed(let why):
+            if case .failed(let why) = model.phase {
                 Box {
                     Text("The disk could not be read. \(why)").font(TypeStyle.body)
                         .frame(minHeight: Size.textRow)
                 }
-            case .ready(let o):
+            } else {
+                MapSection(app: app)
+            }
+            if case .ready(let o) = model.phase {
                 volumeBox(o)
                 ForEach(o.bands, id: \.kind) { b in bandSection(b, o) }
             }

@@ -32,14 +32,37 @@ public final class AppModel {
     public var tab: Tab = .overview
     public let overview: OverviewModel
     public let junk: JunkModel
+    public let map: MapModel
 
     public init(services: Services) {
         overview = OverviewModel(services: services)
         junk = JunkModel(services: services)
+        map = MapModel(services: services)
     }
 
     public init(overview: OverviewModel, junk: JunkModel, tab: Tab = .overview) {
         self.overview = overview; self.junk = junk; self.tab = tab
+        map = MapModel(services: overview.services)
+    }
+
+    /// What the Map is built from. When it changes, the Map is built again and the free space read again.
+    struct MapInputs: Hashable {
+        var scannedAt: Date?
+        var ticked: Set<String>
+        var junkReady: Bool
+        var held: [String]
+        var freed: Int
+    }
+
+    var mapInputs: MapInputs {
+        MapInputs(scannedAt: overview.scannedAt, ticked: junk.ticked, junkReady: junk.phase == .ready,
+                  held: junk.held.map { $0.folder + "/\($0.entries.count)" }, freed: junk.freedThisSession.count)
+    }
+
+    /// Builds the Map from what the Overview and Junk know now.
+    public func refreshMap() async {
+        await map.rebuild(overview: overview, junk: junk)
+        await map.readFree()
     }
 
     /// At launch: free what the receipts say is past its 7 days, then read the disk. No permission is asked.
@@ -76,6 +99,7 @@ public struct RootView: View {
         .ignoresSafeArea()
         // Controls draw no focus ring; the pointer and the default button are how they are used.
         .focusEffectDisabled()
+        .task(id: model.mapInputs) { await model.refreshMap() }
     }
 
     private var sidebar: some View {
@@ -119,7 +143,7 @@ public struct RootView: View {
 
     @ViewBuilder private var page: some View {
         switch model.tab {
-        case .overview: OverviewView(model: model.overview)
+        case .overview: OverviewView(app: model)
         case .junk: JunkView(model: model.junk)
         case .files: NotBuiltView(title: "Files", sentence: "Not built yet. Large and old files and duplicates come in a later version.")
         case .apps: NotBuiltView(title: "Apps", sentence: "Not built yet. Apps with their true size and the leftovers of removed apps come in a later version.")

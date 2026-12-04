@@ -1,0 +1,259 @@
+// oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+// Licensed under the GNU General Public License version 3 or later. See LICENSE.
+
+// Draws the Map into a Core Graphics context: the app's view, the offscreen renders and the benchmark all call this
+// one function. Blocks of one colour are filled as one path, level by level, so 2,000 blocks are a few dozen fills.
+// Labels are Core Text lines made once per block and kept.
+
+import AppKit
+import CoreText
+import SwiftUI
+
+/// The Map's colours: the category fills of `Category`, a step lighter or darker with depth, so a block stands out
+/// from the block it sits in, and a hatch over what no app can see inside.
+public enum MapTones {
+    /// `shade` is the block's depth from the whole disk: the groups (depth 1) have their category's own colour, and
+    /// each level inside alternates with a step.
+    static func fill(_ k: MapKind, shade: Int, dark: Bool) -> UInt32 { Category.fill(k, step: shade + 1, dark: dark) }
+
+    /// The label colour on a block: white or ink, by computed contrast.
+    static func label(_ k: MapKind, shade: Int, dark: Bool) -> UInt32 { Category.label(on: fill(k, shade: shade, dark: dark)) }
+
+    static func stripe(dark: Bool) -> CGColor { CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.32) }
+
+    public static func color(_ hex: UInt32, _ alpha: CGFloat = 1) -> CGColor {
+        CGColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
+                blue: CGFloat(hex & 0xFF) / 255, alpha: alpha)
+    }
+
+    /// The swatch colour of a kind, for legends and bars.
+    public static func swatch(_ k: MapKind) -> Tone {
+        Tone(Category.fill(k, step: 0, dark: false), Category.fill(k, step: 0, dark: true))
+    }
+}
+
+/// What the renderer needs besides the blocks.
+public struct MapDrawState {
+    public var dark: Bool
+    public var hovered: MapID?
+    /// The block the keyboard is on; drawn with a ring.
+    public var keyFocus: MapID?
+    /// The screen's backing scale, for pixel-aligned edges.
+    public var scale: CGFloat
+    public init(dark: Bool, hovered: MapID? = nil, keyFocus: MapID? = nil, scale: CGFloat = 2) {
+        self.dark = dark; self.hovered = hovered; self.keyFocus = keyFocus; self.scale = scale
+    }
+}
+
+public final class MapRenderer {
+    final class Label {
+        var name: String
+        var size: String
+        var nameLine: CTLine
+        var nameWidth: CGFloat
+        var sizeLine: CTLine
+        var sizeWidth: CGFloat
+        var truncated: (bucket: Int, line: CTLine)?
+        init(name: String, size: String, nameLine: CTLine, nameWidth: CGFloat, sizeLine: CTLine, sizeWidth: CGFloat) {
+            self.name = name; self.size = size; self.nameLine = nameLine; self.nameWidth = nameWidth
+            self.sizeLine = sizeLine; self.sizeWidth = sizeWidth
+        }
+    }
+
+    private var labels: [MapID: Label] = [:]
+    private var labelsDark: Bool?
+    private let nameFont = NSFont.systemFont(ofSize: 11.5) as CTFont
+    private let sizeFont = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .semibold) as CTFont
+    private var colours: [Int: CGColor] = [:]
+    /// Blocks drawn in the last frame, for the benchmark.
+    public private(set) var lastDrawn = 0
+
+    public init() {}
+
+    // Label metrics (pt).
+    static let labelInset: CGFloat = 9
+    static let labelTop: CGFloat = 7
+    static let minLabelWidth: CGFloat = 46
+    /// Name and size need this height; below it, down to `sizeOnlyHeight`, only the size is shown.
+    static let minLabelHeight: CGFloat = 42
+    static let sizeOnlyHeight: CGFloat = 24
+
+    private func colour(_ k: MapKind, _ depth: Int, _ dark: Bool) -> CGColor {
+        let key = Int(k.rawValue) << 2 | (depth & 1) << 1 | (dark ? 1 : 0)
+        if let c = colours[key] { return c }
+        let c = MapTones.color(MapTones.fill(k, shade: depth, dark: dark))
+        colours[key] = c
+        return c
+    }
+
+    /// Draws `blocks` into `ctx`, whose origin is the Map's top left and whose y axis points down.
+    public func draw(_ blocks: [LiveBlock], in ctx: CGContext, state: MapDrawState) {
+        if labelsDark != state.dark { labels.removeAll(keepingCapacity: true); labelsDark = state.dark }
+        lastDrawn = 0
+        ctx.setShouldAntialias(true)
+        // Level by level, blocks on their way out first in each. Within a level, siblings do not overlap at rest.
+        var maxLevel = 0
+        for b in blocks { maxLevel = max(maxLevel, b.block.level) }
+        for level in 0...maxLevel {
+            drawPass(blocks, ctx, state) { $0.leaving && $0.block.level == level }
+            drawPass(blocks, ctx, state) { !$0.leaving && $0.block.level == level }
+        }
+        // The ring of the block the keyboard is on.
+        if let k = state.keyFocus, let b = blocks.first(where: { $0.block.id == k && !$0.leaving }) {
+            let r = align(b.rect, state.scale).insetBy(dx: 1, dy: 1)
+            ctx.setStrokeColor(state.dark ? MapTones.color(0xFFFFFF) : MapTones.color(0x1D1D1F))
+            ctx.setLineWidth(2)
+            ctx.addPath(blockPath(r, max(0, b.r.value - 1)))
+            ctx.strokePath()
+        }
+    }
+
+    private func drawPass(_ blocks: [LiveBlock], _ ctx: CGContext, _ s: MapDrawState, _ include: (LiveBlock) -> Bool) {
+        var batches: [Int: (CGColor, CGMutablePath)] = [:]
+        var single: [Int] = []
+        var hatched: [Int] = []
+        var withLabel: [Int] = []
+        for i in blocks.indices {
+            let b = blocks[i]
+            guard include(b) else { continue }
+            let a = b.opacity
+            if a < 0.01 { continue }
+            let r = align(b.rect, s.scale)
+            if r.width < 1 || r.height < 1 { continue }
+            lastDrawn += 1
+            if a < 0.995 {
+                single.append(i)
+            } else {
+                let key = Int(b.block.kind.rawValue) << 1 | (b.block.depth & 1)
+                let rad = min(b.r.value, r.width / 2, r.height / 2)
+                if batches[key] == nil { batches[key] = (colour(b.block.kind, b.block.depth, s.dark), CGMutablePath()) }
+                addBlock(batches[key]!.1, r, rad)
+            }
+            if b.block.kind == .notVisible { hatched.append(i) }
+            // A label only where it fits whole, and never under the blocks drawn inside its own block.
+            if b.block.level >= 1 && !(b.block.drawsChildren && !b.block.nested)
+                && r.width >= Self.minLabelWidth && r.height >= Self.sizeOnlyHeight { withLabel.append(i) }
+        }
+        for (_, (c, p)) in batches.sorted(by: { $0.key < $1.key }) {
+            ctx.setFillColor(c)
+            ctx.addPath(p)
+            ctx.fillPath()
+        }
+        for i in single {
+            let b = blocks[i]
+            let r = align(b.rect, s.scale)
+            let rad = max(0, min(b.r.value, r.width / 2, r.height / 2))
+            ctx.setFillColor(colour(b.block.kind, b.block.depth, s.dark).copy(alpha: b.opacity) ?? colour(b.block.kind, b.block.depth, s.dark))
+            ctx.addPath(blockPath(r, rad))
+            ctx.fillPath()
+        }
+        for i in hatched { hatch(blocks[i], ctx, s) }
+        if let h = s.hovered, let b = blocks.first(where: { $0.block.id == h && include($0) && !$0.leaving }) {
+            let r = align(b.rect, s.scale)
+            let rad = max(0, min(b.r.value, r.width / 2, r.height / 2))
+            ctx.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: (s.dark ? 0.08 : 0.14) * b.opacity))
+            ctx.addPath(blockPath(r, rad))
+            ctx.fillPath()
+        }
+        for i in withLabel { label(blocks[i], ctx, s) }
+    }
+
+    private func hatch(_ b: LiveBlock, _ ctx: CGContext, _ s: MapDrawState) {
+        let r = align(b.rect, s.scale)
+        let rad = max(0, min(b.r.value, r.width / 2, r.height / 2))
+        ctx.saveGState()
+        ctx.addPath(blockPath(r, rad))
+        ctx.clip()
+        ctx.setAlpha(b.opacity)
+        ctx.setStrokeColor(MapTones.stripe(dark: s.dark))
+        ctx.setLineWidth(4)
+        let step: CGFloat = 10
+        var x = r.minX - r.height
+        while x < r.maxX {
+            ctx.move(to: CGPoint(x: x, y: r.maxY))
+            ctx.addLine(to: CGPoint(x: x + r.height, y: r.minY))
+            x += step
+        }
+        ctx.strokePath()
+        ctx.restoreGState()
+    }
+
+    private func label(_ b: LiveBlock, _ ctx: CGContext, _ s: MapDrawState) {
+        let r = align(b.rect, s.scale)
+        let available = r.width - 2 * Self.labelInset
+        let l = labelFor(b.block, s.dark)
+        // The size must fit whole, or there is no label. Labels fade in as a block grows past the room they need.
+        if l.sizeWidth > available { return }
+        let both = r.height >= Self.minLabelHeight
+        let fitW = min(1, max(0, (available - l.sizeWidth) / 10 + 1))
+        let fitH = min(1, max(0, (r.height - (both ? 36 : 20) - 4) / 6 + 1))
+        let alpha = min(fitW, fitH) * b.opacity
+        if alpha < 0.02 { return }
+        ctx.saveGState()
+        ctx.setAlpha(alpha)
+        ctx.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
+        let x = r.minX + Self.labelInset
+        if both {
+            let line: CTLine
+            if l.nameWidth <= available {
+                line = l.nameLine
+            } else {
+                let bucket = Int(available / 6)
+                if let t = l.truncated, t.bucket == bucket { line = t.line }
+                else {
+                    let ell = CTLineCreateWithAttributedString(NSAttributedString(string: "\u{2026}", attributes: attrs(nameFont, b.block, s.dark, 1)))
+                    line = CTLineCreateTruncatedLine(l.nameLine, Double(CGFloat(bucket) * 6), .end, ell) ?? l.nameLine
+                    l.truncated = (bucket, line)
+                }
+            }
+            ctx.textPosition = CGPoint(x: x, y: (r.minY + Self.labelTop + 11).rounded())
+            CTLineDraw(line, ctx)
+            ctx.textPosition = CGPoint(x: x, y: (r.minY + Self.labelTop + 11 + 16).rounded())
+        } else {
+            ctx.textPosition = CGPoint(x: x, y: (r.minY + 5 + 12).rounded())
+        }
+        CTLineDraw(l.sizeLine, ctx)
+        ctx.restoreGState()
+    }
+
+    private func attrs(_ font: CTFont, _ b: PlacedBlock, _ dark: Bool, _ alpha: CGFloat) -> [NSAttributedString.Key: Any] {
+        let c = MapTones.color(MapTones.label(b.kind, shade: b.depth, dark: dark), alpha)
+        return [NSAttributedString.Key(kCTFontAttributeName as String): font,
+                NSAttributedString.Key(kCTForegroundColorAttributeName as String): c]
+    }
+
+    private func labelFor(_ b: PlacedBlock, _ dark: Bool) -> Label {
+        if let l = labels[b.id], l.name == b.name, l.size == b.sizeText { return l }
+        let n = CTLineCreateWithAttributedString(NSAttributedString(string: b.name, attributes: attrs(nameFont, b, dark, 1)))
+        let z = CTLineCreateWithAttributedString(NSAttributedString(string: b.sizeText, attributes: attrs(sizeFont, b, dark, 1)))
+        let l = Label(name: b.name, size: b.sizeText, nameLine: n, nameWidth: CGFloat(CTLineGetTypographicBounds(n, nil, nil, nil)),
+                      sizeLine: z, sizeWidth: CGFloat(CTLineGetTypographicBounds(z, nil, nil, nil)))
+        labels[b.id] = l
+        return l
+    }
+}
+
+/// A block's outline with Apple's continuous corner curve: the system's own shape, so it matches every other
+/// rounded rectangle in the app, at every size while a block animates. There is no circular fallback (AGENTS.md,
+/// Design).
+@inline(__always) func addBlock(_ path: CGMutablePath, _ r: CGRect, _ radius: CGFloat) {
+    let rad = max(0, min(radius, r.width / 2, r.height / 2))
+    if rad < 0.5 {
+        path.addRect(r)
+    } else {
+        path.addPath(RoundedRectangle(cornerRadius: rad, style: .continuous).path(in: r).cgPath)
+    }
+}
+
+func blockPath(_ r: CGRect, _ radius: CGFloat) -> CGPath {
+    let p = CGMutablePath()
+    addBlock(p, r, radius)
+    return p
+}
+
+/// Rounds a rect's edges to the pixel grid, so block edges are sharp at rest.
+@inline(__always) func align(_ r: CGRect, _ scale: CGFloat) -> CGRect {
+    let x0 = (r.minX * scale).rounded() / scale, y0 = (r.minY * scale).rounded() / scale
+    let x1 = (r.maxX * scale).rounded() / scale, y1 = (r.maxY * scale).rounded() / scale
+    return CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
+}

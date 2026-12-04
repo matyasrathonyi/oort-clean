@@ -6,6 +6,7 @@ import SwiftUI
 
 struct JunkView: View {
     @Bindable var model: JunkModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showAll: Set<String> = []
     @State private var openHeld: Set<String> = []
 
@@ -26,11 +27,17 @@ struct JunkView: View {
                 }
             case .ready:
                 summary
-                ForEach(model.sections, id: \.name) { s in section(s.name, s.groups) }
+                ForEach(model.sections, id: \.name) { s in section(s.name, s.groups).transition(.leaving) }
             }
-            if !model.held.isEmpty || !model.freedAtLaunch.isEmpty { recentlyRemoved }
+            if !model.held.isEmpty || !model.freedAtLaunch.isEmpty { recentlyRemoved.transition(.opacity) }
         }
+        // After a clean, the rows that went leave and the rest close up; the totals roll to the new figures.
+        .animation(Motion.curve(Motion.glide), value: model.found)
+        .animation(Motion.curve(Motion.glide), value: model.held.map(\.id))
     }
+
+    /// The largest group's size, so each group's bar is to the same scale.
+    private var largestGroup: Int64 { model.report?.groups.map(model.foundBytes).max() ?? 0 }
 
     // MARK: summary
 
@@ -40,6 +47,8 @@ struct JunkView: View {
                 VStack(alignment: .leading, spacing: Space.xxs) {
                     HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
                         Text(Format.bytes(model.total)).font(TypeStyle.figure)
+                            .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(model.total)))
+                            .animation(Motion.curve(Motion.roll), value: model.total)
                         Text("chosen of \(Format.bytes(model.found)) found").font(TypeStyle.amount)
                             .foregroundStyle(Palette.secondaryText)
                     }
@@ -72,7 +81,7 @@ struct JunkView: View {
             }
             Box {
                 VStack(alignment: .leading, spacing: Space.xxs) {
-                    ForEach(groups, id: \.ruleId) { g in rule(g) }
+                    ForEach(groups, id: \.ruleId) { g in rule(g).transition(.leaving) }
                 }
             }
         }
@@ -108,7 +117,11 @@ struct JunkView: View {
                             Text(g.command?.folderBytes.map { "folder \(Format.bytes($0))" } ?? "").font(TypeStyle.amount)
                                 .foregroundStyle(Palette.secondaryText)
                         } else {
+                            GroupBar(found: model.foundBytes(g), chosen: model.tickedBytes(g), largest: largestGroup)
                             Text(Format.bytes(model.foundBytes(g))).font(TypeStyle.amount)
+                                .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(model.foundBytes(g))))
+                                // A fixed column, so every bar starts at the same place and nothing moves when a figure changes width.
+                                .frame(minWidth: GroupBar.amountWidth, alignment: .trailing)
                         }
                         Image(systemName: "chevron.right")
                             .font(.system(size: TypeStyle.bodySize - 2, weight: .semibold))
@@ -148,6 +161,7 @@ struct JunkView: View {
                     Text(Format.bytes(model.frees(i))).font(TypeStyle.amount)
                         .foregroundStyle(model.canTick(i) ? Palette.text : Palette.secondaryText)
                 }
+                .transition(.leaving)
             }
             if let c = g.command {
                 ItemRow(title: "Runs \(Format.name(c.executable)) \(c.arguments.joined(separator: " "))",
@@ -235,4 +249,48 @@ struct JunkView: View {
             }
         }
     }
+}
+
+/// A group's size as a thin bar, to the scale of the largest group: the can-go colour for what is chosen, a lighter
+/// step of it for the rest.
+struct GroupBar: View {
+    var found: Int64
+    var chosen: Int64
+    var largest: Int64
+    static let width: CGFloat = 96 // off-scale: the bar's length
+    static let amountWidth: CGFloat = 72 // off-scale: the amount column
+
+    var body: some View {
+        let inner = Self.width
+        let f = largest > 0 ? inner * CGFloat(Double(found) / Double(largest)) : 0
+        let c = found > 0 ? f * CGFloat(Double(min(chosen, found)) / Double(found)) : 0
+        return ZStack(alignment: .leading) {
+            Capsule().fill(Palette.track)
+            Capsule().fill(MapTones.swatch(.held)).frame(width: max(f, f > 0 ? Size.thinBar : 0))
+            Capsule().fill(MapTones.swatch(.canGo)).frame(width: max(c, c > 0 ? Size.thinBar : 0))
+        }
+        .frame(width: inner, height: Size.thinBar)
+        .animation(Motion.curve(Motion.glide), value: chosen)
+        .animation(Motion.curve(Motion.glide), value: found)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A row that a clean removed: it takes on the can-go colour as it fades out. Only opacity changes.
+struct LeavingTint: ViewModifier {
+    var gone: Bool
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
+                    .fill(MapTones.swatch(.canGo))
+                    .opacity(gone ? 0.35 : 0)
+                    .allowsHitTesting(false)
+            }
+            .opacity(gone ? 0 : 1)
+    }
+}
+
+extension AnyTransition {
+    static var leaving: AnyTransition { .modifier(active: LeavingTint(gone: true), identity: LeavingTint(gone: false)) }
 }
