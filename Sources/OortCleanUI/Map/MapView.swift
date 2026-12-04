@@ -25,11 +25,36 @@ public struct MapHover: Equatable, Sendable {
 }
 
 let frameLog = Logger(subsystem: "com.oortclean.app", category: "frames")
+let launchLog = Logger(subsystem: "com.oortclean.app", category: "launch")
+
+/// Marks of the way from launch to the first drawn Map, in the log (category `launch`), each once.
+@MainActor public enum LaunchMarks {
+    private static var seen = Set<String>()
+    public static func mark(_ what: String) {
+        guard seen.insert(what).inserted, seen.count < 16 else { return }
+        let ms = msSinceProcessStart() ?? -1
+        launchLog.log("\(what, privacy: .public): \(ms, format: .fixed(precision: 1), privacy: .public) ms after process start")
+    }
+}
+
+/// Milliseconds since this process started, from the kernel's record of its start time.
+func msSinceProcessStart() -> Double? {
+    var info = kinfo_proc()
+    var size = MemoryLayout<kinfo_proc>.stride
+    var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+    guard sysctl(&mib, 4, &info, &size, nil, 0) == 0 else { return nil }
+    let start = info.kp_proc.p_un.__p_starttime
+    var now = timeval()
+    gettimeofday(&now, nil)
+    return Double(now.tv_sec - start.tv_sec) * 1000 + Double(now.tv_usec - start.tv_usec) / 1000
+}
 
 @MainActor
 public final class MapNSView: NSView {
     var tree: MapNode?
     var treeVersion = -1
+    var arrival: MapArrival = .reflow
+    private var firstFrameLogged = false
     var focus: MapID = MapAdapter.rootID
     var dark = false
     var onZoom: (MapID) -> Void = { _ in }
@@ -51,14 +76,51 @@ public final class MapNSView: NSView {
     /// For filming the Map's motion: `defaults write com.oortclean.app OortCleanSlowMotion -float 10` plays it ten
     /// times slower. Not shown anywhere in the app.
     static let slowMotion = max(1, UserDefaults.standard.double(forKey: "OortCleanSlowMotion"))
+    /// For measuring frame pacing where nobody can press: `defaults write com.oortclean.app OortCleanZoomBench -int 6`
+    /// zooms into the largest top blocks and back, that many times, 1.2 s apart, once the Map is fresh. Each
+    /// transition logs its frames when `OortCleanFrameLog` is set. Never set in the app.
+    static let zoomBench = UserDefaults.standard.integer(forKey: "OortCleanZoomBench")
+    private var benchStarted = false
+
+    private func runZoomBench() {
+        guard Self.zoomBench > 0, !benchStarted, arrival == .reflow, let tree else { return }
+        benchStarted = true
+        let tops = tree.children.filter { !$0.children.isEmpty }.sorted { $0.bytes > $1.bytes }.prefix(3).map(\.id)
+        guard !tops.isEmpty else { return }
+        Task { @MainActor [weak self] in
+            for i in 0..<Self.zoomBench {
+                try? await Task.sleep(for: .milliseconds(1200))
+                self?.onZoom(tops[i % tops.count])
+                try? await Task.sleep(for: .milliseconds(1200))
+                self?.onZoom(MapAdapter.rootID)
+            }
+        }
+    }
 
     public override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
         layer?.addSublayer(layers.root)
+        // Blocks a zoom pushes off the Map, or a resize leaves outside it for a moment, are not drawn over the page.
+        clipsToBounds = true
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel("Disk map")
+        Self.prewarm()
+    }
+
+    /// The first transition after launch dropped frames in the guest while fonts, the text engine and the display
+    /// link were set up for the first time. This does that work once, off the main thread where it can, before any
+    /// block moves.
+    private static var warmed = false
+    private static func prewarm() {
+        guard !warmed else { return }
+        warmed = true
+        Task.detached(priority: .utility) {
+            let b = PlacedBlock(id: 0, parent: 0, top: 0, rect: CGRect(x: 0, y: 0, width: 160, height: 80), radius: 6, level: 1,
+                                depth: 1, kind: .system, name: "Warm", sizeText: "1.0 GB", place: "", bytes: 1, hasChildren: false, nested: false)
+            for dark in [false, true] { _ = MapLabels.image(for: b, dark: dark, scale: 2) }
+        }
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -70,11 +132,15 @@ public final class MapNSView: NSView {
 
     // MARK: input from SwiftUI
 
-    func update(tree: MapNode?, version: Int, focus: MapID, dark: Bool, reduceMotion: Bool) {
+    func update(tree: MapNode?, version: Int, arrival: MapArrival = .reflow, focus: MapID, dark: Bool, reduceMotion: Bool) {
         var changed = false
         if dark != self.dark { self.dark = dark; changed = true }
         if reduceMotion != animator.reduceMotion { animator.reduceMotion = reduceMotion }
-        if version != treeVersion { self.tree = tree; treeVersion = version; changed = true }
+        if version != treeVersion {
+            self.tree = tree; treeVersion = version; changed = true
+            // A first scan's blocks arrive biggest first even when a second tree comes before the first layout.
+            self.arrival = animator.layout == nil && self.arrival == .biggestFirst ? .biggestFirst : arrival
+        }
         if focus != self.focus { self.focus = focus; changed = true; if keyRing { keyFocus = nil } }
         if changed { relayout(snap: false) }
     }
@@ -84,7 +150,10 @@ public final class MapNSView: NSView {
         CATransaction.begin(); CATransaction.setDisableActions(true)
         layers.root.frame = bounds
         CATransaction.commit()
-        if newSize != laidOutSize { relayout(snap: animator.layout != nil) }
+        // A window resize follows the pointer, so blocks jump with it. A change of the page's state (the Map
+        // making room for a result) is one step, so blocks move there on their springs.
+        let jump = abs(newSize.height - laidOutSize.height) > 40 || abs(newSize.width - laidOutSize.width) > 40
+        if newSize != laidOutSize { relayout(snap: animator.layout != nil && (inLiveResize || !jump)) }
     }
 
     public override func viewDidChangeBackingProperties() {
@@ -102,26 +171,49 @@ public final class MapNSView: NSView {
 
     private func relayout(snap: Bool) {
         guard let tree, bounds.width > 8, bounds.height > 8 else { return }
+        LaunchMarks.mark("map view laid out")
         generation += 1
-        let g = generation, f = focus, b = bounds, o = order, dark = dark, scale = scale
+        let g = generation, f = focus, b = bounds, o = order, dark = dark, scale = scale, arrival = arrival
         laidOutSize = bounds.size
         let t0 = monotonic()
+        // The very first picture is laid out here and now: a hop to another thread and back cost more than the
+        // layout itself at launch. Every later one is made off the main thread.
+        if animator.layout == nil && arrival == .instant {
+            let l = MapLayoutEngine.layout(root: tree, focus: f, bounds: b, previousOrder: o)
+            install(l, labels: MapLabels.images(for: l, dark: dark, scale: scale), snap: true, arrival: arrival,
+                    layoutMs: (monotonic() - t0) * 1000)
+            return
+        }
         Task.detached(priority: .userInitiated) {
             let l = MapLayoutEngine.layout(root: tree, focus: f, bounds: b, previousOrder: o)
             let labels = MapLabels.images(for: l, dark: dark, scale: scale)
             let ms = (monotonic() - t0) * 1000
             await MainActor.run { [weak self] in
                 guard let self, g == self.generation else { return }
-                let a0 = monotonic()
-                self.order = l.order
-                self.labels = labels
-                self.animator.apply(l, snap: snap || self.animator.layout == nil && self.animator.reduceMotion)
-                self.sync(reorder: true)
-                self.stats.begin(blocks: l.blocks.count, layoutMs: ms, applyMs: (monotonic() - a0) * 1000)
-                self.startLink()
-                self.refreshAccessibility()
+                self.install(l, labels: labels, snap: snap, arrival: arrival, layoutMs: ms)
             }
         }
+    }
+
+    private func install(_ l: MapLayout, labels: [MapID: MapLabelImage], snap: Bool, arrival: MapArrival, layoutMs: Double) {
+        let a0 = monotonic()
+        order = l.order
+        self.labels = labels
+        // The first picture comes at once, unless it is a first-ever scan, whose blocks arrive biggest first.
+        let first = animator.layout == nil
+        let instant = snap || first && (arrival != .biggestFirst || animator.reduceMotion)
+        animator.apply(l, snap: instant, arrival: arrival == .biggestFirst ? .biggestFirst : .together)
+        sync(reorder: true, atRest: instant)
+        if !firstFrameLogged, !l.blocks.isEmpty {
+            firstFrameLogged = true
+            CATransaction.flush()
+            let since = msSinceProcessStart() ?? -1
+            launchLog.log("first map frame: \(since, format: .fixed(precision: 1), privacy: .public) ms after process start, \(l.blocks.count, privacy: .public) blocks, arrival \(String(describing: arrival), privacy: .public)")
+        }
+        stats.begin(blocks: l.blocks.count, layoutMs: layoutMs, applyMs: (monotonic() - a0) * 1000)
+        startLink()
+        refreshAccessibility()
+        runZoomBench()
     }
 
     // MARK: frames
@@ -393,8 +485,12 @@ struct MapCanvas: View {
         if live {
             MapRepresentable(model: model, dark: scheme == .dark, reduceMotion: reduceMotion)
         } else {
-            let tree = model.tree, focus = model.focus, dark = scheme == .dark, hover = model.hover?.id
+            let tree = model.tree, focus = model.focus, dark = scheme == .dark, hover = model.hover?.id, still = model.still
             Canvas { ctx, size in
+                if let still {
+                    ctx.withCGContext { cg in MapRenderer().draw(still, in: cg, state: MapDrawState(dark: dark, hovered: hover)) }
+                    return
+                }
                 guard let tree else { return }
                 let l = MapLayoutEngine.layout(root: tree, focus: focus, bounds: CGRect(origin: .zero, size: size))
                 let a = MapAnimator()
@@ -421,6 +517,6 @@ struct MapRepresentable: NSViewRepresentable {
     }
 
     func updateNSView(_ v: MapNSView, context: Context) {
-        v.update(tree: model.tree, version: model.version, focus: model.focus, dark: dark, reduceMotion: reduceMotion)
+        v.update(tree: model.tree, version: model.version, arrival: model.arrival, focus: model.focus, dark: dark, reduceMotion: reduceMotion)
     }
 }

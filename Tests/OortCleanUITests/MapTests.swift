@@ -106,20 +106,28 @@ import Testing
         }
     }
 
-    @Test func cleanedBlocksShrinkToTheirCentreAndLeave() {
+    @Test func aCleanFoldsIntoTheHeldBlockAndAPutBackUnfoldsFromIt() {
         let b = CGRect(x: 0, y: 0, width: 880, height: 420)
         let a = MapAnimator()
         let tree = MapSamples.mac()
         a.apply(MapLayoutEngine.layout(root: tree, focus: tree.id, bounds: b), snap: true)
-        let blue = a.blocks.filter { $0.block.kind == .canGo }
-        #expect(!blue.isEmpty)
-        a.apply(MapLayoutEngine.layout(root: MapSamples.mac(cleaned: true), focus: tree.id, bounds: b, previousOrder: a.layout!.order))
+        #expect(a.blocks.contains { $0.block.kind == .canGo })
+        let cleaned = MapLayoutEngine.layout(root: MapSamples.mac(cleaned: true), focus: tree.id, bounds: b, previousOrder: a.layout!.order)
+        let held = try! #require(cleaned.blocks.first { $0.kind == .held }?.rect)
+        a.apply(cleaned)
         for lb in a.blocks where lb.block.kind == .canGo {
-            #expect(lb.leaving && lb.w.target == 0 && lb.a.target == 0)
+            // Each orange block heads into the held block, and fades as it arrives.
+            let to = CGRect(x: lb.x.target, y: lb.y.target, width: lb.w.target, height: lb.h.target)
+            #expect(lb.leaving && lb.a.target == 0 && held.contains(to))
         }
         while a.step(1.0 / 120) {}
         #expect(!a.blocks.contains { $0.block.kind == .canGo })
-        #expect(a.blocks.contains { $0.block.kind == .held })
+        let heldNow = try! #require(a.blocks.first { $0.block.kind == .held }?.rect)
+        // Put back: the same path the other way. Every orange block starts inside the held block.
+        a.apply(MapLayoutEngine.layout(root: tree, focus: tree.id, bounds: b, previousOrder: a.layout!.order))
+        let back = a.blocks.filter { $0.block.kind == .canGo && !$0.leaving }
+        #expect(!back.isEmpty)
+        for lb in back { #expect(heldNow.contains(lb.rect) && lb.opacity == 0) }
     }
 
     // MARK: the adapter

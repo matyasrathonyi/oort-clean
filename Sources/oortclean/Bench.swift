@@ -256,9 +256,9 @@ func benchStore() -> IndexStore {
                 let h0 = monotonicSeconds()
                 // What the interface does with each value: keep it for the next frame.
                 switch u {
-                case .saved(let o, _): if firstSaved == nil { firstSaved = h0 - t0 }; shown = o
+                case .saved(let o, _, _): if firstSaved == nil { firstSaved = h0 - t0 }; shown = o
                 case .progress(let p): if firstProgress == nil { firstProgress = h0 - t0 }; progressCount += 1; shownParts = p.parts
-                case .ready(let o, let src): ready = h0 - t0; readySource = src.rawValue; shown = o
+                case .ready(let o, let src, _): ready = h0 - t0; readySource = src.rawValue; shown = o
                 case .failed: ready = h0 - t0; readySource = "failed"
                 }
                 handlerMax = Swift.max(handlerMax, monotonicSeconds() - h0)

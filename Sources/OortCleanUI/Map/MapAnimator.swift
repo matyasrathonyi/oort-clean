@@ -36,6 +36,8 @@ public struct LiveBlock: Sendable {
     public var leaving = false
     /// Unique to this block on screen. Under Reduce Motion the old and the new picture of one block are two.
     public var key: UInt64 = 0
+    /// Seconds before this block starts to move. Blocks of a first scan arrive biggest first.
+    public var delay: CGFloat = 0
 
     init(_ b: PlacedBlock, from rect: CGRect, opacity: CGFloat, key: UInt64) {
         self.key = key
@@ -57,7 +59,7 @@ public struct LiveBlock: Sendable {
         a = Spring(opacity)
     }
 
-    mutating func snapAll() { x.snap(); y.snap(); w.snap(); h.snap(); r.snap(); a.snap() }
+    mutating func snapAll() { x.snap(); y.snap(); w.snap(); h.snap(); r.snap(); a.snap(); delay = 0 }
 }
 
 /// Runs the springs of every block. Not tied to a view: the app's display link, the benchmark and the renders all
@@ -80,8 +82,35 @@ public final class MapAnimator {
     public var isMoving: Bool { !blocks.isEmpty && !settled }
     private var settled = true
 
-    /// Moves to a new layout. With `snap` (a resize, or the first layout under Reduce Motion), blocks jump there.
-    public func apply(_ new: MapLayout, snap: Bool = false) {
+    /// How blocks that are new to the Map come in.
+    public enum Arrival: Sendable {
+        /// Out of their own centre, all at once: a zoom, a rescan, a live change.
+        case together
+        /// Biggest first, each top block a little after the one before: a first-ever scan.
+        case biggestFirst
+    }
+
+    /// Where the held block goes when its space is freed. See docs/DESIGN.md, the freeing moment.
+    public enum FreeingExit: Sendable {
+        /// Shrinks to its own centre while the rest grows into the room.
+        case centre
+        /// Shrinks toward the Map's top left corner, under the free-space figure.
+        case towardFigure
+        /// Empties in place first (it fades while it keeps its size), then the rest closes over the room.
+        case emptyThenClose
+    }
+
+    /// The step between two top blocks of a first scan, and the most any block waits.
+    static let arrivalStep: CGFloat = 0.018
+    static let arrivalMax: CGFloat = 0.14
+    /// For `emptyThenClose`: how long the emptied room stays before the rest closes over it.
+    public static let emptyHold: CGFloat = 0.12
+
+    public var freeingExit: FreeingExit = .emptyThenClose
+
+    /// Moves to a new layout. With `snap` (a resize, the saved Map at launch, or the first layout under Reduce
+    /// Motion), blocks jump there.
+    public func apply(_ new: MapLayout, snap: Bool = false, arrival: Arrival = .together) {
         let old = layout
         layout = new
         var current: [MapID: LiveBlock] = [:]
@@ -100,18 +129,42 @@ public final class MapAnimator {
         present.reserveCapacity(new.blocks.count)
         for b in new.blocks { present.insert(b.id) }
 
+        // A clean folds what goes into the held block, and a put-back unfolds it from there: the same path both ways.
+        let heldNow = new.blocks.first { $0.kind == .held && $0.level >= 1 }?.rect
+        let heldBefore = blocks.first { $0.block.kind == .held && !$0.leaving && $0.block.level >= 1 }?.rect
+        let sameFocus = old?.focus == new.focus
+        var freeing = false
+
         // On the way out: shrink to their centre for a change of data, or follow the zoom off the map.
         for var lb in blocks where !present.contains(lb.block.id) {
             if lb.opacity <= 0.02 && lb.leaving { continue }
             let cur = lb.rect
-            let to: CGRect
+            var to: CGRect
+            var opacity: CGFloat = 0
             if let t = zoom.out { to = cur.applying(t) }
             else if let t = zoom.into { to = cur.applying(t) }
+            else if sameFocus, lb.block.kind == .canGo, let h = heldNow { to = scaled(h, 0.5) }
+            else if sameFocus, lb.block.kind == .held, lb.block.level == 1, !lb.leaving {
+                freeing = true
+                switch freeingExit {
+                case .centre: to = CGRect(x: cur.midX, y: cur.midY, width: 0, height: 0)
+                case .towardFigure: to = CGRect(x: new.bounds.minX, y: new.bounds.minY, width: 0, height: 0)
+                case .emptyThenClose:
+                    // It keeps its room and fades; the rest is held back for a moment, then closes over it.
+                    to = cur
+                }
+                if freeingExit == .emptyThenClose { opacity = 0 }
+            }
             else { to = CGRect(x: cur.midX, y: cur.midY, width: 0, height: 0) }
             lb.leaving = true
-            lb.aim(to, radius: lb.r.target, opacity: 0)
+            lb.aim(to, radius: lb.r.target, opacity: opacity)
             if snap { lb.snapAll() }
             next.append(lb)
+        }
+        let hold = freeing && freeingExit == .emptyThenClose && !snap ? Self.emptyHold : 0
+        var topRank: [MapID: Int] = [:]
+        if arrival == .biggestFirst {
+            for (i, b) in new.blocks.filter({ $0.level == 1 }).sorted(by: { $0.bytes > $1.bytes }).enumerated() { topRank[b.id] = i }
         }
         for b in new.blocks {
             let opacity: CGFloat = b.level == 0 ? 0 : 1
@@ -119,23 +172,34 @@ public final class MapAnimator {
                 lb.block = b
                 lb.leaving = false
                 lb.aim(b.rect, radius: b.radius, opacity: opacity)
-                if snap { lb.snapAll() }
+                lb.delay = hold
+                if snap { lb.snapAll(); lb.delay = 0 }
                 next.append(lb)
             } else {
-                // Arriving: grow out of where the zoom comes from, or out of its own centre.
+                // Arriving: grow out of where the zoom comes from, out of the held block on a put-back, or out of its
+                // own centre.
                 let from: CGRect
                 if let t = zoom.out { from = b.rect.applying(t.inverted()) }
                 else if let t = zoom.into { from = b.rect.applying(t.inverted()) }
+                else if sameFocus, b.kind == .canGo, let h = heldBefore { from = scaled(h, 0.5) }
                 else if old == nil || b.level <= 1 { from = scaled(b.rect, 0.6) }
                 else if let p = current[b.parent], !p.leaving { from = sub(b.rect, of: new.rect(of: b.parent) ?? b.rect, in: p.rect) }
                 else { from = scaled(b.rect, 0.6) }
                 var lb = LiveBlock(b, from: snap ? b.rect : from, opacity: snap ? opacity : 0, key: newKey())
                 lb.aim(b.rect, radius: b.radius, opacity: opacity)
+                if !snap {
+                    lb.delay = hold
+                    if arrival == .biggestFirst, let r = topRank[b.top] {
+                        lb.delay = min(Self.arrivalMax, Self.arrivalStep * CGFloat(r) + 0.03 * CGFloat(max(0, b.level - 1)))
+                    }
+                }
                 next.append(lb)
             }
         }
         blocks = Self.drawingOrder(next)
         settled = false
+        // A jump leaves nothing to move: the picture is at rest in this very frame.
+        if snap { blocks.removeAll { $0.leaving }; settled = true }
     }
 
     /// Level by level, and within a level the blocks on their way out first, so a block leaving from inside its
@@ -196,6 +260,13 @@ public final class MapAnimator {
         var moving = false
         var drop = false
         for i in blocks.indices {
+            if blocks[i].delay > 0 {
+                // Waiting its turn. A leaving block that empties in place fades meanwhile.
+                blocks[i].delay -= dt
+                if blocks[i].leaving { blocks[i].a.step(dt, om, e) }
+                moving = true
+                continue
+            }
             blocks[i].x.step(dt, om, e); blocks[i].y.step(dt, om, e)
             blocks[i].w.step(dt, om, e); blocks[i].h.step(dt, om, e)
             blocks[i].r.step(dt, om, e); blocks[i].a.step(dt, om, e)

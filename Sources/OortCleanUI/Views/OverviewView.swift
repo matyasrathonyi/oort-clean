@@ -10,8 +10,11 @@ struct OverviewView: View {
     private var model: OverviewModel { app.overview }
 
     var body: some View {
+        let paneActive = app.junk.step != .none
         Page(title: "Overview") {
-            QuietButton(title: "Scan again", enabled: !model.isScanning) { Task { await model.scan() } }
+            if !paneActive {
+                QuietButton(title: "Scan again", enabled: !model.isScanning) { Task { await model.scan() } }
+            }
         } content: {
             if case .failed(let why) = model.phase {
                 Box {
@@ -21,7 +24,7 @@ struct OverviewView: View {
             } else {
                 MapSection(app: app)
             }
-            if case .ready(let o) = model.phase {
+            if case .ready(let o) = model.phase, !paneActive {
                 volumeBox(o)
                 ForEach(o.bands, id: \.kind) { b in bandSection(b, o) }
             }

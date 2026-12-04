@@ -16,6 +16,8 @@ public struct MapLabelImage: @unchecked Sendable {
     public var size: CGSize
     /// True when only the size fits, without the name.
     public var sizeOnly: Bool
+    /// What the image shows. The same key draws the same pixels, so a new layout does not swap it.
+    public var key: String = ""
 }
 
 public enum MapLabels {
@@ -68,7 +70,8 @@ public enum MapLabels {
         }
         CTLineDraw(size, ctx)
         guard let img = ctx.makeImage() else { return nil }
-        return MapLabelImage(image: img, size: CGSize(width: w, height: h), sizeOnly: !both)
+        return MapLabelImage(image: img, size: CGSize(width: w, height: h), sizeOnly: !both,
+                             key: "\(both ? b.name : "")\u{0}\(b.sizeText)\u{0}\(labelHex)\u{0}\(Int(available))")
     }
 
     /// Labels for every block of a layout that has one at rest.
@@ -83,8 +86,13 @@ public enum MapLabels {
 public final class MapLayers {
     final class Block {
         let layer = CALayer()
+        /// Holds the label's image; its opacity follows how well the label fits and how settled the block is.
         var label: CALayer?
+        var labelImage: CALayer?
+        var labelKey: String?
         var labelID: MapID?
+        var mark: CALayer?
+        var z: Float = -1
         var hatch: CALayer?
         var rect = CGRect.null
         var opacity: CGFloat = -1
@@ -109,6 +117,7 @@ public final class MapLayers {
             l.zPosition = 10
         }
         ring.borderWidth = 2
+        hover.zPosition = 100; ring.zPosition = 100
         root.addSublayer(hover)
         root.addSublayer(ring)
     }
@@ -122,19 +131,17 @@ public final class MapLayers {
         defer { CATransaction.commit() }
         var sets = 0
         if reorder {
+            // Drawing order by zPosition (level by level, blocks on their way out under the ones that stay), so a
+            // new layout adds and removes only the layers that changed instead of setting every sublayer again.
             var seen = Set<UInt64>()
             seen.reserveCapacity(live.count)
-            var order: [CALayer] = []
-            order.reserveCapacity(live.count + 2)
             for b in live {
                 seen.insert(b.key)
                 let x = blocks[b.key] ?? make(b.key)
-                order.append(x.layer)
+                let z = Float(b.block.level * 2 + (b.leaving ? 0 : 1))
+                if z != x.z { x.layer.zPosition = CGFloat(z); x.z = z }
             }
-            for (k, x) in blocks where !seen.contains(k) { blocks[k] = nil; _ = x }
-            order.append(hover)
-            order.append(ring)
-            root.sublayers = order
+            for (k, x) in blocks where !seen.contains(k) { x.layer.removeFromSuperlayer(); blocks[k] = nil }
         }
         for b in live {
             guard let x = blocks[b.key] else { continue }
@@ -158,9 +165,14 @@ public final class MapLayers {
             }
             if reorder || x.labelID != b.block.id { setLabel(x, labels[b.block.id], id: b.block.id, scale: scale) }
             if let l = x.label {
-                let fit = labelFit(r, l.bounds.size)
+                let fit = atRest ? labelFit(r, l.bounds.size) : labelFit(r, l.bounds.size) * settled(b)
                 if abs(fit - x.labelAlpha) > 0.02 || (fit == 0) != (x.labelAlpha == 0) { l.opacity = Float(fit); x.labelAlpha = fit; sets += 1 }
             }
+            if reorder { setMark(x, b.block, dark: dark) }
+            if let m = x.mark, let mr = MapMark.rect(in: CGRect(origin: .zero, size: r.size), nested: b.block.nested) {
+                if m.frame != mr { m.frame = mr }
+                if m.isHidden { m.isHidden = false }
+            } else if let m = x.mark, !m.isHidden { m.isHidden = true }
         }
         place(hover, live, hovered) { l, b in
             l.backgroundColor = CGColor(srgbRed: 1, green: 1, blue: 1, alpha: dark ? 0.08 : 0.14)
@@ -186,29 +198,82 @@ public final class MapLayers {
         x.layer.anchorPoint = .zero
         x.layer.cornerCurve = .continuous
         x.layer.masksToBounds = false
+        root.addSublayer(x.layer)
         blocks[key] = x
         return x
     }
 
+    /// How settled a block's size is: 1 within 10 % of where it is going, 0 past 30 %. A label shows only on a
+    /// block near its size at rest, so the labels of a parent and the children growing out of it never meet mid-zoom.
+    func settled(_ b: LiveBlock) -> CGFloat {
+        let ew = abs(b.w.value - b.w.target) / max(b.w.target, 1), eh = abs(b.h.value - b.h.target) / max(b.h.target, 1)
+        return min(1, max(0, 1 - (max(ew, eh) - 0.1) * 5))
+    }
+
+    /// The label's figures change with a cross-fade, never at once.
     private func setLabel(_ x: Block, _ img: MapLabelImage?, id: MapID, scale: CGFloat) {
+        let sameBlock = x.labelID == id
         x.labelID = id
         guard let img else {
-            x.label?.removeFromSuperlayer(); x.label = nil; x.labelAlpha = -1
+            x.label?.removeFromSuperlayer(); x.label = nil; x.labelImage = nil; x.labelKey = nil; x.labelAlpha = -1
             return
         }
-        let l = x.label ?? {
+        if img.key == x.labelKey, x.label != nil { return }
+        let box = x.label ?? {
             let l = CALayer()
             l.anchorPoint = .zero
             x.layer.addSublayer(l)
             x.label = l
             return l
         }()
-        l.contents = img.image
-        l.contentsScale = scale
-        l.contentsGravity = .topLeft
-        l.bounds = CGRect(origin: .zero, size: img.size)
-        l.position = CGPoint(x: MapRenderer.labelInset, y: img.sizeOnly ? 4 : MapRenderer.labelTop - 1)
+        let image = CALayer()
+        image.anchorPoint = .zero
+        image.contents = img.image
+        image.contentsScale = scale
+        image.contentsGravity = .topLeft
+        image.bounds = CGRect(origin: .zero, size: img.size)
+        image.position = .zero
+        box.bounds = CGRect(origin: .zero, size: img.size)
+        box.position = CGPoint(x: MapRenderer.labelInset, y: img.sizeOnly ? 4 : MapRenderer.labelTop - 1)
+        if let old = x.labelImage, sameBlock, x.labelAlpha > 0.05 {
+            box.addSublayer(image)
+            Self.fade(image, from: 0, to: 1)
+            Self.fade(old, from: 1, to: 0) { old.removeFromSuperlayer() }
+        } else {
+            x.labelImage?.removeFromSuperlayer()
+            box.addSublayer(image)
+        }
+        x.labelImage = image
+        x.labelKey = img.key
         x.labelAlpha = -1
+    }
+
+    /// An opacity fade run by Core Animation, so it costs no frame of the display link.
+    static func fade(_ l: CALayer, from: Float, to: Float, then: (@MainActor () -> Void)? = nil) {
+        CATransaction.begin()
+        if let then { CATransaction.setCompletionBlock { MainActor.assumeIsolated { then() } } }
+        let a = CABasicAnimation(keyPath: "opacity")
+        a.fromValue = from
+        a.toValue = to
+        a.duration = Motion.fade
+        a.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1)
+        l.opacity = to
+        l.add(a, forKey: "fade")
+        CATransaction.commit()
+    }
+
+    private func setMark(_ x: Block, _ b: PlacedBlock, dark: Bool) {
+        guard b.mark > 0 else { x.mark?.removeFromSuperlayer(); x.mark = nil; return }
+        let m = x.mark ?? {
+            let m = CALayer()
+            m.cornerCurve = .continuous
+            m.cornerRadius = MapMark.radius
+            m.zPosition = 1
+            x.layer.addSublayer(m)
+            x.mark = m
+            return m
+        }()
+        m.backgroundColor = MapTones.color(Category.fill(.canGo, step: 0, dark: dark))
     }
 
     private func setHatch(_ x: Block, _ on: Bool, dark: Bool) {

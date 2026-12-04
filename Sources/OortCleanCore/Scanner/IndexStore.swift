@@ -63,7 +63,7 @@ public struct IndexStore: Sendable {
     /// Deletes every saved file. The app works the same without them.
     public func removeAll() {
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory) else { return }
-        for n in names where n.hasSuffix(".ocindex") || n.hasSuffix(".json") || n.contains(".tmp-") { unlink(directory + "/" + n) }
+        for n in names where n.hasSuffix(".ocindex") || n.hasSuffix(".json") || n.hasSuffix(".bin") || n.contains(".tmp-") { unlink(directory + "/" + n) }
     }
 
     // MARK: small JSON side files (the last Overview)
@@ -80,6 +80,21 @@ public struct IndexStore: Sendable {
         }
         if rename(tmp, target) != 0 { unlink(tmp); throw IndexStoreError.writeFailed }
     }
+
+    /// Writes bytes atomically as `<name>.bin`, readable by this user only.
+    public func saveData(_ data: Data, name: String) throws {
+        try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        guard !isInCloudFolder(directory) else { throw IndexStoreError.cloudFolder }
+        let target = directory + "/" + name + ".bin"
+        let tmp = target + ".tmp-\(getpid())"
+        guard FileManager.default.createFile(atPath: tmp, contents: data, attributes: [.posixPermissions: 0o600]) else {
+            throw IndexStoreError.writeFailed
+        }
+        if rename(tmp, target) != 0 { unlink(tmp); throw IndexStoreError.writeFailed }
+    }
+
+    public func loadData(name: String) -> Data? { FileManager.default.contents(atPath: directory + "/" + name + ".bin") }
 
     public func loadJSON<T: Decodable>(_ type: T.Type, name: String) -> T? {
         guard let data = FileManager.default.contents(atPath: directory + "/" + name + ".json") else { return nil }

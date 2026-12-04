@@ -166,7 +166,7 @@ public enum MapFilm {
         return ctx.makeImage()!
     }
 
-    static func caption(_ ctx: CGContext, _ s: String, at p: CGPoint, dark: Bool) {
+    public static func caption(_ ctx: CGContext, _ s: String, at p: CGPoint, dark: Bool) {
         let font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
         let line = CTLineCreateWithAttributedString(NSAttributedString(string: s, attributes: [
             .font: font, .foregroundColor: NSColor(cgColor: MapTones.color(dark ? 0xA1A1A6 : 0x636366))!,

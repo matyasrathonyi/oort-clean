@@ -56,6 +56,10 @@ public struct PlacedBlock: Sendable {
     public var nested: Bool
     /// True when the block's children are drawn inside it, with or without room for its label.
     public var drawsChildren: Bool = false
+    /// Bytes that can go inside this block but are too small or too deep to draw as orange blocks here. When above
+    /// zero the block carries the orange mark, so what can go stays visible at any scale. Not to scale; the hover
+    /// card gives the true figure.
+    public var mark: Int64 = 0
 }
 
 public struct MapLayout: Sendable {
@@ -77,19 +81,31 @@ public enum MapLayoutEngine {
             return layout(root: root, focus: root.id, bounds: bounds, metrics: m, previousOrder: previousOrder)
         }
         var out: [PlacedBlock] = []
-        out.reserveCapacity(min(node.count, 30_000))
+        // Room for what can be drawn, not for every node under the focus: most are too small to place.
+        out.reserveCapacity(min(node.count, 4_096))
         var order = previousOrder
         let depth0 = path.count - 1
         out.append(PlacedBlock(id: node.id, parent: path.count > 1 ? path[path.count - 2] : node.id, top: node.id, rect: bounds,
                                radius: m.radii[0], level: 0, depth: depth0, kind: node.kind, name: node.name,
                                sizeText: Format.bytes(node.bytes), place: node.place, bytes: node.bytes,
                                hasChildren: !node.children.isEmpty, nested: true))
-        func place(_ n: MapNode, in r: CGRect, level: Int, top: MapID?) {
+        // Bytes that can go under each node of the focus's subtree, counted at the highest orange block.
+        var canGo: [MapID: Int64] = [:]
+        @discardableResult func countCanGo(_ n: MapNode) -> Int64 {
+            let b = n.kind == .canGo ? n.bytes : n.children.reduce(0) { $0 + countCanGo($1) }
+            if b > 0 { canGo[n.id] = b }
+            return b
+        }
+        countCanGo(node)
+        // Returns the can-go bytes among the children that no orange block or mark shows.
+        @discardableResult func place(_ n: MapNode, in r: CGRect, level: Int, top: MapID?) -> Int64 {
             let kids = ordered(n, &order)
             let rects = squarify(kids.map { Double($0.bytes) }, in: r)
+            var unshown: Int64 = 0
             for (k, kr) in zip(kids, rects) {
                 let br = kr.insetBy(dx: m.gap / 2, dy: m.gap / 2)
-                if br.width < m.minSide || br.height < m.minSide { continue }
+                let inside = canGo[k.id] ?? 0
+                if br.width < m.minSide || br.height < m.minSide { unshown += inside; continue }
                 let roomForHeader = br.height >= m.headerMinHeight && br.width >= 72
                 let canNest = !k.children.isEmpty && level < m.depth && br.width >= m.nestWidth && br.height >= m.nestHeight
                     && (roomForHeader || !m.nestNeedsHeader)
@@ -99,14 +115,18 @@ public enum MapLayoutEngine {
                                        depth: depth0 + level, kind: k.kind, name: k.name, sizeText: Format.bytes(k.bytes),
                                        place: k.place, bytes: k.bytes, hasChildren: !k.children.isEmpty, nested: canNest && head > 0,
                                        drawsChildren: canNest))
+                let at = out.count - 1
+                var hidden = k.kind == .canGo ? 0 : inside
                 if canNest {
                     let inner = CGRect(x: br.minX + m.pad, y: br.minY + m.pad + head,
                                        width: br.width - 2 * m.pad, height: br.height - 2 * m.pad - head)
-                    if inner.width > m.minSide && inner.height > m.minSide {
-                        place(k, in: inner, level: level + 1, top: top ?? k.id)
+                    if inner.width > m.minSide && inner.height > m.minSide && k.kind != .canGo {
+                        hidden = place(k, in: inner, level: level + 1, top: top ?? k.id)
                     }
                 }
+                if hidden > 0 { out[at].mark = hidden }
             }
+            return unshown
         }
         // The focus's children fill the map, inset by half a gap so outer edges line up with the bounds.
         place(node, in: bounds.insetBy(dx: -m.gap / 2, dy: -m.gap / 2), level: 1, top: nil)

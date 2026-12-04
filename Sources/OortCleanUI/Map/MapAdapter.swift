@@ -284,6 +284,38 @@ public enum MapAdapter {
         return MapNode(id: rootID, name: "Whole disk", bytes: groups.reduce(0) { $0 + $1.bytes }, kind: .system, children: groups)
     }
 
+    /// The Map while a first-ever scan runs: the top folders found so far with their running sizes, in the same
+    /// groups and with the same ids as the full tree, so the full one grows out of this one.
+    public static func tree(progress p: OverviewProgress, home: String) -> MapNode {
+        let root = p.volume.mountPoint
+        let homeInScan = root == "/" || home.hasPrefix(root + "/") ? home : root + home
+        let library = homeInScan + "/Library"
+        var byKind: [MapKind: [MapNode]] = [:]
+        for part in p.parts {
+            guard let b = part.bytes, b > 0 else { continue }
+            let name = (part.path as NSString).lastPathComponent
+            let parent = (part.path as NSString).deletingLastPathComponent
+            let k: MapKind
+            if parent == root {
+                k = name == "Applications" ? .apps : ["opt", "usr", "sw"].contains(name) ? .developer : .system
+            } else if parent == library {
+                k = name == "Developer" ? .developer : ["Application Support", "Containers", "Group Containers"].contains(name) ? .apps : .system
+            } else if parent == homeInScan {
+                k = name.hasPrefix(".") || name == "Developer" ? .developer : .yourFiles
+            } else {
+                k = .system
+            }
+            byKind[k, default: []].append(MapNode(id: mapID(part.path), name: Format.path(part.path, home: home), bytes: b, kind: k,
+                                                  place: MapFolders.place(k)))
+        }
+        let groups = MapFolders.groupOrder.compactMap { k -> MapNode? in
+            guard let kids = byKind[k], !kids.isEmpty else { return nil }
+            return MapNode(id: mapID("group:\(k)"), name: MapFolders.groupName(k), bytes: kids.reduce(0) { $0 + $1.bytes }, kind: k,
+                           place: MapFolders.place(k), children: kids)
+        }
+        return MapNode(id: rootID, name: "Whole disk", bytes: groups.reduce(0) { $0 + $1.bytes }, kind: .system, children: groups)
+    }
+
     /// Places what can go and what is gone on the deepest folder kept for each path.
     static func place(_ f: inout MapFolders, _ facts: MapFacts) {
         var byPath: [String: Int32] = [:]
