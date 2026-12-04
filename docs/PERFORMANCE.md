@@ -52,7 +52,7 @@ no saved state and no partial results: the Overview appeared when the full walk 
 | Launch to a fresh Overview | about 2.9 s | 64.5 ms (59.5 to 194.9), replayed from the event history |
 | First-ever scan, first partial result | none until the end | 44.1 ms (39.5 to 52.8), then about 25 updates |
 | First-ever scan, full result | about 2.9 s (walk only) | 3.02 s (2.86 to 3.10), walk, Overview and saving the index. Not faster |
-| Change on disk while the app runs | not seen until the next scan | seen within about 1 s (one event stream; the test sees it in under 0.1 s) |
+| Change on disk while the app runs | not seen until the next scan | the first change after a quiet spell at once (the test sees it in under 0.1 s), then at most every 3 s |
 | Full scan again with the earlier state, home | 1.70 s | 1.56 s median, 0.64 s when no large cloned file changed |
 | Main thread per update | not measured | under 0.05 ms; a 120 Hz timer on it fired at most 2.1 ms late |
 | Memory, `oortclean overview` | 46.3 MB peak | 39.0 MB peak |

@@ -42,6 +42,9 @@ public final class OverviewSession: @unchecked Sendable {
     public var progressInterval = 0.1
     /// Keep a file-system event stream open while the session lives, and send `.ready(_, .liveChange)`.
     public var watchChanges = true
+    /// Seconds the event stream gathers changes before one update. The first change after a quiet spell comes at
+    /// once. Each update costs tens of milliseconds of one core, so a busy disk is not followed every second.
+    public var liveLatency = 3.0
     /// Fewest seconds between two saves of the index after live changes.
     public var saveInterval = 60.0
     /// Facts to use instead of the home folder's real volume. Tests set it so a scan stays in their folder.
@@ -140,7 +143,7 @@ public final class OverviewSession: @unchecked Sendable {
         // 3. Changes while the app runs.
         guard watchChanges, let st = state else { return }
         let live = saveOpts
-        let w = FileEvents.Watcher(root: root, since: st.eventId) { [weak self] events in
+        let w = FileEvents.Watcher(root: root, since: st.eventId, latency: liveLatency) { [weak self] events in
             guard let self else { return }
             self.work.async {
                 guard !self.cancellation.isCancelled, self.state != nil else { return }
