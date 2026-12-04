@@ -73,7 +73,7 @@ final class AppSandbox {
     }
 
     func engine(live: LiveStateChecking? = FakeLiveState()) throws -> RemovalEngine {
-        try RemovalEngine(AppsRemoval.environment(home: home, rules: rules, appRules: appRules, denyList: deny, liveState: live, holding: holding))
+        try RemovalEngine(AppsRemoval.environment(home: home, rules: rules, appRules: appRules, denyList: deny, liveState: live, holding: holding, homeOnly: true))
     }
 
     func plan(_ items: [PlanItem]) -> CleanPlan {
@@ -355,9 +355,13 @@ final class AppSandbox {
     /// nothing else. It never takes a Junk rule, and Junk's engine never takes an app rule or an item in an app folder.
     @Test func theAppsRootKind() throws {
         let s = AppSandbox()
-        var env = AppsRemoval.environment(home: s.home, rules: s.rules, appRules: s.appRules, denyList: s.deny, liveState: FakeLiveState(), holding: s.holding)
-        env.allowedRoots = ["/Applications"]
-        _ = try RemovalEngine(env)    // accepted; nothing is run against it
+        // The app's engine names /Applications; no test makes an engine with a real folder as a root.
+        #expect(AppsRemoval.allowedRoots(rules: s.appRules, home: s.home).contains("/Applications"))
+        #expect(!AppsRemoval.allowedRoots(rules: s.appRules, home: s.home, homeOnly: true).contains("/Applications"))
+        var env = AppsRemoval.environment(home: s.home, rules: s.rules, appRules: s.appRules, denyList: s.deny, liveState: FakeLiveState(),
+                                          holding: s.holding, homeOnly: true)
+        env.allowedRoots = [s.home + "/Applications"]
+        _ = try RemovalEngine(env)
         for bad in ["/Library", s.tmp.mkdirs("home/Documents"), s.tmp.mkdirs("home/.config"), s.tmp.mkdirs("home/Library")] {
             env.allowedRoots = [bad]
             #expect(throws: RemovalSetupError.self) { try RemovalEngine(env) }

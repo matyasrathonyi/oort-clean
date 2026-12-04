@@ -27,11 +27,24 @@ extension HeldClean {
     /// The rule of a person's own files, removed from the Files tab.
     static let ownFilesRule = "own-files"
 
+    /// Which tab a clean belongs to, by the rules of its items: the Files tab's own files, the Apps tab's app rules
+    /// (every id starts with "app-"), or Junk.
+    enum Kind { case junk, files, apps }
+
+    static func kind(_ r: Receipt) -> Kind {
+        if r.entries.contains(where: { $0.ruleId == ownFilesRule }) { return .files }
+        if r.entries.contains(where: { $0.ruleId.hasPrefix("app-") }) { return .apps }
+        return .junk
+    }
+
     /// The cleans held in an engine's holding folder: Junk's, or the Files tab's.
-    static func read(_ e: RemovalEngine, ownFiles: Bool) -> [HeldClean] {
+    static func read(_ e: RemovalEngine, ownFiles: Bool) -> [HeldClean] { read(e, kind: ownFiles ? .files : .junk) }
+
+    /// The cleans of one tab held in an engine's holding folder.
+    static func read(_ e: RemovalEngine, kind: Kind) -> [HeldClean] {
         e.cleanFolders().compactMap { f -> HeldClean? in
             guard let r = try? e.receipt(cleanFolder: f), !r.freed else { return nil }
-            guard r.entries.contains(where: { $0.ruleId == ownFilesRule }) == ownFiles else { return nil }
+            guard Self.kind(r) == kind else { return nil }
             let entries = r.entries.filter { !$0.putBack }.map {
                 HeldClean.Entry(heldName: $0.heldName, ruleId: $0.ruleId, originalPath: $0.originalPath, allocated: $0.allocated)
             }

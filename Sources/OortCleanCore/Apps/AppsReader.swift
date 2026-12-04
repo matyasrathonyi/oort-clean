@@ -188,7 +188,6 @@ public struct AppsReader: Sendable {
             var note: String? = nil
             if !shared.isEmpty { note = "Also used by \(shared.joined(separator: ", ")). Not ticked." }
             else if hint { note = p.because }
-            else if !offered { note = notRemovable }
             parts.append(AppPart(placeId: p.id, title: p.title, path: path, evidence: p.evidence, evidenceId: evidenceId,
                                  because: p.because, identity: ItemIdentity(st), allocated: sizer.size(path), privateBytes: nil,
                                  removable: removable, tickedByDefault: removable, note: note, sharedWith: shared))
@@ -350,17 +349,19 @@ struct Sizer {
 /// The plan and the engine of the Apps tab.
 public enum AppsRemoval {
     /// The folders the Apps engine may remove inside, that exist now: the app folders and the rules' places.
-    public static func allowedRoots(rules: AppRuleSet, home: String) -> [String] {
+    /// With `homeOnly`, `/Applications` is left out: tests and the offscreen renders remove only inside a temporary home.
+    public static func allowedRoots(rules: AppRuleSet, home: String, homeOnly: Bool = false) -> [String] {
         var out: [String] = []
-        for p in rules.appFolderPaths(home: home) + rules.places.compactMap({ $0.base.map { home + "/" + $0 } }) where !out.contains(p) {
+        let folders = rules.appFolderPaths(home: home).filter { !homeOnly || isSameOrUnder($0, home) }
+        for p in folders + rules.places.compactMap({ $0.base.map { home + "/" + $0 } }) where !out.contains(p) {
             if let st = lstatItem(p), st.st_mode & S_IFMT == S_IFDIR { out.append(p) }
         }
         return out
     }
 
     public static func environment(home: String, rules: RuleSet, appRules: AppRuleSet, denyList: DenyList,
-                                   liveState: LiveStateChecking?, holding: String) -> RemovalEnvironment {
-        var env = RemovalEnvironment(allowedRoots: allowedRoots(rules: appRules, home: home), holdingRoot: holding, home: home,
+                                   liveState: LiveStateChecking?, holding: String, homeOnly: Bool = false) -> RemovalEnvironment {
+        var env = RemovalEnvironment(allowedRoots: allowedRoots(rules: appRules, home: home, homeOnly: homeOnly), holdingRoot: holding, home: home,
                                      rules: rules, denyList: denyList, liveState: liveState, runner: NoCommands())
         env.scope = .apps
         env.appRules = appRules
