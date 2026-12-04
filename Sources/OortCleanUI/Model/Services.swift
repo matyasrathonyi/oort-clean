@@ -19,6 +19,9 @@ public struct Services: Sendable {
     public var overviewWithFolders: (@Sendable () throws -> (Overview, MapFolders?))?
     /// The volume's free space now. Read-only.
     public var freeSpace: @Sendable () -> Int64?
+    /// A session that shows the saved Overview and Map at once, then a fresh one, then changes while the app runs.
+    /// Read-only on the disk; it writes only its own cache. Nil: the Overview is read with `overviewWithFolders`.
+    public var session: (@Sendable () -> OverviewSession)?
     /// Matches the rules against the disk. Read-only.
     public var junkReport: @Sendable () throws -> JunkReport
     /// The private size of each path: what removing it gives back. Read-only.
@@ -36,10 +39,11 @@ public struct Services: Sendable {
                 now: @escaping @Sendable () -> Date = { Date() },
                 openSettings: @escaping @Sendable (URL) -> Void,
                 overviewWithFolders: (@Sendable () throws -> (Overview, MapFolders?))? = nil,
-                freeSpace: @escaping @Sendable () -> Int64? = { nil }) {
+                freeSpace: @escaping @Sendable () -> Int64? = { nil },
+                session: (@Sendable () -> OverviewSession)? = nil) {
         self.home = home; self.rules = rules; self.overview = overview; self.junkReport = junkReport; self.privateSizes = privateSizes
         self.engine = engine; self.now = now; self.openSettings = openSettings
-        self.overviewWithFolders = overviewWithFolders; self.freeSpace = freeSpace
+        self.overviewWithFolders = overviewWithFolders; self.freeSpace = freeSpace; self.session = session
     }
 
     /// The Full Disk Access pane of System Settings.
@@ -104,7 +108,14 @@ public struct Services: Sendable {
             },
             openSettings: openSettings,
             overviewWithFolders: read,
-            freeSpace: { try? VolumeFacts.read(path: home).available })
+            freeSpace: { try? VolumeFacts.read(path: home).available },
+            session: {
+                let s = OverviewSession(home: home, store: IndexStore.standard(home: home))
+                let holding = EngineConfiguration.holdingFolder(home: home)
+                // The Map's folders, made while the index is in memory and saved for the next launch.
+                s.summarize = { idx in MapFolders.read(index: idx, home: home, holdingFolder: holding).encoded() }
+                return s
+            })
     }
 }
 

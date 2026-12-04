@@ -23,6 +23,45 @@ if args.first == "--bench" {
     print(MapBench.table(MapBench.run(sizes: sizes.isEmpty ? [200, 2_000, 20_000] : sizes)))
     exit(0)
 }
+if args.first == "--launch" || args.first == "--launch-prepare", args.count > 1 {
+    // Launch to the first Map frame without a window: the saved Overview and Map are read from a store in the
+    // folder given (made by `--launch-prepare` with a read-only scan of this Mac), turned into the tree, laid out,
+    // put on layers and committed. Writes only inside that folder.
+    let store = IndexStore(directory: args[1])
+    let home = NSHomeDirectory()
+    let s = OverviewSession(home: home, store: store)
+    s.watchChanges = false
+    s.summarize = { idx in MapFolders.read(index: idx, home: home, holdingFolder: nil).encoded() }
+    let prepare = args.first == "--launch-prepare"
+    for await u in s.updates() {
+        guard case .saved(let o, _, let d) = u, !prepare else { continue }
+        let tree = MapAdapter.tree(overview: o, folders: d.flatMap(MapFolders.init(decoding:)), facts: MapFacts())
+        await MainActor.run {
+            let b = CGRect(x: 0, y: 0, width: 672, height: 420)
+            let l = MapLayoutEngine.layout(root: tree, focus: tree.id, bounds: b)
+            let labels = MapLabels.images(for: l, dark: false, scale: 2)
+            let a = MapAnimator(); a.apply(l, snap: true)
+            let layers = MapLayers()
+            layers.sync(a.blocks, labels: labels, dark: false, scale: 2, hovered: nil, keyFocus: nil, reorder: true, atRest: true)
+            CATransaction.flush()
+            print(String(format: "first map frame offscreen: %.1f ms after process start, %d blocks", processMs(), l.blocks.count))
+        }
+        s.cancel()
+        break
+    }
+    exit(0)
+}
+
+func processMs() -> Double {
+    var info = kinfo_proc()
+    var size = MemoryLayout<kinfo_proc>.stride
+    var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+    sysctl(&mib, 4, &info, &size, nil, 0)
+    let st = info.kp_proc.p_un.__p_starttime
+    var now = timeval(); gettimeofday(&now, nil)
+    return Double(now.tv_sec - st.tv_sec) * 1000 + Double(now.tv_usec - st.tv_usec) / 1000
+}
+
 guard let outDir = args.first else {
     FileHandle.standardError.write(Data("usage: oortclean-shots <output folder> [--scale N]\n".utf8))
     exit(2)
@@ -58,41 +97,6 @@ writePNG(MapFilm.strip(from: (mac, root), to: (mac, dev), times: [0, 50, 100, 15
 writePNG(MapFilm.strip(from: (MapSamples.partial(mac, fraction: 0.34), root), to: (mac, root), times: [0, 40, 80, 120, 180, 300],
                        size: film, dark: true, scale: 1.5), "map-scan-dark")
 
-// The freeing moment: the held block leaves the Map while the figure rolls up to what the disk gained.
-@MainActor func freeingStrip() {
-    let gb: Int64 = 1_000_000_000
-    let outcome = FreeOutcome(freedItems: 214, failed: [], expected: 38 * gb, gained: 38 * gb, freeBefore: 33 * gb, freeAfter: 71 * gb)
-    let times = [0, 60, 120, 180, 300]
-    let mapStrip = MapFilm.strip(from: (MapSamples.mac(cleaned: true), root), to: (MapSamples.mac(cleaned: true, freed: true), root),
-                                 times: times, size: film, dark: true, scale: 1.5)
-    let gap: CGFloat = 16, cardH: CGFloat = 190
-    let size = CGSize(width: CGFloat(mapStrip.width) / 1.5, height: CGFloat(mapStrip.height) / 1.5 + cardH + gap)
-    let ctx = MapBench.context(size, scale: 1.5)
-    ctx.setFillColor(MapTones.color(0x1E1E1E)); ctx.fill(CGRect(origin: .zero, size: size))
-    ctx.saveGState()
-    ctx.translateBy(x: 0, y: CGFloat(mapStrip.height) / 1.5); ctx.scaleBy(x: 1, y: -1)
-    ctx.draw(mapStrip, in: CGRect(x: 0, y: 0, width: CGFloat(mapStrip.width) / 1.5, height: CGFloat(mapStrip.height) / 1.5))
-    ctx.restoreGState()
-    for (i, t) in times.enumerated() {
-        let p = min(1, Double(t) / (Motion.roll * 1000))
-        let card = FreedMoment(outcome: outcome, still: p) {}
-            .frame(width: 520)
-            .background(Palette.lifted, in: RoundedRectangle(cornerRadius: Radius.box, style: .continuous))
-            .environment(\.colorScheme, .dark)
-            .drawnOffscreen()
-        let r = ImageRenderer(content: card)
-        r.scale = 1.5
-        guard let img = r.cgImage else { continue }
-        let w = film.width, h = w * CGFloat(img.height) / CGFloat(img.width)
-        let x = CGFloat(i) * (film.width + gap), y = CGFloat(mapStrip.height) / 1.5 + gap
-        ctx.saveGState()
-        ctx.translateBy(x: x, y: y + h); ctx.scaleBy(x: 1, y: -1)
-        ctx.draw(img, in: CGRect(x: 0, y: 0, width: w, height: h))
-        ctx.restoreGState()
-    }
-    writePNG(ctx.makeImage()!, "map-free-dark")
-}
-freeingStrip()
 if args.contains("--map-only") { exit(0) }
 
 // MARK: sample names
@@ -269,6 +273,81 @@ for dark in [false, true] {
     m.tab = .junk
     render(window(m), "junk-\(suffix)", dark: dark)
 }
+// MARK: a clean as states of the Overview's pane: review, the rule 8 question, and the freeing moment
+
+@MainActor func pane(_ m: AppModel, progress: Double?, dark: Bool) -> CGImage? {
+    let r = ImageRenderer(content: PaneFilm.view(m, progress: progress, dark: dark).frame(width: 1000, height: 660))
+    r.scale = 1
+    r.proposedSize = ProposedViewSize(width: 1000, height: 660)
+    return r.cgImage
+}
+
+@MainActor func paneStrips() {
+    let gb: Int64 = 1_000_000_000
+    let before = ov.volume.available
+    // The sample Map holds 38 GB for undo; the figures match it.
+    let outcome = FreeOutcome(freedItems: 214, failed: [], expected: 38 * gb, gained: 38 * gb,
+                              freeBefore: before, freeAfter: before + 38 * gb,
+                              removed: [RemovedItem(path: "/Users/sample/Library/Caches/com.example.browser", bytes: 800_000_000),
+                                        RemovedItem(path: "/Users/sample/Library/Developer/Xcode/DerivedData/SampleApp-abc", bytes: 440_000_000)])
+    let held = MapSamples.mac(cleaned: true), freed = MapSamples.mac(cleaned: true, freed: true)
+    let times = [0, 60, 120, 200, 300, 420]
+    for dark in [false, true] {
+        do {
+            let m = AppModel(overview: OverviewModel(services: sample, overview: ov), junk: JunkModel(services: sample), tab: .overview)
+            m.map.set(held)
+            m.junk.step = .freed(outcome)
+            let size = PaneFilm.mapSize(step: m.junk.step)
+            let a = MapAnimator()
+            a.freeingExit = .emptyThenClose
+            let bounds = CGRect(origin: .zero, size: size)
+            let first = MapLayoutEngine.layout(root: held, focus: held.id, bounds: bounds)
+            a.apply(first, snap: true); a.finish()
+            a.apply(MapLayoutEngine.layout(root: freed, focus: freed.id, bounds: bounds, previousOrder: first.order))
+            let fw: CGFloat = 500, fh: CGFloat = 330, gap: CGFloat = 12, cap: CGFloat = 26
+            let total = CGSize(width: CGFloat(times.count) * fw + CGFloat(times.count - 1) * gap, height: fh + cap)
+            let ctx = MapBench.context(total, scale: 1)
+            ctx.setFillColor(MapTones.color(dark ? 0x1E1E1E : 0xFFFFFF)); ctx.fill(CGRect(origin: .zero, size: total))
+            var now = 0
+            for (i, t) in times.enumerated() {
+                while now < t { a.step(1.0 / 120); now += 1000 / 120 }
+                let p = min(1, Double(t) / (Motion.roll * 1250))
+                m.map.still = a.blocks
+                guard let img = pane(m, progress: p, dark: dark) else { continue }
+                ctx.saveGState()
+                ctx.translateBy(x: CGFloat(i) * (fw + gap), y: fh); ctx.scaleBy(x: 1, y: -1)
+                ctx.interpolationQuality = .high
+                ctx.draw(img, in: CGRect(x: 0, y: 0, width: fw, height: fh))
+                ctx.restoreGState()
+                MapFilm.caption(ctx, "\(t) ms", at: CGPoint(x: CGFloat(i) * (fw + gap), y: fh + 18), dark: dark)
+            }
+            writePNG(ctx.makeImage()!, "pane-freeing-\(dark ? "dark" : "light")")
+        }
+    }
+    // The states before: the review of the exact list, and the rule 8 question with the held block on the Map.
+    let m = AppModel(overview: OverviewModel(services: sample, overview: ov), junk: JunkModel(services: sample), tab: .overview)
+    m.map.set(MapSamples.mac())
+    let id = ItemIdentity(device: 1, inode: 1, type: .directory, size: 0, mtimeNanos: 0)
+    let samples: [(String, String, Int64)] = [
+        ("user-caches", "/Users/sample/Library/Caches/com.example.browser", 21_000_000_000),
+        ("xcode-derived-data", "/Users/sample/Library/Developer/Xcode/DerivedData/SampleApp-abc", 15_400_000_000),
+        ("user-caches", "/Users/sample/Library/Caches/com.example.music", 1_600_000_000),
+    ]
+    let plan = CleanPlan(rulesVersion: "sample", denyListVersion: "sample", home: "/Users/sample",
+                         items: samples.map { PlanItem(ruleId: $0.0, path: $0.1, identity: id, allocated: $0.2) }, commands: [])
+    m.junk.step = .confirming(plan)
+    if let img = pane(m, progress: 1, dark: false) { writePNG(img, "pane-review-light") }
+    m.map.set(held)
+    let moved = samples.compactMap { s -> ItemOutcome? in
+        let json = #"{"ruleId":"\#(s.0)","path":"\#(s.1)","status":"moved","reasons":[],"allocated":\#(s.2)}"#
+        return try? JSONDecoder().decode(ItemOutcome.self, from: Data(json.utf8))
+    }
+    m.junk.step = .cleaned(CleanOutcome(moved: moved, notMoved: [], commands: [], movedBytes: 38 * gb, cleanFolder: nil, gained: 0))
+    if let img = pane(m, progress: 1, dark: false) { writePNG(img, "pane-moved-light") }
+}
+paneStrips()
+if args.contains("--panes-only") { exit(0) }
+
 let files = AppModel(overview: OverviewModel(services: sample, overview: ov), junk: JunkModel(services: sample), tab: .files)
 render(window(files), "files-light", dark: false, height: 660)
 

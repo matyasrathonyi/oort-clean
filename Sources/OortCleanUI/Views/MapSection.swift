@@ -3,18 +3,21 @@
 
 import SwiftUI
 
-/// The top of the Overview: free space and what can go, the trail, the Map with its hover card, and the legend.
+/// The top of the Overview: free space and what can go, the trail, the Map with its hover card, and the legend. A
+/// clean's review and result are states of this same pane.
 struct MapSection: View {
     var app: AppModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     static let mapHeight: CGFloat = 420 // off-scale: the Map's height
+    static let compactHeight: CGFloat = 240 // off-scale: the Map's height beside a clean's list or result
 
     private var map: MapModel { app.map }
 
     var body: some View {
+        let pane = CleanPaneState(app.junk.step)
         VStack(alignment: .leading, spacing: Space.s) {
-            header
-            trail
+            if !pane.isActive { header }
+            if !pane.isActive { trail }
             ZStack(alignment: .topLeading) {
                 if map.tree == nil {
                     RoundedRectangle(cornerRadius: Radius.small, style: .continuous).fill(Palette.box)
@@ -23,13 +26,23 @@ struct MapSection: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 MapCanvas(model: map)
-                if let h = map.hover { HoverCard(hover: h) }
+                if let h = map.hover, !pane.isActive { HoverCard(hover: h) }
             }
-            .frame(height: Self.mapHeight)
+            .frame(height: Self.mapHeight(pane))
             .animation(Motion.curve(Motion.hover), value: map.hover)
-            legend
+            switch pane {
+            case .none: legend
+            case .review(let plan): CleanReview(model: app.junk, plan: plan).padding(.horizontal, Space.m)
+            case .result(let step):
+                CleanResult(model: app.junk, step: step, capacity: app.overview.overview?.volume.totalCapacity)
+                    .padding(.horizontal, Space.m)
+            }
         }
     }
+
+    /// The Map keeps its place in every state, so its motion carries on; beside a clean's list or result it is
+    /// shorter, and the pane fits the window without scrolling.
+    static func mapHeight(_ pane: CleanPaneState) -> CGFloat { pane.isActive ? compactHeight : mapHeight }
 
     // MARK: header
 
@@ -49,6 +62,12 @@ struct MapSection: View {
                 Text(canGoLine(canGo)).font(TypeStyle.body).monospacedDigit().foregroundStyle(Palette.secondaryText)
                     .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(canGo)))
                     .animation(Motion.curve(Motion.roll), value: canGo)
+                if let at = app.overview.savedAt {
+                    // The saved Map is shown at once at launch; it says quietly that it is from an earlier scan.
+                    Text("From the scan of \(Format.when(at, now: app.overview.services.now())). Updating.")
+                        .font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
+                        .transition(.opacity)
+                }
             }
             Spacer(minLength: Space.m)
             FilledButton(title: canGo > 0 ? "Clean \(Format.bytes(canGo))" : "Clean", enabled: app.junk.canClean) {
@@ -60,7 +79,7 @@ struct MapSection: View {
 
     private func canGoLine(_ b: Int64) -> String {
         switch app.junk.phase {
-        case .ready where b > 0: return "\(Format.bytes(b)) can go without losing anything. Orange blocks are what goes."
+        case .ready where b > 0: return "\(Format.bytes(b)) can go without losing anything. Orange is what goes, marked where it is too small to draw."
         case .ready where app.junk.found > 0: return "Nothing is ticked in Junk."
         case .ready: return "Nothing left that rebuilds by itself."
         case .failed: return "The rules could not run, so nothing is marked to go."

@@ -46,6 +46,13 @@ public enum Format {
         return f.string(from: d)
     }
 
+    /// When an earlier scan was: the time today, otherwise the day and time.
+    public static func when(_ d: Date, now: Date) -> String {
+        let f = DateFormatter()
+        if Calendar.current.isDate(d, inSameDayAs: now) { f.timeStyle = .short; f.dateStyle = .none } else { f.setLocalizedDateFormatFromTemplate("d MMMM HH:mm") }
+        return f.string(from: d)
+    }
+
     /// "1 item", "3 items".
     public static func count(_ n: Int, _ one: String, _ many: String) -> String { "\(n) \(n == 1 ? one : many)" }
 }

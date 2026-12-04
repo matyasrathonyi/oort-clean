@@ -148,6 +148,14 @@ public final class MapRenderer {
             ctx.fillPath()
         }
         for i in hatched { hatch(blocks[i], ctx, s) }
+        for i in blocks.indices where include(blocks[i]) && blocks[i].block.mark > 0 && blocks[i].opacity >= 0.01 {
+            let b = blocks[i]
+            guard let m = MapMark.rect(in: align(b.rect, s.scale), nested: b.block.nested) else { continue }
+            let orange = MapTones.color(Category.fill(.canGo, step: 0, dark: s.dark), b.opacity)
+            ctx.setFillColor(orange)
+            ctx.addPath(blockPath(m, MapMark.radius))
+            ctx.fillPath()
+        }
         if let h = s.hovered, let b = blocks.first(where: { $0.block.id == h && include($0) && !$0.leaving }) {
             let r = align(b.rect, s.scale)
             let rad = max(0, min(b.r.value, r.width / 2, r.height / 2))
@@ -230,6 +238,21 @@ public final class MapRenderer {
                       sizeLine: z, sizeWidth: CGFloat(CTLineGetTypographicBounds(z, nil, nil, nil)))
         labels[b.id] = l
         return l
+    }
+}
+
+/// The orange mark on a block that holds what can go too small or too deep to draw: a small square in the block's
+/// top right corner, inside its label strip. Not to scale; the hover card gives the true figure.
+enum MapMark {
+    static let side: CGFloat = 8
+    static let inset: CGFloat = 6
+    /// Continuous corners, like every block.
+    static let radius: CGFloat = 2.5
+
+    /// Where the mark sits in a block, or nil when the block is too small to hold it with room around it.
+    static func rect(in r: CGRect, nested: Bool) -> CGRect? {
+        guard r.width >= side + 2 * inset, r.height >= side + 2 * inset else { return nil }
+        return CGRect(x: r.maxX - inset - side, y: r.minY + inset, width: side, height: side)
     }
 }
 

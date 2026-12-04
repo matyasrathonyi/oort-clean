@@ -160,7 +160,7 @@ import Testing
                 switch u {
                 case .saved: kinds.append("saved")
                 case .progress: if kinds.last != "progress" { kinds.append("progress") }
-                case .ready(let o, let src):
+                case .ready(let o, let src, _):
                     kinds.append("ready-\(src.rawValue)")
                     // The avoided folder is named and not read.
                     if !ProtectedPlaces.fullDiskAccessGranted() { #expect(!o.bands[0].parts.contains { $0.path.hasSuffix("/Documents") }) }
@@ -176,6 +176,48 @@ import Testing
         #expect(names.contains { $0.hasSuffix(".json") })
         let mode = try FileManager.default.attributesOfItem(atPath: store.directory + "/" + index)[.posixPermissions] as? Int
         #expect(mode == 0o600)
+    }
+
+    @Test func sessionHandsBackTheSummaryOfItsOwnScanOnly() async throws {
+        let t = TempDir()
+        let home = t.path + "/vol/Users/me"
+        t.write("vol/Users/me/Notes/a.bin", bytes: 40_000)
+        let volume = VolumeFacts(mountPoint: t.path + "/vol", fileSystem: "apfs", device: 1, totalCapacity: 1 << 30,
+                                 available: 1 << 29, availableForImportantUsage: nil, availableForOpportunisticUsage: nil,
+                                 volumeUsed: 1 << 20)
+        let store = IndexStore(directory: t.path + "/store")
+        func run() async -> (saved: Data??, ready: Data?) {
+            let s = OverviewSession(home: home, store: store)
+            s.watchChanges = false
+            s.volumeOverride = volume
+            // The summary names the number of folders, so a test can tell it came from an index.
+            s.summarize = { idx in Data("folders=\(idx.count)".utf8) }
+            var saved: Data?? = nil, ready: Data?
+            for await u in s.updates() {
+                if case .saved(_, _, let d) = u { saved = .some(d) }
+                if case .ready(_, _, let d) = u { ready = d }
+            }
+            return (saved, ready)
+        }
+        let first = await run()
+        #expect(first.saved == nil)
+        let made = try #require(first.ready)
+        #expect(String(decoding: made, as: UTF8.self).hasPrefix("folders="))
+        let second = await run()
+        #expect(second.saved == .some(made))
+        // A summary saved with another scan is not handed back with this Overview.
+        let names = try FileManager.default.contentsOfDirectory(atPath: store.directory)
+        let bin = try #require(names.first { $0.hasSuffix(".bin") })
+        var stale = try Data(contentsOf: URL(fileURLWithPath: store.directory + "/" + bin))
+        stale[0] ^= 0xFF
+        try stale.write(to: URL(fileURLWithPath: store.directory + "/" + bin))
+        let s = OverviewSession(home: home, store: store)
+        s.watchChanges = false
+        s.volumeOverride = volume
+        s.summarize = { _ in nil }
+        for await u in s.updates() {
+            if case .saved(_, _, let d) = u { #expect(d == nil) }
+        }
     }
 
     @Test func keptPrivateSizesAreReadAgainWhenASharingFileGoes() throws {
@@ -227,7 +269,7 @@ import Testing
         var before: Int64 = 0
         var after: Int64?
         for await u in s.updates() {
-            guard case .ready(let o, let src) = u else { continue }
+            guard case .ready(let o, let src, _) = u else { continue }
             if src == .fullScan {
                 before = o.named
                 t.write("vol/Users/me/Notes/b.bin", bytes: 200_000)

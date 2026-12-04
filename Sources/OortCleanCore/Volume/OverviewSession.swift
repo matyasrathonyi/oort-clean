@@ -12,6 +12,10 @@ public struct OverviewProgress: Sendable {
     /// The same parts as the first band of the finished Overview, with their running sizes, biggest first.
     public var parts: [OverviewPart]
     public var volume: VolumeFacts
+
+    public init(seconds: Double, entries: Int, namedSoFar: Int64, parts: [OverviewPart], volume: VolumeFacts) {
+        self.seconds = seconds; self.entries = entries; self.namedSoFar = namedSoFar; self.parts = parts; self.volume = volume
+    }
 }
 
 public enum OverviewUpdate: Sendable {
@@ -23,12 +27,13 @@ public enum OverviewUpdate: Sendable {
         /// A change on disk while the app runs.
         case liveChange
     }
-    /// The Overview saved by the last run, shown at once while a fresh one is made.
-    case saved(Overview, scannedAt: Date)
+    /// The Overview saved by the last run, shown at once while a fresh one is made, with the summary saved with it
+    /// (see `OverviewSession.summarize`). Never a basis for a removal.
+    case saved(Overview, scannedAt: Date, summary: Data?)
     /// A full scan is running. At most `progressInterval` apart.
     case progress(OverviewProgress)
-    /// A fresh Overview.
-    case ready(Overview, Source)
+    /// A fresh Overview, with the summary made from its folder index.
+    case ready(Overview, Source, summary: Data?)
     case failed(String)
 }
 
@@ -51,6 +56,10 @@ public final class OverviewSession: @unchecked Sendable {
     public var volumeOverride: VolumeFacts?
     /// More folders not to enter, on top of the protected ones. The benchmark leaves out its generated tree.
     public var extraAvoid: [String] = []
+    /// Made from each fresh scan's folder index while it is in memory, on the session's queue. It is saved next to
+    /// the Overview and handed back with `.saved` at the next launch, so a caller can draw what it needs from the
+    /// index (the app: the Map's folders) before any scan. The core does not read it. Nil: no summary.
+    public var summarize: (@Sendable (FolderIndex) -> Data?)?
 
     // Each work item drains its own autorelease pool. Without it, Foundation's temporary buffers from a save
     // stayed until the thread's pool drained: about 11 MB more per save, measured.
@@ -108,7 +117,10 @@ public final class OverviewSession: @unchecked Sendable {
 
         // 1. The last result, at once.
         if let store, let saved = store.loadJSON(SavedOverview.self, name: overviewName(root, saveOpts)), saved.root == root {
-            yield(.saved(saved.overview, scannedAt: Date(timeIntervalSince1970: saved.scannedAt)))
+            // The summary belongs to this Overview only when it was saved with the same scan.
+            let summary = summarize == nil ? nil : store.loadData(name: summaryName(root, saveOpts))
+                .flatMap { Self.unwrap($0, scannedAt: saved.scannedAt) }
+            yield(.saved(saved.overview, scannedAt: Date(timeIntervalSince1970: saved.scannedAt), summary: summary))
         }
         if cancellation.isCancelled { return }
 
@@ -136,9 +148,10 @@ public final class OverviewSession: @unchecked Sendable {
         }
         guard let scan = result, !cancellation.isCancelled else { return }
         let ov = OverviewReader.build(home: home, volume: volume, scan: scan)
-        yield(.ready(ov, source))
+        let summary = scan.index.flatMap { summarize?($0) }
+        yield(.ready(ov, source, summary: summary))
         state = scan.state
-        save(scan.state, ov, root: root, opts: saveOpts, force: true)
+        save(scan.state, ov, summary, root: root, opts: saveOpts, force: true)
 
         // 3. Changes while the app runs.
         guard watchChanges, let st = state else { return }
@@ -159,8 +172,9 @@ public final class OverviewSession: @unchecked Sendable {
                 guard !self.cancellation.isCancelled, r.state != nil else { return }
                 self.state = r.state
                 let o = OverviewReader.build(home: self.home, volume: self.volumeOverride ?? (try? VolumeFacts.read(path: self.home)) ?? volume, scan: r)
-                yield(.ready(o, .liveChange))
-                self.save(r.state, o, root: root, opts: saveOpts, force: false)
+                let summary = r.index.flatMap { self.summarize?($0) }
+                yield(.ready(o, .liveChange, summary: summary))
+                self.save(r.state, o, summary, root: root, opts: saveOpts, force: false)
             }
         }
         lock.lock()
@@ -169,13 +183,30 @@ public final class OverviewSession: @unchecked Sendable {
         lock.unlock()
     }
 
-    private func save(_ s: ScanState?, _ ov: Overview, root: String, opts: ScanOptions, force: Bool) {
+    private func save(_ s: ScanState?, _ ov: Overview, _ summary: Data?, root: String, opts: ScanOptions, force: Bool) {
         guard let store, let s else { return }
         let now = monotonicSeconds()
         if !force && now - lastSave < saveInterval { return }
         lastSave = now
         try? store.save(s, options: opts)
+        // The summary first, stamped with its scan's time: an Overview is never paired with an older summary.
+        if let summary { try? store.saveData(Self.wrap(summary, scannedAt: s.scannedAt), name: summaryName(root, opts)) }
         try? store.saveJSON(SavedOverview(root: root, scannedAt: s.scannedAt, overview: ov), name: overviewName(root, opts))
+    }
+
+    private func summaryName(_ root: String, _ opts: ScanOptions) -> String { "summary-" + overviewName(root, opts).dropFirst(9) }
+
+    /// The scan's time in front of the summary's bytes.
+    static func wrap(_ d: Data, scannedAt: Double) -> Data {
+        var out = Data(count: 8)
+        out.withUnsafeMutableBytes { $0.storeBytes(of: scannedAt.bitPattern.littleEndian, as: UInt64.self) }
+        return out + d
+    }
+
+    static func unwrap(_ d: Data, scannedAt: Double) -> Data? {
+        guard d.count >= 8 else { return nil }
+        let bits = d.prefix(8).withUnsafeBytes { UInt64(littleEndian: $0.loadUnaligned(as: UInt64.self)) }
+        return Double(bitPattern: bits) == scannedAt ? Data(d.dropFirst(8)) : nil
     }
 
     struct SavedOverview: Codable {

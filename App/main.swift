@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var model: AppModel?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        LaunchMarks.mark("did finish launching")
         // Never download a cloud-only file while reading the disk.
         try? forbidCloudDownloads()
         raiseOpenFileLimit()
@@ -27,6 +28,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             })
             let model = AppModel(services: services)
             self.model = model
+            // The saved Map is read while the window is built.
+            model.overview.begin()
             content = NSHostingView(rootView: RootView(model: model))
             Task { await model.start() }
         } catch {
@@ -46,8 +49,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         w.contentView = content
         w.setFrameAutosaveName("main")
         if !w.setFrameUsingName("main") { w.center() }
+        // SwiftUI draws the page when the window first shows; by then the saved Map has usually been read.
+        model?.overview.takeSaved(timeout: 0.05)
         w.makeKeyAndOrderFront(nil)
         window = w
+        LaunchMarks.mark("window ordered front")
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }

@@ -38,6 +38,8 @@ public final class AppModel {
         overview = OverviewModel(services: services)
         junk = JunkModel(services: services)
         map = MapModel(services: services)
+        let map = map
+        overview.onSavedTree = { t in if map.tree == nil { map.set(t, arrival: .instant) } }
     }
 
     public init(overview: OverviewModel, junk: JunkModel, tab: Tab = .overview) {
@@ -47,6 +49,7 @@ public final class AppModel {
 
     /// What the Map is built from. When it changes, the Map is built again and the free space read again.
     struct MapInputs: Hashable {
+        var revision: Int
         var scannedAt: Date?
         var ticked: Set<String>
         var junkReady: Bool
@@ -55,7 +58,7 @@ public final class AppModel {
     }
 
     var mapInputs: MapInputs {
-        MapInputs(scannedAt: overview.scannedAt, ticked: junk.ticked, junkReady: junk.phase == .ready,
+        MapInputs(revision: overview.revision, scannedAt: overview.scannedAt, ticked: junk.ticked, junkReady: junk.phase == .ready,
                   held: junk.held.map { $0.folder + "/\($0.entries.count)" }, freed: junk.freedThisSession.count)
     }
 
@@ -67,9 +70,9 @@ public final class AppModel {
 
     /// At launch: free what the receipts say is past its 7 days, then read the disk. No permission is asked.
     public func start() async {
-        await junk.freeExpired()
-        async let a: Void = junk.scan()
-        async let b: Void = overview.scan()
+        // The Overview first and at once: the saved Map does not wait for expired cleans or Junk's rules.
+        async let b: Void = overview.start()
+        async let a: Void = { await self.junk.freeExpired(); await self.junk.scan() }()
         _ = await (a, b)
     }
 }
@@ -87,11 +90,9 @@ public struct RootView: View {
             sidebar
                 .frame(width: Size.pane)
                 .padding(Space.xs)
-            ZStack(alignment: .top) {
-                page
-                JunkModal(model: model.junk)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            // A clean's steps are states of the page itself; nothing is put on top of it.
+            page
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
         .background(Palette.windowGround)
         .foregroundStyle(Palette.text)

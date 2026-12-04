@@ -11,9 +11,25 @@ struct JunkView: View {
     @State private var openHeld: Set<String> = []
 
     var body: some View {
+        let pane = CleanPaneState(model.step)
         Page(title: "Junk") {
-            QuietButton(title: "Scan again", enabled: model.phase != .scanning) { Task { await model.scan() } }
+            if !pane.isActive {
+                QuietButton(title: "Scan again", enabled: model.phase != .scanning) { Task { await model.scan() } }
+            }
         } content: {
+            // A clean's review and result are states of this page, in place of the list.
+            switch pane {
+            case .review(let plan): CleanReview(model: model, plan: plan)
+            case .result(let step): CleanResult(model: model, step: step, capacity: nil)
+            case .none: list
+            }
+        }
+        // After a clean, the rows that went leave and the rest close up; the totals roll to the new figures.
+        .animation(Motion.curve(Motion.glide), value: model.found)
+        .animation(Motion.curve(Motion.glide), value: model.held.map(\.id))
+    }
+
+    @ViewBuilder private var list: some View {
             switch model.phase {
             case .idle, .scanning:
                 Box {
@@ -30,10 +46,6 @@ struct JunkView: View {
                 ForEach(model.sections, id: \.name) { s in section(s.name, s.groups).transition(.leaving) }
             }
             if !model.held.isEmpty || !model.freedAtLaunch.isEmpty { recentlyRemoved.transition(.opacity) }
-        }
-        // After a clean, the rows that went leave and the rest close up; the totals roll to the new figures.
-        .animation(Motion.curve(Motion.glide), value: model.found)
-        .animation(Motion.curve(Motion.glide), value: model.held.map(\.id))
     }
 
     /// The largest group's size, so each group's bar is to the same scale.

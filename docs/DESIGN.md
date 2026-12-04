@@ -28,6 +28,18 @@ The app is visual where a picture says more than a list, and only there. Each ta
 - Press a block to go inside the block one level under the current one that holds it. The trail above the Map, the
   Escape key, a swipe right and the mouse's back button go back. Arrow keys move between blocks, Return goes in.
 - Hover shows a card with the name, the size, the kind and where to deal with it.
+- What can go stays visible at any scale (decided 2026-12-04, without lying about size). An orange block is drawn to
+  scale when it is big enough to draw. When it is too small or too deep for the Map to draw (1.24 GB on a 2 TB disk,
+  for example), the smallest drawn block that holds it carries the orange mark: an 8 pt square with continuous
+  corners, 6 pt in from the block's top right corner. The mark is not to scale and never claims to be; the block's
+  label keeps its true size, and the header and the Clean button give the true figure of what can go. Zooming in
+  turns the mark into the orange block it stands for. `MapLayoutEngine` sets it (`PlacedBlock.mark`), and
+  `InstantMapTests` checks that what can go is always either drawn or marked.
+- At launch the Map saved by the last scan is drawn at once, in the first frame, with no motion, and the header says
+  quietly "From the scan of 14:02. Updating." When the fresh scan arrives, blocks ease to their new sizes in place;
+  sibling order holds, so nothing re-sorts. A first-ever scan shows the top folders as they are found, biggest first.
+  Changes on disk while the app runs reflow the Map. Nothing is ever cleaned from the saved Map: Junk plans only from
+  its own fresh read.
 - Every block one or two levels under the focus is a VoiceOver element with its name and size; pressing it goes in.
 - The list of bands from the Overview stays below the Map. It holds the remainder, the Full Disk Access offer and
   the sentence about Storage settings.
@@ -86,8 +98,18 @@ The Map is colourful (the owner, 2026-12-04). The fills come from the oort websi
   before it.
 - Zoom: the pressed block grows to fill the Map and fades, its children move to their new places, new blocks grow out
   of it, and the blocks around it are pushed off the Map as by a camera. Going back reverses it.
-- Data changes (a scan, a clean, a put-back): blocks that go shrink to their centre and fade; blocks that come grow
-  out of their centre; the rest reflow. A put-back is the clean in reverse.
+- Data changes (a scan, a live change): blocks that go shrink to their centre and fade; blocks that come grow out of
+  their centre; the rest reflow.
+- A clean folds every orange block into the held block: each heads for the held block's middle and fades as it
+  arrives, while the rest reflow. A put-back unfolds them from the held block back to their places: the same path the
+  other way.
+- A first-ever scan's blocks arrive biggest first: each top block starts 18 ms after the one before, at most 140 ms
+  after the first; children follow their top block.
+- Labels: a new figure cross-fades in 200 ms on the GPU, never switches at once. A label shows only on a block whose
+  size is within 10 % of its size at rest (gone past 30 %), so the labels of a parent and the children growing out of
+  it never meet mid-zoom.
+- Draw order is set by each layer's `zPosition` (level, then blocks that leave under blocks that stay), so a new
+  layout adds and removes only the layers that changed.
 - Reduce Motion: nothing moves or resizes. The old picture fades out over the new one in 200 ms. Figures change in
   place with a fade, and still end on the exact number.
 
@@ -101,6 +123,10 @@ The Map is colourful (the owner, 2026-12-04). The fills come from the oort websi
   trees and prints, per transition: blocks drawn, layout time off the main thread, the one-time apply, and the
   main-thread time per frame (median, 99th percentile, worst). The layers are not on a screen there, so the render
   server's share is not counted.
+- Where nobody can press (a server Mac), `defaults write com.oortclean.app OortCleanZoomBench -int 6` zooms into the
+  largest top blocks and back by itself once the Map is fresh.
+- Launch: every run logs, in category `launch`, how many ms after the process started each step came, ending with
+  "first map frame".
 - On a real screen: `defaults write com.oortclean.app OortCleanFrameLog -bool YES`, then each transition writes one
   line to the log (category `frames`): frames, frame interval median, 99th percentile and worst, main-thread time
   per frame, and frames that took more than 1.5 intervals. Read with
@@ -108,29 +134,47 @@ The Map is colourful (the owner, 2026-12-04). The fills come from the oort websi
 - To film a transition, `defaults write com.oortclean.app OortCleanSlowMotion -float 10` plays the Map's motion ten
   times slower. Frame times are read at normal speed.
 
-## 5. The freeing moment
+## 5. A clean, and the freeing moment
 
-Freeing the space is the reward, not a notice.
+Freeing the space is the reward, not a notice. Rule (the owner, 2026-12-04): **the result of an action is a state of
+the pane, never an element on top.** No card, popup, sheet or dimming for a clean's review or result. The structure is
+CleanMyMac's (the content area itself becomes the result, the sidebar stays, a quiet action at the lower left and
+"Done" at the lower right); the look is oort's: no gradient, no 3D art, no exclamation mark.
 
-- The true number is the centre: what the volume gained, read from the disk before and after. Never rounded up.
-  A figure that rolls always ends on the exact figure of the report.
-- The cleaned blocks leave the Map: at a clean they shrink into the held block; at "Free the space now" the held
-  block shrinks away and the rest grows into the room. In Junk, the rows that went leave and the totals roll.
-- The figure rolls up digit by digit, every column with tabular width, the rightmost first, in 280 ms. The free
-  space rolls from before to after with it.
-- It settles with one finishing touch: a check appears, and on a trackpad that supports it one haptic tap
-  (`NSHapticFeedbackManager`, `.levelChange`). No sound by default.
-- It holds nobody up. The card sits over the top of the page without dimming it, its Done button works from the
-  first frame, and the page around it stays usable.
+- One pane changes state in place. In the Overview the Map stays the same view through every state, 240 pt high
+  beside the list or the result, so its own motion carries the moment. Junk shows the same states without the Map.
+- Review (the exact list, SPEC rule 7): "Clean 38 GB" as the figure, one sentence, the list with an orange swatch on
+  each item, Cancel at the lower left (Escape), the Clean button at the lower right. The Map above shows the orange
+  blocks that will go. A pane, not a sheet: the list needs the Map beside it, and nothing about it is modal.
+- Moving: the Map folds the orange blocks into the held block (section 4).
+- Moved, with the question of SPEC rule 8 as two choices in the pane: title "Moved to Recently removed", the moved
+  figure rolled up, one line ("214 items are held and can be put back. Keep them for 7 days, or free the space
+  now?"), "See what was moved" and "Put back" at the lower left, "Free the space now" and "Keep for 7 days" at the
+  lower right.
+- Freeing: the held block empties in place (it fades out over about 120 ms while it keeps its room, so the room
+  reads as free space), then the rest of the Map closes over the room on the usual springs.
+- Freed: title "Space freed", the one big figure (Funnel Display, 40 pt, tabular digits) rolls up digit by digit to
+  what the volume gained, read from the disk before and after, never rounded up. Under it the volume's bar: used
+  space, the part just given back in orange shrinking into free space as the figure rolls (drawn at least 8 pt wide,
+  the same rule as the mark), "Free before" and "Free now" with the true figures, "Free now" rolling. One calm line:
+  what the disk gained and how many items were deleted for good. A difference from the list's figure is said in one
+  more line. "See what was removed" at the lower left, one filled "Done" at the lower right, which returns to the
+  fresh Map.
+- It settles with one finishing touch, a check that settles in beside the title when the figure has rolled, and on
+  a trackpad that supports it one haptic tap (`NSHapticFeedbackManager`, `.levelChange`). No sound by default.
+- Put back from the pane or from Recently removed: the Map unfolds the held block, the reverse of the clean.
+- Compared on 2026-12-04, offscreen: the Map above the figure (chosen: it keeps the Map as the reward and fits the
+  660 pt window without scrolling), the figure alone after the Map makes way (a jump when the Map leaves, an empty
+  pane), and the result in place of the Map's header over the full Map (it does not fit the window). The other two
+  are kept outside the repository for the owner.
 
 ## 6. Serious and fun
 
 The app is a serious tool that is a pleasure to use, like a well-made instrument.
 
 - The fun is in motion, timing, touch and small details: springs that settle, digits that roll, a press state on
-  every pill button (it gives by 3 % for 100 ms; checkboxes next), hover that lightens a block, blocks that grow into place when a scan
-  finishes. The scanner reports at the end of a scan today; the Map already takes partial trees, so a streaming
-  scanner can show blocks arriving without a change here.
+  every pill button (it gives by 3 % for 100 ms; checkboxes next), hover that lightens a block, blocks that arrive
+  biggest first during a first scan, orange that folds into the held block and comes back out of it.
 - Never: mascots, confetti, sounds on by default, jokes in the copy, gradients, 3D art, countdowns, badges.
 - Details are part of the work: edges on whole pixels at rest, no clipped label, no layout jump when a number changes
   width (tabular digits), radii and gaps from the tokens, dark mode checked, a focus ring where the keyboard is.

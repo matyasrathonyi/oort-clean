@@ -24,6 +24,10 @@ public struct OverviewPart: Codable, Sendable, Equatable {
     public var dealtWith: String
     /// True when the scan was refused inside this part, so `bytes` is a lower bound.
     public var partlyRefused: Bool
+
+    public init(path: String, bytes: Int64?, dealtWith: String, partlyRefused: Bool) {
+        self.path = path; self.bytes = bytes; self.dealtWith = dealtWith; self.partlyRefused = partlyRefused
+    }
 }
 
 public struct OverviewBand: Codable, Sendable, Equatable {

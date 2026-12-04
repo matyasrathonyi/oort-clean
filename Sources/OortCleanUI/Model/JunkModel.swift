@@ -33,9 +33,21 @@ public struct CleanOutcome: Equatable, Sendable {
     public var cleanFolder: String?
     /// What the volume gained during the clean. Moving into the holding folder frees nothing yet.
     public var gained: Int64?
+
+    public init(moved: [ItemOutcome], notMoved: [ItemOutcome], commands: [CommandOutcome], movedBytes: Int64, cleanFolder: String?,
+                gained: Int64?) {
+        self.moved = moved; self.notMoved = notMoved; self.commands = commands; self.movedBytes = movedBytes
+        self.cleanFolder = cleanFolder; self.gained = gained
+    }
 }
 
 /// What freeing the space did.
+public struct RemovedItem: Equatable, Sendable {
+    public var path: String
+    public var bytes: Int64
+    public init(path: String, bytes: Int64) { self.path = path; self.bytes = bytes }
+}
+
 public struct FreeOutcome: Equatable, Sendable {
     public var freedItems: Int
     public var failed: [ItemOutcome]
@@ -46,10 +58,13 @@ public struct FreeOutcome: Equatable, Sendable {
     /// The volume's free space before and after, as read by the engine.
     public var freeBefore: Int64? = nil
     public var freeAfter: Int64? = nil
+    /// What was deleted for good: where each item was, and its size.
+    public var removed: [RemovedItem] = []
 
-    public init(freedItems: Int, failed: [ItemOutcome], expected: Int64, gained: Int64?, freeBefore: Int64? = nil, freeAfter: Int64? = nil) {
+    public init(freedItems: Int, failed: [ItemOutcome], expected: Int64, gained: Int64?, freeBefore: Int64? = nil, freeAfter: Int64? = nil,
+                removed: [RemovedItem] = []) {
         self.freedItems = freedItems; self.failed = failed; self.expected = expected; self.gained = gained
-        self.freeBefore = freeBefore; self.freeAfter = freeAfter
+        self.freeBefore = freeBefore; self.freeAfter = freeAfter; self.removed = removed
     }
 }
 
@@ -103,7 +118,7 @@ public final class JunkModel {
             }
         }.value
         switch result {
-        case .success(let (r, sizes)): apply(r, privateSizes: sizes)
+        case .success(let (r, sizes)): apply(r, privateSizes: sizes); OverviewModel.returnFreedMemory()
         case .failure(let e): phase = .failed("\(e)")
         }
     }
@@ -343,10 +358,15 @@ public final class JunkModel {
             let done = rep.items.filter { $0.status == .freed }
             // Items that failed stay held; the next load of the held list shows them again.
             if let h = wasHeld, !done.isEmpty { freedThisSession.append(h) }
-            step = .freed(FreeOutcome(freedItems: done.count, failed: rep.items.filter { $0.status != .freed },
-                                      expected: rep.items.filter { $0.status == .freed }.reduce(0) { $0 + $1.allocated },
+            let failed = rep.items.filter { $0.status != .freed }
+            // Where each freed item was before the clean moved it. When some failed, their held paths are left out.
+            let removed: [RemovedItem] = failed.isEmpty
+                ? (wasHeld?.entries.map { RemovedItem(path: $0.originalPath, bytes: $0.allocated) } ?? [])
+                : done.map { RemovedItem(path: $0.path, bytes: $0.allocated) }
+            step = .freed(FreeOutcome(freedItems: done.count, failed: failed,
+                                      expected: done.reduce(0) { $0 + $1.allocated },
                                       gained: zip2(rep.availableBefore, rep.availableAfter).map { $1 - $0 },
-                                      freeBefore: rep.availableBefore, freeAfter: rep.availableAfter))
+                                      freeBefore: rep.availableBefore, freeAfter: rep.availableAfter, removed: removed))
         }
         await loadHeld()
     }
@@ -355,6 +375,12 @@ public final class JunkModel {
     public func freeNowAfterClean() async {
         guard case .cleaned(let o) = step, let f = o.cleanFolder else { step = .none; return }
         await freeNow(f)
+    }
+
+    /// Puts a whole clean back from its result, and closes the result: the Map unfolds what the clean folded.
+    public func putBackFromResult(_ clean: HeldClean) async {
+        step = .none
+        await putBack(clean)
     }
 
     public func done() async {

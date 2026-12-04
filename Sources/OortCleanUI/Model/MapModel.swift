@@ -5,6 +5,16 @@ import Foundation
 import Observation
 import OortCleanCore
 
+/// How a new tree comes onto the Map.
+public enum MapArrival: Sendable, Equatable {
+    /// At once, with no motion: the saved Map at launch, so the first frame is already the whole picture.
+    case instant
+    /// Biggest first: a first-ever scan.
+    case biggestFirst
+    /// Blocks ease to their new sizes and places: a fresh scan after the saved one, a clean, a live change.
+    case reflow
+}
+
 /// The Map's state: the tree, where the Map is zoomed, and the free space read from the disk. It gathers the facts
 /// from the Overview and Junk models and hands them to `MapAdapter` off the main thread.
 @MainActor @Observable
@@ -12,6 +22,10 @@ public final class MapModel {
     public private(set) var tree: MapNode?
     /// Goes up by one with every new tree, so the view lays out only when the tree changed.
     public private(set) var version = 0
+    /// How the current tree should come in.
+    public private(set) var arrival: MapArrival = .reflow
+    /// Blocks at a moment of a transition, for the offscreen renders of filmstrips. Nil in the app.
+    public var still: [LiveBlock]?
     public var focus: MapID = MapAdapter.rootID
     public var hover: MapHover?
     /// The volume's free space, read again after every clean and every freeing.
@@ -48,19 +62,31 @@ public final class MapModel {
 
     /// Builds the tree from what the two models know now. The newest call wins.
     public func rebuild(overview: OverviewModel, junk: JunkModel) async {
-        guard let o = overview.overview else { return }
-        let folders = overview.folders
+        // Decided here, not per update: rebuilds that come quickly cancel each other, so the first tree drawn may
+        // be from the second or third update of a first scan.
+        let arrival: MapArrival = tree != nil ? .reflow
+            : overview.savedAt != nil ? .instant
+            : overview.overview == nil ? .biggestFirst : overview.arrival
         let facts = Self.facts(junk: junk, scannedAt: overview.scannedAt)
         generation += 1
         let g = generation
-        let t = await Task.detached(priority: .userInitiated) { MapAdapter.tree(overview: o, folders: folders, facts: facts) }.value
+        let t: MapNode
+        if let o = overview.overview {
+            let folders = overview.folders
+            t = await Task.detached(priority: .userInitiated) { MapAdapter.tree(overview: o, folders: folders, facts: facts) }.value
+        } else if let p = overview.progress {
+            let home = overview.home
+            t = await Task.detached(priority: .userInitiated) { MapAdapter.tree(progress: p, home: home) }.value
+        } else { return }
         guard g == generation else { return }
-        set(t)
+        set(t, arrival: arrival)
     }
 
     /// Sets a tree directly. Used by tests, the renders and the benchmark.
-    public func set(_ t: MapNode) {
+    public func set(_ t: MapNode, arrival: MapArrival = .reflow) {
+        LaunchMarks.mark("map tree built")
         tree = t
+        self.arrival = arrival
         version += 1
         if t.find(focus) == nil { focus = t.id }
     }

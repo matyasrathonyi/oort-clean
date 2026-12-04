@@ -12,7 +12,7 @@ Written 2026-12-04. This is the product's contract. A change to a rule here is a
 
 | Tab | Shows | Removes | Ticked by default |
 |---|---|---|---|
-| Overview | where the disk went: the Map, and System Data in four bands | nothing itself; its Clean button opens Junk's confirmation with Junk's ticks | nothing |
+| Overview | where the disk went: the Map, and System Data in four bands | nothing itself; its Clean button shows Junk's exact list, with Junk's ticks, as a state of the Overview's pane | nothing |
 | Junk | caches, logs, developer leftovers, agent and AI-tool leftovers, Trash, old installers | yes | only what rebuilds by itself |
 | Files | large and old files, duplicates | yes, and "Keep in oort" | nothing |
 | Apps | apps with true size; leftovers of removed apps | yes | nothing |
@@ -27,7 +27,11 @@ menu bar monitor, language-file removal, thinning of app binaries.
 - The Map: the volume's used space as blocks, bigger block for more space, orange for what Junk's ticks would remove,
   hatched for what no app can see inside. Free space is not drawn. Decided by the owner 2026-12-04; how it looks and
   moves is in `docs/DESIGN.md`.
-- The Clean button removes nothing itself. It opens the same confirmation as Junk, with the exact list (rule 7).
+- The Clean button removes nothing itself. It shows the same exact list as Junk (rule 7), as a state of the pane
+  with the Map beside it. The steps of a clean and their results are states of the pane, never an element on top of
+  it (decided by the owner 2026-12-04; `docs/DESIGN.md` section 5).
+- At launch the Map and the Overview saved by the last scan are shown at once and marked as from that scan. They are
+  never a basis for a removal: Junk's list comes only from its own fresh read.
 - One bar for the whole volume.
 - System Data is not a set of folders; macOS computes it privately as what is left over. The app never claims to
   match the figure in Storage settings and says why.
@@ -97,7 +101,9 @@ Each group is a rule (section 3). Version 1 holds only groups that rebuild by th
 |---|---|
 | First scan of the home folder and /Applications | about 1 s, warm, on a current Mac |
 | Later scans | under 0.5 s, by replaying file-system events |
-| Memory while scanning | under 50 MB for the app |
+| Memory while scanning | under 50 MB for the app (not met with the Map on screen; see the next row) |
+| Memory with the Map on screen | under 70 MB on an M1 Mac after a whole-volume scan (66 MB measured 2026-12-04); see `docs/PERFORMANCE.md` |
+| Launch to the first Map frame from the saved Map | under 300 ms from process start on an M1 Mac (270 ms measured 2026-12-04; about 160 ms pass before the app's own code runs, so 100 ms is out of reach for an AppKit and SwiftUI app) |
 | Download | under 10 MB |
 
 The scanner reads directories in bulk with `getattrlistbulk` on about four threads.

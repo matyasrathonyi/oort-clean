@@ -147,11 +147,69 @@ for await update in session.updates() {
 Every value is ready to show as it is; the sorting and the arithmetic happen on the session's own queue. Run the loop
 on the main actor and only assign.
 
+## The app with the session (measured 2026-12-04)
+
+The app now runs `OverviewSession`. With `.saved` and `.ready` it hands over a summary the app makes from the folder
+index while it is in memory: the Map's folders (`MapFolders`, about 60 KB for a whole small volume, saved next to the
+Overview as `summary-*.bin`). The session starts before the window is built, the saved Map's tree is made off the main
+thread with the decoding, and the window's first SwiftUI pass already has it.
+
+### Launch to the first Map frame, from the saved Map
+
+Each run logs its own marks (category `launch`), from the kernel's record of the process's start time. Median (range).
+
+| Where | Runs | First Map frame | Before any app code ("did finish launching") |
+|---|---:|---|---|
+| Server iMac, M1, 60 Hz display, real window | 7 | 270 ms (264 to 280), after 309 ms (301 to 330) before the last two changes | about 160 ms |
+| Tart guest, 4 cores, a software-update service busy in it | 3 | 305 ms (302 to 365), after 438 ms (419 to 795, 7 runs) before these changes | 148 to 214 ms |
+| Offscreen on the MacBook (M5 Pro), no window: read, decode, tree, layout, labels, layers, commit | 8 | 53.6 ms (51.5 to 57.7) | not applicable |
+
+The first run after a new binary is slower (610 ms on the iMac), as macOS checks it. On the iMac the rest of the way
+is: 70 ms to build the window (rules, deny list, the hosting view), the first SwiftUI pass, then about 37 ms to the
+committed Map. A first-ever scan shows its first blocks after 983 ms in the guest, biggest first.
+
+### Frame pacing on real hardware
+
+The iMac (M1, 60 Hz), 13 zoom transitions run by `OortCleanZoomBench` with 51 to 81 blocks: every frame interval
+16.67 ms, no frame later than 1.5 intervals, including the first transitions after launch. Main-thread time per frame:
+median 0.7 to 2.4 ms, 99th percentile up to 11.6 ms; almost all of it is the commit to the render server. The 4 ms
+budget holds at the median, not at the 99th percentile. In the guest, through the whole flow (zoom, clean, put back,
+free): 14 transitions, every interval 16.67 ms, main-thread time per frame median 0.1 to 5.5 ms, worst 7.0 ms.
+
+### Memory with the Map on screen
+
+Physical footprint after a whole-volume scan with the Map drawn, `footprint` and `heap`:
+
+| | `main` (98ca73e) | This change |
+|---|---:|---:|
+| Server iMac, M1, real window | 73 MB | 66 MB |
+| Tart guest | 81 MB | 84 MB |
+
+Where it goes on the iMac, this change (66 MB):
+
+| Part | Size |
+|---|---:|
+| An empty AppKit window with one SwiftUI text, same Mac | 16 MB footprint |
+| Malloc, live | 37 MB |
+| of which the scan state the session keeps for live changes (shared-file records 6.9 MB, then arrays of folder sizes, ids and names) | about 16.5 MB |
+| of which glyph caches and other untyped allocations | 7.6 MB |
+| of which the Map (nodes, placed blocks, kept folders and their paths) | about 2 MB |
+| Malloc, freed but still dirty after the scan | about 10 MB, down from about 18 MB: the app now hands freed pages back after each fresh scan |
+| Core Animation (layers, label images) | 2.7 MB |
+
+In the guest 44 MB of the heap is glyph bitmaps that Core Graphics draws for SwiftUI text on the guest's software
+path (`CGGlyphBuilderLockBitmaps` under RenderBox), against 7.6 MB of such allocations on the iMac. The guest figure
+does not show what a real Mac uses.
+
+The floor with the Map on screen is about 16 MB for the window, 16.5 MB for live changes, and the scan's leftovers.
+50 MB would need the kept state off the heap: drop it after each save and read it back from the mapped file when the
+disk changes, at the cost of a save after every live change. Not done here; `docs/SPEC.md` now names 70 MB as the
+target with the Map on screen.
+
 ## Not measured
 
-- The app itself: launch to the first drawn frame of the window, SwiftUI's cost per update, and the app's memory
-  with this session. The figures here are from `oortclean bench`, which runs the same core code on the main run loop
-  without a window. The interface does not use the session yet.
+- SwiftUI's cost per update, and the app's peak memory during a first-ever scan.
+- Frame pacing at 120 Hz on real hardware: the iMac's display is 60 Hz.
 - A true cold cache on this Mac's own disk.
 - A full home folder with Full Disk Access (Documents, Containers and the rest are not entered without it).
 - Other Macs, and Intel Macs.
