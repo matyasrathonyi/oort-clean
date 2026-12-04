@@ -280,6 +280,21 @@ public final class RemovalEngine: @unchecked Sendable {
         return (Checked(canonical: canonical, parent: parent, leaf: leaf, root: root, st: st), why)
     }
 
+    /// A duplicate goes only while the copy that stays is still there: inside an allowed root, the same file the
+    /// plan named, not this file under another name, the same size and edges, and not itself in the plan. So a group
+    /// can never lose its last copy, whatever plan reaches the engine.
+    func keptCopyCheck(_ item: PlanItem, keeps k: KeptCopy, planPaths: Set<String>) -> Finding? {
+        let lost = Finding("lastCopy", "The copy that stays is gone, changed, or in the same plan, so this copy stays too.",
+                           data: [k.path])
+        guard env.scope == .chosenFolders, strictComponents(k.path) != nil, let kc = resolvedPath(k.path) else { return lost }
+        if planPaths.contains(k.path) || planPaths.contains(kc) { return lost }
+        guard roots.contains(where: { kc != $0 && isSameOrUnder(kc, $0) }) else { return lost }
+        guard let st = lstatItem(kc), st.st_mode & S_IFMT == S_IFREG, ItemIdentity(st) == k.identity else { return lost }
+        if k.identity.device == item.identity.device && k.identity.inode == item.identity.inode { return lost }
+        guard DuplicateFinder.sameEdges(item.path, item.identity, kc, k.identity) else { return lost }
+        return nil
+    }
+
     func ruleNames(_ r: Rule, canonical: String, parent: String, leaf: String) -> Finding? {
         let base = r.target.base.map { resolvedPath(home + "/" + $0) ?? (home + "/" + $0) }
         switch r.target.kind {
@@ -424,8 +439,10 @@ public final class RemovalEngine: @unchecked Sendable {
                                    receiptPath: nil, availableBefore: availableBytes(holding), availableAfter: nil)
         var receipt: Receipt? = nil
         var cleanDir: String? = nil
+        let planPaths = Set(plan.items.flatMap { [$0.path, resolvedPath($0.path) ?? $0.path] })
         for item in plan.items {
-            let (checked, why) = check(item)
+            var (checked, why) = check(item)
+            if let k = item.keeps, let f = keptCopyCheck(item, keeps: k, planPaths: planPaths) { why.append(f) }
             guard let c = checked, why.isEmpty else {
                 report.items.append(ItemOutcome(ruleId: item.ruleId, path: item.path, status: .skipped, reasons: why, allocated: item.allocated))
                 continue

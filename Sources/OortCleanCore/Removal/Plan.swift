@@ -17,13 +17,26 @@ public struct PlanItem: Codable, Sendable, Equatable {
     public var ownerBundleId: String?
     /// Apps tab only: the identifier or path the evidence names. The engine checks the evidence again before a move.
     public var evidenceId: String?
+    /// Files tab only, for a duplicate: the copy that stays. The engine refuses to move this item unless that copy is
+    /// still there, unchanged, the same contents at its edges, and not in the same plan, so a group of duplicates
+    /// never loses its last copy.
+    public var keeps: KeptCopy?
 
     public init(ruleId: String, path: String, identity: ItemIdentity, allocated: Int64, privateBytes: Int64? = nil,
-                mustBeClosed: [CloseRequirement] = [], ownerBundleId: String? = nil, evidenceId: String? = nil) {
+                mustBeClosed: [CloseRequirement] = [], ownerBundleId: String? = nil, evidenceId: String? = nil,
+                keeps: KeptCopy? = nil) {
         self.ruleId = ruleId; self.path = path; self.identity = identity; self.allocated = allocated
         self.privateBytes = privateBytes; self.mustBeClosed = mustBeClosed; self.ownerBundleId = ownerBundleId
-        self.evidenceId = evidenceId
+        self.evidenceId = evidenceId; self.keeps = keeps
     }
+}
+
+/// The copy of a duplicated file that stays when another copy is removed.
+public struct KeptCopy: Codable, Sendable, Equatable {
+    /// The path, as data.
+    public var path: String
+    public var identity: ItemIdentity
+    public init(path: String, identity: ItemIdentity) { self.path = path; self.identity = identity }
 }
 
 /// One owner's command a clean would run. It cannot be put back.

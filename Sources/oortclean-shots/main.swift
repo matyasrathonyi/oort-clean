@@ -451,6 +451,9 @@ if args.contains("--files-only") {
     put("Documents/Studio/Poster final.psd", mb: 8, daysOld: 60); put("Documents/Taxes 2022.pdf", mb: 2, daysOld: 700)
     put("Downloads/Sample OS installer.dmg", mb: 30, daysOld: 220); put("Downloads/Design kit.zip", mb: 11, daysOld: 90)
     put("Downloads/Camera firmware.zip", mb: 5, daysOld: 800); put("Downloads/Slides.key", mb: 6, daysOld: 10)
+    // Copies for Duplicates: every sample file has the same bytes, so files of one size are copies. One is a clone.
+    put("Downloads/Trip to the coast (1).mov", mb: 48, daysOld: 30); put("Documents/Archive/Scans copy.zip", mb: 9, daysOld: 100)
+    _ = clonefile(fhome + "/Movies/Exports/Short cut v3.mov", fhome + "/Documents/Short cut v3.mov", 0)
     let fs = { () -> Services in
         var s = try! Services.live(home: resolved(fhome), openSettings: noop)
         s.chosenFolders = .memory()
@@ -487,6 +490,15 @@ if args.contains("--files-only") {
         render(window(m), "files-scanning-\(sfx)", dark: dark, height: 1500, top: 900)
         for f in ["Movies", "Documents", "Downloads"] { await m.files.choose(rh + "/" + f) }
         render(window(m), "files-simple-\(sfx)", dark: dark, height: 660)
+        // Duplicates, as a state of the pane: found, one copy ticked, its review. Nothing is removed here.
+        await m.files.showDuplicates()
+        render(window(m), "files-duplicates-\(sfx)", dark: dark, height: 900)
+        if let g = m.files.dupes?.report?.groups.first, let c = g.copies.last { m.files.toggleDuplicate(c.path) }
+        render(window(m), "files-duplicates-ticked-\(sfx)", dark: dark, height: 900)
+        m.files.askToRemoveDuplicates()
+        render(window(m), "files-duplicates-review-\(sfx)", dark: dark, height: 660)
+        m.files.cancel()
+        m.files.closeDuplicates()
         m.files.show = .old
         m.files.detail = true
         render(window(m), "files-details-\(sfx)", dark: dark, height: 1500, top: 1100)

@@ -17,7 +17,7 @@ struct FilesView: View {
     static let listHeight: CGFloat = 330 // off-scale: the list's height; it scrolls inside
 
     private var anyChosen: Bool { model.folders.contains { $0.status != .notLooked } }
-    private var paneActive: Bool { model.step != .none || model.offer != nil }
+    private var paneActive: Bool { model.step != .none || model.offer != nil || model.dupes != nil }
 
     // Simple first, control on request (docs/DESIGN.md, section 7): by default the page is the headline, the
     // folder chips, the Map and one row of actions. "Details" opens the list, the folders and Full Disk Access.
@@ -38,11 +38,13 @@ struct FilesView: View {
                 case (nil, .review(let plan)): CleanReview(model: model, plan: plan)
                 case (nil, .result(let step)): CleanResult(model: model, step: step, capacity: nil)
                 case (nil, .none):
+                    if let d = model.dupes { DuplicatesPane(model: model, state: d) } else {
                     actions
                     if model.detail {
                         list
                         foldersBox
                         if !model.held.isEmpty { heldBox }
+                    }
                     }
                 }
             }
@@ -161,6 +163,10 @@ struct FilesView: View {
                 let focus = model.map.focusNode
                 let zoomed = focus.map { $0.id != FilesMap.rootID && !$0.children.isEmpty } ?? false
                 let offerBytes = zoomed ? focus!.bytes : (model.oldBytes > 0 ? model.oldBytes : model.map.tree?.bytes ?? 0)
+                // Duplicates: a quiet control, a state of the pane (FilesModel+Duplicates.swift).
+                if model.index != nil {
+                    QuietButton(title: "Duplicates") { Task { await model.showDuplicates() } }
+                }
                 Spacer(minLength: Space.m)
                 if model.offerEnabled && offerBytes > 0 {
                     // The offer next to the person's own files: the folder the Map is inside, or the old files.

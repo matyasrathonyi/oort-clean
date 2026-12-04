@@ -257,7 +257,7 @@ public struct DummyScenario: Sendable {
             s.otherVolumes = Self.b(17.6)
             free = 9.4
             top(.yourFiles, "~/Pictures", filler: 4.1, subs: [("Photos Library.photoslibrary", 44.8)])
-            top(.yourFiles, "~/Movies", filler: 3.2)
+            top(.yourFiles, "~/Movies", filler: 0.3)
             file("~/Movies/Wedding edit final.mov", 8.4, daysAgo: 410)
             file("~/Movies/Drone footage 4K.mov", 6.1, daysAgo: 520)
             file("~/Movies/Birthday clip.mp4", 1.7, daysAgo: 40)
@@ -265,11 +265,15 @@ public struct DummyScenario: Sendable {
             file("~/Documents/Archive 2019.zip", 3.8, daysAgo: 900)
             file("~/Documents/Scans of letters.pdf", 0.9, daysAgo: 300)
             file("~/Documents/Work/Quarterly deck.key", 1.3, daysAgo: 12)
-            top(.yourFiles, "~/Downloads", filler: 6.4)
+            top(.yourFiles, "~/Downloads", filler: 4.4)
             file("~/Downloads/Holiday footage.mov", 3.2, daysAgo: 400)
             file("~/Downloads/Dataset sample.zip", 4.6, daysAgo: 220)
             file("~/Downloads/Course recording.mp4", 2.3, daysAgo: 30)
             file("~/Downloads/Screen Recording 2026-12-04.mov", 1.1, daysAgo: 0, recent: true)
+            // Copies for the Duplicates state: the same name with " copy" or " (1)" and the same size.
+            // Their 4.9 GB come out of the filler of Movies and Downloads, so the disk's figures stay as they were.
+            file("~/Movies/Holiday footage.mov", 3.2, daysAgo: 430)
+            file("~/Downloads/Birthday clip (1).mp4", 1.7, daysAgo: 38)
             junk("old-installers", "~/Downloads/Photo Studio 4.2.dmg", 1.4)
             junk("old-installers", "~/Downloads/Code Editor 2.1.dmg", 0.7)
             top(.yourFiles, "~/Desktop", filler: 1.9)

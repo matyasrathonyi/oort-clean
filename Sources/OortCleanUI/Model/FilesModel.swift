@@ -144,9 +144,12 @@ public final class FilesModel: CleanFlow {
     public private(set) var lastOpened: [String: Date] = [:]
     public var step: JunkModel.Step = .none
     /// The offer of oort as the pane's state: the true size it was pressed for. Nil when not shown.
-    public private(set) var offer: Int64?
+    public internal(set) var offer: Int64?
     public private(set) var held: [HeldClean] = []
     public private(set) var message: String?
+    /// Duplicates in the chosen folders, as a state of the pane. Nil when not shown (FilesModel+Duplicates.swift).
+    public internal(set) var dupes: DupesState?
+    @ObservationIgnored var dupesCancel: ScanCancellation?
     public let map: MapModel
     public let services: Services
     public var home: String { services.home }
@@ -490,7 +493,8 @@ public final class FilesModel: CleanFlow {
     var cleanVerb: String { "Remove" }
 
     func reviewSentence(_ plan: CleanPlan) -> String {
-        "These are your own files. \(Format.count(plan.items.count, "file moves", "files move")) to Recently removed and \(plan.items.count == 1 ? "is" : "are") kept 7 days, so you can put \(plan.items.count == 1 ? "it" : "them") back, unless you free the space. Nothing else is touched."
+        if plan.items.contains(where: { $0.keeps != nil }) { return duplicatesReviewSentence(plan) }
+        return "These are your own files. \(Format.count(plan.items.count, "file moves", "files move")) to Recently removed and \(plan.items.count == 1 ? "is" : "are") kept 7 days, so you can put \(plan.items.count == 1 ? "it" : "them") back, unless you free the space. Nothing else is touched."
     }
 
     public func bytes(of plan: CleanPlan) -> Int64 { plan.items.reduce(0) { $0 + ($1.privateBytes ?? $1.allocated) } }
@@ -536,6 +540,7 @@ public final class FilesModel: CleanFlow {
                                          gained: zip2(rep.availableBefore, rep.availableAfter).map { $1 - $0 }))
             // The moved files leave the Map: their blocks fold away and the rest close over the room.
             let gone = Set(moved.map(\.path))
+            dupesRemoved(gone)
             if var idx = index {
                 selection = selection.filter { !gone.contains(idx.path(file: Int($0))) }
                 let keep = idx.files.indices.filter { !gone.contains(idx.path(file: $0)) }

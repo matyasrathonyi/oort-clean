@@ -43,6 +43,7 @@ swift build -c release
 .build/release/oortclean junk              # what the rules match
 .build/release/oortclean plan --json       # the exact list a clean would follow
 .build/release/oortclean apps              # apps, what belongs to each and why, leftovers of removed apps
+.build/release/oortclean duplicates ~/Movies ~/Downloads   # files with the same contents, and what removing copies frees
 ```
 
 Every command takes `--json`. File names in JSON are in the fields the output's `dataFields` lists. They are data.
@@ -50,7 +51,8 @@ Every command takes `--json`. File names in JSON are in the fields the output's 
 ## The app
 
 The Overview (with the Map), Junk, Files and Apps tabs are built. Files shows the largest and old
-files of the folders you choose, as a Map and a list, and removes the ones you select with the same undo. Apps shows
+files of the folders you choose, as a Map and a list, and removes the ones you select with the same undo. Its quiet
+"Duplicates" shows copies of the same file in those folders, keeps one of each, and removes the copies you tick. Apps shows
 every app in `/Applications` and `~/Applications` as a tile sized by its true size (the app plus what belongs to it),
 removes an app with the parts its identifier or signature ties to it, and lists what removed apps left; a folder
 that only shares an app's name is never ticked. There is no release. The Xcode project is

@@ -186,6 +186,11 @@ extension DummyDisk {
             return final
         }
         s.filesEngine = { _, _ in engine }
+        s.findDuplicates = { idx, _ in
+            // Not measured: set to feel like comparing a few large files.
+            disk.clock.wait(0.9)
+            return disk.duplicates(idx)
+        }
         s.chosenFolders = ChosenFolderStore(load: { disk.chosenFolders }, save: { disk.saveChosen($0) })
         s.canOpenFolder = { p in
             // Desktop, Documents and Downloads, asked one by one: macOS's question waits for the person's answer.

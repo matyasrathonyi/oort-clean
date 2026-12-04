@@ -1,0 +1,116 @@
+// oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+// Licensed under the GNU General Public License version 3 or later. See LICENSE.
+
+// Duplicates in Files: a state of the Files pane. In each group one copy stays, marked "Keeps"; nothing is ticked
+// by default; the person ticks copies and the button says what removing them gives back, read as each copy's
+// private size. Removal goes through the Files engine, its review, holding folder and undo, like any other Files
+// removal. Every removed copy names the copy that stays, so the engine refuses a plan that would leave a group
+// with no copy.
+
+import Foundation
+import OortCleanCore
+
+/// What the duplicates pane shows.
+public struct DupesState: Equatable, Sendable {
+    /// Nil while the copies are being compared.
+    public var report: DuplicateReport?
+    /// The copy each group keeps, by group id. Starts as the finder's choice.
+    public var keeper: [String: String] = [:]
+    /// The ticked copies, by path. Never a kept copy.
+    public var ticked: Set<String> = []
+
+    public init(report: DuplicateReport? = nil) {
+        self.report = report
+        if let r = report { for g in r.groups { keeper[g.id] = g.keepsByDefault } }
+    }
+
+    public func keeps(_ g: DuplicateGroup) -> String { keeper[g.id] ?? g.keepsByDefault }
+
+    /// What removing the ticked copies gives back: each copy's private size where it was read.
+    public var tickedFrees: Int64 {
+        guard let r = report else { return 0 }
+        return r.groups.reduce(0) { t, g in t + g.copies.filter { ticked.contains($0.path) }.reduce(0) { $0 + $1.frees } }
+    }
+
+    /// What removing every copy but the kept one would give back, in every group.
+    public var possibleFrees: Int64 {
+        guard let r = report else { return 0 }
+        return r.groups.reduce(0) { t, g in t + g.copies.filter { $0.path != keeps(g) }.reduce(0) { $0 + $1.frees } }
+    }
+}
+
+extension FilesModel {
+    /// "Duplicates": compares the files of the read shown now, off the main thread. Reads only.
+    public func showDuplicates() async {
+        guard let idx = index, step == .none else { return }
+        offer = nil
+        dupesCancel?.cancel()
+        let cancel = ScanCancellation()
+        dupesCancel = cancel
+        dupes = DupesState()
+        let find = services.findDuplicates
+        let r = await Task.detached(priority: .userInitiated) { find(idx, cancel) }.value
+        guard dupesCancel === cancel, !r.cancelled else { return }
+        dupes = DupesState(report: r)
+    }
+
+    /// Back to the page. A comparison still running stops.
+    public func closeDuplicates() {
+        dupesCancel?.cancel()
+        dupesCancel = nil
+        dupes = nil
+    }
+
+    /// Ticks or unticks a copy. The copy a group keeps cannot be ticked.
+    public func toggleDuplicate(_ path: String) {
+        guard var d = dupes, let r = d.report, let g = r.groups.first(where: { $0.copies.contains { $0.path == path } }),
+              d.keeps(g) != path else { return }
+        if d.ticked.contains(path) { d.ticked.remove(path) } else { d.ticked.insert(path) }
+        dupes = d
+    }
+
+    /// Makes another copy the one its group keeps. It is unticked, and the copy kept before is not ticked.
+    public func keepInstead(_ path: String) {
+        guard var d = dupes, let r = d.report, let g = r.groups.first(where: { $0.copies.contains { $0.path == path } }) else { return }
+        d.keeper[g.id] = path
+        d.ticked.remove(path)
+        dupes = d
+    }
+
+    /// The exact list of the ticked copies, before anything moves. Each names the copy its group keeps.
+    public func askToRemoveDuplicates() {
+        guard let d = dupes, let r = d.report, !d.ticked.isEmpty else { return }
+        var items: [PlanItem] = []
+        for g in r.groups {
+            let keep = d.keeps(g)
+            guard let k = g.copies.first(where: { $0.path == keep }) else { continue }
+            for c in g.copies where c.path != keep && d.ticked.contains(c.path) {
+                items.append(PlanItem(ruleId: HeldClean.ownFilesRule, path: c.path, identity: c.identity, allocated: c.allocated,
+                                      privateBytes: c.privateBytes, keeps: KeptCopy(path: k.path, identity: k.identity)))
+            }
+        }
+        guard !items.isEmpty else { return }
+        items.sort { $0.allocated > $1.allocated }
+        step = .confirming(CleanPlan(rulesVersion: services.rules.rulesVersion, denyListVersion: services.denyList?.listVersion ?? "",
+                                     home: home, items: items, commands: []))
+    }
+
+    func duplicatesReviewSentence(_ plan: CleanPlan) -> String {
+        let n = plan.items.count
+        return "One copy of each file stays where it is. \(Format.count(n, "copy moves", "copies move")) to Recently removed and \(n == 1 ? "is" : "are") kept 7 days, so you can put \(n == 1 ? "it" : "them") back, unless you free the space."
+    }
+
+    /// After a removal: the moved copies leave their groups, and a group with one copy left is gone.
+    func dupesRemoved(_ gone: Set<String>) {
+        guard var d = dupes, var r = d.report else { return }
+        r.groups = r.groups.compactMap { g in
+            var g = g
+            g.copies.removeAll { gone.contains($0.path) }
+            return g.copies.count > 1 ? g : nil
+        }
+        d.report = r
+        d.ticked.subtract(gone)
+        d.keeper = d.keeper.filter { k, _ in r.groups.contains { $0.id == k } }
+        dupes = d
+    }
+}
