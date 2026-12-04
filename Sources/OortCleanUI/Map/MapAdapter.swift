@@ -307,9 +307,20 @@ public enum MapAdapter {
             var c: Int32? = i
             while let x = c { f.folders[Int(x)].bytes = max(0, f.folders[Int(x)].bytes - b); c = parent[x] }
         }
+        func clear(_ i: Int32) {
+            f.folders[Int(i)].bytes = 0
+            for c in f.folders[Int(i)].children { clear(c) }
+        }
         for (p, b) in facts.gone {
             guard let (i, exact) = deepest(p) else { continue }
-            subtract(i, exact ? f.folders[Int(i)].bytes : b)
+            if exact {
+                // The folder and everything kept inside it are gone; its parents lose what it held.
+                let held = f.folders[Int(i)].bytes
+                clear(i)
+                if let up = parent[i] { subtract(up, held) }
+            } else {
+                subtract(i, b)
+            }
         }
         for (p, b) in facts.canGo where facts.gone[p] == nil {
             guard let (i, exact) = deepest(p) else { continue }

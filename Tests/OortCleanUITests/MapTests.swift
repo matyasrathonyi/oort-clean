@@ -159,6 +159,14 @@ import Testing
         #expect(held.bytes(of: .held) == size)
         #expect(held.bytes == plain.bytes, "a clean moves bytes into the held block; the volume has not gained yet")
 
+        // A folder that went takes the folders kept inside it along: nothing of it stays on the Map.
+        let projects = t.home + "/Projects"
+        let projectBytes = index.totalAllocated[try #require(index.id(of: projects, children: index.childLists()))]
+        let movedProjects = MapAdapter.tree(overview: o, folders: folders, facts: MapFacts(gone: [projects: projectBytes], held: projectBytes))
+        #expect(movedProjects.find(mapID(projects)) == nil || movedProjects.find(mapID(projects))!.node.bytes == 0)
+        #expect(movedProjects.find(mapID(projects + "/site")).map { $0.node.bytes } ?? 0 == 0)
+        #expect(movedProjects.bytes == plain.bytes)
+
         // After freeing: gone, and nothing held.
         let freed = MapAdapter.tree(overview: o, folders: folders, facts: MapFacts(gone: [cacheFolder: size]))
         #expect(freed.bytes == plain.bytes - size)
