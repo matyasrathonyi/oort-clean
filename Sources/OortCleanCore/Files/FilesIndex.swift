@@ -491,7 +491,7 @@ extension FilesIndex {
     }
 
     /// Where the read is kept: next to the scan index, under Application Support.
-    public static func storePath(home: String) -> String { home + "/Library/Application Support/oort clean/Index/files.ocfiles" }
+    public static func storePath(home: String) -> String { home + "/" + AppSupport.relative + "/Index/files.ocfiles" }
 
     public func save(to path: String) throws {
         try FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true,

@@ -5,6 +5,7 @@
 #   lockf -k -t 900 /tmp/xcodebuild.lock xcodegen generate
 #   lockf -k -t 900 /tmp/xcodebuild.lock xcodebuild -project OortClean.xcodeproj -scheme OortClean \
 #     -configuration Release -derivedDataPath build/DD build
+# The Dev build (target OortCleanDevApp, docs/DEV.md) is built and launched by scripts/dev-app.sh.
 
 name: OortClean
 options:
@@ -50,6 +51,47 @@ targets:
         ENABLE_APP_SANDBOX: NO
         ENABLE_HARDENED_RUNTIME: YES
         # Ad-hoc signing only. No Developer ID and no notarisation in this version.
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        DEVELOPMENT_TEAM: ""
+        DEAD_CODE_STRIPPING: YES
+        CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
+        SWIFT_STRICT_CONCURRENCY: complete
+
+  # The Dev build: dummy mode and the dev window (docs/DEV.md). Its own name, bundle id, preferences and
+  # Application Support folder, so it never shares state with a released copy. Only this target links OortCleanDev.
+  OortCleanDevApp:
+    type: application
+    platform: macOS
+    sources:
+      - path: App
+    dependencies:
+      - package: OortClean
+        product: OortCleanUI
+      - package: OortClean
+        product: OortCleanCore
+      - package: OortClean
+        product: OortCleanDev
+    info:
+      path: build/generated/Info-Dev.plist
+      properties:
+        CFBundleName: oort clean Dev
+        CFBundleDisplayName: oort clean Dev
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        LSMinimumSystemVersion: "14.0"
+        LSApplicationCategoryType: public.app-category.developer-tools
+        NSHumanReadableCopyright: "Copyright (C) 2026 the oort clean authors. GPL-3.0."
+        NSPrincipalClass: NSApplication
+        OortCleanSupportFolder: oort clean Dev
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.oortclean.app.dev
+        PRODUCT_NAME: oort clean Dev
+        GENERATE_INFOPLIST_FILE: NO
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: OORTCLEAN_DEV
+        ENABLE_APP_SANDBOX: NO
+        ENABLE_HARDENED_RUNTIME: YES
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: "-"
         DEVELOPMENT_TEAM: ""

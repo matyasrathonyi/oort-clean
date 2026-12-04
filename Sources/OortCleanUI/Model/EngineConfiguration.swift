@@ -10,7 +10,7 @@ import OortCleanCore
 public enum EngineConfiguration {
     /// The holding folder, relative to the home folder. On the same volume as everything the rules name, outside
     /// every allowed root, and outside iCloud Drive and every File Provider folder.
-    public static let holdingRelative = "Library/Application Support/oort clean/Held"
+    public static let holdingRelative = AppSupport.relative + "/Held"
 
     public static func holdingFolder(home: String) -> String { home + "/" + holdingRelative }
 

@@ -1,0 +1,207 @@
+// oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+// Licensed under the GNU General Public License version 3 or later. See LICENSE.
+
+// The services of dummy mode: every call the screens make, answered from the made-up disk with the delays a real
+// Mac takes (docs/PERFORMANCE.md). This folder never names the core's scanner, rule matcher, removal engine, Overview
+// session, file manager or process runner; a test reads these files to prove it (Tests/OortCleanDevTests).
+
+import Foundation
+import OortCleanCore
+import OortCleanUI
+
+/// How long dummy steps take.
+public enum DummyTiming: String, CaseIterable, Sendable, Identifiable {
+    /// The delays measured on real Macs.
+    case realistic
+    /// No delay at all.
+    case instant
+    /// Three times the measured delays.
+    case slow
+    public var id: String { rawValue }
+    public var title: String {
+        switch self {
+        case .realistic: "Realistic"
+        case .instant: "Instant"
+        case .slow: "Slow (x3)"
+        }
+    }
+    var factor: Double {
+        switch self {
+        case .realistic: 1
+        case .instant: 0
+        case .slow: 3
+        }
+    }
+}
+
+/// The dummy's clock. The timing can change while the app runs.
+public final class DummyClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _timing: DummyTiming
+    public init(_ t: DummyTiming = .realistic) { _timing = t }
+    public var timing: DummyTiming {
+        get { lock.lock(); defer { lock.unlock() }; return _timing }
+        set { lock.lock(); _timing = newValue; lock.unlock() }
+    }
+
+    /// Waits as long as the step takes. Called only off the main thread, the way the real work runs.
+    func wait(_ seconds: Double) {
+        let s = seconds * timing.factor
+        if s > 0 { Thread.sleep(forTimeInterval: s) }
+    }
+
+    func pause(_ seconds: Double) async {
+        let s = seconds * timing.factor
+        if s > 0 { try? await Task.sleep(for: .seconds(s)) }
+    }
+}
+
+/// The removal engine of dummy mode: it moves, puts back and frees leaves of the made-up disk.
+public final class DummyEngine: CleanEngine, @unchecked Sendable {
+    let disk: DummyDisk
+    init(_ disk: DummyDisk) { self.disk = disk }
+
+    public func run(_ plan: CleanPlan, mode: RemovalMode) -> RemovalReport {
+        disk.clock.wait(disk.seconds(cleaning: plan.items.count + plan.commands.count * 8))
+        return disk.clean(plan)
+    }
+    public func cleanFolders() -> [String] { disk.cleanFolders() }
+    public func receipt(cleanFolder: String) throws -> Receipt { try disk.receipt(cleanFolder) }
+    public func putBack(cleanFolder: String, only: Set<String>?, mode: RemovalMode) -> RemovalReport {
+        disk.clock.wait(disk.seconds(puttingBack: only?.count ?? disk.heldCount(cleanFolder)))
+        return disk.putBack(cleanFolder, only: only)
+    }
+    public func freeNow(cleanFolder: String, mode: RemovalMode) -> RemovalReport {
+        disk.clock.wait(disk.seconds(freeing: disk.heldBytes(cleanFolder)))
+        return disk.freeNow(cleanFolder)
+    }
+}
+
+/// The Overview session of dummy mode: the saved Map at once, a fresh Overview about 65 ms later, or a first-ever
+/// scan streaming biggest first over about 3 s; then a fresh Overview after every change to the made-up disk.
+public final class DummySession: OverviewSource, @unchecked Sendable {
+    let disk: DummyDisk
+    private let lock = NSLock()
+    private var tasks: [Task<Void, Never>] = []
+    private var listener: Int?
+
+    init(_ disk: DummyDisk) { self.disk = disk }
+
+    public func updates(forceFullScan: Bool) -> AsyncStream<OverviewUpdate> {
+        let disk = self.disk
+        let (stream, cont) = AsyncStream<OverviewUpdate>.makeStream(bufferingPolicy: .unbounded)
+        // Changes to the disk arrive while the app runs, the first at once, the rest at most every 3 s in a real app.
+        let changes = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let id = disk.listen { changes.continuation.yield() }
+        let t = Task.detached(priority: .userInitiated) {
+            if !forceFullScan && disk.hasSavedScan {
+                // docs/PERFORMANCE.md: the saved Overview in about 15 ms, the replayed fresh one in about 65 ms.
+                await disk.clock.pause(0.015)
+                let (saved, sf) = disk.overview(saved: true)
+                cont.yield(.saved(saved, scannedAt: Date().addingTimeInterval(-2 * 3600), summary: sf.encoded()))
+                await disk.clock.pause(0.05)
+                let (o, f) = disk.overview()
+                cont.yield(.ready(o, .replay, summary: f.encoded()))
+            } else {
+                // A first-ever scan: the first partial sizes after about 45 ms, then ten a second, done after about 3 s.
+                await disk.clock.pause(0.045)
+                let steps = 29
+                for i in 0..<steps where !Task.isCancelled {
+                    cont.yield(.progress(disk.progress(Double(i + 1) / Double(steps + 1), seconds: 0.045 + Double(i) * 0.1)))
+                    await disk.clock.pause(0.1)
+                }
+                let (o, f) = disk.overview()
+                cont.yield(.ready(o, .fullScan, summary: f.encoded()))
+            }
+            disk.markScanned()
+            for await _ in changes.stream {
+                if Task.isCancelled { break }
+                await disk.clock.pause(0.4)
+                let (o, f) = disk.overview()
+                cont.yield(.ready(o, .liveChange, summary: f.encoded()))
+            }
+            cont.finish()
+        }
+        cont.onTermination = { _ in t.cancel(); disk.stopListening(id); changes.continuation.finish() }
+        lock.lock(); tasks.append(t); listener = id; lock.unlock()
+        return stream
+    }
+
+    public func cancel() {
+        lock.lock(); let t = tasks; tasks = []; let id = listener; lock.unlock()
+        t.forEach { $0.cancel() }
+        if let id { disk.stopListening(id) }
+    }
+}
+
+extension DummyDisk {
+    /// The services of dummy mode. Every closure answers from this disk; none reaches a file, a process or the network.
+    public func services(onNotice: (@Sendable (String) -> Void)? = nil) -> Services {
+        let disk = self
+        let engine = DummyEngine(disk)
+        var s = Services(
+            home: Self.home, rules: Make.rules(),
+            overview: { disk.clock.wait(2.9); return disk.overview().0 },
+            junkReport: {
+                // The guest runs: Junk's rules take about 1.5 s on a whole home folder.
+                disk.clock.wait(1.5)
+                return disk.junkReport()
+            },
+            privateSizes: { paths in
+                disk.clock.wait(0.12)
+                var out: [String: Int64?] = [:]
+                for p in paths { out[p] = disk.contains(p) ? disk.bytes(under: p) : nil }
+                return out
+            },
+            engine: { _ in engine },
+            now: { Date() },
+            openSettings: { url in disk.notice("Dummy mode. Would open System Settings: \(url.absoluteString)") },
+            overviewWithFolders: { disk.clock.wait(2.9); let (o, f) = disk.overview(); return (o, f) },
+            freeSpace: { disk.available },
+            session: { DummySession(disk) })
+        s.fullDiskAccess = { disk.scenario.fullDiskAccess }
+        s.filesStorePath = nil
+        s.filesRead = { roots, options in
+            // About a second for a few chosen folders, streaming the largest files as it goes.
+            let final = disk.filesIndex(roots, at: Date())
+            if let report = options.onProgress {
+                let all = final.files.indices.map { (path: final.path(file: $0), record: final.files[$0]) }.sorted { $0.record.allocated > $1.record.allocated }
+                for i in 1...8 {
+                    disk.clock.wait(0.1)
+                    let shown = Array(all.prefix(max(1, all.count * i / 8)))
+                    report(FilesProgress(seconds: Double(i) * 0.1, filesSeen: shown.count * 140, bytesSoFar: shown.reduce(0) { $0 + $1.record.allocated },
+                                         largest: shown, finished: false))
+                }
+            } else {
+                disk.clock.wait(0.8)
+            }
+            return final
+        }
+        s.filesEngine = { _, _ in engine }
+        s.chosenFolders = ChosenFolderStore(load: { disk.chosenFolders }, save: { disk.saveChosen($0) })
+        s.canOpenFolder = { p in disk.clock.wait(0.05); return !disk.scenario.unreadable.contains(p) }
+        s.openScopedBookmark = { data in String(data: data, encoding: .utf8) }
+        s.flags = .memory()
+        s.denyList = nil
+        s.isCloudFolder = { _ in false }
+        s.lastOpened = { _ in nil }
+        s.offerCounter = MemoryOfferCounter()
+        s.oortAppURL = { nil }
+        s.openURL = { url in disk.notice("Dummy mode. Would open \(url.absoluteString)") }
+        s.appsReport = {
+            // Not measured: about the time of Junk's rules, which read the same Library folders.
+            disk.clock.wait(1.2)
+            return disk.appsReport()
+        }
+        s.appsEngine = { _ in engine }
+        s.reveal = { p in disk.notice("Dummy mode. Would show \(p) in the Finder.") }
+        disk.onNotice = onNotice
+        return s
+    }
+
+    /// What "Choose a folder" picks in dummy mode: the folder it was opened at, or a sample one.
+    public func chooseFolder(at: String?) -> ChosenFolder {
+        let p = at ?? Self.home + "/Documents"
+        return ChosenFolder(path: p, bookmark: Data(p.utf8), scoped: true)
+    }
+}

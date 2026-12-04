@@ -234,7 +234,7 @@ public final class MapNSView: NSView {
         let dt = lastTimestamp.map { now - $0 } ?? (l.targetTimestamp - l.timestamp)
         lastTimestamp = now
         let t0 = monotonic()
-        let moving = animator.step(CGFloat(dt / Self.slowMotion))
+        let moving = animator.step(CGFloat(dt / Self.slowMotion / Motion.slowdown))
         // Blocks that finished leaving are gone from the animator; their layers go too.
         sync(reorder: animator.blocks.count != syncedCount, atRest: !moving)
         let t1 = monotonic()
@@ -454,13 +454,35 @@ final class FrameStats {
     func end() {
         guard active else { return }
         active = false
-        guard Self.enabled, intervals.count > 1 else { return }
+        guard intervals.count > 1 else { return }
         let i = Array(intervals.dropFirst())
+        if let report = MapFrameReport.onTransition {
+            report(MapFrameReport(blocks: blocks, frames: intervals.count, intervalMedian: pct(i, 0.5), intervalP99: pct(i, 0.99),
+                                  intervalMax: i.max() ?? 0, mainMedian: pct(mains, 0.5), mainP99: pct(mains, 0.99),
+                                  mainMax: mains.max() ?? 0, late: i.filter { $0 > 1.5 * pct(i, 0.5) }.count))
+        }
+        guard Self.enabled else { return }
         let line = String(format: "map transition: blocks %d, layout and labels %.1f ms off main, apply %.2f ms, frames %d, interval median %.2f p99 %.2f max %.2f ms, main per frame median %.3f p99 %.3f max %.3f ms (of which the flush to the render server median %.3f max %.3f ms), frames over 1.5x interval %d",
                           blocks, layoutMs, applyMs, intervals.count, pct(i, 0.5), pct(i, 0.99), i.max() ?? 0,
                           pct(mains, 0.5), pct(mains, 0.99), mains.max() ?? 0, pct(flushes, 0.5), flushes.max() ?? 0, i.filter { $0 > 1.5 * pct(i, 0.5) }.count)
         frameLog.log("\(line, privacy: .public)")
     }
+}
+
+/// One transition of the Map, as the frame counter saw it. Times in ms.
+public struct MapFrameReport: Sendable, Equatable {
+    public var blocks: Int
+    public var frames: Int
+    public var intervalMedian: Double
+    public var intervalP99: Double
+    public var intervalMax: Double
+    public var mainMedian: Double
+    public var mainP99: Double
+    public var mainMax: Double
+    /// Frames that took more than 1.5 intervals.
+    public var late: Int
+    /// Called on the main thread after every transition. Nil in the released app; the Dev build's frame overlay sets it.
+    @MainActor public static var onTransition: ((MapFrameReport) -> Void)?
 }
 
 func pct(_ a: [Double], _ p: Double) -> Double {

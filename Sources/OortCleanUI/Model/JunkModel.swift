@@ -38,10 +38,10 @@ extension HeldClean {
     }
 
     /// The cleans held in an engine's holding folder: Junk's, or the Files tab's.
-    static func read(_ e: RemovalEngine, ownFiles: Bool) -> [HeldClean] { read(e, kind: ownFiles ? .files : .junk) }
+    static func read(_ e: any CleanEngine, ownFiles: Bool) -> [HeldClean] { read(e, kind: ownFiles ? .files : .junk) }
 
     /// The cleans of one tab held in an engine's holding folder.
-    static func read(_ e: RemovalEngine, kind: Kind) -> [HeldClean] {
+    static func read(_ e: any CleanEngine, kind: Kind) -> [HeldClean] {
         e.cleanFolders().compactMap { f -> HeldClean? in
             guard let r = try? e.receipt(cleanFolder: f), !r.freed else { return nil }
             guard Self.kind(r) == kind else { return nil }
