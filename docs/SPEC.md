@@ -114,6 +114,14 @@ Each group is a rule (section 3). Version 1 holds only groups that rebuild by th
 - User caches under `~/Library/Caches`, with the owning app closed and a deny list.
 - The Trash. Old installers in Downloads are listed and not ticked.
 
+Added 2026-12-05 (`docs/RULES.md`, "Developer and downloaded-tool rules"), each from the tool's own documentation:
+pip, pnpm, Go module, CocoaPods and Cargo caches, JetBrains caches and logs, VS Code's code cache and logs, the
+simulators' library caches. Ticked by default: pnpm's unused packages, Cargo's unpacked sources and git checkouts
+(rebuilt offline), JetBrains logs, VS Code's code cache and logs. Browsers that tests downloaded (Playwright,
+Puppeteer) and Hugging Face models are listed and never ticked: they come back only by a download. Cargo has no
+cleaning command, so its rules move folders to the holding folder. A folder one rule names is never an item of
+another rule. The sessions, transcripts, memories, settings and credentials of agent tools are denied whole.
+
 ## 3. Safety rules
 
 1. Rules, not guesses. A path is removable only when a rule names it. Never decide by an app's name alone. In the
