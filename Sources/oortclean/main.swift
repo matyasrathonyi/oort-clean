@@ -135,7 +135,9 @@ case "overview":
     opts.threads = threads
     // Folders macOS guards with a prompt are not entered without Full Disk Access, so the scan asks for nothing.
     let homeInScan = root == "/" || home.hasPrefix(root + "/") ? home : root + home
-    opts.avoid = ProtectedPlaces.toAvoid(home: homeInScan)
+    let fda = ProtectedPlaces.fullDiskAccessGranted()
+    opts.avoid = ProtectedPlaces.toAvoid(home: homeInScan, fullDiskAccess: fda)
+    opts.enterLibraries = fda
     let scan = Scanner(options: opts).scan(root)
     let snaps = SnapshotList.read(mountPoint: volume.mountPoint == "/System/Volumes/Data" ? "/" : volume.mountPoint,
                                   runner: ProcessCommandRunner(), home: home)
@@ -163,7 +165,9 @@ case "junk", "plan":
     var m = Matcher(rules: rules, denyList: deny, home: home, liveState: live, runner: ProcessCommandRunner(),
                     only: only.isEmpty ? nil : Set(only))
     m.threads = threads
-    m.avoid = ProtectedPlaces.toAvoid(home: home)
+    let fda = ProtectedPlaces.fullDiskAccessGranted()
+    m.avoid = ProtectedPlaces.toAvoid(home: home, fullDiskAccess: fda)
+    m.enterLibraries = fda
     let report = m.report()
     if command == "junk" {
         if json { emit(report); break }

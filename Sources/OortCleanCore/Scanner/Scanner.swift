@@ -28,6 +28,9 @@ public struct ScanOptions: Sendable {
     /// Folders not to enter, as absolute paths in the scan's own terms (see `ProtectedPlaces`). They are kept in
     /// the index as not read.
     public var avoid: [String] = []
+    /// Enter the packages Photos, Music and TV keep their libraries in (`ProtectedPlaces.libraryExtensions`). Off
+    /// unless the app has Full Disk Access: macOS asks before an app reads the photo library.
+    public var enterLibraries = false
     /// How many refused folder paths to return. The count is always complete.
     public var maxRefusedPaths: Int = 500
     public var hooks = ScanHooks()
@@ -132,6 +135,13 @@ public struct Scanner: Sendable {
         let started = Date().timeIntervalSince1970
         var totals = ScanTotals()
         if options.privateSizes { totals.privateBytes = 0 }
+        // A root inside an avoided place is not looked up at all: even a lookup inside it can make macOS ask.
+        if options.avoid.contains(where: { isSameOrUnder(root, $0) })
+            || (!options.enterLibraries && root.split(separator: "/").contains { ProtectedPlaces.isLibrary(name: $0) }) {
+            totals.avoidedFolders = 1
+            return ScanResult(root: root, totals: totals, refusedPaths: [], index: nil, cancelled: false,
+                              seconds: monotonicSeconds() - t0, state: nil)
+        }
         guard let st = lstatItem(root) else {
             totals.errors += 1
             if errno == EACCES || errno == EPERM { totals.refused += 1; totals.errors -= 1 }
@@ -367,6 +377,7 @@ final class Worker {
 
     private func read(_ item: QueueItem) {
         let dir = item.path, dev = item.dev, dirId = item.id
+        FolderOpens.willOpen(dir)
         let fd = open(dir, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         if fd < 0 { noteFailure(errno); return }
         defer { close(fd) }
@@ -377,6 +388,7 @@ final class Worker {
         let trieHere = item.trie
         let hasTrieChildren = trieHere >= 0 && !trie.children[Int(trieHere)].isEmpty
         let hooks = self.options.hooks
+        let skipLibraries = !self.options.enterLibraries
         while true {
             let n = getattrlistbulk(fd, &attrs, buf, bufSize, options)
             if n < 0 { noteFailure(errno); return }
@@ -424,6 +436,8 @@ final class Worker {
                     } else if flags & sfFirmlink != 0 {
                         f = FolderFlags.firmlink
                     } else if childTrie >= 0 && trie.avoid[Int(childTrie)] {
+                        f = FolderFlags.avoided
+                    } else if skipLibraries && Worker.isLibrary(name) {
                         f = FolderFlags.avoided
                     } else if err != 0 {
                         f = FolderFlags.error | FolderFlags.skipped  // not entered: its attributes cannot be trusted
@@ -482,6 +496,12 @@ final class Worker {
                 p += len
             }
         }
+    }
+
+    /// True when a folder name ends in a library extension. Reads the bytes only when the name has a dot.
+    static func isLibrary(_ name: UnsafeRawBufferPointer) -> Bool {
+        guard let dot = name.lastIndex(of: 0x2E), dot > 0, name.count - dot <= 16 else { return false }
+        return ProtectedPlaces.isLibrary(name: String(decoding: name, as: UTF8.self))
     }
 
     private func noteFailure(_ e: Int32) {

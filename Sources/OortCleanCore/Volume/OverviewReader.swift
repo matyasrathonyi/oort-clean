@@ -15,6 +15,7 @@ public enum OverviewReader {
         var opts = ScanOptions()
         opts.threads = threads
         opts.avoid = ProtectedPlaces.toAvoid(home: homeInScan, fullDiskAccess: fullDiskAccess)
+        opts.enterLibraries = fullDiskAccess
         return (root, opts)
     }
 

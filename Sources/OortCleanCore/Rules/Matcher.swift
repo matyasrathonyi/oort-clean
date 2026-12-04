@@ -84,6 +84,8 @@ public struct Matcher: Sendable {
     /// Folders not to read (see `ProtectedPlaces`). A rule that looks inside one lists nothing and names the
     /// folder in `refused`.
     public var avoid: [String] = []
+    /// Passed to every scan the rules make (`ScanOptions.enterLibraries`).
+    public var enterLibraries = false
 
     public init(rules: RuleSet, denyList: DenyList, home: String, liveState: LiveStateChecking?, runner: CommandRunner,
                 now: Date = Date(), only: Set<String>? = nil) {
@@ -141,9 +143,19 @@ public struct Matcher: Sendable {
 
     func homePath(_ rel: String) -> String { home == "/" ? "/" + rel : home + "/" + rel }
 
+    /// The options of every scan a rule makes. A rule's scan never enters a place the Matcher avoids: the scan of
+    /// `Library/Caches` once entered the caches of Music and TV, and macOS asked for the media library.
+    func scanOptions(keepIndex: Bool = true) -> ScanOptions {
+        var o = ScanOptions()
+        o.threads = threads; o.keepIndex = keepIndex; o.avoid = avoid; o.enterLibraries = enterLibraries
+        return o
+    }
+
+    func isAvoided(_ path: String) -> Bool { avoid.contains { isSameOrUnder(path, $0) } }
+
     /// Lists a folder's direct entries without following symlinks. Nil when it cannot be read.
     func listNames(_ dir: String, _ refused: inout [String]) -> [String]? {
-        if avoid.contains(where: { isSameOrUnder(dir, $0) }) {
+        if isAvoided(dir) {
             refused.append(dir)
             return nil
         }
@@ -152,6 +164,7 @@ public struct Matcher: Sendable {
             return nil
         }
         guard st.st_mode & S_IFMT == S_IFDIR else { return nil }
+        FolderOpens.willOpen(dir)
         guard let d = opendir(dir) else {
             if errno == EACCES || errno == EPERM { refused.append(dir) }
             return nil
@@ -170,9 +183,8 @@ public struct Matcher: Sendable {
         guard let base = r.target.base else { return [] }
         let dir = homePath(base)
         guard let names = listNames(dir, &refused) else { return [] }
-        // One scan of the base gives every child folder's size.
-        var opts = ScanOptions(); opts.threads = threads
-        let scan = Scanner(options: opts).scan(dir)
+        // One scan of the base gives every child folder's size. It does not enter avoided places.
+        let scan = Scanner(options: scanOptions()).scan(dir)
         let idx = scan.index
         let kids = idx?.childTable()
         var byName: [String: Int] = [:]
@@ -217,10 +229,10 @@ public struct Matcher: Sendable {
         let byName = Dictionary(arts.map { ($0.folderName, $0.markers) }, uniquingKeysWith: { a, _ in a })
         let gitOK = gitAvailable()
         var out: [JunkItem] = []
-        var opts = ScanOptions(); opts.threads = threads; opts.keepIndex = false
-        let scanner = Scanner(options: opts)
+        let scanner = Scanner(options: scanOptions(keepIndex: false))
         for rel in roots {
             let root = homePath(rel)
+            if isAvoided(root) { refused.append(root); continue }
             guard let rst = lstatItem(root), rst.st_mode & S_IFMT == S_IFDIR else { continue }
             var stack: [(String, Int)] = [(root, 0)]
             while let (dir, depth) = stack.popLast() {
@@ -263,7 +275,7 @@ public struct Matcher: Sendable {
 
     func ownerCommand(_ r: Rule) -> JunkCommand? {
         let folders = (r.target.sizeFrom ?? []).map(homePath)
-        let existing = folders.filter { lstatItem($0) != nil }
+        let existing = folders.filter { !isAvoided($0) && lstatItem($0) != nil }
         if !folders.isEmpty && existing.isEmpty { return nil }  // the tool has nothing here
         guard let exe = (r.action.executableCandidates ?? []).first(where: { p in
             guard let st = lstatItem(p) else { return false }
@@ -272,7 +284,7 @@ public struct Matcher: Sendable {
         }) else { return nil }
         var bytes: Int64? = nil
         if !existing.isEmpty {
-            var opts = ScanOptions(); opts.threads = threads; opts.keepIndex = false
+            let opts = scanOptions(keepIndex: false)
             bytes = existing.reduce(Int64(0)) { $0 + Scanner(options: opts).scan($1).totals.allocated }
         }
         var blockers: [Finding] = []
@@ -288,6 +300,9 @@ public struct Matcher: Sendable {
                             ownerBundleId: nil, blockers: [], cautions: [], ticked: false)
         if let d = denyList.denial(for: path, home: home) {
             item.blockers.append(Finding("denied", "On the deny list: \(d.reason)", data: [d.pattern]))
+        }
+        if isAvoided(path) || (!enterLibraries && path.split(separator: "/").contains { ProtectedPlaces.isLibrary(name: $0) }) {
+            item.blockers.append(Finding("protected", "macOS asks before an app reads this. Not read without Full Disk Access."))
         }
         if CloudPlaces.containsCloudComponent(path) || st.st_flags & sfDataless != 0 {
             item.blockers.append(Finding("cloud", "In a cloud folder or not on this Mac. Never removed."))

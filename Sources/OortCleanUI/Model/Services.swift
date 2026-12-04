@@ -75,6 +75,7 @@ public struct Services: Sendable {
             var opts = ScanOptions()
             let fda = ProtectedPlaces.fullDiskAccessGranted()
             opts.avoid = ProtectedPlaces.toAvoid(home: homeInScan, fullDiskAccess: fda)
+            opts.enterLibraries = fda
             log.info("overview: full disk access \(fda, privacy: .public), \(opts.avoid.count, privacy: .public) places avoided, root \(root, privacy: .private)")
             let scan = Scanner(options: opts).scan(root)
             let snaps = SnapshotList.read(mountPoint: volume.mountPoint == "/System/Volumes/Data" ? "/" : volume.mountPoint,
@@ -90,7 +91,9 @@ public struct Services: Sendable {
             junkReport: {
                 var m = Matcher(rules: rules, denyList: deny, home: home, liveState: ProcessSnapshot.take(),
                                 runner: ProcessCommandRunner())
-                m.avoid = ProtectedPlaces.toAvoid(home: home)
+                let fda = ProtectedPlaces.fullDiskAccessGranted()
+                m.avoid = ProtectedPlaces.toAvoid(home: home, fullDiskAccess: fda)
+                m.enterLibraries = fda
                 log.info("junk: \(m.avoid.count, privacy: .public) places avoided")
                 return m.report()
             },
