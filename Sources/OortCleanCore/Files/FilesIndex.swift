@@ -130,6 +130,10 @@ public struct FilesProgress: Sendable {
     /// The largest files found so far, largest first, with their paths.
     public var largest: [(path: String, record: FileRecord)]
     public var finished: Bool
+
+    public init(seconds: Double, filesSeen: Int, bytesSoFar: Int64, largest: [(path: String, record: FileRecord)], finished: Bool) {
+        self.seconds = seconds; self.filesSeen = filesSeen; self.bytesSoFar = bytesSoFar; self.largest = largest; self.finished = finished
+    }
 }
 
 public struct FilesScanOptions: Sendable {

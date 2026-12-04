@@ -265,6 +265,16 @@ public final class FilesModel: CleanFlow {
         map.set(r.tree, arrival: map.tree == nil ? .biggestFirst : .reflow)
     }
 
+    /// Shows a first read as it streams in. Used by the renders; the app reaches it through `scan`.
+    public func previewStreaming(_ largest: [(path: String, record: FileRecord)], roots: [String]) {
+        generation += 1
+        scanning = true
+        streamed = []
+        for r in roots { setStatus(r, .reading) }
+        stream(FilesProgress(seconds: 0.2, filesSeen: largest.count, bytesSoFar: 0, largest: largest, finished: false),
+               roots: roots, generation: generation)
+    }
+
     private func install(_ idx: FilesIndex, arrival: MapArrival) {
         // The selection follows its files into the new read, by path.
         let wanted = Set(selectedPaths)

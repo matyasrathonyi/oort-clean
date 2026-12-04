@@ -11,21 +11,26 @@ public struct SettingsView: View {
 
     public init(app: AppModel) { self.app = app }
 
+    private func setEnabled(_ v: Bool) {
+        enabled = v
+        UserDefaults.standard.set(v, forKey: OortOffer.enabledKey)
+        app.files.offerEnabled = v
+        if !v { app.files.closeOffer() }
+    }
+
     public var body: some View {
         VStack(alignment: .leading, spacing: Space.l) {
-            Toggle(isOn: $enabled) {
+            HStack(alignment: .top, spacing: Space.s) {
+                CheckBox(state: enabled ? .on : .off) { setEnabled(!enabled) }
+                    .padding(.top, 2)
+                    .accessibilityLabel("Show the offer of oort next to your own files")
                 VStack(alignment: .leading, spacing: Space.xxs) {
                     Text("Show the offer of oort next to your own files").font(TypeStyle.medium)
                     Text("In Files, and in one line of the Overview when your own files take the most room. Never in Junk or Apps.")
                         .font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-            }
-            .toggleStyle(.switch)
-            .onChange(of: enabled) { _, v in
-                UserDefaults.standard.set(v, forKey: OortOffer.enabledKey)
-                app.files.offerEnabled = v
-                if !v { app.files.closeOffer() }
+                .onTapGesture { setEnabled(!enabled) }
             }
             VStack(alignment: .leading, spacing: Space.s) {
                 Text("What this app counts").font(TypeStyle.heading)

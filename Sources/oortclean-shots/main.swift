@@ -215,6 +215,83 @@ let realHome = NSHomeDirectory()
 let sampler = Sampler(realHome: realHome)
 let noop: @Sendable (URL) -> Void = { _ in }
 
+// MARK: Files, from synthetic files with sample names in a temporary home folder
+
+if args.contains("--files-only") {
+    let ftmp = (NSTemporaryDirectory() as NSString).appendingPathComponent("oortclean-files-shots-" + UUID().uuidString)
+    let fhome = ftmp + "/home"
+    func put(_ rel: String, mb: Int, daysOld: Double = 3) {
+        let p = fhome + "/" + rel
+        try! FileManager.default.createDirectory(atPath: (p as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        FileManager.default.createFile(atPath: p, contents: Data(repeating: 0x5A, count: mb << 20))
+        try? FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-daysOld * 86_400)], ofItemAtPath: p)
+    }
+    put("Movies/Trip to the coast.mov", mb: 48, daysOld: 500); put("Movies/Birthday 2021.mp4", mb: 34, daysOld: 1200)
+    put("Movies/Exports/Short cut v3.mov", mb: 22, daysOld: 40); put("Movies/Exports/Short cut v2.mov", mb: 20, daysOld: 400)
+    put("Documents/Archive/Projects 2019.zip", mb: 26, daysOld: 1500); put("Documents/Archive/Scans.zip", mb: 9, daysOld: 900)
+    put("Documents/Thesis draft.pdf", mb: 4, daysOld: 20); put("Documents/Studio/Album cover.psd", mb: 14, daysOld: 300)
+    put("Documents/Studio/Poster final.psd", mb: 8, daysOld: 60); put("Documents/Taxes 2022.pdf", mb: 2, daysOld: 700)
+    put("Downloads/Sample OS installer.dmg", mb: 30, daysOld: 220); put("Downloads/Design kit.zip", mb: 11, daysOld: 90)
+    put("Downloads/Camera firmware.zip", mb: 5, daysOld: 800); put("Downloads/Slides.key", mb: 6, daysOld: 10)
+    let fs = { () -> Services in
+        var s = try! Services.live(home: resolved(fhome), openSettings: noop)
+        s.chosenFolders = .memory()
+        s.offerCounter = MemoryOfferCounter()
+        s.filesStorePath = resolved(ftmp) + "/files.ocfiles"
+        s.fullDiskAccess = { false }
+        s.oortAppURL = { nil }
+        s.openURL = noop
+        return s
+    }()
+    let rh = resolved(fhome)
+    for dark in [false, true] {
+        let sfx = dark ? "dark" : "light"
+        // The folders are chosen afresh each round, with sample names, so the run is the same in both.
+        fs.chosenFolders.save([])
+        for f in ["Movies", "Documents", "Downloads"] { try? FileManager.default.createDirectory(atPath: fhome + "/" + f, withIntermediateDirectories: true) }
+        let m = AppModel(services: fs)
+        m.tab = .files
+        await m.files.appear()
+        render(window(m), "files-chooser-\(sfx)", dark: dark, height: 660)
+        // A first read streaming in: the largest files first.
+        try? FileManager.default.createDirectory(atPath: fhome + "/Movies", withIntermediateDirectories: true)
+        let partial = FilesScanner(options: FilesScanOptions.forChosen([rh + "/Movies", rh + "/Documents"], home: rh, fullDiskAccess: false))
+            .scan([rh + "/Movies", rh + "/Documents"])
+        let largest = partial.files.indices.sorted { partial.files[$0].allocated > partial.files[$1].allocated }.prefix(4)
+            .map { (partial.path(file: $0), partial.files[$0]) }
+        m.files.previewStreaming(largest, roots: [rh + "/Movies", rh + "/Documents"])
+        render(window(m), "files-scanning-\(sfx)", dark: dark, height: 1500, top: 900)
+        for f in ["Movies", "Documents", "Downloads"] { await m.files.choose(rh + "/" + f) }
+        render(window(m), "files-map-list-\(sfx)", dark: dark, height: 1500, top: 1100)
+        let idx = m.files.index!
+        let pick = ["Trip to the coast.mov", "Projects 2019.zip", "Short cut v2.mov"].compactMap { n in idx.files.firstIndex { $0.name == n }.map(Int32.init) }
+        m.files.selection = Set(pick)
+        try? await Task.sleep(for: .milliseconds(200))
+        render(window(m), "files-selection-\(sfx)", dark: dark, height: 1500, top: 900)
+        let before = m.files.map.tree!
+        m.files.showOffer(m.files.selectedBytes)
+        render(window(m), "files-offer-\(sfx)", dark: dark, height: 660)
+        m.files.closeOffer()
+        m.files.askToRemove()
+        render(window(m), "files-review-\(sfx)", dark: dark, height: 660)
+        await m.files.confirmClean()
+        render(window(m), "files-keep-or-free-\(sfx)", dark: dark, height: 660)
+        if !dark {
+            writePNG(MapFilm.strip(from: (before, FilesMap.rootID), to: (m.files.map.tree!, FilesMap.rootID), times: [0, 40, 80, 120, 180, 300],
+                                   size: film, dark: false, scale: 1.5), "files-map-remove-light")
+        }
+        await m.files.freeNowAfterClean()
+        render(window(m), "files-freed-\(sfx)", dark: dark, height: 660)
+        render(SettingsView(app: m).drawnOffscreen().background(Palette.windowGround), "settings-\(sfx)", dark: dark, height: 420)
+        // Put the moved files back in place for the next round.
+        put("Movies/Trip to the coast.mov", mb: 48, daysOld: 500); put("Movies/Exports/Short cut v2.mov", mb: 20, daysOld: 400)
+        put("Documents/Archive/Projects 2019.zip", mb: 26, daysOld: 1500)
+    }
+    try? FileManager.default.removeItem(atPath: ftmp)
+    print("removed \(ftmp)")
+    exit(0)
+}
+
 // MARK: Overview and Junk from this Mac, read-only
 
 let live = try Services.live(home: realHome, openSettings: noop)

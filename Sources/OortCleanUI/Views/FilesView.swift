@@ -90,13 +90,15 @@ struct FilesView: View {
 
     private var header: some View {
         let total = model.index.map { idx in idx.folderTotals().prefix(idx.roots.count).reduce(0, +) } ?? model.map.tree?.bytes ?? 0
-        let looked = model.folders.filter { if case .read = $0.status { return true }; return false }.count
+        let looked = model.folders.filter { f in
+            switch f.status { case .read, .reading: return true; default: return false }
+        }.count
         return VStack(alignment: .leading, spacing: Space.xxs) {
             HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
                 Text(Format.bytes(total)).font(TypeStyle.figure)
                     .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(total)))
                     .animation(Motion.curve(Motion.roll), value: total)
-                Text("in \(Format.count(looked, "folder", "folders")) you chose").font(TypeStyle.amount).foregroundStyle(Palette.secondaryText)
+                Text("\(model.index == nil && model.scanning ? "so far, " : "")in \(Format.count(looked, "folder", "folders")) you chose").font(TypeStyle.amount).foregroundStyle(Palette.secondaryText)
             }
             if let at = model.savedAt {
                 Text("From the read of \(Format.when(at, now: model.services.now())). Updating.")
@@ -141,19 +143,24 @@ struct FilesView: View {
                         .onAppear { model.offerAppeared() }
                 }
             } else {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("\(Format.count(n, "file", "files")) selected, \(Format.bytes(model.selectedBytes))")
-                        .font(TypeStyle.emphasis).monospacedDigit()
-                    Text("Removing \(n == 1 ? "it" : "them") frees \(Format.bytes(model.selectedFrees)) on this disk.")
-                        .font(TypeStyle.body).monospacedDigit().foregroundStyle(Palette.secondaryText)
+                VStack(alignment: .leading, spacing: Space.s) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("\(Format.count(n, "file", "files")) selected, \(Format.bytes(model.selectedBytes))")
+                            .font(TypeStyle.emphasis).monospacedDigit()
+                        Text("Removing \(n == 1 ? "it" : "them") frees \(Format.bytes(model.selectedFrees)) on this disk. \(n == 1 ? "It is" : "They are") kept 7 days unless you free the space.")
+                            .font(TypeStyle.body).monospacedDigit().foregroundStyle(Palette.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    HStack(spacing: Space.xs) {
+                        QuietButton(title: "Clear") { model.selection = [] }
+                        Spacer(minLength: Space.m)
+                        if model.offerEnabled {
+                            QuietButton(title: OortOffer.title(model.selectedBytes)) { model.showOffer(model.selectedBytes) }
+                                .onAppear { model.offerAppeared() }
+                        }
+                        FilledButton(title: "Remove \(Format.bytes(model.selectedFrees))") { model.askToRemove() }
+                    }
                 }
-                Spacer(minLength: Space.m)
-                QuietButton(title: "Clear") { model.selection = [] }
-                if model.offerEnabled {
-                    QuietButton(title: OortOffer.title(model.selectedBytes)) { model.showOffer(model.selectedBytes) }
-                        .onAppear { model.offerAppeared() }
-                }
-                FilledButton(title: "Remove \(Format.bytes(model.selectedFrees))") { model.askToRemove() }
             }
         }
         .frame(minHeight: Size.row)
@@ -164,19 +171,13 @@ struct FilesView: View {
     private var list: some View {
         VStack(alignment: .leading, spacing: Space.s) {
             HStack(spacing: Space.s) {
-                Picker("", selection: Binding(get: { model.show }, set: { model.show = $0 })) {
-                    Text("Largest").tag(FilesModel.Show.largest)
-                    Text("Old").tag(FilesModel.Show.old)
-                }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
+                Segments(options: [(FilesModel.Show.largest, "Largest"), (.old, "Old")], selected: model.show) { model.show = $0 }
                 if model.show == .old {
-                    Picker("Not used for", selection: Binding(get: { model.oldAfter }, set: { model.oldAfter = $0 })) {
-                        ForEach(FilesModel.OldAfter.allCases, id: \.self) { Text($0.title).tag($0) }
-                    }
-                    .fixedSize()
+                    Text("Not used for").font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
+                    Segments(options: FilesModel.OldAfter.allCases.map { ($0, $0.title) }, selected: model.oldAfter) { model.oldAfter = $0 }
                 }
                 Spacer(minLength: Space.m)
-                Text("\(Format.count(model.rows.count, "file", "files")) of 1 MB or more")
+                Text(model.index == nil && model.scanning ? "Largest first, while reading" : "\(Format.count(model.rows.count, "file", "files")) of 1 MB or more")
                     .font(TypeStyle.body).monospacedDigit().foregroundStyle(Palette.secondaryText)
             }
             if model.show == .old {
@@ -185,7 +186,18 @@ struct FilesView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Box(tone: Palette.box) {
-                if live {
+                if let streamed = model.streamed, model.index == nil {
+                    // A first read: the largest files found so far, as they come in.
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(streamed.prefix(8).enumerated()), id: \.offset) { _, e in
+                            ItemRow(title: e.record.name, detail: Format.folder(e.path, home: model.home)) {
+                                Image(systemName: FilesMap.symbol(e.record.kind)).foregroundStyle(Palette.secondaryText).frame(width: Size.icon)
+                            } trailing: { Text(Format.bytes(e.record.allocated)).font(TypeStyle.amount) }
+                            .transition(.opacity)
+                        }
+                    }
+                    .animation(Motion.curve(Motion.glide), value: streamed.count)
+                } else if live {
                     FilesTable(model: model).frame(height: Self.listHeight)
                 } else {
                     StillRows(model: model)
@@ -279,13 +291,44 @@ struct FolderTile: View {
 
     private var statusText: String {
         switch folder.status {
-        case .notLooked: "Not looked at. Press to look."
+        case .notLooked: "Not looked at"
         case .reading: "Reading"
         case .read(let b): Format.bytes(b)
         case .notAllowed: "macOS did not allow it. Change it in Privacy and Security."
         case .cloud: "Kept by iCloud, not touched here."
         case .refused(let why): why
         }
+    }
+}
+
+/// A row of choices, one pressed. Drawn by SwiftUI, so it shows in the offscreen renders too. The track is a pill
+/// and each segment a pill inside it, concentric (the pill exception of the corner rule).
+struct Segments<T: Hashable>: View {
+    var options: [(T, String)]
+    var selected: T
+    var choose: (T) -> Void
+    @Namespace private var ns
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Array(options.enumerated()), id: \.offset) { _, o in segment(o.0, o.1) }
+        }
+        .padding(Radius.barInset)
+        .background(Capsule().fill(Palette.box))
+    }
+
+    private func segment(_ value: T, _ title: String) -> some View {
+        let on = value == selected
+        return Button { withAnimation(Motion.curve(Motion.glide)) { choose(value) } } label: {
+            Text(title).font(TypeStyle.medium).monospacedDigit()
+                .foregroundStyle(Palette.text)
+                .padding(.horizontal, Space.s)
+                .frame(height: Size.control - 2 * Radius.barInset)
+                .background { if on { Capsule().fill(Palette.quietFillBox).matchedGeometryEffect(id: "on", in: ns) } }
+                .contentShape(Capsule())
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
