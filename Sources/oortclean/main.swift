@@ -7,6 +7,7 @@
 import Darwin
 import Foundation
 import OortCleanCore
+import OortCleanMCP
 
 let usage = """
 usage: oortclean <command> [options]
@@ -17,6 +18,8 @@ usage: oortclean <command> [options]
   plan [--rule ID]... [--private]     The exact list a clean would follow. Nothing is removed.
   apps                                Installed apps with their true size, what belongs to each and why,
                                       and leftovers of removed apps. Nothing is removed.
+  mcp [--dev] [--home PATH]           The MCP server, over stdio, for an agent: it reads and proposes a clean
+                                      that only a person can run, in oort clean's window. See docs/MCP.md.
   duplicates FOLDER... [--min-mb N]   Files with the same contents inside the folders (1 MB or more by default),
                                       with the copy kept by default and what removing the others frees.
   keep list                           Your keep list and skip list, as set in the app's Settings. Read only:
@@ -272,6 +275,16 @@ case "keep":
     print("Skip (never read, never removed): \(l.skip.count)")
     for p in l.skip { print("    \(p)") }
     if !l.released.isEmpty { print("Taken off a list (never ticked by itself): \(l.released.count)") }
+
+case "mcp":
+    // stdout carries MCP messages only; nothing else is printed there.
+    let mcpHome = value("--home") ?? home
+    let dev = flag("--dev")
+    var config = MCPConfig(home: mcpHome, supportRelative: dev ? "Library/Application Support/oort clean Dev" : "Library/Application Support/oort clean")
+    config.threads = threads
+    config.personal = .preferences(domain: dev ? PersonalListsStore.appDomain + ".dev" : PersonalListsStore.appDomain)
+    MCPServer(tools: MCPTools(config: config)).run()
+    exit(0)
 
 case "bench":
     let runs = Int(value("--runs") ?? "7") ?? 7

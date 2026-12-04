@@ -13,6 +13,7 @@ import AppKit
 import Darwin
 import Foundation
 import OortCleanCore
+import OortCleanDev
 import OortCleanUI
 import SwiftUI
 
@@ -122,6 +123,23 @@ print("Funnel Display registered: \(Fonts.displayAvailable)")
 }
 if args.contains("--access-only") {
     try await renderAccess()
+    exit(0)
+}
+
+// MARK: an agent's proposal, in dummy mode: the line in the sidebar and the review it opens. Touches no file.
+
+if args.contains("--proposals-only") {
+    for dark in [false, true] {
+        let sfx = dark ? "dark" : "light"
+        let disk = DummyDisk(DummyScenario.make(.typical256), clock: DummyClock(.instant))
+        let m = AppModel(services: disk.services())
+        m.tab = .junk
+        await m.junk.scan()
+        await m.proposals.start()
+        render(window(m), "proposal-line-\(sfx)", dark: dark, height: 660)
+        if let p = m.proposals.waiting.first { await m.review(p) }
+        render(window(m), "proposal-review-\(sfx)", dark: dark, height: 760)
+    }
     exit(0)
 }
 

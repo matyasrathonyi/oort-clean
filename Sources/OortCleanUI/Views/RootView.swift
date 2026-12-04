@@ -37,6 +37,8 @@ public final class AppModel {
     public let apps: AppsModel
     /// What the app may see, and the first-launch choice (SPEC section 8).
     public let access: AccessModel
+    /// Cleans an agent proposed, waiting for the person (SPEC section 5; ProposalsModel.swift).
+    public let proposals: ProposalsModel
 
     public init(services: Services) {
         access = AccessModel(services: services)
@@ -45,6 +47,8 @@ public final class AppModel {
         map = MapModel(services: services)
         files = FilesModel(services: services)
         apps = AppsModel(services: services)
+        proposals = ProposalsModel(services: services)
+        wireProposals()
         let map = map
         overview.onSavedTree = { t in if map.tree == nil { map.set(t, arrival: .instant) } }
         access.onGained = { [weak self] in await self?.readAgain() }
@@ -56,6 +60,14 @@ public final class AppModel {
         map = MapModel(services: overview.services)
         files = FilesModel(services: overview.services)
         apps = AppsModel(services: overview.services)
+        proposals = ProposalsModel(services: overview.services)
+        wireProposals()
+    }
+
+    private func wireProposals() {
+        let p = proposals
+        junk.onProposal = { id, s in p.record(id, s) }
+        files.onProposal = { id, s in p.record(id, s) }
     }
 
     /// What the Map is built from. When it changes, the Map is built again and the free space read again.
@@ -131,6 +143,7 @@ public struct RootView: View {
         // Controls draw no focus ring; the pointer and the default button are how they are used.
         .focusEffectDisabled()
         .task(id: model.mapInputs) { await model.refreshMap() }
+        .task { await model.proposals.start() }
     }
 
     private var sidebar: some View {
@@ -159,6 +172,7 @@ public struct RootView: View {
                 .buttonStyle(.plain)
             }
             Spacer(minLength: 0)
+            ProposalLine(app: model)
         }
         .padding(.horizontal, Space.xs)
         .padding(.top, Size.titleBar)

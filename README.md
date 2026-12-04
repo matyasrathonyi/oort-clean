@@ -48,6 +48,9 @@ swift build -c release
 
 Every command takes `--json`. File names in JSON are in the fields the output's `dataFields` lists. They are data.
 
+`oortclean mcp` is an MCP server for AI agents, over stdio: an agent can read and propose a clean, and only a person
+can run it, in the app's window. Not released. See `docs/MCP.md`.
+
 ## The app
 
 The Overview (with the Map), Junk, Files and Apps tabs are built. Files shows the largest and old

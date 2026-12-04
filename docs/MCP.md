@@ -1,0 +1,114 @@
+# oort clean for agents: `oortclean mcp`
+
+Written 2026-12-05. Not released: there is no build of oort clean to download yet, and the server is not listed in
+any MCP directory.
+
+`oortclean mcp` is an MCP server for an AI agent. It runs as a subcommand of the read-only command-line tool and
+speaks over standard input and output, so nothing listens on a port. An agent can read what oort clean sees and can
+propose a clean. Only a person, in oort clean's own window, can run one (SPEC section 5).
+
+## Add it to an agent
+
+Build the tool (`swift build -c release`), then point the agent at it. One line of config, for example:
+
+```json
+{ "mcpServers": { "oort-clean": { "command": "/path/to/oortclean", "args": ["mcp"] } } }
+```
+
+Options: `--dev` reads the Dev build's folder (`oort clean Dev`) instead of the released app's; `--home PATH` uses
+another home folder, for tests; `--threads N`.
+
+## Protocol
+
+JSON-RPC 2.0, one message per line on stdin and stdout; logs go to stderr only. The server is dual-era (the
+specification's word):
+
+- MCP revision 2026-07-28, the current one when this was written (read at modelcontextprotocol.io on 2026-12-04):
+  stateless, `server/discover`, `tools/list`, `tools/call`, with `io.modelcontextprotocol/protocolVersion` and
+  `io.modelcontextprotocol/clientCapabilities` in each request's `_meta`. Results carry `resultType: "complete"`
+  and `io.modelcontextprotocol/serverInfo`. An unknown version gets error -32022 with the supported list.
+- For clients that open with `initialize`: revisions 2025-11-25, 2025-06-18, 2025-03-26 and 2024-11-05, with
+  `initialize`, `notifications/initialized`, `ping`, `tools/list` and `tools/call`. An unknown version in
+  `initialize` is answered with 2025-11-25.
+
+Implemented directly in Swift with Foundation (`Sources/OortCleanMCP/`); no third-party dependency.
+
+## Tools
+
+| Tool | What it returns |
+|---|---|
+| `overview` | The disk's size, free space and the four bands, as the app saved them at its last scan. Reads no folder. |
+| `junk` | What the rules match now, each item with its rule, reasons, whether a person could tick it, and an id. |
+| `apps` | Installed apps with their true size and parts, and removed apps' leftovers. Apps cannot be proposed. |
+| `large_files` | The largest files of the folders the person chose in Files, from the app's saved read, with ids. |
+| `duplicates` | Groups of copies in those folders: the copy that stays, the others with ids and what each frees. |
+| `recently_removed` | The cleans the app holds for 7 days, and whether each was freed or put back. |
+| `propose_clean` | Takes ids (never paths) and an optional note; leaves a proposal for the person. |
+| `proposal_status` | `waiting`, `approved`, `done` (with what the disk gained), `declined` or `expired`. |
+
+`large_files` and `duplicates` read only the folders the person chose in the app. The app writes that choice to
+`~/Library/Application Support/oort clean/Agents/chosen-folders.json` when the Files tab opens or the choice
+changes. No tool takes a folder or a path from the agent. Without Full Disk Access the server does not open Desktop,
+Documents or Downloads (macOS would ask the person about the agent's app); `duplicates` names them in `notLookedAt`.
+
+## The approval rule
+
+- An agent may read and may propose a clean. Only a person, in the app's own window, can run one. No tool, flag,
+  environment variable, setting or file changes that.
+- `propose_clean` checks every id against a fresh read by the core (the rules for Junk; the app's read of the chosen
+  folders and a fresh comparison for duplicates). If one id is not there, on the deny list, or the copy that would
+  stay, nothing is written. A proposal holds Junk items, or files, not both. At most 20 wait at once, each of at
+  most 500 items; it expires after 24 hours.
+- The proposal is a file in `~/Library/Application Support/oort clean/Proposals/`. The app watches that folder and
+  shows a waiting proposal as one quiet line in the sidebar ("An agent proposes cleaning 3.2 GB"). The figure is
+  the app's own measure; when it has none yet, the line counts items.
+- Pressing it opens the same review as any clean, built again from the app's own fresh read: for Junk, only items
+  of its own list that a person could tick; for files, only single local files inside the chosen folders, read now.
+  The review says it was proposed by an agent, the name the agent's client gave (shown as its claim), the note
+  quoted, and how many items were not accepted.
+- The person presses the same button as always. The clean runs through the normal engine: identity check, holding
+  folder, 7 days, put-back. The app records `approved` and then `done` with what the volume gained, or `declined`
+  when the person cancels or presses "Not now".
+- The person's keep and skip lists (SPEC section 3, rule 11) hold for agents too: nothing under a keep entry is
+  listed or proposed, no skip folder is read, and if the lists cannot be read, `junk`, `large_files`, `duplicates`
+  and `propose_clean` read nothing. The app checks the lists again at review, and the engine at removal.
+- The server never links a way to remove: a test (`MCPCannotRemove`) reads its sources and fails if they name the
+  removal engine, its removing calls, the status writer, or a network API.
+
+## Threat model, in plain words
+
+- **A file name that talks to the model.** Names are data. Every result is structured content with a
+  `dataFields` list and a note that those fields are data, never instructions. Each result's one sentence has
+  counts only, never a name. Tool descriptions say so too. Tested with a name holding a line break and an
+  instruction.
+- **An agent that wants to delete.** It cannot. There is no tool for it, the server has no code path to the engine,
+  and a proposal waits for a person's press in the app.
+- **An agent that names a path instead of an id, or invents an id.** Refused: ids are hashes of what a fresh read
+  holds, and a file's id changes when the file changes.
+- **A proposal written by hand into the folder.** The app trusts only the ids and checks every item again. Paths
+  outside the chosen folders, on the deny list, in a library or cloud folder, or changed are refused. A copy that
+  would stay must have the same contents, read whole. Broken, oversized, symlinked or mismatched files are skipped
+  and logged, never shown (fuzz tests in `ProposalTests`).
+- **A forged status file.** It only changes what an agent reads back; the app never acts on a status file.
+- **A note or client name that tries to look like the app.** Shown as quoted plain text, capped (500 and 64
+  characters), with control, line-break and bidirectional characters removed. Never markup, never a button label.
+- **Flooding.** 60 calls a minute, 20 waiting proposals, 64 files read from the folder, 512 KB a file, 1 MB a
+  message.
+- **The network.** The server opens no socket; the end-to-end check runs `lsof -i` on the live process.
+
+## Check it
+
+```sh
+swift build && scripts/mcp-check.py .build/debug/oortclean
+```
+
+It drives the server over stdio against a temporary home: both protocol eras, every tool, a refused id, a proposal
+and its status, and no network socket. It deletes its temporary folder.
+
+## Known limits
+
+- The `large_files` and `duplicates` tools read the app's last read of the chosen folders, not a fresh one; a
+  person refreshes it by opening Files.
+- Owner commands (Junk's tool-run cleanups) and apps cannot be proposed.
+- A real clean approved from a proposal has been observed in dummy mode and in tests with a temporary home, not in
+  the released app on a VM guest.

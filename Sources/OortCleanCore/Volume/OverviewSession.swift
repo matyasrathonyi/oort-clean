@@ -211,10 +211,22 @@ public final class OverviewSession: @unchecked Sendable {
         return Double(bitPattern: bits) == scannedAt ? Data(d.dropFirst(8)) : nil
     }
 
-    struct SavedOverview: Codable {
-        var root: String
-        var scannedAt: Double
-        var overview: Overview
+    public struct SavedOverview: Codable, Sendable {
+        public var root: String
+        public var scannedAt: Double
+        public var overview: Overview
+    }
+
+    /// The newest Overview the app saved in an index folder, or nil. Reads only that folder's small JSON files.
+    public static func latestSaved(indexFolder: String) -> SavedOverview? {
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: indexFolder) else { return nil }
+        var best: SavedOverview?
+        for n in names where n.hasPrefix("overview-") && n.hasSuffix(".json") {
+            guard let d = AgentShare.readSmall(indexFolder + "/" + n, max: 8 << 20),
+                  let v = try? JSONDecoder().decode(SavedOverview.self, from: d) else { continue }
+            if best == nil || v.scannedAt > best!.scannedAt { best = v }
+        }
+        return best
     }
 
     /// The folders from the scan root down to the home folder.
