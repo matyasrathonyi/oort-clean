@@ -494,6 +494,7 @@ extension FilesIndex {
     public static func storePath(home: String) -> String { home + "/" + AppSupport.relative + "/Index/files.ocfiles" }
 
     public func save(to path: String) throws {
+        try RealHomeGuard.check(path)
         try FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
         try encoded().write(to: URL(fileURLWithPath: path), options: .atomic)

@@ -54,6 +54,7 @@ public enum EngineConfiguration {
     /// Makes the holding folder, readable by this user only. Called once, before the first clean.
     public static func makeHoldingFolder(home: String) throws {
         let p = holdingFolder(home: home)
+        try RealHomeGuard.check(p)
         try FileManager.default.createDirectory(atPath: p, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
     }

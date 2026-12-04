@@ -140,12 +140,25 @@ public struct Services: Sendable {
     /// The services of the real app on this Mac. Owner commands (such as `xcrun simctl delete unavailable`) act on
     /// the whole Mac, not on a folder, so they run only when `home` is this user's real home folder. For any other
     /// home, a test's or the renderer's temporary one, they are refused.
-    public static func live(home: String = NSHomeDirectory(), openSettings: @escaping @Sendable (URL) -> Void) throws -> Services {
+    ///
+    /// Where it writes is injected (decided 2026-12-05): `support` is the home folder whose
+    /// `Library/Application Support/<app folder>` holds the saved reads, the agents' share and proposals (the app's
+    /// own home unless given), and `preferences` says whether choices are kept in the app's preferences or in memory.
+    /// The renderer and tests give a temporary `support` and `.memory`, so they never write this Mac's `~/Library`;
+    /// `RealHomeGuard` stops them if anything still tries.
+    public enum Preferences: Sendable { case app, memory }
+
+    public static func live(home: String = NSHomeDirectory(), support: String? = nil, preferences: Preferences = .app,
+                            openSettings: @escaping @Sendable (URL) -> Void) throws -> Services {
         let rules = try RuleLoader.loadBundled()
         let deny = try DenyList.loadBundled()
         let ownerCommands = ownerCommandRunner(home: home)
-        let access = AccessStore.preferences
-        let personal = PersonalListsStore.preferences()
+        let supportHome = support ?? home
+        let inMemory = preferences == .memory
+        let access: AccessStore = inMemory ? .memory() : .preferences
+        let personal: PersonalListsStore = inMemory ? .memory() : .preferences()
+        // Every engine reads the same lists as the screens.
+        @Sendable func withLists(_ e: RemovalEnvironment) -> RemovalEnvironment { var e = e; e.personal = personal; return e }
         let read: @Sendable () throws -> (Overview, MapFolders?) = {
             let volume = try VolumeFacts.read(path: home)
             // The home folder as the scan sees it: on the data volume it sits under the volume's mount point.
@@ -188,15 +201,15 @@ public struct Services: Sendable {
                 } else if !FileManager.default.fileExists(atPath: holding) {
                     return nil
                 }
-                return try RemovalEngine(EngineConfiguration.environment(
+                return try RemovalEngine(withLists(EngineConfiguration.environment(
                     home: home, rules: rules, denyList: deny, liveState: ProcessSnapshot.take(),
-                    runner: ownerCommands))
+                    runner: ownerCommands)))
             },
             openSettings: openSettings,
             overviewWithFolders: read,
             freeSpace: { try? VolumeFacts.read(path: home).available },
             session: { () -> any OverviewSource in
-                let s = OverviewSession(home: home, store: IndexStore.standard(home: home))
+                let s = OverviewSession(home: home, store: IndexStore.standard(home: supportHome))
                 s.allowedPlaces = access.load().allowed
                 // The skip list is not entered. If it cannot be read, nothing of the home folder is.
                 s.extraAvoid = (try? personal.load())?.skip ?? [home]
@@ -207,7 +220,7 @@ public struct Services: Sendable {
             })
         s.fullDiskAccess = { ProtectedPlaces.fullDiskAccessGranted() }
         s.access = access
-        s.filesStorePath = FilesIndex.storePath(home: home)
+        s.filesStorePath = FilesIndex.storePath(home: supportHome)
         s.filesEngine = { chosen, create -> (any CleanEngine)? in
             let holding = EngineConfiguration.holdingFolder(home: home)
             if create {
@@ -215,12 +228,12 @@ public struct Services: Sendable {
             } else if !FileManager.default.fileExists(atPath: holding) {
                 return nil
             }
-            return try RemovalEngine(EngineConfiguration.filesEnvironment(chosen: chosen, home: home, rules: rules, denyList: deny,
-                                                                          liveState: ProcessSnapshot.take()))
+            return try RemovalEngine(withLists(EngineConfiguration.filesEnvironment(chosen: chosen, home: home, rules: rules, denyList: deny,
+                                                                                    liveState: ProcessSnapshot.take())))
         }
         // The chosen folders are written for `oortclean mcp` too, so an agent reads only folders the person chose.
-        let share = AgentShare(home: home)
-        let prefs = ChosenFolderStore.preferences
+        let share = AgentShare(home: supportHome)
+        let prefs: ChosenFolderStore = inMemory ? .memory() : .preferences
         s.chosenFolders = ChosenFolderStore(load: prefs.load, save: { v in
             prefs.save(v)
             try? share.writeChosenFolders(v.map(\.path))
@@ -255,14 +268,14 @@ public struct Services: Sendable {
             // Kept for the life of the process: the read and a removal need it.
             return url.path
         }
-        s.flags = .preferences
+        s.flags = inMemory ? .memory() : .preferences
         s.denyList = deny
         s.isCloudFolder = { p in
             let v = try? URL(fileURLWithPath: p).resourceValues(forKeys: [.isUbiquitousItemKey])
             return v?.isUbiquitousItem ?? false
         }
         s.lastOpened = { LastOpened.read($0) }
-        s.offerCounter = LocalOfferCounter()
+        s.offerCounter = inMemory ? MemoryOfferCounter() : LocalOfferCounter()
         s.oortAppURL = { OortOffer.installedURL() }
         s.openURL = openSettings
         let appRules = try AppRuleLoader.loadBundled()
@@ -278,8 +291,8 @@ public struct Services: Sendable {
             } else if !FileManager.default.fileExists(atPath: holding) {
                 return nil
             }
-            return try RemovalEngine(AppsRemoval.environment(home: home, rules: rules, appRules: appRules, denyList: deny,
-                                                            liveState: ProcessSnapshot.take(), holding: holding))
+            return try RemovalEngine(withLists(AppsRemoval.environment(home: home, rules: rules, appRules: appRules, denyList: deny,
+                                                                      liveState: ProcessSnapshot.take(), holding: holding)))
         }
         s.reveal = { p in
             DispatchQueue.main.async { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: p)]) }

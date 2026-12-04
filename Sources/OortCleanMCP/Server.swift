@@ -57,14 +57,20 @@ public final class MCPServer {
                 if dropping {
                     dropping = false
                     buffer.removeAll()
-                    write(output, Self.error(id: nil, code: -32700, message: "The message is longer than \(Self.maxMessageBytes) bytes."))
+                    autoreleasepool {
+                        write(output, Self.error(id: nil, code: -32700, message: "The message is longer than \(Self.maxMessageBytes) bytes."))
+                    }
                     continue
                 }
                 buffer.append(part)
                 let line = buffer
                 buffer.removeAll(keepingCapacity: true)
                 if line.allSatisfy({ $0 == 0x20 || $0 == 0x0D || $0 == 0x09 }) { continue }
-                if let out = handle(line) { write(output, out) }
+                // Foundation's JSON objects are autoreleased; with no run loop nothing drains them unless each
+                // message has its own pool (measured: about 9 KB kept per tools/list without it).
+                autoreleasepool {
+                    if let out = handle(line) { write(output, out) }
+                }
             }
             if !dropping {
                 buffer.append(bytes)

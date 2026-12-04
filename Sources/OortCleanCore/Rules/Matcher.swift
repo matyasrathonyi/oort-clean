@@ -77,13 +77,15 @@ public struct JunkReport: Codable, Sendable {
 }
 
 /// Matches the rules against the disk. Read-only. It runs no tool except read-only checks through the runner
-/// it is given (`git check-ignore`, `xcode-select -p`).
+/// it is given (`xcode-select -p`, and `git check-ignore` as `GitIgnoreCheck` runs it).
 public struct Matcher: Sendable {
     public var rules: RuleSet
     public var denyList: DenyList
     public var home: String
     public var liveState: LiveStateChecking?
     public var runner: CommandRunner
+    /// Tests with a fake runner only: stands in for the checks that the developer tools' files are there.
+    public var gitIsExecutable: (@Sendable (String) -> Bool)?
     public var now: Date
     /// Rule ids to run. Nil runs every rule.
     public var only: Set<String>?
@@ -276,7 +278,7 @@ public struct Matcher: Sendable {
     func projectArtifacts(_ r: Rule, _ refused: inout [String]) -> [JunkItem] {
         guard let roots = r.target.searchRoots, let arts = r.target.artifacts, let maxDepth = r.target.maxDepth else { return [] }
         let byName = Dictionary(arts.map { ($0.folderName, $0.markers) }, uniquingKeysWith: { a, _ in a })
-        let gitOK = gitAvailable()
+        let git = gitAvailable()
         var out: [JunkItem] = []
         let scanner = Scanner(options: scanOptions(keepIndex: false))
         for rel in roots {
@@ -305,9 +307,11 @@ public struct Matcher: Sendable {
                         checkAge(r, newest, &item)
                         if scan.totals.refused > 0 { item.cautions.append(Finding("partlyUnread", "Part of this folder could not be read, so its size is a lower bound.")) }
                         if r.requireGitIgnored {
-                            if !gitOK {
+                            if let git, isGitIgnored(git: git, dir: dir, name: name) {
+                                // git ignores it: it is no one's source.
+                            } else if git == nil {
                                 item.blockers.append(Finding("gitUnavailable", "git is not installed, so it cannot be checked that git ignores this folder."))
-                            } else if !isGitIgnored(dir: dir, name: name) {
+                            } else {
                                 item.blockers.append(Finding("notGitIgnored", "git does not ignore this folder, so it may hold source."))
                             }
                         }
@@ -331,6 +335,9 @@ public struct Matcher: Sendable {
             let t = st.st_mode & S_IFMT
             return t == S_IFREG || t == S_IFLNK
         }) else { return nil }
+        // A developer tools shim (`/usr/bin/xcrun`) without the tools would raise macOS's install dialog: not offered.
+        let present = gitIsExecutable ?? { p in lstatItem(p).map { $0.st_mode & S_IFMT == S_IFDIR } ?? false }
+        guard DeveloperTools.mayStart(exe, runner: runner, isDirectory: present) else { return nil }
         var bytes: Int64? = nil
         if !existing.isEmpty {
             let opts = scanOptions(keepIndex: false)
@@ -407,16 +414,17 @@ public struct Matcher: Sendable {
         }
     }
 
-    func gitAvailable() -> Bool {
-        // xcode-select -p only prints a path; it does not offer to install anything.
-        guard let r = try? runner.run(executable: "/usr/bin/xcode-select", arguments: ["-p"], environment: pinnedEnvironment(home: home)),
-              r.status == 0 else { return false }
-        return lstatItem("/usr/bin/git") != nil
+    /// The real git of the developer tools, or nil (`GitIgnoreCheck`).
+    func gitAvailable() -> String? { gitCheck.git() }
+
+    var gitCheck: GitIgnoreCheck {
+        var g = GitIgnoreCheck(runner: runner)
+        if let f = gitIsExecutable { g.isExecutable = f }
+        return g
     }
 
-    func isGitIgnored(dir: String, name: String) -> Bool {
-        guard let r = try? runner.run(executable: "/usr/bin/git", arguments: ["-C", dir, "check-ignore", "-q", "--", name],
-                                      environment: pinnedEnvironment(home: home)) else { return false }
-        return r.status == 0
+    /// Only git's own "ignored" counts, asked with no program of the repository able to run (`GitIgnoreCheck`).
+    func isGitIgnored(git: String, dir: String, name: String) -> Bool {
+        gitCheck.isIgnored(git: git, dir: dir, name: name)
     }
 }

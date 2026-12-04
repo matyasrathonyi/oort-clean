@@ -7,6 +7,7 @@
 
 import AppKit
 import Foundation
+import OortCleanCore
 
 public enum OortOffer {
     /// oort's website, tagged so its own count can tell a visit came from here. The one place the address lives.
@@ -77,7 +78,10 @@ public final class LocalOfferCounter: OfferCounting, @unchecked Sendable {
 
     /// Kept in the app's preferences unless a test gives its own store.
     public init(read: @escaping @Sendable (String) -> Int = { UserDefaults.standard.integer(forKey: $0) },
-                write: @escaping @Sendable (String, Int) -> Void = { UserDefaults.standard.set($1, forKey: $0) }) {
+                write: @escaping @Sendable (String, Int) -> Void = { k, v in
+                    guard RealHomeGuard.allowsPreferences(k) else { return }
+                    UserDefaults.standard.set(v, forKey: k)
+                }) {
         self.read = read; self.write = write
     }
 

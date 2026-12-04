@@ -78,6 +78,8 @@ public final class DevSettings {
 
     /// The services for the current mode. Real mode returns nil: the app makes its usual live services.
     public func services() -> Services? {
+        // Dummy mode never writes this Mac's ~/Library: a write there is refused and logged (RealHomeGuard).
+        RealHomeGuard.mode = mode == .dummy ? .refuse : .off
         guard mode == .dummy else { return nil }
         let d = DummyDisk(DummyScenario.make(scenario), clock: DummyClock(timing))
         disk = d

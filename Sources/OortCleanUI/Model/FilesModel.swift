@@ -36,7 +36,10 @@ public struct ChosenFolderStore: Sendable {
                   let v = try? JSONDecoder().decode([ChosenFolder].self, from: d) else { return [] }
             return v
         },
-        save: { v in UserDefaults.standard.set(try? JSONEncoder().encode(v), forKey: defaultsKey) })
+        save: { v in
+            guard RealHomeGuard.allowsPreferences(defaultsKey) else { return }
+            UserDefaults.standard.set(try? JSONEncoder().encode(v), forKey: defaultsKey)
+        })
 
     /// In memory only, for tests and the renders.
     public static func memory(_ initial: [ChosenFolder] = []) -> ChosenFolderStore {
@@ -50,7 +53,10 @@ public struct ChosenFolderStore: Sendable {
 public struct FlagStore: Sendable {
     public var load: @Sendable (String) -> Bool
     public var save: @Sendable (String, Bool) -> Void
-    public static let preferences = FlagStore(load: { UserDefaults.standard.bool(forKey: $0) }, save: { UserDefaults.standard.set($1, forKey: $0) })
+    public static let preferences = FlagStore(load: { UserDefaults.standard.bool(forKey: $0) }, save: {
+        guard RealHomeGuard.allowsPreferences($0) else { return }
+        UserDefaults.standard.set($1, forKey: $0)
+    })
     public static func memory() -> FlagStore {
         final class Box: @unchecked Sendable { var v: [String: Bool] = [:]; let lock = NSLock() }
         let b = Box()
@@ -149,7 +155,13 @@ public final class FilesModel: CleanFlow {
     /// Bumped whenever `rows` or what a row shows changes, so the table reloads only then.
     public private(set) var rowsVersion = 0
     /// The selected files, as indexes into `index.files`. What "Remove" and "Keep in oort" act on.
-    public var selection: Set<Int32> = [] { didSet { if selection != oldValue { selectionChanged() } } }
+    public var selection: Set<Int32> = [] {
+        didSet {
+            // Never a kept file (SPEC section 3, rule 11), whatever selected it.
+            if selection.contains(where: { isKept(path(row: $0)) }) { selection = selection.filter { !isKept(path(row: $0)) } }
+            if selection != oldValue { selectionChanged() }
+        }
+    }
     /// What removing each selected file gives back, by path: its APFS private size.
     public private(set) var privateBytes: [String: Int64] = [:]
     /// When Spotlight last saw a file opened, for the files that look old by their last change.
@@ -158,6 +170,12 @@ public final class FilesModel: CleanFlow {
     /// A clean an agent proposed, while its review or its clean is shown (FilesModel+Proposal.swift).
     public internal(set) var proposal: ProposalShown?
     @ObservationIgnored public var onProposal: (@MainActor (String, ProposalStatus) -> Void)?
+    /// What each proposal's review would free, by proposal id, as the app's own check accepted it. The sidebar line
+    /// shows it; before the review was built it shows the count (ProposalsModel.swift).
+    public internal(set) var proposalBytes: [String: Int64] = [:]
+    /// The person's keep and skip entries as last read, each also resolved. Nil when the lists could not be read:
+    /// then no file can be selected.
+    @ObservationIgnored private var keptRoots: [String]? = []
     /// The offer of oort as the pane's state: the true size it was pressed for. Nil when not shown.
     public internal(set) var offer: Int64?
     public private(set) var held: [HeldClean] = []
@@ -189,14 +207,17 @@ public final class FilesModel: CleanFlow {
 
     /// The first visit to Files: the remembered folders and the saved read, at once. Nothing is read before the
     /// person opens the tab, and nothing outside the folders they chose.
-    public func appear() async {
-        guard !started else { return }
+    public func appear() async { _ = await appearReading() }
+
+    /// `appear`, and true when this call was the first visit, which reads the chosen folders afresh.
+    func appearReading() async -> Bool {
+        guard !started else { return false }
         started = true
         oortInstalled = services.oortInstalled()
         // Saved once more, so the copy `oortclean mcp` reads matches the choice (Services.live).
         services.chosenFolders.save(services.chosenFolders.load())
         let chosen = reopenChosen()
-        guard !chosen.isEmpty else { return }
+        guard !chosen.isEmpty else { return true }
         if let path = services.filesStorePath {
             let saved = await Task.detached(priority: .userInitiated) { FilesIndex.load(from: path) }.value
             if let saved, Set(saved.roots) == Set(chosen) {
@@ -206,6 +227,7 @@ public final class FilesModel: CleanFlow {
         }
         await loadHeld()
         await scan()
+        return true
     }
 
     /// Every folder the person chose. The removal engine's allowed roots are exactly these.
@@ -435,6 +457,9 @@ public final class FilesModel: CleanFlow {
     private func rebuildRows() {
         guard let idx = index else { rows = []; rowsBytes = 0; oldBytes = 0; rowsVersion += 1; return }
         var r = Array(idx.files.indices.map(Int32.init))
+        // A file under a keep entry is never offered (SPEC section 3, rule 11): not listed, not selectable.
+        readKeptRoots()
+        if let k = keptRoots, !k.isEmpty { r.removeAll { isKept(idx.path(file: Int($0))) } }
         let old = r.filter { isOld(Int($0)) }
         oldBytes = old.reduce(0) { $0 + idx.files[Int($1)].allocated }
         if show == .old { r = old }
@@ -469,8 +494,28 @@ public final class FilesModel: CleanFlow {
 
     public func path(row i: Int32) -> String { index?.path(file: Int(i)) ?? "" }
 
+    /// True for a file the person keeps, or for every file while the keep list cannot be read.
+    public func isKept(_ path: String) -> Bool {
+        guard let k = keptRoots else { return true }
+        return k.contains { isSameOrUnderPath(path, $0) }
+    }
+
+    private func readKeptRoots() {
+        guard let l = try? services.personalLists.load() else { keptRoots = nil; return }
+        keptRoots = (l.keep + l.skip).flatMap { e in [e] + (resolvedPathUI(e).map { $0 == e ? [] : [$0] } ?? []) }
+    }
+
+    /// The keep or skip list changed in Settings: what is listed and selectable follows at once, and a skip folder is
+    /// not read again.
+    public func listsChanged() async {
+        rebuildRows()
+        selection = selection.filter { !isKept(path(row: $0)) }
+        if let d = dupes, d.report != nil { dupes = keptAware(d) }
+        if !readPaths.isEmpty, started { await scan() }
+    }
+
     private func pick(_ id: MapID) {
-        guard step == .none, offer == nil, let i = mapFiles[id] else { return }
+        guard step == .none, offer == nil, let i = mapFiles[id], !isKept(path(row: i)) else { return }
         if selection.contains(i) { selection.remove(i) } else { selection.insert(i) }
     }
 
@@ -510,7 +555,9 @@ public final class FilesModel: CleanFlow {
     var cleanVerb: String { "Remove" }
 
     func reviewSentence(_ plan: CleanPlan) -> String {
-        if plan.items.contains(where: { $0.keeps != nil }) { return duplicatesReviewSentence(plan) }
+        // "One copy of each file stays" only when every item names the copy that stays: the engine refuses to move a
+        // copy whose kept copy is gone, changed or in the same plan, so then it is true.
+        if !plan.items.isEmpty && plan.items.allSatisfy({ $0.keeps != nil }) { return duplicatesReviewSentence(plan) }
         return "These are your own files. \(Format.count(plan.items.count, "file moves", "files move")) to Recently removed and \(plan.items.count == 1 ? "is" : "are") kept 7 days, so you can put \(plan.items.count == 1 ? "it" : "them") back, unless you free the space. Nothing else is touched."
     }
 
@@ -539,6 +586,7 @@ public final class FilesModel: CleanFlow {
     public func confirmClean() async {
         guard case .confirming(let plan) = step else { return }
         step = .cleaning
+        proposalCleanStarted(plan)
         let make = services.filesEngine, roots = readPaths
         let result = await Task.detached(priority: .userInitiated) { () -> Result<RemovalReport, Error> in
             Result {
@@ -546,6 +594,7 @@ public final class FilesModel: CleanFlow {
                 return e.run(plan, mode: .remove)
             }
         }.value
+        proposalCleanEnded(plan, report: try? result.get())
         switch result {
         case .failure(let e): step = .failed("Nothing was removed. \(e)")
         case .success(let rep):
@@ -644,6 +693,12 @@ public final class FilesModel: CleanFlow {
     public func openOort() {
         services.openURL(services.oortAppURL() ?? OortOffer.website)
     }
+}
+
+func resolvedPathUI(_ p: String) -> String? {
+    guard let r = realpath(p, nil) else { return nil }
+    defer { free(r) }
+    return String(cString: r)
 }
 
 func isSameOrUnderPath(_ p: String, _ root: String) -> Bool { p == root || p.hasPrefix(root == "/" ? "/" : root + "/") }

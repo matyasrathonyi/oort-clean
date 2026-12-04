@@ -154,7 +154,10 @@ public struct PersonalListsStore: Sendable {
         }
         return PersonalListsStore(
             load: { try decodeStored(try defaults().object(forKey: defaultsKey)) },
-            save: { lists in try defaults().set(lists.encoded(), forKey: defaultsKey) })
+            save: { lists in
+                try RealHomeGuard.check(RealHomeGuard.realHome + "/Library/Preferences")
+                try defaults().set(lists.encoded(), forKey: defaultsKey)
+            })
     }
 
     /// The value stored under the key: none means empty lists, anything but data throws.

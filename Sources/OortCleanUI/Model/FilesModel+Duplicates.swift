@@ -51,7 +51,27 @@ extension FilesModel {
         let find = services.findDuplicates
         let r = await Task.detached(priority: .userInitiated) { find(idx, cancel) }.value
         guard dupesCancel === cancel, !r.cancelled else { return }
-        dupes = DupesState(report: r)
+        dupes = keptAware(DupesState(report: r))
+    }
+
+    /// Copies under a keep entry are never offered (SPEC section 3, rule 11). A group that holds one keeps it: it
+    /// becomes the copy that stays, and further kept copies are not shown. A group left with one copy is not shown.
+    func keptAware(_ d: DupesState) -> DupesState {
+        guard var r = d.report else { return d }
+        var keeper = d.keeper
+        r.groups = r.groups.compactMap { g in
+            var g = g
+            let kept = g.copies.filter { isKept($0.path) }
+            guard let stays = kept.first else { return g }
+            g.copies.removeAll { isKept($0.path) && $0.path != stays.path }
+            guard g.copies.count > 1 else { return nil }
+            keeper[g.id] = stays.path
+            return g
+        }
+        var out = DupesState(report: r)
+        out.keeper.merge(keeper.filter { k, _ in r.groups.contains { $0.id == k } }) { _, new in new }
+        out.ticked = d.ticked.filter { p in !isKept(p) && r.groups.contains { g in g.copies.contains { $0.path == p } && out.keeps(g) != p } }
+        return out
     }
 
     /// Back to the page. A comparison still running stops.
@@ -64,14 +84,15 @@ extension FilesModel {
     /// Ticks or unticks a copy. The copy a group keeps cannot be ticked.
     public func toggleDuplicate(_ path: String) {
         guard var d = dupes, let r = d.report, let g = r.groups.first(where: { $0.copies.contains { $0.path == path } }),
-              d.keeps(g) != path else { return }
+              d.keeps(g) != path, !isKept(path) else { return }
         if d.ticked.contains(path) { d.ticked.remove(path) } else { d.ticked.insert(path) }
         dupes = d
     }
 
     /// Makes another copy the one its group keeps. It is unticked, and the copy kept before is not ticked.
     public func keepInstead(_ path: String) {
-        guard var d = dupes, let r = d.report, let g = r.groups.first(where: { $0.copies.contains { $0.path == path } }) else { return }
+        guard var d = dupes, let r = d.report, let g = r.groups.first(where: { $0.copies.contains { $0.path == path } }),
+              !isKept(d.keeps(g)) else { return }
         d.keeper[g.id] = path
         d.ticked.remove(path)
         dupes = d

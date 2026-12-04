@@ -128,7 +128,7 @@ public struct SnapshotList: Codable, Sendable, Equatable {
     public static func read(mountPoint: String, runner: CommandRunner, home: String) -> SnapshotList {
         do {
             let r = try runner.run(executable: "/usr/bin/tmutil", arguments: ["listlocalsnapshots", mountPoint],
-                                   environment: pinnedEnvironment(home: home))
+                                   environment: pinnedEnvironment(home: home), timeout: 30)
             guard r.status == 0 else {
                 return SnapshotList(readable: false, names: [], note: "tmutil exited with status \(r.status)")
             }

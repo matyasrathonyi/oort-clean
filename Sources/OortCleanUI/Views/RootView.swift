@@ -109,6 +109,18 @@ public final class AppModel {
         _ = await (a, b, c)
     }
 
+    /// The keep or skip list changed in Settings (SPEC section 3, rule 11). Files hides what is kept at once; a new
+    /// skip folder is no longer read by the Overview's live session, which starts again with the new list; Junk reads
+    /// again when it shows its list. The Apps tab follows at its next read; its engine refuses kept items anyway.
+    public func personalListsChanged(skipChanged: Bool) async {
+        if skipChanged {
+            let overview = overview
+            Task { await overview.start(forceFullScan: true) }
+        }
+        await files.listsChanged()
+        if junk.phase == .ready && junk.step == .none { await junk.scan() }
+    }
+
     /// The app may see more than before: the Map and Junk read again.
     public func readAgain() async {
         let overview = overview

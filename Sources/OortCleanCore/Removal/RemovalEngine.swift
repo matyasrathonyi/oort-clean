@@ -137,6 +137,8 @@ public struct Receipt: Codable, Sendable, Equatable {
     public var keepUntil: Date
     public var entries: [ReceiptEntry]
     public var freed: Bool
+    /// The agent's proposal the clean's plan was built from, when it was.
+    public var proposalId: String? = nil
 }
 
 /// Moves the items of a plan into a holding folder, puts them back, and frees the space. Every safety rule of
@@ -438,19 +440,76 @@ public final class RemovalEngine: @unchecked Sendable {
         return f
     }
 
+    /// A held copy from an agent's proposal: where it is held now, and what it was.
+    struct HeldCopy { var path: String; var identity: ItemIdentity }
+
+    /// The items still held from cleans of agents' proposals: not freed, not put back. An agent's later proposal may
+    /// not take the other copy of one of them unless it names a copy that stays.
+    func heldFromProposals() -> [HeldCopy] {
+        var out: [HeldCopy] = []
+        for f in cleanFolders() {
+            guard let r = try? receipt(cleanFolder: f), r.proposalId != nil, !r.freed else { continue }
+            for e in r.entries where !e.putBack {
+                out.append(HeldCopy(path: f + "/" + Receipt.itemsFolder + "/" + e.heldName, identity: e.identity))
+            }
+        }
+        return out
+    }
+
+    /// The last-copy rule for a plan built from an agent's proposal (SPEC section 5): a file without a named copy
+    /// that stays is refused when a file with the same contents is in the same plan, or is held from an earlier
+    /// proposal's clean. Where the contents cannot be compared, it is refused too.
+    func agentCopyCheck(_ item: PlanItem, plan: CleanPlan, held: [HeldCopy]) -> Finding? {
+        guard env.scope == .chosenFolders, item.keeps == nil else { return nil }
+        let refuse = Finding("agentLastCopy", "An agent proposed this file and an identical copy of it without naming a copy that stays, so it stays.")
+        let others = plan.items.filter { $0.path != item.path && $0.identity.size == item.identity.size }.map { HeldCopy(path: $0.path, identity: $0.identity) }
+            + held.filter { $0.identity.size == item.identity.size }
+        for o in others where !(o.identity.device == item.identity.device && o.identity.inode == item.identity.inode) {
+            if DuplicateFinder.compareContents(item.path, item.identity, o.path, o.identity) != false { return refuse }
+        }
+        return nil
+    }
+
     // MARK: clean
 
-    /// Runs a plan. Dry run unless `mode` says otherwise.
+    /// Runs a plan. Dry run unless `mode` says otherwise. One removal at a time: while another clean, put-back or free
+    /// runs on this holding folder, in this process or another, nothing moves and every item says so.
     public func run(_ plan: CleanPlan, mode: RemovalMode = .dryRun) -> RemovalReport {
+        if mode == .dryRun { return runPlan(plan, mode: mode) }
+        if let r = exclusively({ runPlan(plan, mode: mode) }) { return r }
+        var report = RemovalReport(mode: mode, planId: plan.id, items: [], commands: [], holdingFolder: nil,
+                                   receiptPath: nil, availableBefore: nil, availableAfter: nil)
+        report.items = plan.items.map { ItemOutcome(ruleId: $0.ruleId, path: $0.path, status: .skipped, reasons: [Self.busy], allocated: $0.allocated) }
+        report.commands = plan.commands.map { CommandOutcome(ruleId: $0.ruleId, executable: $0.executable, arguments: $0.arguments,
+                                                             status: .skipped, reasons: [Self.busy], exitStatus: nil) }
+        return report
+    }
+
+    static let busy = Finding("anotherRemovalRuns", "Another clean, put-back or free runs now, so nothing was changed.")
+
+    /// Runs `body` while holding the removal lock: an exclusive `flock` on the holding folder, which every engine of
+    /// every oort clean process on this Mac shares. Nil, without running `body`, when another holds it.
+    public func exclusively<T>(_ body: () -> T) -> T? {
+        let fd = open(holding, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard fd >= 0 else { return nil }
+        defer { close(fd) }
+        guard flock(fd, LOCK_EX | LOCK_NB) == 0 else { return nil }
+        defer { flock(fd, LOCK_UN) }
+        return body()
+    }
+
+    func runPlan(_ plan: CleanPlan, mode: RemovalMode) -> RemovalReport {
         var report = RemovalReport(mode: mode, planId: plan.id, items: [], commands: [], holdingFolder: nil,
                                    receiptPath: nil, availableBefore: availableBytes(holding), availableAfter: nil)
         var receipt: Receipt? = nil
         var cleanDir: String? = nil
         let planPaths = Set(plan.items.flatMap { [$0.path, resolvedPath($0.path) ?? $0.path] })
         let lists = Result { try env.personal.load() }
+        let agentHeld = plan.proposalId != nil && env.scope == .chosenFolders ? heldFromProposals() : []
         for item in plan.items {
             var (checked, why) = check(item)
             if let k = item.keeps, let f = keptCopyCheck(item, keeps: k, planPaths: planPaths) { why.append(f) }
+            if plan.proposalId != nil, let f = agentCopyCheck(item, plan: plan, held: agentHeld) { why.append(f) }
             if let f = keptCheck(item.path, canonical: checked?.canonical, lists: lists) { why.append(f) }
             guard let c = checked, why.isEmpty else {
                 report.items.append(ItemOutcome(ruleId: item.ruleId, path: item.path, status: .skipped, reasons: why, allocated: item.allocated))
@@ -462,7 +521,7 @@ public final class RemovalEngine: @unchecked Sendable {
             }
             if cleanDir == nil {
                 do {
-                    let (dir, r) = try makeCleanFolder(planId: plan.id)
+                    let (dir, r) = try makeCleanFolder(planId: plan.id, proposalId: plan.proposalId)
                     cleanDir = dir; receipt = r
                     report.holdingFolder = dir
                     report.receiptPath = dir + "/" + Receipt.fileName
@@ -502,16 +561,17 @@ public final class RemovalEngine: @unchecked Sendable {
         return report
     }
 
-    func makeCleanFolder(planId: String) throws -> (String, Receipt) {
+    func makeCleanFolder(planId: String, proposalId: String?) throws -> (String, Receipt) {
         let stamp = ISO8601DateFormatter.string(from: Date(), timeZone: TimeZone(identifier: "UTC")!,
                                                 formatOptions: [.withYear, .withMonth, .withDay, .withTime])
         let id = stamp + "-" + UUID().uuidString.prefix(8).lowercased()
         let dir = holding + "/" + id
+        try RealHomeGuard.check(dir)
         guard mkdir(dir, 0o700) == 0 else { throw PosixError("mkdir holding folder", errno) }
         guard mkdir(dir + "/" + Receipt.itemsFolder, 0o700) == 0 else { throw PosixError("mkdir items folder", errno) }
         let now = Date()
         let r = Receipt(schemaVersion: 1, cleanId: id, planId: planId, createdAt: now,
-                        keepUntil: now.addingTimeInterval(7 * 86_400), entries: [], freed: false)
+                        keepUntil: now.addingTimeInterval(7 * 86_400), entries: [], freed: false, proposalId: proposalId)
         try writeReceipt(r, in: dir)
         return (dir, r)
     }
@@ -601,6 +661,11 @@ public final class RemovalEngine: @unchecked Sendable {
             return out
         }
         if mode == .dryRun { out.status = .wouldRun; return out }
+        // Never a developer tools shim without the tools: it would raise macOS's install dialog.
+        guard DeveloperTools.mayStart(cmd.executable, runner: env.runner) else {
+            out.reasons = [Finding("toolMissing", "The developer tools are not installed.", data: [cmd.executable])]
+            return out
+        }
         let dir = (cmd.executable as NSString).deletingLastPathComponent
         do {
             let res = try env.runner.run(executable: cmd.executable, arguments: cmd.arguments,
@@ -643,6 +708,16 @@ public final class RemovalEngine: @unchecked Sendable {
     /// Puts held items back where they were. Never overwrites: an item whose place is taken stays held.
     /// With `only`, just the entries with those held names.
     public func putBack(cleanFolder: String, only: Set<String>? = nil, mode: RemovalMode = .dryRun) -> RemovalReport {
+        if mode == .dryRun { return putBackHeld(cleanFolder: cleanFolder, only: only, mode: mode) }
+        return exclusively { putBackHeld(cleanFolder: cleanFolder, only: only, mode: mode) } ?? busyReport(cleanFolder, mode)
+    }
+
+    func busyReport(_ cleanFolder: String, _ mode: RemovalMode) -> RemovalReport {
+        RemovalReport(mode: mode, planId: "", items: [ItemOutcome(ruleId: "", path: cleanFolder, status: .skipped, reasons: [Self.busy], allocated: 0)],
+                      commands: [], holdingFolder: cleanFolder, receiptPath: nil, availableBefore: nil, availableAfter: nil)
+    }
+
+    func putBackHeld(cleanFolder: String, only: Set<String>?, mode: RemovalMode) -> RemovalReport {
         var report = RemovalReport(mode: mode, planId: "", items: [], commands: [], holdingFolder: cleanFolder,
                                    receiptPath: nil, availableBefore: nil, availableAfter: nil)
         guard let dir = try? ownCleanFolder(cleanFolder), var r = try? receipt(cleanFolder: dir) else {
@@ -718,7 +793,14 @@ public final class RemovalEngine: @unchecked Sendable {
     }
 
     /// Deletes the held items of one clean for good. Never follows a symlink and never crosses a mount point.
+    /// Items on the person's keep list (or holding an entry) are never freed: they stay held, are reported as
+    /// skipped with `keptByYou`, and can be put back. If the lists cannot be read, nothing is freed.
     public func freeNow(cleanFolder: String, mode: RemovalMode = .dryRun) -> RemovalReport {
+        if mode == .dryRun { return freeHeld(cleanFolder: cleanFolder, mode: mode) }
+        return exclusively { freeHeld(cleanFolder: cleanFolder, mode: mode) } ?? busyReport(cleanFolder, mode)
+    }
+
+    func freeHeld(cleanFolder: String, mode: RemovalMode) -> RemovalReport {
         var report = RemovalReport(mode: mode, planId: "", items: [], commands: [], holdingFolder: cleanFolder,
                                    receiptPath: nil, availableBefore: availableBytes(holding), availableAfter: nil)
         guard let dir = try? ownCleanFolder(cleanFolder), var r = try? receipt(cleanFolder: dir) else {
@@ -741,7 +823,19 @@ public final class RemovalEngine: @unchecked Sendable {
             report.items.append(ItemOutcome(ruleId: "", path: heldDir, status: .failed, reasons: [Finding("heldMissing", "No items folder.")], allocated: 0))
             return report
         }
+        let lists = Result { try env.personal.load() }
+        if case .failure(let err) = lists {
+            report.items.append(ItemOutcome(ruleId: "", path: heldDir, status: .skipped,
+                                            reasons: [Finding("personalListsUnreadable", "\(err)")], allocated: 0))
+            return report
+        }
         for e in r.entries where !e.putBack && present.contains(e.heldName) {
+            if let f = keptCheck(e.originalPath, canonical: nil, lists: lists) {
+                report.items.append(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .skipped,
+                                                reasons: [Finding("keptByYou", "On your keep list, so it stays held and can be put back. It is not freed.",
+                                                                  data: f.data)], allocated: e.allocated))
+                continue
+            }
             if mode == .dryRun {
                 report.items.append(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .wouldFree, reasons: [], allocated: e.allocated))
                 continue

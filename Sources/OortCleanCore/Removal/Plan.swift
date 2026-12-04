@@ -64,12 +64,16 @@ public struct CleanPlan: Codable, Sendable, Equatable {
     public var home: String
     public var items: [PlanItem]
     public var commands: [PlanCommand]
+    /// The agent's proposal this plan was built from, when it was (SPEC section 5). The engine holds such a plan to
+    /// a stricter rule: a file with an identical copy in the plan, or held from an earlier proposal's clean, goes
+    /// only when it names a copy that stays. The receipt records it.
+    public var proposalId: String?
 
     public init(id: String = UUID().uuidString, createdAt: Date = Date(), rulesVersion: String, denyListVersion: String,
-                home: String, items: [PlanItem], commands: [PlanCommand]) {
+                home: String, items: [PlanItem], commands: [PlanCommand], proposalId: String? = nil) {
         self.schemaVersion = Self.schemaVersion; self.id = id; self.createdAt = createdAt
         self.rulesVersion = rulesVersion; self.denyListVersion = denyListVersion; self.home = home
-        self.items = items; self.commands = commands
+        self.items = items; self.commands = commands; self.proposalId = proposalId
     }
 
     public var allocated: Int64 { items.reduce(0) { $0 + $1.allocated } }

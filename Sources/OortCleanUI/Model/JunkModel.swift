@@ -135,6 +135,8 @@ public final class JunkModel {
     public internal(set) var freeingBytes: Int64 = 0
     /// Clean folders freed at launch because their 7 days were over.
     public private(set) var freedAtLaunch: [String] = []
+    /// Held items past their 7 days that were not freed at launch because they are on the keep list.
+    public private(set) var keptAtLaunch = 0
 
     let services: Services
     public var home: String { services.home }
@@ -337,6 +339,7 @@ public final class JunkModel {
     public func confirmClean() async {
         guard case .confirming(let plan) = step else { return }
         step = .cleaning
+        proposalCleanStarted(plan)
         let make = services.engine
         let result = await Task.detached(priority: .userInitiated) { () -> Result<RemovalReport, Error> in
             Result {
@@ -344,6 +347,7 @@ public final class JunkModel {
                 return e.run(plan, mode: .remove)
             }
         }.value
+        proposalCleanEnded(plan, report: try? result.get())
         switch result {
         case .failure(let e):
             step = .failed("Nothing was removed. \(e)")
@@ -459,17 +463,20 @@ public final class JunkModel {
     /// At launch: frees the cleans whose receipt says their 7 days are over. Nothing else.
     public func freeExpired() async {
         let make = services.engine, now = services.now()
-        let freed = await Task.detached { () -> [String] in
-            guard let e = try? make(false) else { return [] }
+        let (freed, kept) = await Task.detached { () -> ([String], Int) in
+            guard let e = try? make(false) else { return ([], 0) }
             var out: [String] = []
+            var kept = 0
             for f in e.cleanFolders() {
                 guard let r = try? e.receipt(cleanFolder: f), !r.freed, r.keepUntil <= now else { continue }
                 let rep = e.freeNow(cleanFolder: f, mode: .remove)
                 if rep.items.contains(where: { $0.status == .freed }) { out.append(f) }
+                kept += rep.items.filter { $0.reasons.contains { $0.code == "keptByYou" } }.count
             }
-            return out
+            return (out, kept)
         }.value
         freedAtLaunch = freed
+        keptAtLaunch = kept
         await loadHeld()
     }
 }
