@@ -46,7 +46,7 @@ public struct Overview: Codable, Sendable {
     public var remainder: Int64
     public var remainderLabel: String
     /// True when the scan named more than the volume reports used. Large files that may share blocks are counted
-    /// by their private size, with the shared part once (see `Collector.countShared`), but small partial copies
+    /// by their private size, with the shared part once (see `ScanState.countShared`), but small partial copies
     /// are counted in full and files change during a scan. The remainder is then zero and the label says why.
     public var namedExceedsUsed: Bool
     public var bands: [OverviewBand]
@@ -73,20 +73,20 @@ public enum OverviewBuilder {
         let named = scan.totals.allocated
         let remainder = max(0, used - named)
         let index = scan.index
-        let children = index?.childLists() ?? []
+        let children = index?.childTable() ?? ChildTable(parent: [])
         let root = scan.root
         // The home folder as seen from the scan root. On a data volume mounted elsewhere the home path is joined.
         let homeInScan: String = isSameOrUnder(home, root) ? home : (root == "/" ? home : root + home)
 
         func size(_ path: String) -> (Int64?, Bool) {
-            guard let idx = index, let id = idx.id(of: path, children: children) else { return (nil, false) }
+            guard let idx = index, let id = idx.id(of: path, table: children) else { return (nil, false) }
             if idx.wasNotRead(id) { return (nil, idx.isRefused(id)) }
             return (idx.totalAllocated[id], subtreeHasRefusal(idx, id, children))
         }
 
         var namedParts: [OverviewPart] = []
         if let idx = index {
-            let homeId = idx.id(of: homeInScan, children: children)
+            let homeId = idx.id(of: homeInScan, table: children)
             for c in children.isEmpty ? [] : children[0] {
                 let id = Int(c)
                 let p = idx.path(id)
@@ -106,7 +106,7 @@ public enum OverviewBuilder {
                     }
                     cur = parent
                 }
-                let libId = idx.id(of: homeInScan + "/Library", children: children)
+                let libId = idx.id(of: homeInScan + "/Library", table: children)
                 for c in children[h] where !idx.wasNotRead(Int(c)) && Int(c) != libId {
                     let p = idx.path(Int(c))
                     namedParts.append(OverviewPart(path: p, bytes: idx.totalAllocated[Int(c)], dealtWith: dealtWith(p, root: root, home: homeInScan),
@@ -173,7 +173,7 @@ public enum OverviewBuilder {
                         storageSettingsNote: "Storage settings computes System Data privately as what is left over. These numbers will not match it, and oort clean does not claim they do.")
     }
 
-    static func subtreeHasRefusal(_ idx: FolderIndex, _ id: Int, _ children: [[Int32]]) -> Bool {
+    static func subtreeHasRefusal(_ idx: FolderIndex, _ id: Int, _ children: ChildTable) -> Bool {
         var stack = [id]
         while let i = stack.popLast() {
             if idx.isRefused(i) { return true }

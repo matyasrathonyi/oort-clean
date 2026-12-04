@@ -31,6 +31,12 @@ public struct ScanOptions: Sendable {
     /// How many refused folder paths to return. The count is always complete.
     public var maxRefusedPaths: Int = 500
     public var hooks = ScanHooks()
+    /// Called on a worker thread at most every `progressInterval` seconds with the sizes found so far. Keep it
+    /// short: hop to the main actor with the value and return.
+    public var onProgress: (@Sendable (ScanProgress) -> Void)?
+    public var progressInterval: Double = 0.1
+    /// Folders whose subfolders each progress report names with their running size, as absolute paths.
+    public var watch: [String] = []
     public init() {}
 }
 
@@ -76,6 +82,30 @@ public struct ScanTotals: Codable, Sendable, Equatable {
     public var entries: Int { files + folders + symlinks + other }
 }
 
+/// Sizes found so far in a running scan. Hard links and clones are added only at the end, so these grow to the
+/// final figures and never pass them by more than files changing during the scan.
+public struct ScanProgress: Sendable {
+    public struct Child: Sendable, Equatable {
+        public var name: String
+        public var allocated: Int64
+        public var files: Int
+        public var notRead: Bool
+    }
+    public struct Folder: Sendable {
+        /// Index into `ScanOptions.watch`.
+        public var watchIndex: Int
+        public var allocated: Int64
+        /// The subfolders found so far, in the order found.
+        public var children: [Child]
+    }
+    public var seconds: Double
+    public var entries: Int
+    public var foldersRead: Int
+    public var allocatedSoFar: Int64
+    public var watched: [Folder]
+    public var finished: Bool
+}
+
 public struct ScanResult: Sendable {
     public var root: String
     public var totals: ScanTotals
@@ -83,6 +113,9 @@ public struct ScanResult: Sendable {
     public var index: FolderIndex?
     public var cancelled: Bool
     public var seconds: Double
+    /// The per-folder state, for a later `Scanner.update` and for `IndexStore`. Nil when the index was not kept
+    /// or the scan was cancelled.
+    public var state: ScanState?
 }
 
 /// Walks a tree with getattrlistbulk(2) on a small pool of threads. Read-only. Never crosses a mount point,
@@ -91,63 +124,194 @@ public struct Scanner: Sendable {
     public var options: ScanOptions
     public init(options: ScanOptions = ScanOptions()) { self.options = options }
 
-    public func scan(_ root: String, cancellation: ScanCancellation = ScanCancellation()) -> ScanResult {
+    /// `prior` is an earlier state of the same root; the private sizes of its large files are kept when the
+    /// files did not change.
+    public func scan(_ root: String, prior: ScanState? = nil, cancellation: ScanCancellation = ScanCancellation()) -> ScanResult {
         let t0 = monotonicSeconds()
+        let eventId = currentEventId()
+        let started = Date().timeIntervalSince1970
         var totals = ScanTotals()
         if options.privateSizes { totals.privateBytes = 0 }
         guard let st = lstatItem(root) else {
             totals.errors += 1
             if errno == EACCES || errno == EPERM { totals.refused += 1; totals.errors -= 1 }
             return ScanResult(root: root, totals: totals, refusedPaths: [], index: nil, cancelled: false,
-                              seconds: monotonicSeconds() - t0)
+                              seconds: monotonicSeconds() - t0, state: nil)
         }
         if st.st_mode & S_IFMT != S_IFDIR {
             countRootFile(root, st, &totals)
             return ScanResult(root: root, totals: totals, refusedPaths: [], index: nil, cancelled: false,
-                              seconds: monotonicSeconds() - t0)
+                              seconds: monotonicSeconds() - t0, state: nil)
         }
-        totals.folders = 1
-        let queue = WalkQueue(rootName: root)
+        var state = ScanState(root: root, device: st.st_dev, options: options)
+        state.eventId = eventId
+        state.scannedAt = started
+        state.historyId = FileEvents.historyId(device: st.st_dev)
         if st.st_flags & sfDataless != 0 || options.hooks.isCloudOnly?(root) == true {
-            totals.cloudOnlyFoldersSkipped = 1
-            queue.markRoot(FolderFlags.cloudOnly)
-            return ScanResult(root: root, totals: totals, refusedPaths: [], index: options.keepIndex ? queue.makeIndex(perDir: [], links: [:], clones: [:]) : nil,
-                              cancelled: false, seconds: monotonicSeconds() - t0)
+            state.flags[0] |= FolderFlags.cloudOnly
+            return finish(state, cancelled: false, t0: t0)
         }
-        queue.pushRoot(path: root, dev: st.st_dev)
+        let trie = PathTrie(root: root, avoid: options.avoid, watch: options.watch)
+        let table = FolderTable(state: state, trie: trie, watchCount: options.watch.count, progress: options.onProgress,
+                                interval: options.progressInterval)
+        if let prior, prior.root == root { table.priorLarge = Self.largeCache(prior) }
+        table.push(QueueItem(id: 0, path: root, dev: st.st_dev, trie: 0, oneLevel: false))
+        run(table, cancellation)
+        let last = table.finalSnapshot()
+        var s = table.takeState()
+        if let prior, prior.root == root { refreshLarge(&s, before: Self.largeKeys(prior)) }
+        if let last { options.onProgress?(last) }
+        return finish(s, cancelled: cancellation.isCancelled, t0: t0)
+    }
 
-        let threads = max(1, options.threads)
-        let collector = Collector()
-        // The folders to avoid, by the folder that holds them, so a worker looks up one entry per folder it reads.
-        var avoidByParent: [String: Set<[UInt8]>] = [:]
-        for a in options.avoid {
-            let parent = (a as NSString).deletingLastPathComponent
-            avoidByParent[parent, default: []].insert(Array((a as NSString).lastPathComponent.utf8))
+    /// Brings a state up to date after changes: each folder in `changed` is read again one level deep (its new
+    /// subfolders are walked in full, the gone ones dropped), and each folder in `recursive` is walked again in
+    /// full. A path not in the state is read through its nearest known parent. The result equals a full scan
+    /// when the lists name every folder that changed.
+    /// `old` is taken over, not copied: pass a value nothing else holds (for example `saved.take()!`) and the
+    /// update needs no second copy of the state in memory.
+    public func update(_ old: consuming ScanState, changed: [String], recursive: [String] = [],
+                       cancellation: ScanCancellation = ScanCancellation()) -> ScanResult {
+        let t0 = monotonicSeconds()
+        let priorCache = Self.largeCache(old), priorKeys = Self.largeKeys(old)
+        var state = consume old
+        state.eventId = currentEventId()
+        state.scannedAt = Date().timeIntervalSince1970
+        let kids = state.childLists()
+        var oneLevel = Set<Int32>(), full = Set<Int32>()
+        // The nearest folder in the state that the scan entered. A change inside a folder the scan did not enter
+        // (avoided, mount point, cloud-only, firmlink) is ignored: such a folder is never read here.
+        func nearest(_ p: String) -> Int32? {
+            var cur = p
+            while true {
+                if let id = state.id(of: cur, children: kids) {
+                    var i = id
+                    while i >= 0 { if state.flags[i] & FolderFlags.notEntered != 0 { return nil }; i = Int(state.parent[i]) }
+                    return Int32(id)
+                }
+                if cur == state.root || !isSameOrUnder(cur, state.root) { return nil }
+                cur = (cur as NSString).deletingLastPathComponent
+            }
         }
-        let avoidMap = avoidByParent
+        for p in recursive { if let id = nearest(p) { full.insert(id) } }
+        for p in changed { if let id = nearest(p) { oneLevel.insert(id) } }
+        // A folder walked in full makes the reads below it pointless.
+        func underFull(_ id: Int32) -> Bool {
+            var i = Int(state.parent[Int(id)])
+            while i >= 0 { if full.contains(Int32(i)) { return true }; i = Int(state.parent[i]) }
+            return false
+        }
+        full = full.filter { !underFull($0) }
+        oneLevel = oneLevel.filter { !full.contains($0) && !underFull($0) }
+        let fullPaths = full.map { state.path(Int($0)) }, onePaths = oneLevel.map { state.path(Int($0)) }
+        // A folder walked in full keeps its id; what was under it goes.
+        for id in full {
+            for c in kids[Int(id)] { state.flags[Int(c)] |= FolderFlags.removed; state.removedCount += 1 }
+        }
+        state.clearOwn(full.union(oneLevel))
+        state.compact()
+        // Sizes kept from before count as old, so `refreshLarge` reads them again if anything changed.
+        for i in state.shared.indices where state.shared[i].kind == .large { state.shared[i].fresh = false }
+        // Ids changed: find the folders again.
+        let fresh = state.childLists()
+        let fullIds = fullPaths.compactMap { state.id(of: $0, children: fresh).map(Int32.init) }
+        let oneIds = onePaths.compactMap { state.id(of: $0, children: fresh).map(Int32.init) }
+
+        let trie = PathTrie(root: state.root, avoid: options.avoid, watch: options.watch)
+        var existing: [Int32: [[UInt8]: Int32]] = [:]
+        for id in oneIds {
+            var m: [[UInt8]: Int32] = [:]
+            for c in fresh[Int(id)] { m[state.nameBytes(Int(c))] = c }
+            existing[id] = m
+        }
+        let items = fullIds.map { QueueItem(id: $0, path: state.path(Int($0)), dev: state.device, trie: trieNode(trie, state, Int($0)), oneLevel: false) }
+            + oneIds.map { QueueItem(id: $0, path: state.path(Int($0)), dev: state.device, trie: trieNode(trie, state, Int($0)), oneLevel: true) }
+        // The table takes the state over; nothing else holds it, so it is changed in place.
+        var handed = ScanState(root: state.root, device: state.device, options: ScanOptions())
+        swap(&handed, &state)
+        let table = FolderTable(state: consume handed, trie: trie, watchCount: options.watch.count, progress: options.onProgress,
+                                interval: options.progressInterval)
+        table.existingChildren = existing
+        table.priorLarge = priorCache
+        for item in items { table.push(item) }
+        run(table, cancellation)
+        var s = table.takeState()
+        s.compact()
+        refreshLarge(&s, before: priorKeys)
+        return finish(s, cancelled: cancellation.isCancelled, t0: t0)
+    }
+
+    static func largeCache(_ s: ScanState) -> [UInt64: (mtime: Int64, allocated: Int64, privateBytes: Int64)] {
+        var out: [UInt64: (mtime: Int64, allocated: Int64, privateBytes: Int64)] = [:]
+        for e in s.shared where e.kind == .large && e.mtime >= 0 { out[e.fileId] = (e.mtime, e.allocated, e.privateBytes) }
+        return out
+    }
+
+    struct LargeKey: Hashable { var id: UInt64; var mtime: Int64; var allocated: Int64 }
+
+    static func largeKeys(_ s: ScanState) -> Set<LargeKey> {
+        Set(s.shared.filter { $0.kind == .large }.map { LargeKey(id: $0.fileId, mtime: $0.mtime, allocated: $0.allocated) })
+    }
+
+    /// A large file's private size depends on the files it shares blocks with, which APFS does not name. When
+    /// any large file appeared, went or changed since the earlier scan (`before`), the kept sizes are read again.
+    private func refreshLarge(_ s: inout ScanState, before: Set<LargeKey>) {
+        guard !options.privateSizes else { return }
+        let now = Self.largeKeys(s)
+        if before == now { return }
+        let stale = s.shared.indices.filter { s.shared[$0].kind == .large && !s.shared[$0].fresh }
+        if stale.isEmpty { return }
+        let paths = stale.map { s.path(Int(s.shared[$0].dir)) + "/" + String(decoding: s.shared[$0].name, as: UTF8.self) }
+        final class Out: @unchecked Sendable { var v: [Int64?] = [] }
+        let out = Out(); out.v = [Int64?](repeating: nil, count: paths.count)
+        let lock = NSLock()
+        DispatchQueue.concurrentPerform(iterations: paths.count) { i in
+            let v = PrivateSize.read(paths[i])
+            lock.lock(); out.v[i] = v; lock.unlock()
+        }
+        for (k, i) in stale.enumerated() {
+            s.shared[i].privateBytes = out.v[k] ?? s.shared[i].allocated
+            s.shared[i].fresh = true
+        }
+    }
+
+    private func trieNode(_ trie: PathTrie, _ state: ScanState, _ id: Int) -> Int32 {
+        var chain: [Int] = []
+        var i = id
+        while i > 0 { chain.append(i); i = Int(state.parent[i]) }
+        var node: Int32 = 0
+        for c in chain.reversed() { node = trie.child(node, state.nameBytes(c)); if node < 0 { return -1 } }
+        return node
+    }
+
+    private func run(_ table: FolderTable, _ cancellation: ScanCancellation) {
+        let threads = max(1, options.threads)
         let group = DispatchGroup()
         let opts = options
         for _ in 0..<threads {
             group.enter()
             let th = Thread {
-                let w = Worker(options: opts, queue: queue, avoid: avoidMap)
-                while let item = queue.pop() {
-                    if cancellation.isCancelled { queue.cancelAll(); queue.finished(); break }
+                let w = Worker(options: opts, table: table)
+                while let item = table.pop() {
+                    if cancellation.isCancelled { table.cancelAll(); table.drop(); break }
                     w.scan(item)
-                    queue.finished()
                 }
-                collector.add(w)
                 group.leave()
             }
             th.stackSize = 1 << 20
+            // Measured: at utility QoS the walk took 1.9 times as long (docs/PERFORMANCE.md).
+            th.qualityOfService = .userInitiated
             th.start()
         }
         group.wait()
+    }
 
-        let merged = collector.merge(into: &totals, maxRefused: options.maxRefusedPaths)
-        let index = options.keepIndex ? queue.makeIndex(perDir: merged.perDir + merged.shared, links: merged.links, clones: merged.clones) : nil
-        return ScanResult(root: root, totals: totals, refusedPaths: merged.refusedPaths, index: index,
-                          cancelled: cancellation.isCancelled, seconds: monotonicSeconds() - t0)
+    private func finish(_ state: ScanState, cancelled: Bool, t0: Double) -> ScanResult {
+        let (totals, perDir) = state.totals()
+        let index = options.keepIndex ? state.makeIndex(perDirShared: perDir) : nil
+        return ScanResult(root: state.root, totals: totals, refusedPaths: state.refusedPaths(limit: options.maxRefusedPaths),
+                          index: index, cancelled: cancelled, seconds: monotonicSeconds() - t0,
+                          state: options.keepIndex && !cancelled ? state : nil)
     }
 
     private func countRootFile(_ path: String, _ st: stat, _ t: inout ScanTotals) {
@@ -163,228 +327,24 @@ public struct Scanner: Sendable {
     }
 }
 
+/// The file-system event id now. Taken before a scan, so changes during the scan are replayed later.
+func currentEventId() -> UInt64 { FSEventsGetCurrentEventId() }
+
 // MARK: internals
 
-enum FolderFlags {
-    static let refused: UInt8 = 1
-    static let mountPoint: UInt8 = 2
-    static let cloudOnly: UInt8 = 4
-    static let firmlink: UInt8 = 8
-    static let error: UInt8 = 16
-    static let skipped: UInt8 = 32
-    static let avoided: UInt8 = 64
-    static let notEntered: UInt8 = mountPoint | cloudOnly | firmlink | skipped | avoided
-}
-
-struct QueueItem { var id: Int32; var path: String; var dev: Int32 }
-
-/// The shared LIFO of folders to read, and the table of every folder found.
-final class WalkQueue: @unchecked Sendable {
-    private let cond = NSCondition()
-    private var items: [QueueItem] = []
-    private var pending = 0
-    // Folder table. A child always gets a higher id than its parent.
-    var parent: [Int32] = [-1]
-    var nameStart: [UInt32] = [0]
-    var nameLen: [UInt32]
-    var flags: [UInt8] = [0]
-    var arena: [UInt8]
-
-    init(rootName: String) {
-        arena = Array(rootName.utf8)
-        nameLen = [UInt32(arena.count)]
-    }
-
-    func markRoot(_ f: UInt8) { flags[0] |= f }
-
-    func pushRoot(path: String, dev: Int32) {
-        cond.lock()
-        items.append(QueueItem(id: 0, path: path, dev: dev))
-        pending += 1
-        cond.unlock()
-    }
-
-    /// Registers the subfolders of `parentId` and queues those to enter.
-    func push(parentId: Int32, parentPath: String, dev: Int32, children: [ChildFolder]) {
-        if children.isEmpty { return }
-        cond.lock()
-        var added = 0
-        for c in children {
-            let id = Int32(parent.count)
-            parent.append(parentId)
-            nameStart.append(UInt32(arena.count))
-            nameLen.append(UInt32(c.name.count))
-            arena.append(contentsOf: c.name)
-            flags.append(c.flags)
-            if c.flags & FolderFlags.notEntered == 0 {
-                items.append(QueueItem(id: id, path: parentPath + "/" + String(decoding: c.name, as: UTF8.self), dev: dev))
-                added += 1
-            }
-        }
-        pending += added
-        if added > 0 { cond.broadcast() }
-        cond.unlock()
-    }
-
-    func pop() -> QueueItem? {
-        cond.lock(); defer { cond.unlock() }
-        while items.isEmpty && pending > 0 { cond.wait() }
-        return items.popLast()
-    }
-
-    func finished() {
-        cond.lock()
-        pending -= 1
-        if pending == 0 { cond.broadcast() }
-        cond.unlock()
-    }
-
-    /// Drops every queued folder. Used on cancel.
-    func cancelAll() {
-        cond.lock()
-        pending -= items.count
-        items.removeAll()
-        if pending <= 0 { cond.broadcast() }
-        cond.unlock()
-    }
-
-    func setFlag(_ id: Int32, _ f: UInt8) {
-        cond.lock(); flags[Int(id)] |= f; cond.unlock()
-    }
-
-    func makeIndex(perDir: [DirRecord], links: [UInt64: Shared], clones: [UInt64: Shared]) -> FolderIndex {
-        let n = parent.count
-        var own = [Int64](repeating: 0, count: n)
-        var files = [Int32](repeating: 0, count: n)
-        for r in perDir {
-            own[Int(r.id)] += r.allocated
-            files[Int(r.id)] += r.files
-        }
-        for s in links.values { own[Int(s.dir)] += s.allocated }
-        for s in clones.values { own[Int(s.dir)] += s.allocated }
-        var total = own
-        var totalFiles = files
-        var i = n - 1
-        while i > 0 {
-            let p = Int(parent[i])
-            total[p] += total[i]
-            totalFiles[p] += totalFiles[i]
-            i -= 1
-        }
-        return FolderIndex(parent: parent, nameStart: nameStart, nameLen: nameLen, arena: arena, flags: flags,
-                           ownAllocated: own, totalAllocated: total, totalFiles: totalFiles)
-    }
-}
-
-struct ChildFolder { var name: [UInt8]; var flags: UInt8 }
-
-struct DirRecord { var id: Int32; var allocated: Int64; var files: Int32 }
-
-/// A hard-linked inode or a set of pure clones: its size, and the lowest folder id that holds it.
-struct Shared { var allocated: Int64; var logical: Int64; var privateBytes: Int64; var dir: Int32; var entries: Int }
-
-final class Collector: @unchecked Sendable {
-    private let lock = NSLock()
-    private var workers: [Worker] = []
-    func add(_ w: Worker) { lock.lock(); workers.append(w); lock.unlock() }
-
-    struct Merged { var perDir: [DirRecord]; var links: [UInt64: Shared]; var clones: [UInt64: Shared]; var shared: [DirRecord]; var refusedPaths: [String] }
-
-    func merge(into t: inout ScanTotals, maxRefused: Int) -> Merged {
-        lock.lock(); defer { lock.unlock() }
-        var perDir: [DirRecord] = []
-        var links: [UInt64: Shared] = [:]
-        var clones: [UInt64: Shared] = [:]
-        var large: [UInt64: Shared] = [:]
-        var refused: [String] = []
-        for w in workers {
-            let o = w.t
-            t.files += o.files; t.folders += o.folders; t.symlinks += o.symlinks; t.other += o.other
-            t.allocated += o.allocated; t.allocatedClonesSeparately += o.allocatedClonesSeparately
-            t.logical += o.logical
-            if let p = o.privateBytes { t.privateBytes = (t.privateBytes ?? 0) + p }
-            t.hardLinkEntries += o.hardLinkEntries; t.cloneEntries += o.cloneEntries
-            t.cloudOnlyFiles += o.cloudOnlyFiles; t.cloudOnlyFoldersSkipped += o.cloudOnlyFoldersSkipped
-            t.mountPointsSkipped += o.mountPointsSkipped; t.firmlinksSkipped += o.firmlinksSkipped
-            t.refused += o.refused; t.errors += o.errors
-            t.purgeableFiles += o.purgeableFiles; t.purgeableAllocated += o.purgeableAllocated
-            t.avoidedFolders += o.avoidedFolders
-            perDir.append(contentsOf: w.perDir)
-            for (k, v) in w.links { links[k] = combine(links[k], v) }
-            for (k, v) in w.clones { clones[k] = combine(clones[k], v) }
-            for (k, v) in w.large { large[k] = combine(large[k], v) }
-            for p in w.refusedPaths where refused.count < maxRefused { refused.append(p) }
-        }
-        t.hardLinkInodes = links.count
-        t.cloneGroups = clones.count
-        for s in links.values {
-            t.allocated += s.allocated; t.allocatedClonesSeparately += s.allocated; t.logical += s.logical
-            if t.privateBytes != nil { t.privateBytes! += s.privateBytes }
-        }
-        for s in clones.values { t.allocated += s.allocated }
-        let shared = Self.countShared(large)
-        t.cloneGroups += large.count
-        t.sharedLargeFiles = large.values.reduce(0) { $0 + $1.entries }
-        let counted = shared.reduce(Int64(0)) { $0 + $1.allocated }
-        t.allocated += counted
-        t.sharedLargeBytesCountedOnce = large.values.reduce(Int64(0)) { $0 + $1.allocated } - counted
-        return Merged(perDir: perDir, links: links, clones: clones, shared: shared, refusedPaths: refused.sorted())
-    }
-
-    /// Counts large files that may share blocks. Each data stream (clone id) is counted once. APFS does not say
-    /// which files share blocks with which, so the private sizes add up and the shared part is counted once, as the
-    /// largest shared part of any one file. With one family of copies this is exact. With several, the shared parts
-    /// of the others are not named: the figure is a lower bound and never more than the disk holds, and what is not
-    /// named stays in the remainder.
-    /// Returns bytes per folder: each stream's private part in its own folder, the shared part in the folder of
-    /// the file with the largest shared part.
-    static func countShared(_ large: [UInt64: Shared]) -> [DirRecord] {
-        var out: [DirRecord] = []
-        var maxShared: Int64 = 0
-        var sharedDir: Int32 = 0
-        for m in large.values.sorted(by: { $0.dir < $1.dir }) {
-            let priv = min(max(0, m.privateBytes), m.allocated)
-            out.append(DirRecord(id: m.dir, allocated: priv, files: 0))
-            let sh = m.allocated - priv
-            if sh > maxShared { maxShared = sh; sharedDir = m.dir }
-        }
-        if maxShared > 0 { out.append(DirRecord(id: sharedDir, allocated: maxShared, files: 0)) }
-        return out
-    }
-
-    private func combine(_ a: Shared?, _ b: Shared) -> Shared {
-        guard var a = a else { return b }
-        a.dir = min(a.dir, b.dir)
-        a.entries += b.entries
-        a.privateBytes = min(a.privateBytes, b.privateBytes)
-        return a
-    }
-}
-
-/// One thread's reader. Owns a buffer and its own partial totals.
+/// One thread's reader. Owns a buffer and reads one folder at a time into a `FolderRead`.
 final class Worker {
     let options: ScanOptions
-    let queue: WalkQueue
+    let table: FolderTable
     var attrs = attrlist()
     let bufSize = 128 * 1024
     let buf: UnsafeMutableRawPointer
-    var t = ScanTotals()
-    var perDir: [DirRecord] = []
-    var links: [UInt64: Shared] = [:]
-    var clones: [UInt64: Shared] = [:]
-    /// Large files that may share blocks, by clone id, with their private size.
-    var large: [UInt64: Shared] = [:]
-    var refusedPaths: [String] = []
-    private var children: [ChildFolder] = []
+    private var r = FolderRead()
 
-    let avoid: [String: Set<[UInt8]>]
-
-    init(options: ScanOptions, queue: WalkQueue, avoid: [String: Set<[UInt8]>] = [:]) {
+    init(options: ScanOptions, table: FolderTable) {
         self.options = options
-        self.queue = queue
-        self.avoid = avoid
+        self.table = table
         buf = UnsafeMutableRawPointer.allocate(byteCount: bufSize, alignment: 8)
-        if options.privateSizes { t.privateBytes = 0 }
         // Order of fields in each record follows sys/attr.h and getattrlist(2): common, then folder, then file,
         // then the extended common group (asked for in forkattr with FSOPT_ATTR_CMN_EXTENDED).
         attrs.bitmapcount = UInt16(ATTR_BIT_MAP_COUNT)
@@ -400,24 +360,26 @@ final class Worker {
     deinit { buf.deallocate() }
 
     func scan(_ item: QueueItem) {
+        r.reset()
+        read(item)
+        table.commit(item, r)
+    }
+
+    private func read(_ item: QueueItem) {
         let dir = item.path, dev = item.dev, dirId = item.id
-        children.removeAll(keepingCapacity: true)
-        var rec = DirRecord(id: dirId, allocated: 0, files: 0)
-        defer {
-            perDir.append(rec)
-            queue.push(parentId: dirId, parentPath: dir, dev: dev, children: children)
-        }
         let fd = open(dir, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-        if fd < 0 { noteFailure(errno, dir, dirId); return }
+        if fd < 0 { noteFailure(errno); return }
         defer { close(fd) }
         let options = UInt64(FSOPT_NOFOLLOW) | UInt64(FSOPT_ATTR_CMN_EXTENDED)
         let wantPrivate = self.options.privateSizes
         let sharedLimit = self.options.sharedFileThreshold
-        let avoidHere = avoid.isEmpty ? nil : avoid[dir]
+        let trie = table.trie
+        let trieHere = item.trie
+        let hasTrieChildren = trieHere >= 0 && !trie.children[Int(trieHere)].isEmpty
         let hooks = self.options.hooks
         while true {
             let n = getattrlistbulk(fd, &attrs, buf, bufSize, options)
-            if n < 0 { noteFailure(errno, dir, dirId); return }
+            if n < 0 { noteFailure(errno); return }
             if n == 0 { return }
             var p = UnsafeRawPointer(buf)
             for _ in 0..<n {
@@ -440,14 +402,15 @@ final class Worker {
                 if rCommon & UInt32(ATTR_CMN_FLAGS) != 0 { flags = q.loadUnaligned(as: UInt32.self); q += 4 }
                 var fileid: UInt64 = 0
                 if rCommon & UInt32(ATTR_CMN_FILEID) != 0 { fileid = q.loadUnaligned(as: UInt64.self); q += 8 }
-                if err != 0 { t.errors += 1 }
+                if err != 0 { r.extra.entryErrors += 1 }
                 if objtype == VDIR.rawValue {
                     var mnt: UInt32 = 0
                     if rDir & UInt32(ATTR_DIR_MOUNTSTATUS) != 0 { mnt = q.loadUnaligned(as: UInt32.self); q += 4 }
-                    t.folders += 1
                     let off = Int(nameRef.loadUnaligned(as: Int32.self))
-                    let nlen = Int(nameRef.loadUnaligned(fromByteOffset: 4, as: UInt32.self))
-                    let name = Array(UnsafeRawBufferPointer(start: nameRef + off, count: max(0, nlen - 1)))
+                    let nlen = max(0, Int(nameRef.loadUnaligned(fromByteOffset: 4, as: UInt32.self)) - 1)
+                    let name = UnsafeRawBufferPointer(start: nameRef + off, count: nlen)
+                    var childTrie: Int32 = -1
+                    if hasTrieChildren { childTrie = trie.child(trieHere, Array(name)) }
                     var f: UInt8 = 0
                     var hookPath: String? = nil
                     if hooks.isMountPoint != nil || hooks.isCloudOnly != nil {
@@ -455,17 +418,20 @@ final class Worker {
                     }
                     if mnt & UInt32(DIR_MNTSTATUS_MNTPOINT) != 0 || devid != dev
                         || (hookPath.map { hooks.isMountPoint?($0) ?? false } ?? false) {
-                        t.mountPointsSkipped += 1; f = FolderFlags.mountPoint
+                        f = FolderFlags.mountPoint
                     } else if flags & sfDataless != 0 || (hookPath.map { hooks.isCloudOnly?($0) ?? false } ?? false) {
-                        t.cloudOnlyFoldersSkipped += 1; f = FolderFlags.cloudOnly
+                        f = FolderFlags.cloudOnly
                     } else if flags & sfFirmlink != 0 {
-                        t.firmlinksSkipped += 1; f = FolderFlags.firmlink
-                    } else if let a = avoidHere, a.contains(name) {
-                        t.avoidedFolders += 1; f = FolderFlags.avoided
+                        f = FolderFlags.firmlink
+                    } else if childTrie >= 0 && trie.avoid[Int(childTrie)] {
+                        f = FolderFlags.avoided
                     } else if err != 0 {
                         f = FolderFlags.error | FolderFlags.skipped  // not entered: its attributes cannot be trusted
                     }
-                    children.append(ChildFolder(name: name, flags: f))
+                    r.childArena.append(contentsOf: name)
+                    r.childEnds.append(r.childArena.count)
+                    r.childFlags.append(f)
+                    r.childTrie.append(childTrie)
                 } else if err == 0 || rFile != 0 {
                     var nlink: UInt32 = 1, alloc: Int64 = 0, logical: Int64 = 0
                     if rFile & UInt32(ATTR_FILE_LINKCOUNT) != 0 { nlink = q.loadUnaligned(as: UInt32.self); q += 4 }
@@ -475,47 +441,42 @@ final class Worker {
                     if rFork & UInt32(ATTR_CMNEXT_PRIVATESIZE) != 0 { priv = q.loadUnaligned(as: Int64.self); q += 8 }
                     if rFork & UInt32(ATTR_CMNEXT_CLONEID) != 0 { cloneid = q.loadUnaligned(as: UInt64.self); q += 8 }
                     if rFork & UInt32(ATTR_CMNEXT_EXT_FLAGS) != 0 { ext = q.loadUnaligned(as: UInt64.self); q += 8 }
-                    if objtype == VREG.rawValue { t.files += 1 } else if objtype == VLNK.rawValue { t.symlinks += 1 } else { t.other += 1 }
-                    rec.files += 1
-                    if flags & sfDataless != 0 { t.cloudOnlyFiles += 1 }
-                    if ext & UInt64(EF_IS_PURGEABLE) != 0 { t.purgeableFiles += 1; t.purgeableAllocated += alloc }
+                    if objtype == VREG.rawValue { r.files += 1 } else if objtype == VLNK.rawValue { r.symlinks += 1 } else { r.extra.other += 1 }
+                    if flags & sfDataless != 0 { r.extra.cloudOnlyFiles += 1 }
+                    if ext & UInt64(EF_IS_PURGEABLE) != 0 { r.extra.purgeableFiles += 1; r.extra.purgeableAllocated += alloc }
                     if nlink > 1 {
-                        t.hardLinkEntries += 1
-                        let s = Shared(allocated: alloc, logical: logical, privateBytes: priv, dir: dirId, entries: 1)
-                        if let old = links[fileid] {
-                            links[fileid] = Shared(allocated: old.allocated, logical: old.logical, privateBytes: old.privateBytes,
-                                                   dir: min(old.dir, dirId), entries: old.entries + 1)
-                        } else { links[fileid] = s }
+                        r.shared.append(SharedEntry(dir: dirId, kind: .link, key: fileid, allocated: alloc, logical: logical, privateBytes: priv))
                     } else if ext & UInt64(EF_MAY_SHARE_BLOCKS) != 0 && cloneid != 0 && objtype == VREG.rawValue {
                         // Pure clones share one clone id (getattrlist(2)). Count each data stream once.
-                        t.cloneEntries += 1
-                        t.allocatedClonesSeparately += alloc
-                        t.logical += logical
-                        if wantPrivate { t.privateBytes! += priv }
                         if let limit = sharedLimit, alloc >= limit {
                             // A partial copy has its own clone id and shares only some blocks. Its private size
                             // says how many are its own. If it cannot be read, the file counts in full.
+                            // Reading it is slow for a big sparse file (0.6 to 1.7 s for a 90 GB virtual machine
+                            // disk, measured), so an unchanged file keeps the size an earlier scan read.
                             let off = Int(nameRef.loadUnaligned(as: Int32.self))
-                            let own = wantPrivate ? priv
-                                : (PrivateSize.read(dirFd: fd, name: (nameRef + off).assumingMemoryBound(to: CChar.self)) ?? alloc)
-                            if let old = large[cloneid] {
-                                large[cloneid] = Shared(allocated: old.allocated, logical: old.logical, privateBytes: min(old.privateBytes, own),
-                                                        dir: min(old.dir, dirId), entries: old.entries + 1)
-                            } else {
-                                large[cloneid] = Shared(allocated: alloc, logical: logical, privateBytes: own, dir: dirId, entries: 1)
+                            let cname = (nameRef + off).assumingMemoryBound(to: CChar.self)
+                            var sb = stat()
+                            let mt: Int64 = fstatat(fd, cname, &sb, AT_SYMLINK_NOFOLLOW) == 0
+                                ? Int64(sb.st_mtimespec.tv_sec) * 1_000_000_000 + Int64(sb.st_mtimespec.tv_nsec) : -1
+                            var own = priv, fresh = true
+                            if !wantPrivate {
+                                if mt >= 0, let c = table.priorLarge[fileid], c.mtime == mt, c.allocated == alloc {
+                                    own = c.privateBytes; fresh = false
+                                } else {
+                                    own = PrivateSize.read(dirFd: fd, name: cname) ?? alloc
+                                }
                             }
-                        } else if let old = clones[cloneid] {
-                            clones[cloneid] = Shared(allocated: old.allocated, logical: old.logical, privateBytes: 0,
-                                                     dir: min(old.dir, dirId), entries: old.entries + 1)
+                            let nlen = max(0, Int(nameRef.loadUnaligned(fromByteOffset: 4, as: UInt32.self)) - 1)
+                            r.shared.append(SharedEntry(dir: dirId, kind: .large, key: cloneid, allocated: alloc, logical: logical,
+                                                        privateBytes: own, fileId: fileid, mtime: mt,
+                                                        name: Array(UnsafeRawBufferPointer(start: nameRef + off, count: nlen)), fresh: fresh))
                         } else {
-                            clones[cloneid] = Shared(allocated: alloc, logical: logical, privateBytes: 0, dir: dirId, entries: 1)
+                            r.shared.append(SharedEntry(dir: dirId, kind: .clone, key: cloneid, allocated: alloc, logical: logical, privateBytes: priv))
                         }
                     } else {
-                        t.allocated += alloc
-                        t.allocatedClonesSeparately += alloc
-                        t.logical += logical
-                        if wantPrivate { t.privateBytes! += priv }
-                        rec.allocated += alloc
+                        r.ownAllocated += alloc
+                        r.ownLogical += logical
+                        if wantPrivate { r.extra.privateBytes += priv }
                     }
                 }
                 p += len
@@ -523,14 +484,7 @@ final class Worker {
         }
     }
 
-    private func noteFailure(_ e: Int32, _ dir: String, _ id: Int32) {
-        if e == EACCES || e == EPERM {
-            t.refused += 1
-            if refusedPaths.count < options.maxRefusedPaths { refusedPaths.append(dir) }
-            queue.setFlag(id, FolderFlags.refused)
-        } else {
-            t.errors += 1
-            queue.setFlag(id, FolderFlags.error)
-        }
+    private func noteFailure(_ e: Int32) {
+        r.failed = e == EACCES || e == EPERM ? FolderFlags.refused : FolderFlags.error
     }
 }

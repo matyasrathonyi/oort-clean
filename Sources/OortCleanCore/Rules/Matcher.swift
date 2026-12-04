@@ -174,7 +174,7 @@ public struct Matcher: Sendable {
         var opts = ScanOptions(); opts.threads = threads
         let scan = Scanner(options: opts).scan(dir)
         let idx = scan.index
-        let kids = idx?.childLists()
+        let kids = idx?.childTable()
         var byName: [String: Int] = [:]
         if let idx, let kids { for c in kids[0] { byName[idx.name(Int(c))] = Int(c) } }
         for p in scan.refusedPaths where !refused.contains(p) { refused.append(p) }
