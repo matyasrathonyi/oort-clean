@@ -23,6 +23,15 @@ The product is "oort clean", lowercase. This repository is public and GPL-3.0. S
 - Keep `.build/`, `build/`, `DerivedData/` and `dist/` out of Git. One DerivedData per checkout at `build/DD`.
 - Run `xcodebuild` and `xcodegen` only through the lock: `lockf -k -t 900 /tmp/xcodebuild.lock ...`.
 
+## Design
+
+- Hard rule: every rounded corner is continuous (Apple's continuous curve). In SwiftUI use
+  `RoundedRectangle(cornerRadius:style: .continuous)`. On a layer with a corner radius set
+  `cornerCurve = .continuous`. A corner drawn by hand uses a continuous path. This holds while a shape animates.
+- The only exceptions: a pill or a circle, and a corner derived around a pill so the two curves stay concentric.
+  Name the exception in a comment when you use one.
+- Nested corners stay concentric: inner radius = outer radius minus the inset.
+
 ## Writing
 
 - Plain short sentences. Lead with the result. No em dashes, no emoji.
