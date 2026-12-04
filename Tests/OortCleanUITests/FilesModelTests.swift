@@ -120,6 +120,17 @@ func filesServices(_ t: TempHome, live: FakeLive = FakeLive(), counter: OfferCou
         #expect(m.index?.roots.count == 2)
     }
 
+    /// Simple first: the headline figure is the detailed list's total with "Old".
+    @Test func theHeadlineEqualsTheOldListsTotal() async throws {
+        let t = seeded()
+        let m = FilesModel(services: try filesServices(t, chosen: ["Documents", "Movies", "Downloads"]))
+        await m.appear()
+        m.show = .old
+        #expect(m.rowsBytes == m.oldBytes)
+        m.show = .largest
+        #expect(m.rowsBytes == m.index!.files.reduce(0) { $0 + $1.allocated })
+    }
+
     @Test func choosingTheHomeFolderTheLibraryOrACloudFolderIsRefused() async throws {
         let t = seeded()
         let m = FilesModel(services: try filesServices(t))

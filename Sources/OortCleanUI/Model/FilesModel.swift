@@ -132,6 +132,8 @@ public final class FilesModel: CleanFlow {
     public var ascending = false { didSet { rebuildRows() } }
     /// The files listed now, as indexes into `index.files`, in the order shown.
     public private(set) var rows: [Int32] = []
+    /// What the listed files take together. With "Old" it equals `oldBytes`, the headline.
+    public private(set) var rowsBytes: Int64 = 0
     /// Bumped whenever `rows` or what a row shows changes, so the table reloads only then.
     public private(set) var rowsVersion = 0
     /// The selected files, as indexes into `index.files`. What "Remove" and "Keep in oort" act on.
@@ -407,7 +409,7 @@ public final class FilesModel: CleanFlow {
     }
 
     private func rebuildRows() {
-        guard let idx = index else { rows = []; oldBytes = 0; rowsVersion += 1; return }
+        guard let idx = index else { rows = []; rowsBytes = 0; oldBytes = 0; rowsVersion += 1; return }
         var r = Array(idx.files.indices.map(Int32.init))
         let old = r.filter { isOld(Int($0)) }
         oldBytes = old.reduce(0) { $0 + idx.files[Int($1)].allocated }
@@ -422,6 +424,7 @@ public final class FilesModel: CleanFlow {
         }
         if ascending { r.reverse() }
         rows = r
+        rowsBytes = r.reduce(0) { $0 + idx.files[Int($1)].allocated }
         rowsVersion += 1
     }
 

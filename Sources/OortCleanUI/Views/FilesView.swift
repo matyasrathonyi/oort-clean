@@ -12,7 +12,6 @@ struct FilesView: View {
     var model: FilesModel
     @Environment(\.live) private var live
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var adding = false
     static let mapHeight: CGFloat = 320 // off-scale: the Files Map's height in the simple state, so the page fits the window
     static let detailMapHeight: CGFloat = 300 // off-scale: its height above the list
     static let listHeight: CGFloat = 330 // off-scale: the list's height; it scrolls inside
@@ -33,7 +32,6 @@ struct FilesView: View {
             } else {
                 header
                 if !paneActive { chips }
-                if adding && !paneActive { folderGrid }
                 mapBlock
                 switch (model.offer, CleanPaneState(model.step)) {
                 case (let b?, _): OfferPane(model: model, bytes: b)
@@ -69,7 +67,7 @@ struct FilesView: View {
     private var folderGrid: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), spacing: Space.s)], alignment: .leading, spacing: Space.s) {
             ForEach(model.folders) { f in FolderTile(folder: f, model: model) }
-            Button { Task { adding = false; await model.chooseOther() } } label: {
+            Button { Task { await model.chooseOther() } } label: {
                 HStack(spacing: Space.xs) {
                     Image(systemName: "folder.badge.plus").font(.system(size: TypeStyle.bodySize + 2))
                         .foregroundStyle(Palette.press).frame(width: Size.icon)
@@ -94,7 +92,8 @@ struct FilesView: View {
         }
     }
 
-    /// The folders looked at, as quiet chips, and one to add another.
+    /// The folders looked at, as quiet labels. Adding one is in Details, with the folders (one step away). A folder
+    /// that waits for a press is the only chip that is a button.
     private var chips: some View {
         let shown = model.folders.filter { $0.status != .notLooked }
         return HStack(spacing: Space.xs) {
@@ -105,7 +104,6 @@ struct FilesView: View {
                     Chip(title: f.name, detail: f.chipDetail)
                 }
             }
-            Chip(title: adding ? "Done" : "Add a folder", symbol: adding ? nil : "plus") { withAnimation(Motion.curve(Motion.glide)) { adding.toggle() } }
             Spacer(minLength: 0)
         }
     }
@@ -197,14 +195,19 @@ struct FilesView: View {
     private var list: some View {
         VStack(alignment: .leading, spacing: Space.s) {
             HStack(spacing: Space.s) {
+                // The choices never truncate; the count beside them wraps instead.
                 Segments(options: [(FilesModel.Show.largest, "Largest"), (.old, "Old")], selected: model.show) { model.show = $0 }
+                    .fixedSize()
                 if model.show == .old {
-                    Text("Not used for").font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
+                    Text("Not used for").font(TypeStyle.body).foregroundStyle(Palette.secondaryText).fixedSize()
                     Segments(options: FilesModel.OldAfter.allCases.map { ($0, $0.title) }, selected: model.oldAfter) { model.oldAfter = $0 }
+                        .fixedSize()
                 }
                 Spacer(minLength: Space.m)
-                Text(model.index == nil && model.scanning ? "Largest first, while reading" : "\(Format.count(model.rows.count, "file", "files")) of 1 MB or more")
+                // The list's own total: with "Old" it is the page's headline figure.
+                Text(model.index == nil && model.scanning ? "Largest first, while reading" : "\(Format.count(model.rows.count, "file", "files")) of 1 MB or more, \(Format.bytes(model.rowsBytes))")
                     .font(TypeStyle.body).monospacedDigit().foregroundStyle(Palette.secondaryText)
+                    .multilineTextAlignment(.trailing).lineLimit(2)
             }
             if model.show == .old {
                 Text("Old means not changed, and not opened in an app as far as Spotlight knows, for \(model.oldAfter.title). Reading a file does not count: macOS does not record it.")

@@ -241,7 +241,12 @@ if args.contains("--files-only") {
     let fs = { () -> Services in
         var s = try! Services.live(home: resolved(fhome), openSettings: noop)
         s.chosenFolders = .memory()
-        s.offerCounter = MemoryOfferCounter()
+        // Nothing the renders choose is remembered on this Mac.
+        s.flags = .memory()
+        // The app's own counter (shown once per launch), kept in memory.
+        final class Counts: @unchecked Sendable { var v: [String: Int] = [:] }
+        let counts = Counts()
+        s.offerCounter = LocalOfferCounter(read: { counts.v[$0] ?? 0 }, write: { counts.v[$0] = $1 })
         s.filesStorePath = resolved(ftmp) + "/files.ocfiles"
         s.fullDiskAccess = { false }
         s.oortAppURL = { nil }
@@ -253,6 +258,7 @@ if args.contains("--files-only") {
         let sfx = dark ? "dark" : "light"
         // The folders are chosen afresh each round, with sample names, so the run is the same in both.
         fs.chosenFolders.save([])
+        fs.flags.save("OortCleanFilesDetail", false)
         for f in ["Movies", "Documents", "Downloads"] { try? FileManager.default.createDirectory(atPath: fhome + "/" + f, withIntermediateDirectories: true) }
         let m = AppModel(services: fs)
         m.tab = .files
@@ -292,6 +298,13 @@ if args.contains("--files-only") {
         await m.files.freeNowAfterClean()
         render(window(m), "files-freed-\(sfx)", dark: dark, height: 660)
         render(SettingsView(app: m).drawnOffscreen().background(Palette.windowGround), "settings-\(sfx)", dark: dark, height: 420)
+        // A relaunch where Documents was saved without the open panel's bookmark: it waits for a press.
+        fs.chosenFolders.save([ChosenFolder(path: rh + "/Documents"), ChosenFolder(path: rh + "/Movies")])
+        fs.flags.save("OortCleanFilesDetail", false)
+        let again = AppModel(services: fs)
+        again.tab = .files
+        await again.files.appear()
+        render(window(again), "files-ask-again-\(sfx)", dark: dark, height: 660)
         // Put the moved files back in place for the next round.
         put("Movies/Trip to the coast.mov", mb: 48, daysOld: 500); put("Movies/Exports/Short cut v2.mov", mb: 20, daysOld: 400)
         put("Documents/Archive/Projects 2019.zip", mb: 26, daysOld: 1500)

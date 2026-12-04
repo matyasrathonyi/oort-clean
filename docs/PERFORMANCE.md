@@ -206,6 +206,37 @@ The floor with the Map on screen is about 16 MB for the window, 16.5 MB for live
 disk changes, at the cost of a save after every live change. Not done here; `docs/SPEC.md` now names 70 MB as the
 target with the Map on screen.
 
+## Files (measured 2026-12-04)
+
+Offscreen on the MacBook (M5 Pro), release build, `swift run -c release oortclean-shots --files-bench`: a synthetic
+read of 100,000 files, nothing read from disk.
+
+| What | Figure |
+|---|---|
+| The Files Map's tree from 100,000 files | 5.7 ms, 1,373 blocks |
+| Select 20 files on the Map, main thread per frame | median 0.22 ms, p99 0.22 ms |
+| Remove them (the blocks fold away) | median 0.21 ms, p99 0.29 ms, 38 frames to rest |
+| Zoom into a folder / out | median 0.30 / 0.23 ms, p99 0.75 / 0.58 ms |
+| The list: sort and install 100,000 rows | 41.6 ms |
+| The list: first load | 10.7 ms |
+| The list: 600 frames of scrolling, main thread per frame | median 4.17 ms, p99 6.61 ms, worst 19.31 ms; at most 10 row views alive |
+
+The list's median scroll frame is at the 4 ms budget and its worst frame is over it. Not tuned further here.
+
+In a Tart guest on the MacBook (4 cores, 8 GB, macOS 27.2), the release app, with Documents (1.6 GB) and Movies
+(4.2 GB, both by `du`) chosen, `footprint` of the running app:
+
+| State | Physical footprint |
+|---|---:|
+| Overview, after launch from the saved Map (3 runs) | 46 to 48 MB |
+| Files open, simple page, both folders read | 55 MB |
+| Files with Details (the list) | 56 MB, peak 60 MB |
+
+Launch to the first Map frame in the same guest, from the saved Map: 217.2, 230.9 and 217.2 ms (3 runs). Both are
+under SPEC's targets (70 MB, 300 ms). This guest's home folder is far smaller than the guest of the table above
+(84 MB), so the two guest figures are not comparable; the M1 figures are still the ones the targets name. Not
+measured: Files on an M1 Mac, and Files with a large real home folder.
+
 ## Not measured
 
 - SwiftUI's cost per update, and the app's peak memory during a first-ever scan.
