@@ -99,6 +99,9 @@ public enum FolderOpens {
 
     public static func stopListening(_ id: Int) { _ = listeners.withLock { $0.removeValue(forKey: id) } }
 
+    /// True while someone listens. The scanner builds a folder's path only then.
+    static var isListening: Bool { listeners.withLock { !$0.isEmpty } }
+
     /// Called just before a folder is opened.
     @inline(__always) static func willOpen(_ path: String) {
         let fs = listeners.withLock { $0.isEmpty ? nil : Array($0.values) }

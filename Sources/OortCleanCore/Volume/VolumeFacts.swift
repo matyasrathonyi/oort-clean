@@ -80,6 +80,36 @@ public struct VolumeFacts: Codable, Sendable, Equatable {
     }
 }
 
+/// How many objects a volume holds, as the file system keeps the count (ATTR_VOL_OBJCOUNT, FILECOUNT and DIRCOUNT in
+/// getattrlist(2)). Read at once, without a walk, so a scan of the whole volume can show "N of M". A scan sees
+/// fewer: it does not enter protected or other volumes' folders, and the count includes what macOS hides.
+public struct VolumeObjectCounts: Codable, Sendable, Equatable {
+    public var objects: Int
+    public var files: Int
+    public var folders: Int
+
+    /// The counts of the volume mounted at `mountPoint`. Nil when the volume does not give them.
+    public static func read(mountPoint: String) -> VolumeObjectCounts? {
+        var al = attrlist()
+        al.bitmapcount = UInt16(ATTR_BIT_MAP_COUNT)
+        al.commonattr = attrgroup_t(ATTR_CMN_RETURNED_ATTRS)
+        al.volattr = attrgroup_t(ATTR_VOL_INFO) | attrgroup_t(ATTR_VOL_OBJCOUNT) | attrgroup_t(ATTR_VOL_FILECOUNT)
+            | attrgroup_t(ATTR_VOL_DIRCOUNT)
+        var buf = [UInt8](repeating: 0, count: 64)
+        let rc = buf.withUnsafeMutableBytes { getattrlist(mountPoint, &al, $0.baseAddress, $0.count, 0) }
+        if rc != 0 { return nil }
+        return buf.withUnsafeBytes { b -> VolumeObjectCounts? in
+            // u32 length, attribute_set_t (common, vol, dir, file, fork), then the u32 values in bit order.
+            let returnedVol = b.loadUnaligned(fromByteOffset: 8, as: UInt32.self)
+            let want = UInt32(ATTR_VOL_OBJCOUNT) | UInt32(ATTR_VOL_FILECOUNT) | UInt32(ATTR_VOL_DIRCOUNT)
+            guard returnedVol & want == want else { return nil }
+            return VolumeObjectCounts(objects: Int(b.loadUnaligned(fromByteOffset: 24, as: UInt32.self)),
+                                      files: Int(b.loadUnaligned(fromByteOffset: 28, as: UInt32.self)),
+                                      folders: Int(b.loadUnaligned(fromByteOffset: 32, as: UInt32.self)))
+        }
+    }
+}
+
 public enum VolumeError: Error, CustomStringConvertible {
     case unreadable(String, String)
     public var description: String {

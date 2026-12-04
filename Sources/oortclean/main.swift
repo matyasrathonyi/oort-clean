@@ -21,7 +21,7 @@ usage: oortclean <command> [options]
         [--store DIR]                 Repeat the app's scans; median and range. Reads only; its own index
                                       goes to a temporary folder, or to DIR and is kept there.
 
-  Common options: --json   --threads N (default 4)
+  Common options: --json   --threads N (default: one per fastest core, 4 to 8)
 
 oortclean only reads. It cannot remove anything.
 """
@@ -46,7 +46,7 @@ func fail(_ s: String, code: Int32 = 2) -> Never {
 }
 
 let json = flag("--json")
-let threads = Int(value("--threads") ?? "4") ?? 4
+let threads = Int(value("--threads") ?? "") ?? ScanOptions.defaultThreads
 guard let command = args.first else { fail(usage) }
 args.removeFirst()
 if command == "help" || command == "--help" || command == "-h" { print(usage); exit(0) }
