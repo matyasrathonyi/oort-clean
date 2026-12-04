@@ -46,6 +46,11 @@ public struct Services: Sendable {
     /// ever held.
     public var filesEngine: @Sendable (_ chosen: [String], _ create: Bool) throws -> (any CleanEngine)? = { _, _ in nil }
     public var chosenFolders: ChosenFolderStore = .memory()
+    /// Finds duplicate files in a Files read. Read-only: it reads the contents of files in the chosen folders only.
+    public var findDuplicates: @Sendable (FilesIndex, ScanCancellation) -> DuplicateReport = { idx, _ in
+        DuplicateReport(roots: idx.roots, minSize: DuplicateFinder.defaultMinSize, groups: [], compared: 0, bytesRead: 0,
+                        skipped: .init(), cancelled: false, seconds: 0)
+    }
     /// Opens a folder and closes it again: true when this app may read it. For a folder macOS guards this is the
     /// moment macOS asks the person, and it waits for the answer. Only ever on the person's press.
     public var canOpenFolder: @Sendable (String) -> Bool = { p in
@@ -190,6 +195,7 @@ public struct Services: Sendable {
                                                                           liveState: ProcessSnapshot.take()))
         }
         s.chosenFolders = .preferences
+        s.findDuplicates = { idx, cancel in DuplicateFinder(home: home, denyList: deny).find(in: idx, cancellation: cancel) }
         s.openScopedBookmark = { data in
             var stale = false
             guard let url = try? URL(resolvingBookmarkData: data, options: [.withSecurityScope, .withoutUI, .withoutMounting],

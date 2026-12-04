@@ -14,7 +14,7 @@ Written 2026-12-04. This is the product's contract. A change to a rule here is a
 |---|---|---|---|
 | Overview | where the disk went: the Map, and System Data in four bands | nothing itself; its Clean button shows Junk's exact list, with Junk's ticks, as a state of the Overview's pane | nothing |
 | Junk | caches, logs, developer leftovers, agent and AI-tool leftovers, Trash, old installers | yes | only what rebuilds by itself |
-| Files | large and old files in the folders the person chose (duplicates: not built yet) | yes, a file at a time, and the offer "Keep in oort" | nothing |
+| Files | large and old files in the folders the person chose, and duplicates there | yes, a file at a time, and the offer "Keep in oort" | nothing |
 | Apps | apps with true size; leftovers of removed apps | yes, an app with what its evidence ties to it, and leftovers the person ticks | on an app's page, what its evidence ties to it alone; never a part shared with another app, a folder that only shares its name, or a leftover |
 
 Order of building: Overview and Junk first, then Files, then Apps.
@@ -51,6 +51,28 @@ menu bar monitor, language-file removal, thinning of app binaries.
   chosen folders, "Review" and the offer. The list of the largest and old files is in Details.
 - A person selects files on the Map or in the list. "Remove" shows the exact list, then moves the files through the
   same engine, holding folder and 7-day question as Junk (rule 8), under the rule `own-files`.
+
+### Duplicates in Files
+
+Built 2026-12-04.
+
+- A quiet "Duplicates" on the Files page opens, as a state of the pane, the files of 1 MB or more in the chosen
+  folders that have the same contents (`Sources/OortCleanCore/Files/Duplicates.swift`). Reads only: files are
+  grouped by size, then by a hash of their first and last 64 KB, then by a hash of the whole file for the survivors.
+- One file is one file: a hard-linked file is not listed by Files at all, and a file reached through two chosen
+  folders is counted once. Symlinks are never followed. Nothing inside a package (an app, a photo library, an Xcode
+  project) is compared, nor anything on the deny list, in a cloud folder or in a library of Photos, Music or TV.
+- In each group one copy is kept and marked "Keeps": a copy outside Downloads before one in it, then the oldest.
+  The person may keep another copy instead. Nothing is ticked by default.
+- The figure each copy shows, and the button, is its APFS private size. A copy that is a clone of another says
+  "Already shares its space" and shows what it really frees, which is little or nothing.
+- "Remove" shows the exact list, then moves the ticked copies through the Files engine, holding folder, undo and
+  pane states, under `own-files`. Every copy in the plan names the copy that stays (`PlanItem.keeps`). The engine
+  refuses a copy when that copy is gone, changed, outside the chosen folders, the same file, different at its first
+  and last 64 KB, or in the same plan, so a group never loses its last copy (`DuplicateRemoval` tests).
+- Not built, parked for the owner: replacing duplicates with clones.
+- Known limit: each copy's private size is read on its own. When two copies that are clones of each other are both
+  removed, together they may free more than the figure says. The figure is never more than what is freed.
 
 ### Apps
 
@@ -142,8 +164,9 @@ Each group is a rule (section 3). Version 1 holds only groups that rebuild by th
 
 ## 5. Agents and the command line
 
-- A command-line tool, `oortclean`, with JSON output: overview, scan, the plan a clean would follow, and the apps
-  with what belongs to each and the leftovers of removed apps. It cannot remove anything.
+- A command-line tool, `oortclean`, with JSON output: overview, scan, the plan a clean would follow, the apps
+  with what belongs to each and the leftovers of removed apps, and the duplicates in given folders. It cannot remove
+  anything.
 - Later, an MCP server run by the app. An agent may read and may propose a clean. Only a person, in the app's own
   window, can run one. No setting turns that off.
 - File and folder names given to an agent are data. They are passed in fields marked as such, never as free text.

@@ -380,6 +380,35 @@ public final class DummyDisk: @unchecked Sendable {
         return idx
     }
 
+    /// Duplicates in a Files read: files of one size whose names are the same once " copy" or " (1)" is taken off.
+    /// The made-up disk has no clones, so each copy frees its whole size.
+    func duplicates(_ idx: FilesIndex) -> DuplicateReport {
+        func key(_ name: String) -> String {
+            let ext = (name as NSString).pathExtension
+            var base = (name as NSString).deletingPathExtension
+            for suffix in [" copy", " (1)", " (2)", " 2"] where base.hasSuffix(suffix) { base = String(base.dropLast(suffix.count)) }
+            return base + "." + ext
+        }
+        var by: [String: [Int]] = [:]
+        for (i, f) in idx.files.enumerated() where f.size >= DuplicateFinder.defaultMinSize {
+            by["\(f.size)/" + key(f.name), default: []].append(i)
+        }
+        var groups: [DuplicateGroup] = []
+        for (k, list) in by where list.count > 1 {
+            let copies = list.map { i -> DuplicateCopy in
+                let f = idx.files[i]
+                return DuplicateCopy(path: idx.path(file: i), identity: f.identity, allocated: f.allocated, privateBytes: f.allocated,
+                                     created: f.modifiedDate, modified: f.modifiedDate, sharesSpace: false)
+            }
+            groups.append(DuplicateGroup(id: String(Make.stableHash(k)), size: idx.files[list[0]].size,
+                                         copies: DuplicateFinder.keeperOrder(copies, home: Self.home), sharesSpace: false))
+        }
+        groups.sort { ($0.gain, $0.id) > ($1.gain, $1.id) }
+        let compared = by.values.filter { $0.count > 1 }.reduce(0) { $0 + $1.count }
+        return DuplicateReport(roots: idx.roots, minSize: DuplicateFinder.defaultMinSize, groups: groups, compared: compared,
+                               bytesRead: 0, skipped: .init(), cancelled: false, seconds: 0.9)
+    }
+
     var chosenFolders: [ChosenFolder] { lock.lock(); defer { lock.unlock() }; return chosen }
     func saveChosen(_ c: [ChosenFolder]) { lock.lock(); chosen = c; lock.unlock() }
 
@@ -392,8 +421,13 @@ public final class DummyDisk: @unchecked Sendable {
         var commands: [CommandOutcome] = []
         lock.lock()
         var entries: [DummyClean.Entry] = []
+        let planPaths = Set(plan.items.map(\.path))
         for i in plan.items {
-            if let s = scenario.trouble.skipUnder.first(where: { under(i.path, $0.path) }) {
+            if let k = i.keeps, planPaths.contains(k.path) || leaves[k.path] == nil || k.path == i.path {
+                // As the real engine: a duplicate goes only while the copy that stays is there and not in the plan.
+                outcomes.append(Make.outcome(rule: i.ruleId, path: i.path, status: .skipped, bytes: i.allocated,
+                                             reasons: [Finding("lastCopy", "The copy that stays is gone or in the same plan, so this copy stays too.", data: [k.path])]))
+            } else if let s = scenario.trouble.skipUnder.first(where: { under(i.path, $0.path) }) {
                 outcomes.append(Make.outcome(rule: i.ruleId, path: i.path, status: .skipped, bytes: i.allocated,
                                              reasons: [Finding("ownerRunning", "\(s.app) is open.", data: [s.app])]))
             } else if scenario.trouble.fail.contains(i.path) {

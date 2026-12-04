@@ -28,7 +28,8 @@ func code(_ text: String) -> String {
         "VolumeFacts.read", "SnapshotList.read", "FileManager", "FileHandle", "IndexStore", "LastOpened", "NSWorkspace",
         "URLSession", "Process(", "Services.live", "UserDefaults", "Bundle.", "fopen", "open(", "unlink", "rename(", "rmdir",
         "contentsOf", "write(to", "EngineConfiguration", "ProtectedPlaces", "OortOffer.installedURL", "RuleLoader", "DenyList.load",
-        "AppsReader", "LaunchServicesLookup", "AppRuleLoader", "AppBundleReader", "AppsRemoval",
+        "AppsReader", "LaunchServicesLookup", "AppRuleLoader", "AppBundleReader", "AppsRemoval", "DuplicateFinder(", "sameEdges",
+        "FilesScanner",
     ]
 
     @Test func theDummyCodeNamesNothingReal() throws {
@@ -167,6 +168,36 @@ final class Opened: @unchecked Sendable {
         await m.files.putBack(h)
         #expect(d.contains(path))
         #expect(m.files.held.isEmpty)
+        checkMap(d)
+    }
+
+    @MainActor @Test func duplicatesRemoveACopyAndKeepTheOther() async throws {
+        let d = DummyDisk(DummyScenario.make(.typical256), clock: DummyClock(.instant))
+        let m = AppModel(services: d.services())
+        await m.files.appear()
+        await m.files.showDuplicates()
+        let r = try #require(m.files.dupes?.report)
+        #expect(r.groups.count == 2)
+        #expect(m.files.dupes?.ticked.isEmpty == true)
+        // The copy in Movies keeps; the one in Downloads goes.
+        let g = try #require(r.groups.first { $0.copies.contains { $0.path.hasSuffix("Holiday footage.mov") } })
+        #expect(g.keepsByDefault == DummyDisk.home + "/Movies/Holiday footage.mov")
+        let gone = g.copies[1].path
+        m.files.toggleDuplicate(gone)
+        m.files.askToRemoveDuplicates()
+        await m.files.confirmClean()
+        #expect(!d.contains(gone) && d.contains(g.keepsByDefault))
+        #expect(m.files.dupes?.report?.groups.count == 1)
+        // A plan that names a copy in the same plan as the one that stays is refused, as by the real engine.
+        let other = try #require(m.files.dupes?.report?.groups.first)
+        let a = other.copies[0], b = other.copies[1]
+        let plan = CleanPlan(rulesVersion: "t", denyListVersion: "", home: DummyDisk.home, items: [
+            PlanItem(ruleId: "own-files", path: a.path, identity: a.identity, allocated: a.allocated, keeps: KeptCopy(path: b.path, identity: b.identity)),
+            PlanItem(ruleId: "own-files", path: b.path, identity: b.identity, allocated: b.allocated, keeps: KeptCopy(path: a.path, identity: a.identity)),
+        ], commands: [])
+        let rep = try #require(try d.services().filesEngine([], true)).run(plan, mode: .remove)
+        #expect(rep.items.allSatisfy { $0.status == .skipped && $0.reasons.first?.code == "lastCopy" })
+        #expect(d.contains(a.path) && d.contains(b.path))
         checkMap(d)
     }
 

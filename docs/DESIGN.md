@@ -225,6 +225,10 @@ Files, by default (32 words in the sample render `docs/shots/files-simple-light.
 line, the chosen folders as quiet labels, the Map, "Keep these in oort instead" (quiet) and "Review" (filled), with
 "Details" at the top right. Details holds the largest and old list, the folders with "Choose a folder", Full Disk
 Access and Recently removed. With a selection the filled button becomes "Remove", which shows the exact list first.
+A quiet "Duplicates" at the lower left (added 2026-12-04, one more word than that count) turns the pane into the
+duplicates state: the figure copies take, one sentence, the groups with "Keeps" on the copy that stays and a tick on
+each other copy, "Back" at the lower left and "Remove" with the true gain at the lower right
+(`docs/shots/files-duplicates-ticked-light.png`, `files-duplicates-review-dark.png`).
 
 Apps, by default (21 words in `docs/shots/apps-simple-light.png`, 24 with leftovers in `apps-simple-dark.png`): the
 figure of every app with what belongs to it, "in 18 apps", one sentence ("Each app is sized with what belongs to it.
