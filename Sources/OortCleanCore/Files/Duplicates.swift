@@ -328,6 +328,17 @@ public struct DuplicateFinder: Sendable {
         return fd
     }
 
+    /// True when two files are the files named and have the same contents, compared whole.
+    public static func sameContents(_ a: String, _ ia: ItemIdentity, _ b: String, _ ib: ItemIdentity) -> Bool {
+        guard ia.size == ib.size, !(ia.device == ib.device && ia.inode == ib.inode) else { return false }
+        let buf = UnsafeMutableRawPointer.allocate(byteCount: chunkBytes, alignment: 16)
+        defer { buf.deallocate() }
+        let c = ScanCancellation()
+        guard let ha = hash(a, expect: ia, whole: true, buffer: buf, cancellation: c),
+              let hb = hash(b, expect: ib, whole: true, buffer: buf, cancellation: c) else { return false }
+        return ha.0 == hb.0
+    }
+
     /// True when two files are the files the plan names and their sizes, first and last blocks are the same. The
     /// removal engine asks this again before it moves a copy whose kept copy is named.
     public static func sameEdges(_ a: String, _ ia: ItemIdentity, _ b: String, _ ib: ItemIdentity) -> Bool {

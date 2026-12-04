@@ -120,7 +120,11 @@ public final class JunkModel {
     public var ticked: Set<String> = []
     public var tickedCommands: Set<String> = []
     public var expanded: Set<String> = []
-    public var step: Step = .none
+    public var step: Step = .none { didSet { proposalStepChanged(from: oldValue) } }
+    /// A clean an agent proposed, while its review or its clean is shown (JunkModel+Proposal.swift).
+    public internal(set) var proposal: ProposalShown?
+    @ObservationIgnored var ticksBeforeProposal: (Set<String>, Set<String>)?
+    @ObservationIgnored public var onProposal: (@MainActor (String, ProposalStatus) -> Void)?
     public private(set) var held: [HeldClean] = []
     public private(set) var heldError: String?
     /// Held cleans freed while the app ran, so the Map can take their items out of the places the scan saw.

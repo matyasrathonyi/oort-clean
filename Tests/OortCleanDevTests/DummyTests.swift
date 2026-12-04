@@ -201,6 +201,24 @@ final class Opened: @unchecked Sendable {
         checkMap(d)
     }
 
+    @MainActor @Test func anAgentsProposalIsReviewedAndCleanedOnlyOnThePress() async throws {
+        let d = DummyDisk(DummyScenario.make(.typical256), clock: DummyClock(.instant))
+        let m = AppModel(services: d.services())
+        await m.proposals.start()
+        let p = try #require(m.proposals.waiting.first)
+        let paths = p.items.map(\.path)
+        await m.review(p)
+        guard case .confirming(let plan) = m.junk.step else { Issue.record("no review: \(m.junk.step)"); return }
+        #expect(Set(plan.items.map(\.path)) == Set(paths))
+        #expect(m.junk.proposal?.clientName == "Sample Agent")
+        #expect(paths.allSatisfy { d.contains($0) })
+        await m.junk.confirmClean()
+        #expect(paths.allSatisfy { !d.contains($0) })
+        await m.proposals.refresh()
+        #expect(m.proposals.waiting.isEmpty)
+        checkMap(d)
+    }
+
     @MainActor @Test func anOwnerCommandFreesSpaceAtOnce() async throws {
         let d = DummyDisk(DummyScenario.make(.developer), clock: DummyClock(.instant))
         let m = AppModel(services: d.services())

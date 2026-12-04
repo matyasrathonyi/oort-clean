@@ -32,6 +32,8 @@ extension EnvironmentValues {
     func putBackFromResult(_ clean: HeldClean) async
     func freeNowAfterClean() async
     func done() async
+    /// A clean an agent proposed, shown with its review.
+    var proposal: ProposalShown? { get }
 }
 
 extension JunkModel: CleanFlow {
@@ -77,6 +79,7 @@ struct CleanReview: View {
                     .font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if let p = model.proposal { ProposalHeader(proposal: p) }
             list
             HStack(spacing: Space.xs) {
                 QuietButton(title: "Cancel") { model.cancel() }

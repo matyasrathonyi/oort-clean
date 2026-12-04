@@ -216,6 +216,9 @@ extension DummyDisk {
         }
         s.appsEngine = { _ in engine }
         s.reveal = { p in disk.notice("Dummy mode. Would show \(p) in the Finder.") }
+        s.loadProposals = { disk.proposals() }
+        s.recordProposal = { id, st in disk.recordProposal(id, st) }
+        s.proposalsFolder = nil
         disk.onNotice = onNotice
         return s
     }

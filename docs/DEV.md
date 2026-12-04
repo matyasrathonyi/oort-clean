@@ -71,7 +71,7 @@ The clean, put-back, free and Apps timings are not measured; they are set to fee
 
 | Scenario | What it shows |
 |---|---|
-| A 256 GB Mac, nearly full (default) | about 9 GB free, 12 GB of junk, a clean held 2 days ago, Downloads and Movies chosen in Files, five apps (Video Editor open) and two removed apps' leftovers |
+| A 256 GB Mac, nearly full (default) | about 9 GB free, 12 GB of junk, a clean held 2 days ago, Downloads and Movies chosen in Files with two groups of duplicates, five apps (Video Editor open) and two removed apps' leftovers, and a made-up agent's proposal of two caches (`docs/MCP.md`) |
 | A 2 TB Mac with little junk | 940 GB free, under 1 GB of junk, large films and virtual machines |
 | A developer's Mac | 70 GB of build leftovers, owner commands, a clean past its 7 days that is freed at launch |
 | First launch, no saved scan | no saved Map: the first-ever scan streams in; nothing held, no folder chosen |

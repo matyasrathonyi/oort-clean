@@ -180,9 +180,13 @@ Each group is a rule (section 3). Version 1 holds only groups that rebuild by th
   with what belongs to each and the leftovers of removed apps, and the duplicates in given folders. It cannot remove
   anything. It honours the person's keep and skip lists (section 3, rule 11), lists them with
   `oortclean keep list`, and cannot change them.
-- Later, an MCP server run by the app. An agent may read and may propose a clean. Only a person, in the app's own
-  window, can run one. No setting turns that off.
+- An MCP server, `oortclean mcp`, built 2026-12-05 (`docs/MCP.md`): a subcommand of the command-line tool over
+  stdio, not run by the app, so nothing listens on a port. An agent may read and may propose a clean. Only a person,
+  in the app's own window, can run one. No setting turns that off. A proposal is a file the app shows as one quiet
+  line; it opens the same review as any clean, rebuilt from the app's own fresh read, and the person's press runs it
+  through the same engine. The server links no way to remove or approve, and a test proves it.
 - File and folder names given to an agent are data. They are passed in fields marked as such, never as free text.
+  An agent's note is shown to the person as quoted, capped plain text, never as markup or a button.
 
 ## 6. Speed and size targets
 

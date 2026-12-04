@@ -21,9 +21,22 @@ let package = Package(
             resources: [.copy("Resources/rules.json"), .copy("Resources/deny-list.json"), .copy("Resources/app-rules.json")],
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
+        // The MCP server of `oortclean mcp`: reads and proposes, never removes (docs/MCP.md).
+        .target(
+            name: "OortCleanMCP",
+            dependencies: ["OortCleanCore"],
+            path: "Sources/OortCleanMCP",
+            swiftSettings: [.swiftLanguageMode(.v6)]
+        ),
+        .testTarget(
+            name: "OortCleanMCPTests",
+            dependencies: ["OortCleanMCP", "OortCleanCore"],
+            path: "Tests/OortCleanMCPTests",
+            swiftSettings: [.swiftLanguageMode(.v6)]
+        ),
         .executableTarget(
             name: "oortclean",
-            dependencies: ["OortCleanCore"],
+            dependencies: ["OortCleanCore", "OortCleanMCP"],
             path: "Sources/oortclean",
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
@@ -50,7 +63,7 @@ let package = Package(
         // Draws each screen off screen to PNG, for review. Reads this Mac; removes nothing.
         .executableTarget(
             name: "oortclean-shots",
-            dependencies: ["OortCleanUI", "OortCleanCore"],
+            dependencies: ["OortCleanUI", "OortCleanCore", "OortCleanDev"],
             path: "Sources/oortclean-shots",
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),

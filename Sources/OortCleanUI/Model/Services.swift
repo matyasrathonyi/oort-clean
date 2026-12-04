@@ -46,6 +46,12 @@ public struct Services: Sendable {
     /// ever held.
     public var filesEngine: @Sendable (_ chosen: [String], _ create: Bool) throws -> (any CleanEngine)? = { _, _ in nil }
     public var chosenFolders: ChosenFolderStore = .memory()
+    /// Proposals an agent left that wait for a person (SPEC section 5). Reads the proposals folder. Nil: none.
+    public var loadProposals: (@Sendable () -> [Proposal])?
+    /// Records what the person did with a proposal, for the agent to read. It runs nothing.
+    public var recordProposal: @Sendable (String, ProposalStatus) -> Void = { _, _ in }
+    /// The folder the app watches for new proposals. Nil: not watched.
+    public var proposalsFolder: String?
     /// Finds duplicate files in a Files read. Read-only: it reads the contents of files in the chosen folders only.
     public var findDuplicates: @Sendable (FilesIndex, ScanCancellation) -> DuplicateReport = { idx, _ in
         DuplicateReport(roots: idx.roots, minSize: DuplicateFinder.defaultMinSize, groups: [], compared: 0, bytesRead: 0,
@@ -212,7 +218,27 @@ public struct Services: Sendable {
             return try RemovalEngine(EngineConfiguration.filesEnvironment(chosen: chosen, home: home, rules: rules, denyList: deny,
                                                                           liveState: ProcessSnapshot.take()))
         }
-        s.chosenFolders = .preferences
+        // The chosen folders are written for `oortclean mcp` too, so an agent reads only folders the person chose.
+        let share = AgentShare(home: home)
+        let prefs = ChosenFolderStore.preferences
+        s.chosenFolders = ChosenFolderStore(load: prefs.load, save: { v in
+            prefs.save(v)
+            try? share.writeChosenFolders(v.map(\.path))
+        })
+        let proposals = ProposalStore(share: share)
+        s.proposalsFolder = proposals.folder
+        s.loadProposals = {
+            proposals.prune()
+            let (ps, skipped) = proposals.load()
+            for f in skipped { log.error("proposal file ignored: \(f.why, privacy: .public)") }
+            let now = Date()
+            return ps.filter { p in
+                guard !p.isExpired(at: now) else { return false }
+                let st = proposals.status(p.id)?.state
+                return st == nil || st == .opened
+            }
+        }
+        s.recordProposal = { id, st in try? proposals.setStatus(id, st) }
         s.personalLists = personal
         s.filesRead = { roots, o in
             var o = o

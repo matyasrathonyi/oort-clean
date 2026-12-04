@@ -142,7 +142,10 @@ public final class FilesModel: CleanFlow {
     public private(set) var privateBytes: [String: Int64] = [:]
     /// When Spotlight last saw a file opened, for the files that look old by their last change.
     public private(set) var lastOpened: [String: Date] = [:]
-    public var step: JunkModel.Step = .none
+    public var step: JunkModel.Step = .none { didSet { proposalStepChanged(from: oldValue) } }
+    /// A clean an agent proposed, while its review or its clean is shown (FilesModel+Proposal.swift).
+    public internal(set) var proposal: ProposalShown?
+    @ObservationIgnored public var onProposal: (@MainActor (String, ProposalStatus) -> Void)?
     /// The offer of oort as the pane's state: the true size it was pressed for. Nil when not shown.
     public internal(set) var offer: Int64?
     public private(set) var held: [HeldClean] = []
@@ -178,6 +181,8 @@ public final class FilesModel: CleanFlow {
         guard !started else { return }
         started = true
         oortInstalled = services.oortInstalled()
+        // Saved once more, so the copy `oortclean mcp` reads matches the choice (Services.live).
+        services.chosenFolders.save(services.chosenFolders.load())
         let chosen = reopenChosen()
         guard !chosen.isEmpty else { return }
         if let path = services.filesStorePath {
