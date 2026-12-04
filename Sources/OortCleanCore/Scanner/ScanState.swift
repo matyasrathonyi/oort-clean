@@ -34,7 +34,8 @@ public struct ScanState: Sendable {
     var files: [Int32] = [0]
     var symlinks: [Int32] = [0]
     var extras: [Int32: FolderExtra] = [:]
-    var shared: [SharedEntry] = []
+    var shared = ChunkedArray<SharedEntry>()
+    var large: [LargeFile] = []
     /// Folders marked removed and not yet dropped.
     var removedCount = 0
 
@@ -63,6 +64,24 @@ public struct ScanState: Sendable {
     func nameEquals(_ id: Int, _ key: [UInt8]) -> Bool {
         let s = Int(nameStart[id]), n = Int(nameLen[id])
         return n == key.count && arena[s..<s + n].elementsEqual(key)
+    }
+
+    private func appendName(_ id: Int, to out: inout [CChar]) {
+        let s = Int(nameStart[id]), n = Int(nameLen[id])
+        arena.withUnsafeBufferPointer { b in
+            b.baseAddress!.advanced(by: s).withMemoryRebound(to: CChar.self, capacity: n) { out.append(contentsOf: UnsafeBufferPointer(start: $0, count: n)) }
+        }
+    }
+
+    /// The path of a folder as bytes, the same as `path(_:)`.
+    func appendPath(_ id: Int, to out: inout [CChar]) {
+        var chain: [Int] = []
+        var i = id
+        while i >= 0 { chain.append(i); i = Int(parent[i]) }
+        for (k, c) in chain.reversed().enumerated() {
+            if k > 0 { out.append(0x2F) }
+            appendName(c, to: &out)
+        }
     }
 
     func path(_ id: Int) -> String {
@@ -122,7 +141,12 @@ public struct ScanState: Sendable {
             s.files.append(files[i]); s.symlinks.append(symlinks[i])
             if let e = extras[Int32(i)] { s.extras[newId[i]] = e }
         }
-        s.shared = shared.compactMap { e in
+        s.shared = ChunkedArray(shared.lazy.compactMap { e in
+            let d = newId[Int(e.dir)]
+            if d < 0 { return nil }
+            var e = e; e.dir = d; return e
+        })
+        s.large = large.compactMap { e in
             let d = newId[Int(e.dir)]
             if d < 0 { return nil }
             var e = e; e.dir = d; return e
@@ -140,6 +164,7 @@ public struct ScanState: Sendable {
             flags[i] &= ~(FolderFlags.refused | FolderFlags.error)
         }
         shared.removeAll { ids.contains($0.dir) }
+        large.removeAll { ids.contains($0.dir) }
     }
 
     // MARK: totals and the index
@@ -171,30 +196,52 @@ public struct ScanState: Sendable {
         t.errors += errorFolders
         // Hard links once per inode, pure clones once per clone id, large files that may share blocks by their
         // private size with the shared part once (see `countShared`).
-        var links: [UInt64: Shared] = [:], clones: [UInt64: Shared] = [:], large: [UInt64: Shared] = [:]
-        for e in shared {
-            let s = Shared(allocated: e.allocated, logical: e.logical, privateBytes: e.privateBytes, dir: e.dir, entries: 1)
-            switch e.kind {
-            case .link:
-                t.hardLinkEntries += 1
-                links[e.key] = combine(links[e.key], s)
-            case .clone, .large:
-                t.cloneEntries += 1
-                t.allocatedClonesSeparately += e.allocated
-                t.logical += e.logical
-                if privateSizes { t.privateBytes! += e.privateBytes }
-                if e.kind == .clone { clones[e.key] = combine(clones[e.key], s) } else { large[e.key] = combine(large[e.key], s) }
-            }
-        }
+        // Links and clones are grouped by sorting their positions (4 bytes each) instead of a dictionary of groups
+        // (about 50 bytes a group), so the totals of a tree with many hard links take little memory.
         var perDir = [Int64](repeating: 0, count: n)
-        t.hardLinkInodes = links.count
-        t.cloneGroups = clones.count + large.count
-        for s in links.values {
-            t.allocated += s.allocated; t.allocatedClonesSeparately += s.allocated; t.logical += s.logical
-            if privateSizes { t.privateBytes! += s.privateBytes }
-            perDir[Int(s.dir)] += s.allocated
+        var order = [Int32](0..<Int32(shared.count))
+        order.sort { a, b in
+            let x = shared[Int(a)], y = shared[Int(b)]
+            if x.kind != y.kind { return x.kind.rawValue < y.kind.rawValue }
+            if x.key != y.key { return x.key < y.key }
+            return a < b
         }
-        for s in clones.values { t.allocated += s.allocated; perDir[Int(s.dir)] += s.allocated }
+        var g = 0
+        while g < order.count {
+            let first = shared[Int(order[g])]
+            var s = Shared(allocated: first.allocated, logical: first.logical, privateBytes: first.privateBytes, dir: first.dir, entries: 0)
+            var e = g
+            while e < order.count {
+                let x = shared[Int(order[e])]
+                if x.kind != first.kind || x.key != first.key { break }
+                s.dir = min(s.dir, x.dir); s.privateBytes = min(s.privateBytes, x.privateBytes); s.entries += 1
+                if x.kind == .clone {
+                    t.allocatedClonesSeparately += x.allocated; t.logical += x.logical
+                    if privateSizes { t.privateBytes! += x.privateBytes }
+                }
+                e += 1
+            }
+            if first.kind == .link {
+                t.hardLinkEntries += s.entries; t.hardLinkInodes += 1
+                t.allocated += s.allocated; t.allocatedClonesSeparately += s.allocated; t.logical += s.logical
+                if privateSizes { t.privateBytes! += s.privateBytes }
+            } else {
+                t.cloneEntries += s.entries; t.cloneGroups += 1
+                t.allocated += s.allocated
+            }
+            perDir[Int(s.dir)] += s.allocated
+            g = e
+        }
+        order = []
+        var large: [UInt64: Shared] = [:]
+        for e in self.large {
+            t.cloneEntries += 1
+            t.allocatedClonesSeparately += e.allocated
+            t.logical += e.logical
+            if privateSizes { t.privateBytes! += e.privateBytes }
+            large[e.key] = combine(large[e.key], Shared(allocated: e.allocated, logical: e.logical, privateBytes: e.privateBytes, dir: e.dir, entries: 1))
+        }
+        t.cloneGroups += large.count
         let sharedRecords = Self.countShared(large)
         for r in sharedRecords { perDir[Int(r.dir)] += r.allocated }
         let counted = sharedRecords.reduce(Int64(0)) { $0 + $1.allocated }

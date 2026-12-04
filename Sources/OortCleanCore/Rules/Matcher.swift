@@ -80,7 +80,7 @@ public struct Matcher: Sendable {
     public var now: Date
     /// Rule ids to run. Nil runs every rule.
     public var only: Set<String>?
-    public var threads: Int = 4
+    public var threads: Int = ScanOptions.defaultThreads
     /// Folders not to read (see `ProtectedPlaces`). A rule that looks inside one lists nothing and names the
     /// folder in `refused`.
     public var avoid: [String] = []

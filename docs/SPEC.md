@@ -159,7 +159,7 @@ Each group is a rule (section 3). Version 1 holds only groups that rebuild by th
 | Launch to the first Map frame from the saved Map | under 300 ms from process start on an M1 Mac (270 ms measured 2026-12-04; about 160 ms pass before the app's own code runs, so 100 ms is out of reach for an AppKit and SwiftUI app) |
 | Download | under 10 MB |
 
-The scanner reads directories in bulk with `getattrlistbulk` on about four threads.
+The scanner reads directories in bulk with `getattrlistbulk` on one thread per core of the fastest kind, 4 to 8 (6 on an M5 Pro; see `docs/PERFORMANCE.md`).
 
 ## 7. The oort offer and what the app counts
 

@@ -28,8 +28,8 @@ struct FolderExtra: Sendable, Equatable {
     var isEmpty: Bool { self == FolderExtra() }
 }
 
-/// A file that is counted once across folders: a hard-linked inode, a pure clone, or a large file that may share
-/// blocks. One record per entry, in the folder where the entry is.
+/// A file that is counted once across folders: a hard-linked inode or a pure clone. One record per entry, in the
+/// folder where the entry is. 40 bytes; a home folder with a package store can hold hundreds of thousands.
 struct SharedEntry: Sendable, Equatable {
     enum Kind: UInt8 { case link = 0, clone = 1, large = 2 }
     var dir: Int32
@@ -38,13 +38,78 @@ struct SharedEntry: Sendable, Equatable {
     var allocated: Int64
     var logical: Int64
     var privateBytes: Int64
-    /// For a large file: its inode, modification time in nanoseconds and name, so its private size can be kept
-    /// from one scan to the next and read again by path.
-    var fileId: UInt64 = 0
-    var mtime: Int64 = 0
-    var name: [UInt8] = []
+}
+
+/// A large file that may share blocks with other files (`ScanOptions.sharedFileThreshold`). Rare, so it keeps
+/// what is needed to keep its private size from one scan to the next and to read it again by path.
+struct LargeFile: Sendable, Equatable {
+    var dir: Int32
+    /// The clone id.
+    var key: UInt64
+    var allocated: Int64
+    var logical: Int64
+    var privateBytes: Int64
+    var fileId: UInt64
+    /// Modification time in nanoseconds, or -1 when unknown.
+    var mtime: Int64
+    var name: [UInt8]
     /// False when the private size came from an earlier scan.
     var fresh = true
+}
+
+/// An array kept in chunks of 1,024. Appending never copies what is already stored, so a long list grows without
+/// the freed copies that doubling leaves in the process's memory (measured: 9 MB on a tree with 160,000 hard
+/// links).
+struct ChunkedArray<Element>: Sequence {
+    private static var shift: Int { 10 }
+    private static var size: Int { 1 << shift }
+    private(set) var chunks: [[Element]] = []
+    private(set) var count = 0
+
+    init() {}
+    init<S: Sequence>(_ s: S) where S.Element == Element { append(contentsOf: s) }
+
+    var isEmpty: Bool { count == 0 }
+    var indices: Range<Int> { 0..<count }
+
+    subscript(i: Int) -> Element {
+        get { chunks[i >> Self.shift][i & (Self.size - 1)] }
+        set { chunks[i >> Self.shift][i & (Self.size - 1)] = newValue }
+    }
+
+    mutating func append(_ e: Element) {
+        if count & (Self.size - 1) == 0 {
+            var c: [Element] = []
+            c.reserveCapacity(Self.size)
+            chunks.append(c)
+        }
+        chunks[chunks.count - 1].append(e)
+        count += 1
+    }
+
+    mutating func append<S: Sequence>(contentsOf s: S) where S.Element == Element { for e in s { append(e) } }
+
+    /// In place: the kept elements move down, the chunks left empty are freed.
+    mutating func removeAll(where drop: (Element) throws -> Bool) rethrows {
+        var w = 0
+        for r in 0..<count {
+            let e = self[r]
+            if try drop(e) { continue }
+            if w != r { self[w] = e }
+            w += 1
+        }
+        let keepChunks = (w + Self.size - 1) >> Self.shift
+        chunks.removeLast(chunks.count - keepChunks)
+        if keepChunks > 0 { chunks[keepChunks - 1].removeLast(chunks[keepChunks - 1].count - (w - (keepChunks - 1) * Self.size)) }
+        count = w
+    }
+
+    func makeIterator() -> FlattenSequence<[[Element]]>.Iterator { chunks.joined().makeIterator() }
+}
+
+extension ChunkedArray: Sendable where Element: Sendable {}
+extension ChunkedArray: Equatable where Element: Equatable {
+    static func == (a: Self, b: Self) -> Bool { a.count == b.count && a.elementsEqual(b) }
 }
 
 /// Folders whose path is given in advance, as a tree of names from the scan root: the folders to avoid, and the
@@ -84,11 +149,17 @@ struct PathTrie: Sendable {
 
 struct QueueItem {
     var id: Int32
-    var path: String
     var dev: Int32
     var trie: Int32
     /// Read this folder's own entries only; its subfolders already in the table are kept as they are.
     var oneLevel: Bool
+}
+
+/// The full path of the folder a worker is about to read, as a C string. Filled by `FolderTable.pop` from the
+/// table, so the queue holds no strings.
+struct FolderPath {
+    var bytes: [CChar] = []
+    var string: String { bytes.withUnsafeBufferPointer { String(cString: $0.baseAddress!) } }
 }
 
 /// One folder as a worker read it, before it is put into the table.
@@ -99,6 +170,7 @@ struct FolderRead {
     var symlinks: Int32 = 0
     var extra = FolderExtra()
     var shared: [SharedEntry] = []
+    var large: [LargeFile] = []
     var childArena: [UInt8] = []
     var childEnds: [Int] = []
     var childFlags: [UInt8] = []
@@ -108,6 +180,7 @@ struct FolderRead {
     mutating func reset() {
         ownAllocated = 0; ownLogical = 0; files = 0; symlinks = 0; extra = FolderExtra(); failed = 0
         shared.removeAll(keepingCapacity: true)
+        large.removeAll(keepingCapacity: true)
         childArena.removeAll(keepingCapacity: true); childEnds.removeAll(keepingCapacity: true)
         childFlags.removeAll(keepingCapacity: true); childTrie.removeAll(keepingCapacity: true)
     }
@@ -171,10 +244,15 @@ final class FolderTable: @unchecked Sendable {
         cond.lock(); items.append(item); pending += 1; cond.unlock()
     }
 
-    func pop() -> QueueItem? {
+    /// Takes the next folder to read and writes its full path into `out`.
+    func pop(_ out: inout FolderPath) -> QueueItem? {
         cond.lock(); defer { cond.unlock() }
         while items.isEmpty && pending > 0 { cond.wait() }
-        return items.popLast()
+        guard let item = items.popLast() else { return nil }
+        out.bytes.removeAll(keepingCapacity: true)
+        state.appendPath(Int(item.id), to: &out.bytes)
+        out.bytes.append(0)
+        return item
     }
 
     /// Marks a popped folder done without reading it. Used on cancel.
@@ -204,6 +282,7 @@ final class FolderTable: @unchecked Sendable {
         state.symlinks[id] = r.symlinks
         if r.extra.isEmpty { state.extras[item.id] = nil } else { state.extras[item.id] = r.extra }
         state.shared.append(contentsOf: r.shared)
+        if !r.large.isEmpty { state.large.append(contentsOf: r.large) }
         state.flags[id] |= r.failed
         let tracking = progress != nil
         if tracking {
@@ -218,10 +297,10 @@ final class FolderTable: @unchecked Sendable {
         var added = 0
         // Subfolders found before a read failed are kept, as a full scan would keep them.
         for i in 0..<r.childFlags.count {
-            let name = Array(r.childName(i))
+            let name = r.childName(i)
             let f = r.childFlags[i]
-            if let was = old[name] {
-                old[name] = nil
+            if !old.isEmpty, let was = old[Array(name)] {
+                old[Array(name)] = nil
                 if state.flags[Int(was)] & ~(FolderFlags.refused | FolderFlags.error) == f { continue }  // unchanged: keep its subtree
                 markRemoved(was)
             }
@@ -239,8 +318,7 @@ final class FolderTable: @unchecked Sendable {
                 if ct >= 0, trie.watch[Int(ct)] >= 0 { watchIds[Int(trie.watch[Int(ct)])] = cid }
             }
             if f & FolderFlags.notEntered == 0 {
-                items.append(QueueItem(id: cid, path: item.path + "/" + String(decoding: name, as: UTF8.self), dev: item.dev,
-                                       trie: r.childTrie[i], oneLevel: false))
+                items.append(QueueItem(id: cid, dev: item.dev, trie: r.childTrie[i], oneLevel: false))
                 added += 1
             }
         }

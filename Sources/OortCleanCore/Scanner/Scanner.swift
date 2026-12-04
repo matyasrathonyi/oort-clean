@@ -16,8 +16,19 @@ public struct ScanHooks: Sendable {
 }
 
 public struct ScanOptions: Sendable {
-    /// Worker threads. The benchmark found 4 gives most of the speed for a quarter of the kernel time of 18.
-    public var threads: Int = 4
+    /// Worker threads: `defaultThreads` unless set.
+    public var threads: Int = ScanOptions.defaultThreads
+    /// One thread per core of the fastest kind (`hw.perflevel0.physicalcpu`), at least 4 and at most 8.
+    /// Measured on an M5 Pro (6 fastest cores, 12 more of the next kind), docs/PERFORMANCE.md: 6 threads walked
+    /// 6 to 17 % faster than 4, while 7 or 8 were slower than 6 and 8 slower than 4. The walk is bound by locks in
+    /// the kernel, and a thread on a slower core holds them longer. The bounds are not measured: 4 is what this
+    /// scanner used before, 8 is dua's choice for macOS.
+    public static let defaultThreads: Int = {
+        var v: Int32 = 0
+        var size = MemoryLayout<Int32>.size
+        let n = sysctlbyname("hw.perflevel0.physicalcpu", &v, &size, nil, 0) == 0 ? Int(v) : 0
+        return min(8, max(4, n))
+    }()
     /// Keep the per-folder index. Without it only totals are returned.
     public var keepIndex: Bool = true
     /// Read the APFS private size of every file. Slow: use it only for items a person may remove.
@@ -165,7 +176,7 @@ public struct Scanner: Sendable {
         let table = FolderTable(state: state, trie: trie, watchCount: options.watch.count, progress: options.onProgress,
                                 interval: options.progressInterval)
         if let prior, prior.root == root { table.priorLarge = Self.largeCache(prior) }
-        table.push(QueueItem(id: 0, path: root, dev: st.st_dev, trie: 0, oneLevel: false))
+        table.push(QueueItem(id: 0, dev: st.st_dev, trie: 0, oneLevel: false))
         run(table, cancellation)
         let last = table.finalSnapshot()
         var s = table.takeState()
@@ -221,7 +232,7 @@ public struct Scanner: Sendable {
         state.clearOwn(full.union(oneLevel))
         state.compact()
         // Sizes kept from before count as old, so `refreshLarge` reads them again if anything changed.
-        for i in state.shared.indices where state.shared[i].kind == .large { state.shared[i].fresh = false }
+        for i in state.large.indices { state.large[i].fresh = false }
         // Ids changed: find the folders again.
         let fresh = state.childLists()
         let fullIds = fullPaths.compactMap { state.id(of: $0, children: fresh).map(Int32.init) }
@@ -234,8 +245,8 @@ public struct Scanner: Sendable {
             for c in fresh[Int(id)] { m[state.nameBytes(Int(c))] = c }
             existing[id] = m
         }
-        let items = fullIds.map { QueueItem(id: $0, path: state.path(Int($0)), dev: state.device, trie: trieNode(trie, state, Int($0)), oneLevel: false) }
-            + oneIds.map { QueueItem(id: $0, path: state.path(Int($0)), dev: state.device, trie: trieNode(trie, state, Int($0)), oneLevel: true) }
+        let items = fullIds.map { QueueItem(id: $0, dev: state.device, trie: trieNode(trie, state, Int($0)), oneLevel: false) }
+            + oneIds.map { QueueItem(id: $0, dev: state.device, trie: trieNode(trie, state, Int($0)), oneLevel: true) }
         // The table takes the state over; nothing else holds it, so it is changed in place.
         var handed = ScanState(root: state.root, device: state.device, options: ScanOptions())
         swap(&handed, &state)
@@ -253,14 +264,14 @@ public struct Scanner: Sendable {
 
     static func largeCache(_ s: ScanState) -> [UInt64: (mtime: Int64, allocated: Int64, privateBytes: Int64)] {
         var out: [UInt64: (mtime: Int64, allocated: Int64, privateBytes: Int64)] = [:]
-        for e in s.shared where e.kind == .large && e.mtime >= 0 { out[e.fileId] = (e.mtime, e.allocated, e.privateBytes) }
+        for e in s.large where e.mtime >= 0 { out[e.fileId] = (e.mtime, e.allocated, e.privateBytes) }
         return out
     }
 
     struct LargeKey: Hashable { var id: UInt64; var mtime: Int64; var allocated: Int64 }
 
     static func largeKeys(_ s: ScanState) -> Set<LargeKey> {
-        Set(s.shared.filter { $0.kind == .large }.map { LargeKey(id: $0.fileId, mtime: $0.mtime, allocated: $0.allocated) })
+        Set(s.large.map { LargeKey(id: $0.fileId, mtime: $0.mtime, allocated: $0.allocated) })
     }
 
     /// A large file's private size depends on the files it shares blocks with, which APFS does not name. When
@@ -269,9 +280,9 @@ public struct Scanner: Sendable {
         guard !options.privateSizes else { return }
         let now = Self.largeKeys(s)
         if before == now { return }
-        let stale = s.shared.indices.filter { s.shared[$0].kind == .large && !s.shared[$0].fresh }
+        let stale = s.large.indices.filter { !s.large[$0].fresh }
         if stale.isEmpty { return }
-        let paths = stale.map { s.path(Int(s.shared[$0].dir)) + "/" + String(decoding: s.shared[$0].name, as: UTF8.self) }
+        let paths = stale.map { s.path(Int(s.large[$0].dir)) + "/" + String(decoding: s.large[$0].name, as: UTF8.self) }
         final class Out: @unchecked Sendable { var v: [Int64?] = [] }
         let out = Out(); out.v = [Int64?](repeating: nil, count: paths.count)
         let lock = NSLock()
@@ -280,8 +291,8 @@ public struct Scanner: Sendable {
             lock.lock(); out.v[i] = v; lock.unlock()
         }
         for (k, i) in stale.enumerated() {
-            s.shared[i].privateBytes = out.v[k] ?? s.shared[i].allocated
-            s.shared[i].fresh = true
+            s.large[i].privateBytes = out.v[k] ?? s.large[i].allocated
+            s.large[i].fresh = true
         }
     }
 
@@ -302,7 +313,7 @@ public struct Scanner: Sendable {
             group.enter()
             let th = Thread {
                 let w = Worker(options: opts, table: table)
-                while let item = table.pop() {
+                while let item = table.pop(&w.folder) {
                     if cancellation.isCancelled { table.cancelAll(); table.drop(); break }
                     w.scan(item)
                 }
@@ -350,6 +361,8 @@ final class Worker {
     let bufSize = 128 * 1024
     let buf: UnsafeMutableRawPointer
     private var r = FolderRead()
+    /// The path of the folder being read. Filled by `FolderTable.pop`.
+    var folder = FolderPath()
 
     init(options: ScanOptions, table: FolderTable) {
         self.options = options
@@ -376,9 +389,9 @@ final class Worker {
     }
 
     private func read(_ item: QueueItem) {
-        let dir = item.path, dev = item.dev, dirId = item.id
-        FolderOpens.willOpen(dir)
-        let fd = open(dir, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        let dev = item.dev, dirId = item.id
+        if FolderOpens.isListening { FolderOpens.willOpen(folder.string) }
+        let fd = folder.bytes.withUnsafeBufferPointer { open($0.baseAddress!, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC) }
         if fd < 0 { noteFailure(errno); return }
         defer { close(fd) }
         let options = UInt64(FSOPT_NOFOLLOW) | UInt64(FSOPT_ATTR_CMN_EXTENDED)
@@ -388,6 +401,7 @@ final class Worker {
         let trieHere = item.trie
         let hasTrieChildren = trieHere >= 0 && !trie.children[Int(trieHere)].isEmpty
         let hooks = self.options.hooks
+        let dir = hooks.isMountPoint != nil || hooks.isCloudOnly != nil ? folder.string : ""
         let skipLibraries = !self.options.enterLibraries
         while true {
             let n = getattrlistbulk(fd, &attrs, buf, bufSize, options)
@@ -481,9 +495,9 @@ final class Worker {
                                 }
                             }
                             let nlen = max(0, Int(nameRef.loadUnaligned(fromByteOffset: 4, as: UInt32.self)) - 1)
-                            r.shared.append(SharedEntry(dir: dirId, kind: .large, key: cloneid, allocated: alloc, logical: logical,
-                                                        privateBytes: own, fileId: fileid, mtime: mt,
-                                                        name: Array(UnsafeRawBufferPointer(start: nameRef + off, count: nlen)), fresh: fresh))
+                            r.large.append(LargeFile(dir: dirId, key: cloneid, allocated: alloc, logical: logical,
+                                                     privateBytes: own, fileId: fileid, mtime: mt,
+                                                     name: Array(UnsafeRawBufferPointer(start: nameRef + off, count: nlen)), fresh: fresh))
                         } else {
                             r.shared.append(SharedEntry(dir: dirId, kind: .clone, key: cloneid, allocated: alloc, logical: logical, privateBytes: priv))
                         }
@@ -508,3 +522,4 @@ final class Worker {
         r.failed = e == EACCES || e == EPERM ? FolderFlags.refused : FolderFlags.error
     }
 }
+

@@ -131,7 +131,8 @@ public struct IndexStore: Sendable {
     static func header(_ s: ScanState) -> Data {
         let header = Header(root: s.root, device: s.device, avoid: s.avoid, privateSizes: s.privateSizes,
                             sharedFileThreshold: s.sharedFileThreshold, eventId: s.eventId, scannedAt: s.scannedAt,
-                            historyId: s.historyId, folders: s.parent.count, arenaBytes: s.arena.count, extras: s.extras.count, shared: s.shared.count)
+                            historyId: s.historyId, folders: s.parent.count, arenaBytes: s.arena.count, extras: s.extras.count,
+                            shared: s.shared.count + s.large.count)
         return (try? JSONEncoder().encode(header)) ?? Data()
     }
 
@@ -145,7 +146,8 @@ public struct IndexStore: Sendable {
         let h = header(s)
         let n = s.parent.count
         let len = 4 + h.count + n * (4 + 4 + 4 + 1 + 8 + 8 + 4 + 4) + s.arena.count
-            + s.extras.count * extraRecordBytes + s.shared.reduce(0) { $0 + sharedRecordBytes + $1.name.count }
+            + s.extras.count * extraRecordBytes + s.shared.count * sharedRecordBytes
+            + s.large.reduce(0) { $0 + sharedRecordBytes + $1.name.count }
         var prefix = Data(magic)
         append(&prefix, version)
         append(&prefix, UInt64(len))
@@ -162,8 +164,15 @@ public struct IndexStore: Sendable {
             append(&chunk, e.entryErrors); append(&chunk, e.purgeableAllocated); append(&chunk, e.privateBytes)
             flush(false)
         }
+        // Same record for both kinds; links and clones have no inode, time or name.
         for e in s.shared {
             append(&chunk, e.dir); append(&chunk, UInt32(e.kind.rawValue)); append(&chunk, e.key); append(&chunk, e.allocated)
+            append(&chunk, e.logical); append(&chunk, e.privateBytes)
+            append(&chunk, UInt64(0)); append(&chunk, Int64(0)); append(&chunk, UInt32(0))
+            flush(false)
+        }
+        for e in s.large {
+            append(&chunk, e.dir); append(&chunk, UInt32(SharedEntry.Kind.large.rawValue)); append(&chunk, e.key); append(&chunk, e.allocated)
             append(&chunk, e.logical); append(&chunk, e.privateBytes)
             append(&chunk, e.fileId); append(&chunk, e.mtime); append(&chunk, UInt32(e.name.count)); chunk.append(contentsOf: e.name)
             flush(false)
@@ -198,16 +207,20 @@ public struct IndexStore: Sendable {
                 else { return nil }
                 extras[id] = FolderExtra(other: o, cloudOnlyFiles: c, purgeableFiles: pf, entryErrors: er, purgeableAllocated: pa, privateBytes: pb)
             }
-            var shared: [SharedEntry] = []
-            shared.reserveCapacity(h.shared)
+            var shared = ChunkedArray<SharedEntry>()
+            var large: [LargeFile] = []
             for _ in 0..<h.shared {
                 guard let dir = q.read(Int32.self), dir >= 0, Int(dir) < n, let k = q.read(UInt32.self),
                       let kind = SharedEntry.Kind(rawValue: UInt8(truncatingIfNeeded: k)), k < 3, let key = q.read(UInt64.self),
                       let a = q.read(Int64.self), let l = q.read(Int64.self), let pb = q.read(Int64.self),
                       let fid = q.read(UInt64.self), let mt = q.read(Int64.self), let nl = q.read(UInt32.self),
                       let nb = q.bytes(Int(nl)) else { return nil }
-                shared.append(SharedEntry(dir: dir, kind: kind, key: key, allocated: a, logical: l, privateBytes: pb,
-                                          fileId: fid, mtime: mt, name: Array(nb), fresh: false))
+                if kind == .large {
+                    large.append(LargeFile(dir: dir, key: key, allocated: a, logical: l, privateBytes: pb, fileId: fid, mtime: mt,
+                                           name: Array(nb), fresh: false))
+                } else {
+                    shared.append(SharedEntry(dir: dir, kind: kind, key: key, allocated: a, logical: l, privateBytes: pb))
+                }
             }
             guard q.at == payload.count else { return nil }
             var o = ScanOptions()
@@ -217,7 +230,7 @@ public struct IndexStore: Sendable {
             s.eventId = h.eventId; s.scannedAt = h.scannedAt; s.historyId = h.historyId
             s.parent = parent; s.nameStart = nameStart; s.nameLen = nameLen; s.flags = flags; s.arena = arena
             s.ownAllocated = own; s.ownLogical = logical; s.files = files; s.symlinks = symlinks
-            s.extras = extras; s.shared = shared
+            s.extras = extras; s.shared = shared; s.large = large
             return s
         }
     }
