@@ -169,7 +169,7 @@ public struct AppsReader: Sendable {
             a.allIds.contains(where: r.ids.contains) || r.executables.contains { isSameOrUnder($0, a.path) }
         }
         var notRemovable: String? = nil
-        if a.bundleId.lowercased().hasPrefix("com.oortclean.") {
+        if a.bundleId.lowercased().hasPrefix("com.oortdrive.clean") {
             notRemovable = "This is oort clean itself. To remove it, move it to the Trash in Finder."
         } else if rules.neverOffered(a.bundleId) {
             notRemovable = "Made by Apple. oort clean leaves Apple's apps alone."

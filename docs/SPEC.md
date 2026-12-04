@@ -174,23 +174,83 @@ The scanner reads directories in bulk with `getattrlistbulk` on about four threa
 
 ## 8. Permissions
 
-- The first scan runs with no permission and raises no prompt. Without Full Disk Access the scans do not enter the
-  folders macOS guards with a prompt or with Full Disk Access (`ProtectedPlaces` in the core): Desktop, Documents,
-  Downloads, iCloud Drive, File Provider folders, the photo and media libraries, the Trash, and app data. They are
-  named in the Full Disk Access band, and a rule that looks in one of them (old installers in Downloads, the
-  Trash) says it needs Full Disk Access. Decided 2026-12-04, after a test guest showed prompts for Documents,
-  Downloads and the Apple Music library from a scan of the whole volume.
-- Full Disk Access is offered from the band it would unlock, never at launch.
-- Without Full Disk Access no scan enters a library package of Photos, Music or TV (`*.photoslibrary` and the
-  like), wherever it is, nor `Library/Photos` or the caches of Music and TV. A test fails when any scan or rule opens
-  a protected place (`ProtectedPlacesTests`).
+### The first-launch choice
+
+Decided by the owner on 2026-12-04, replacing the earlier rule that the first scan runs with no permission and that
+Full Disk Access is offered only from the band it would unlock. The owner's words: "i think full disk acces makes
+sense so the user doesnt get the popups asking for folders", and for people who distrust it, "then we offer them a
+choice full disk acces explained simply if they dont then its ok during the first scan we ask all folder requests".
+
+- At first launch, before the first scan, one screen offers two choices of equal weight (`AccessView.swift`):
+  "Allow full access" and "Ask me folder by folder". It says what full access is for (the whole disk, no more
+  questions), that nothing leaves the Mac and nothing is removed until the person presses a button, and that it can
+  be taken back in System Settings.
+- "Allow full access" opens System Settings at Full Disk Access and turns the screen into its waiting state: two
+  steps with a picture of the list row and its switch. The screen looks for access every second and when the app is
+  active again, and moves on by itself the moment it appears. If it has not appeared after 12 s, or the person comes
+  back without it, the screen says macOS may need the app to open again and offers "Open again".
+- "Ask me folder by folder" says in one line how many questions macOS will ask and for what. The questions for
+  Desktop, Documents and Downloads come one after another at the start of the first scan, not scattered later;
+  meanwhile the Map draws what it can, and the folders macOS allowed are read when the questions are done.
+- A refused folder is never asked again by the app. It is named under the Map as not looked at, and the choice
+  screen offers to allow it in System Settings (Files and Folders), since macOS asks only once.
+- Photos and Music libraries, and removable or network volumes, are not asked about at launch or during the scan.
+  Files refuses them today with the reason (section 2), so they are never asked.
+- Nothing blocks the app. With every request refused, it works on what it may read; the part it cannot see is the
+  hatched block, with one sentence under the Map and "See more", which returns to the choice.
+- The choice can be changed later in Settings. The real state is read at every launch, never taken from a saved
+  flag: Full Disk Access by opening a file only it opens (no prompt), and each folder macOS allowed before by opening
+  it once more (no prompt, since macOS remembers its answer). A refused folder and a folder never asked are not
+  opened at launch. The choice is recorded as full only once macOS really gave it.
+
+Observed in a test guest on macOS 27.2, 2026-12-04, with the released build (`docs/shots/guest-first-*.png`):
+
+- Folder by folder: exactly three macOS questions, one after another, for Desktop, Documents and Downloads, while the
+  Map drew what it could and the line under it named the folder being asked about. Documents was refused; when the
+  questions were done the Map read Downloads and the hatched block went from 6.89 GB to 3.61 GB, with the line
+  "Documents and the hatched part are not looked at." A relaunch raised no question.
+- Full access: System Settings opened at Full Disk Access with oort clean already in the list, its switch off. Turning
+  it on asked for an administrator's password (macOS's own sheet), then macOS offered "Quit & Reopen" or "Later". The
+  waiting screen had already moved on by itself; after "Later" the hatched block was 1.92 GB, no folder question
+  came, and a relaunch went straight to the Overview.
+
+### What the scans enter
+
+- Without Full Disk Access the scans do not enter the folders macOS guards with a prompt or with Full Disk Access
+  (`ProtectedPlaces` in the core): Desktop, Documents, Downloads, iCloud Drive, File Provider folders, the photo and
+  media libraries, the Trash, and app data. The exception is each of Desktop, Documents and Downloads that macOS
+  allowed folder by folder (`ProtectedPlaces.askable`). The rest are named in the Full Disk Access band, and a rule
+  that looks in one of them (old installers in Downloads, the Trash) says it needs Full Disk Access. Decided
+  2026-12-04, after a test guest showed prompts for Documents, Downloads and the Apple Music library from a scan of
+  the whole volume.
+- No rule scan enters the places of Photos, Music and TV (`ProtectedPlaces.media`) or a library package
+  (`*.photoslibrary` and the like), with or without Full Disk Access, and the Overview's scan enters them only with
+  Full Disk Access. Whether Full Disk Access covers their own prompts is not confirmed. A test fails when any scan or
+  rule opens a protected place it should not (`ProtectedPlacesTests`).
+- Nothing re-reads a remembered folder of the Files tab when a tab opens without a press (below).
 - Apps (decided 2026-12-04): listing apps and their parts raises no prompt. Without Full Disk Access, other apps'
   containers and group containers are not opened (macOS 27 denies them by default without asking), and the tab says
   what it could not see, with the Full Disk Access offer in its Details only. macOS's App Management protection can
   refuse to let one app move another; the app checks before it offers an app and names the setting. Moving an app
   that has a system extension is not offered: Finder turns the extension off and macOS asks for the password there.
 - Files (decided 2026-12-04): launch and every tab raise no prompt. Pressing Desktop, Documents or Downloads opens
-  the system's open panel at that folder; choosing it there is the person's consent and macOS asks nothing more
-  (observed in a test guest on macOS 27.2). The panel's security-scoped bookmark re-opens the folder at the next
-  launch without a prompt. A remembered folder in a guarded place with no such bookmark is not opened at launch: it
-  shows "Press to look again", and is read only after that press.
+  the system's open panel at that folder, unless the app has Full Disk Access or macOS allowed that folder folder by
+  folder; choosing it there is the person's consent and macOS asks nothing more (observed in a test guest on macOS
+  27.2). The panel's security-scoped bookmark re-opens the folder at the next launch without a prompt. A remembered
+  folder in a guarded place with no such bookmark and no access is not opened at launch: it shows "Press to look
+  again", and is read only after that press.
+
+### Known limits and watch items
+
+- Watch, not decided: macOS 27.3 may bring Full Disk Access per folder (not confirmed). If it does, the
+  folder-by-folder choice may move onto it. Who it affects: every person who picks a choice. Close by: before testers
+  (suggested).
+- A folder macOS allowed is opened once at each launch to see whether access was taken back. If its record in macOS
+  was reset (with `tccutil`, not with the switch in System Settings), that open makes macOS ask again. Close by:
+  after release (suggested).
+- The waiting screen's relaunch offer comes after 12 s or when the app is active again. In a test guest on macOS 27.2
+  the running app saw Full Disk Access at once and its scan read with it, although macOS's own sheet said it "will
+  not have full disk access until it is quit" (the guest steps are below). On other macOS versions this is not
+  confirmed, hence the offer.
+- A folder refused folder by folder can still be chosen in Files through the open panel; whether macOS then lets the
+  app read it is not confirmed.

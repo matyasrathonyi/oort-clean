@@ -29,6 +29,18 @@ public enum ProtectedPlaces {
         "Library/Photos", "Library/Caches/com.apple.Music", "Library/Caches/com.apple.TV",
     ]
 
+    /// The three folders macOS asks about one at a time, in the order the app asks for them when the person chooses
+    /// "folder by folder" (SPEC section 8). Relative to the home folder.
+    public static let askable = ["Desktop", "Documents", "Downloads"]
+
+    /// The places of Photos, Music and TV. macOS guards them with prompts of their own (the photo library and the
+    /// media library), and whether Full Disk Access covers those prompts is not confirmed, so a rule scan never
+    /// enters them, with or without Full Disk Access (SPEC section 8). Relative to the home folder.
+    public static let media = [
+        "Pictures/Photos Library.photoslibrary", "Music/Music", "Music/iTunes", "Movies/TV",
+        "Library/Photos", "Library/Caches/com.apple.Music", "Library/Caches/com.apple.TV",
+    ]
+
     /// Packages that Photos, Music and TV keep their libraries in. macOS asks before an app reads the system photo
     /// library, wherever the person moved it, so a scan never enters a folder with one of these extensions unless
     /// it has Full Disk Access (`ScanOptions.enterLibraries`).
@@ -56,9 +68,19 @@ public enum ProtectedPlaces {
         return false
     }
 
-    /// The places not to enter for a home folder: none with Full Disk Access, all of them without.
-    public static func toAvoid(home: String, fullDiskAccess: Bool = fullDiskAccessGranted()) -> [String] {
-        fullDiskAccess ? [] : underHome.map { home + "/" + $0 }
+    /// The places not to enter for a home folder: none with Full Disk Access, all of them without, except the
+    /// folders of `askable` the person allowed one by one (`allowed`, relative names).
+    public static func toAvoid(home: String, fullDiskAccess: Bool = fullDiskAccessGranted(), allowed: [String] = []) -> [String] {
+        if fullDiskAccess { return [] }
+        let open = Set(allowed.filter { askable.contains($0) })
+        return underHome.filter { !open.contains($0) }.map { home + "/" + $0 }
+    }
+
+    /// The places a rule scan does not enter: those of `toAvoid`, and the places of Photos, Music and TV always.
+    public static func toAvoidForRules(home: String, fullDiskAccess: Bool = fullDiskAccessGranted(), allowed: [String] = []) -> [String] {
+        let base = toAvoid(home: home, fullDiskAccess: fullDiskAccess, allowed: allowed)
+        let extra = media.map { home + "/" + $0 }.filter { !base.contains($0) }
+        return base + extra
     }
 }
 

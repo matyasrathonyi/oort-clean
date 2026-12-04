@@ -17,7 +17,7 @@ bin="$dd/Build/Products/Release/oort clean.app/Contents/MacOS/oort clean"
 [ -f "$bin" ] || { echo "No release binary at $bin" >&2; exit 1; }
 
 fail=0
-for word in OortCleanDev DummyDisk DummyEngine DummySession DevSettings DevPanel "dev-self-check" "com.oortclean.app.dev"; do
+for word in OortCleanDev DummyDisk DummyEngine DummySession DevSettings DevPanel "dev-self-check" "com.oortdrive.clean.dev"; do
   if strings -a "$bin" | grep -q -F "$word" || nm -a "$bin" 2>/dev/null | grep -q -F "$word"; then
     echo "The release binary contains: $word" >&2
     fail=1

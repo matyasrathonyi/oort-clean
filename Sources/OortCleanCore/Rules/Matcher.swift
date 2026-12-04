@@ -305,7 +305,7 @@ public struct Matcher: Sendable {
             item.blockers.append(Finding("denied", "On the deny list: \(d.reason)", data: [d.pattern]))
         }
         if isAvoided(path) || (!enterLibraries && path.split(separator: "/").contains { ProtectedPlaces.isLibrary(name: $0) }) {
-            item.blockers.append(Finding("protected", "macOS asks before an app reads this. Not read without Full Disk Access."))
+            item.blockers.append(Finding("protected", "macOS asks before an app reads this, so the rules do not read it."))
         }
         if CloudPlaces.containsCloudComponent(path) || st.st_flags & sfDataless != 0 {
             item.blockers.append(Finding("cloud", "In a cloud folder or not on this Mac. Never removed."))

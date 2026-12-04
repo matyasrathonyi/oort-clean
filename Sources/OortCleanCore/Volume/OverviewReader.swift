@@ -8,13 +8,14 @@ import Foundation
 public enum OverviewReader {
     /// The scan root and the options the app's Overview scan uses for a home folder.
     public static func scanSetup(home: String, volume: VolumeFacts, threads: Int = ScanOptions().threads,
-                                 fullDiskAccess: Bool = ProtectedPlaces.fullDiskAccessGranted()) -> (root: String, options: ScanOptions) {
+                                 fullDiskAccess: Bool = ProtectedPlaces.fullDiskAccessGranted(),
+                                 allowed: [String] = []) -> (root: String, options: ScanOptions) {
         let root = volume.mountPoint
         // The home folder as the scan sees it: on the data volume it sits under the volume's mount point.
         let homeInScan = root == "/" || home.hasPrefix(root + "/") ? home : root + home
         var opts = ScanOptions()
         opts.threads = threads
-        opts.avoid = ProtectedPlaces.toAvoid(home: homeInScan, fullDiskAccess: fullDiskAccess)
+        opts.avoid = ProtectedPlaces.toAvoid(home: homeInScan, fullDiskAccess: fullDiskAccess, allowed: allowed)
         opts.enterLibraries = fullDiskAccess
         return (root, opts)
     }

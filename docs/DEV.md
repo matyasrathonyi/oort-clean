@@ -25,7 +25,7 @@ The app always starts in the mode its launch flag says: `--dummy`, or nothing, i
 | | Released app | Dev build |
 |---|---|---|
 | Name | oort clean | oort clean Dev, a DEV badge on its Dock icon, "Dummy data" or "Real files" beside the traffic lights |
-| Bundle id and preferences | `com.oortclean.app` | `com.oortclean.app.dev` |
+| Bundle id and preferences | `com.oortdrive.clean` | `com.oortdrive.clean.dev` |
 | Application Support (index, holding folder) | `oort clean` | `oort clean Dev` (Info.plist key `OortCleanSupportFolder`) |
 | Xcode target | `OortClean` | `OortCleanDevApp`, flag `OORTCLEAN_DEV`, links `OortCleanDev` |
 
@@ -56,7 +56,8 @@ The clean, put-back, free and Apps timings are not measured; they are set to fee
 ## What dummy mode does not do
 
 - It reads, moves and deletes no file, runs no command and opens nothing on the network. Opening the oort website,
-  oort itself or System Settings, or showing an app in the Finder, only says, in the sidebar, what it would open.
+  oort itself or System Settings, showing an app in the Finder, or opening the app again, only says, in the sidebar,
+  what it would do. macOS's questions for Desktop, Documents and Downloads are answered by the scenario.
 - The dummy code (`Sources/OortCleanDev/Dummy/`) never names the core's scanner, rule matcher, removal engine,
   Overview session, apps reader, file manager, process runner or preferences. A test reads those files and fails if
   one appears.
@@ -77,13 +78,16 @@ The clean, put-back, free and Apps timings are not measured; they are set to fee
 | Nothing left that can go | Junk is empty; the Map has no orange |
 | Part of the disk cannot be seen | no Full Disk Access: a larger hatched block, Trash needs access, Documents cannot be opened in Files |
 | A clean with skipped and failed items | two caches are skipped because their app is open, one build folder fails to move |
+| First launch: the access choice, everything allowed | the choice screen first; "Allow full access" is granted 4 s after System Settings would open, and the hatched part shrinks; folder by folder, each of macOS's three questions takes 1.4 s and is allowed |
+| First launch: folder by folder, Documents refused | the same, with Documents refused: it stays in the hatched part and is never asked again |
+| First launch: every request refused | full access never appears (after 12 s the waiting screen offers "Open again", which only says what it would do), and every folder is refused; the app works on the rest |
 
 ## The dev window
 
 It opens beside the main window at launch, and from the Dev menu (Command-Shift-D). Every control applies at once.
 
 - Mode: Dummy or Real. Switching to Real asks first, every time, and never happens by itself.
-- Scenario: one of the seven above. Choosing one starts the made-up Mac again.
+- Scenario: one of the ten above. Choosing one starts the made-up Mac again.
 - Timing: delays realistic, instant or three times slower; animation speed 1x, 0.5x, 0.25x or 0.1x, which slows
   every spring of the Map and every fade and glide (`Motion.slowdown`); the frame counter, which shows the last Map
   transition's frame interval and main-thread time in the sidebar.

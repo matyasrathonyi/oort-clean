@@ -61,8 +61,8 @@ xcodegen generate
 xcodebuild -project OortClean.xcodeproj -scheme OortClean -configuration Release -derivedDataPath build/DD build
 ```
 
-The app is signed ad hoc with the hardened runtime and no sandbox. Its bundle id, `com.oortclean.app`, is a
-placeholder. `swift run oortclean-shots <folder>` draws every screen to PNG with this Mac's data, file and folder
+The app is signed ad hoc with the hardened runtime and no sandbox. Its bundle id is `com.oortdrive.clean`
+(the Dev build's: `com.oortdrive.clean.dev`). `swift run oortclean-shots <folder>` draws every screen to PNG with this Mac's data, file and folder
 names replaced by sample names; the steps of a clean are drawn from a clean inside a temporary folder it makes.
 It also draws filmstrips of the Map's animations from sample trees. `swift run -c release oortclean-shots --bench`
 prints the Map's frame times (see `docs/DESIGN.md`, Motion).

@@ -258,7 +258,7 @@ final class Opened: @unchecked Sendable {
         case .nothingLeft: #expect(items == 0)
         default: #expect(items > 0)
         }
-        #expect(d.hasSavedScan == (k != .firstLaunch))
+        #expect(d.hasSavedScan == (k != .firstLaunch && s.access == nil))
         if k == .partlyHidden {
             #expect(o.bands[1].parts.contains { $0.bytes == nil })
             #expect(r.groups.contains { $0.items.isEmpty && !$0.refused.isEmpty })
@@ -384,7 +384,7 @@ final class Opened: @unchecked Sendable {
         #expect(!block.contains("OortCleanDev"))
         #expect(!block.contains("OORTCLEAN_DEV"))
         // The Dev target is a separate app with its own name and bundle id.
-        #expect(yml.contains("PRODUCT_BUNDLE_IDENTIFIER: com.oortclean.app.dev"))
+        #expect(yml.contains("PRODUCT_BUNDLE_IDENTIFIER: com.oortdrive.clean.dev"))
     }
 
     /// In the app's own sources every mention of the Dev module sits inside `#if OORTCLEAN_DEV`.
@@ -404,5 +404,62 @@ final class Opened: @unchecked Sendable {
             }
             #expect(depth == 0)
         }
+    }
+}
+
+/// The first-launch choice in dummy mode (docs/DEV.md): the screen, the simulated grant, one refusal, all refused.
+@MainActor @Suite struct DummyFirstLaunchAccess {
+    func model(_ k: DummyScenario.Kind) -> (AppModel, DummyDisk) {
+        let d = DummyDisk(DummyScenario.make(k), clock: DummyClock(.instant))
+        let m = AppModel(services: d.services())
+        m.access.pollSeconds = 0.01
+        return (m, d)
+    }
+
+    @Test(arguments: [DummyScenario.Kind.accessChoice, .accessOneRefused, .accessAllRefused])
+    func theChoiceComesFirst(_ k: DummyScenario.Kind) {
+        let (m, d) = model(k)
+        #expect(m.access.screen == .choice)
+        #expect(!m.access.fullAccess)
+        // Without full access, what only it opens, and Desktop, Documents and Downloads, are in the hatched part.
+        let (o, _) = d.overview()
+        #expect(!o.bands[0].parts.contains { $0.path == DummyDisk.home + "/Documents" })
+        #expect(o.used + o.volume.available + d.scenario.otherVolumes == d.scenario.capacity)
+    }
+
+    @Test func allowGrantsAfterAWhileAndTheMapSeesMore() async throws {
+        let (m, d) = model(.accessChoice)
+        let before = d.overview().0
+        m.access.chooseFull()
+        #expect(m.access.screen == .waiting)
+        await m.access.waitUntilChosen()
+        #expect(m.access.screen == .none && m.access.fullAccess)
+        let after = d.overview().0
+        #expect(after.named > before.named)
+        #expect(after.used == before.used)
+        #expect(after.bands[0].parts.contains { $0.path == DummyDisk.home + "/Documents" })
+    }
+
+    @Test func folderByFolderWithOneRefusal() async {
+        let (m, d) = model(.accessOneRefused)
+        m.access.chooseFolders()
+        #expect(await m.access.askRemaining())
+        #expect(m.access.record.allowed == ["Desktop", "Downloads"])
+        #expect(m.access.refused == ["Documents"])
+        #expect(m.access.mapLine == "Documents and the hatched part are not looked at.")
+        let parts = d.overview().0.bands[0].parts.map(\.path)
+        #expect(parts.contains(DummyDisk.home + "/Downloads") && !parts.contains(DummyDisk.home + "/Documents"))
+        // Never asked again.
+        #expect(!(await m.access.askRemaining()))
+    }
+
+    @Test func everythingRefusedStillWorks() async {
+        let (m, d) = model(.accessAllRefused)
+        m.access.chooseFolders()
+        #expect(!(await m.access.askRemaining()))
+        #expect(m.access.refused == AccessModel.folders)
+        await m.junk.scan()
+        #expect(m.junk.phase == .ready)
+        #expect(d.overview().0.named > 0)
     }
 }

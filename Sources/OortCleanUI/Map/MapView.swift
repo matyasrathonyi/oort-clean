@@ -24,8 +24,8 @@ public struct MapHover: Equatable, Sendable {
     }
 }
 
-let frameLog = Logger(subsystem: "com.oortclean.app", category: "frames")
-let launchLog = Logger(subsystem: "com.oortclean.app", category: "launch")
+let frameLog = Logger(subsystem: "com.oortdrive.clean", category: "frames")
+let launchLog = Logger(subsystem: "com.oortdrive.clean", category: "launch")
 
 /// Marks of the way from launch to the first drawn Map, in the log (category `launch`), each once.
 @MainActor public enum LaunchMarks {
@@ -74,10 +74,10 @@ public final class MapNSView: NSView {
     private var keyRing = false
     private var laidOutSize: CGSize = .zero
     private let stats = FrameStats()
-    /// For filming the Map's motion: `defaults write com.oortclean.app OortCleanSlowMotion -float 10` plays it ten
+    /// For filming the Map's motion: `defaults write com.oortdrive.clean OortCleanSlowMotion -float 10` plays it ten
     /// times slower. Not shown anywhere in the app.
     static let slowMotion = max(1, UserDefaults.standard.double(forKey: "OortCleanSlowMotion"))
-    /// For measuring frame pacing where nobody can press: `defaults write com.oortclean.app OortCleanZoomBench -int 6`
+    /// For measuring frame pacing where nobody can press: `defaults write com.oortdrive.clean OortCleanZoomBench -int 6`
     /// zooms into the largest top blocks and back, that many times, 1.2 s apart, once the Map is fresh. Each
     /// transition logs its frames when `OortCleanFrameLog` is set. Never set in the app.
     static let zoomBench = UserDefaults.standard.integer(forKey: "OortCleanZoomBench")
@@ -427,7 +427,7 @@ func kindText(_ k: MapKind) -> String {
 }
 
 /// Frame pacing and draw time while the Map moves. Written to the log when `OortCleanFrameLog` is set
-/// (`defaults write com.oortclean.app OortCleanFrameLog -bool YES`), and kept for the debug overlay.
+/// (`defaults write com.oortdrive.clean OortCleanFrameLog -bool YES`), and kept for the debug overlay.
 @MainActor
 final class FrameStats {
     private var intervals: [Double] = []

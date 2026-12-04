@@ -43,8 +43,8 @@ targets:
         NSPrincipalClass: NSApplication
     settings:
       base:
-        # Placeholder bundle id, to be replaced before any release.
-        PRODUCT_BUNDLE_IDENTIFIER: com.oortclean.app
+        # The bundle id the owner chose on 2026-12-04. The Dev build adds .dev.
+        PRODUCT_BUNDLE_IDENTIFIER: com.oortdrive.clean
         PRODUCT_NAME: oort clean
         GENERATE_INFOPLIST_FILE: NO
         # No sandbox: the app reads the disk and moves what the rules name. Hardened runtime on.
@@ -86,7 +86,7 @@ targets:
         OortCleanSupportFolder: oort clean Dev
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.oortclean.app.dev
+        PRODUCT_BUNDLE_IDENTIFIER: com.oortdrive.clean.dev
         PRODUCT_NAME: oort clean Dev
         GENERATE_INFOPLIST_FILE: NO
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: OORTCLEAN_DEV

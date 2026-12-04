@@ -94,6 +94,11 @@ public final class DummyDisk: @unchecked Sendable {
     /// True once a scan finished: a later scan in the same run replays instead of walking.
     private var scanned = false
     private var chosen: [ChosenFolder]
+    /// Full access now, in the scenarios of the first-launch choice (`DummyScenario.access`). It can appear while the
+    /// app runs, as it does when the person turns it on in System Settings.
+    private var fullAccess: Bool
+    /// The folders macOS allowed one by one, by name.
+    private var allowedFolders: Set<String> = []
     /// What the dummy did instead of something real, newest last: "Would open ...". The window shows the last.
     public private(set) var notices: [String] = []
     public var onNotice: (@Sendable (String) -> Void)?
@@ -101,6 +106,7 @@ public final class DummyDisk: @unchecked Sendable {
     public init(_ scenario: DummyScenario, clock: DummyClock = DummyClock()) {
         self.scenario = scenario
         self.clock = clock
+        fullAccess = scenario.access == nil ? scenario.fullDiskAccess : false
         for l in scenario.leaves { leaves[l.path] = l }
         chosen = scenario.chosenFolders.map { ChosenFolder(path: $0, bookmark: Data($0.utf8), scoped: true) }
         let now = Date()
@@ -139,7 +145,43 @@ public final class DummyDisk: @unchecked Sendable {
     // MARK: figures
 
     private func inPlace(includeRecent: Bool = true) -> [DummyLeaf] {
-        leaves.values.filter { includeRecent || !$0.recent }
+        let hidden = hiddenLocked()
+        return leaves.values.filter { l in (includeRecent || !l.recent) && !hidden.contains { under(l.path, $0) } }
+    }
+
+    // MARK: access
+
+    /// Full access now, as the screens ask it.
+    public var fullAccessNow: Bool { lock.lock(); defer { lock.unlock() }; return fullAccess }
+
+    /// The places the scans cannot see now: in the scenarios of the first-launch choice, without full access, the
+    /// places only Full Disk Access opens, the Photos library, the Trash, and each of Desktop, Documents and Downloads
+    /// macOS did not allow. Their bytes are in the hatched part instead.
+    private func hiddenLocked() -> [String] {
+        guard scenario.access != nil, !fullAccess else { return [] }
+        return scenario.fullDiskAccessPlaces.map(\.path) + [Self.home + "/Pictures/Photos Library.photoslibrary", Self.home + "/.Trash"]
+            + AccessModel.folders.filter { !allowedFolders.contains($0) }.map { Self.home + "/" + $0 }
+    }
+
+    /// What no scan sees now: the scenario's own part and the hidden places.
+    private func notVisibleLocked() -> Int64 {
+        let hidden = hiddenLocked()
+        guard !hidden.isEmpty else { return scenario.notVisible }
+        return scenario.notVisible + leaves.values.filter { l in hidden.contains { under(l.path, $0) } }.reduce(0) { $0 + $1.bytes }
+    }
+
+    /// The person turned on full access in System Settings.
+    func grantFullAccess() {
+        lock.lock(); fullAccess = true; lock.unlock()
+        changed()
+    }
+
+    /// macOS's answer when the app opens one of Desktop, Documents and Downloads for the first time.
+    func answer(_ name: String) -> Bool {
+        guard let plan = scenario.access else { return true }
+        let ok = !plan.refuse.contains(name)
+        lock.lock(); if ok { allowedFolders.insert(name) }; lock.unlock()
+        return ok
     }
 
     private var heldBytesLocked: Int64 { cleans.filter { !$0.freed }.reduce(0) { $0 + $1.heldBytes } }
@@ -150,14 +192,14 @@ public final class DummyDisk: @unchecked Sendable {
         inPlace(includeRecent: includeRecent).reduce(0) { $0 + $1.bytes } + heldBytesLocked
     }
     /// The volume's used space: what is named and what no scan sees.
-    public var used: Int64 { named + scenario.notVisible }
+    public var used: Int64 { lock.lock(); defer { lock.unlock() }; return namedLocked() + notVisibleLocked() }
     /// Free space now.
     public var available: Int64 {
         lock.lock(); defer { lock.unlock() }
         return availableLocked()
     }
     private func availableLocked(includeRecent: Bool = true) -> Int64 {
-        scenario.capacity - scenario.otherVolumes - scenario.notVisible - namedLocked(includeRecent: includeRecent)
+        scenario.capacity - scenario.otherVolumes - notVisibleLocked() - namedLocked(includeRecent: includeRecent)
     }
     public var heldBytes: Int64 { lock.lock(); defer { lock.unlock() }; return heldBytesLocked }
     /// Bytes of every leaf in place under `path`.
@@ -169,7 +211,7 @@ public final class DummyDisk: @unchecked Sendable {
 
     func volume(includeRecent: Bool = true) -> VolumeFacts {
         lock.lock(); defer { lock.unlock() }
-        let used = namedLocked(includeRecent: includeRecent) + scenario.notVisible
+        let used = namedLocked(includeRecent: includeRecent) + notVisibleLocked()
         let free = availableLocked(includeRecent: includeRecent)
         return VolumeFacts(mountPoint: "/", fileSystem: "apfs", device: 1, totalCapacity: scenario.capacity, available: free,
                            availableForImportantUsage: free + scenario.purgeable, availableForOpportunisticUsage: nil, volumeUsed: used)
@@ -184,15 +226,18 @@ public final class DummyDisk: @unchecked Sendable {
         let all = inPlace(includeRecent: !saved)
         let named = namedLocked(includeRecent: !saved)
         let held = heldBytesLocked
+        let hidden = hiddenLocked()
+        let notVisible = notVisibleLocked()
+        let fda = fullAccess
         lock.unlock()
         func size(_ p: String) -> Int64 { all.filter { under($0.path, p) }.reduce(0) { $0 + $1.bytes } }
         func tree(_ p: String) -> MapFolderTree {
-            let kids = scenario.folders.filter { parent(of: $0) == p }
+            let kids = scenario.folders.filter { f in parent(of: f) == p && !hidden.contains { under(f, $0) } }
             return MapFolderTree(path: p, bytes: size(p), children: kids.map(tree))
         }
         var groups: [(kind: MapKind, tops: [MapFolderTree])] = []
         var parts: [OverviewPart] = []
-        for t in scenario.tops {
+        for t in scenario.tops where !hidden.contains(where: { under(t.path, $0) }) {
             let node = tree(t.path)
             groups.append((t.kind, [node]))
             // The holding folder counts in the Overview; the Map leaves it out and shows a held block instead.
@@ -200,7 +245,6 @@ public final class DummyDisk: @unchecked Sendable {
                                       dealtWith: Self.dealtWith(t.kind), partlyRefused: scenario.hidden.contains(t.path)))
         }
         parts.sort { ($0.bytes ?? 0) > ($1.bytes ?? 0) }
-        let fda = scenario.fullDiskAccess
         let fdaParts = scenario.fullDiskAccessPlaces.map {
             OverviewPart(path: $0.path, bytes: fda ? $0.bytes : nil,
                          dealtWith: "Grant Full Disk Access to see inside. Leftovers of removed apps can then be reviewed.", partlyRefused: !fda)
@@ -208,7 +252,7 @@ public final class DummyDisk: @unchecked Sendable {
         let adminParts = ["/private/var/db", "/private/var/folders", "/.Spotlight-V100", "/private/var/log"].map {
             OverviewPart(path: $0, bytes: nil, dealtWith: "macOS manages this. oort clean does not remove it.", partlyRefused: true)
         }
-        let o = Make.overview(volume: vol, used: named + scenario.notVisible, named: named, parts: parts, fullDiskAccessParts: fdaParts,
+        let o = Make.overview(volume: vol, used: named + notVisible, named: named, parts: parts, fullDiskAccessParts: fdaParts,
                               adminParts: adminParts, refused: scenario.hidden.count * 37, scanSeconds: 2.9)
         return (o, MapFolders(groups: groups, home: Self.home))
     }
@@ -246,7 +290,8 @@ public final class DummyDisk: @unchecked Sendable {
 
     func junkReport() -> JunkReport {
         lock.lock()
-        let all = Array(leaves.values)
+        let all = inPlace()
+        let fda = fullAccess
         lock.unlock()
         var groups: [JunkGroup] = []
         for r in DummyRules.all {
@@ -264,7 +309,7 @@ public final class DummyDisk: @unchecked Sendable {
                                                ticked: r.tickedByDefault)
                 }
             }
-            let refused = scenario.fullDiskAccess ? [] : r.refused
+            let refused = fda ? [] : r.refused
             if items.isEmpty && command == nil && refused.isEmpty { continue }
             groups.append(Make.junkGroup(r, items: items, command: command, refused: refused))
         }
@@ -295,8 +340,8 @@ public final class DummyDisk: @unchecked Sendable {
             return parts.isEmpty ? nil : Leftover(bundleId: l.bundleId, parts: parts, why: "No app with this identifier is on this Mac.")
         }
         return AppsReport(rulesVersion: Self.rulesVersion, home: Self.home, apps: apps, leftovers: leftovers,
-                          unseen: scenario.fullDiskAccess ? [] : [Self.home + "/Library/Containers", Self.home + "/Library/Group Containers"],
-                          fullDiskAccess: scenario.fullDiskAccess, seconds: 1.2)
+                          unseen: fullAccessNow ? [] : [Self.home + "/Library/Containers", Self.home + "/Library/Group Containers"],
+                          fullDiskAccess: fullAccessNow, seconds: 1.2)
     }
 
     // MARK: Files
