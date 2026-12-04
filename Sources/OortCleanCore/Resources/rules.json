@@ -1,0 +1,197 @@
+{
+  "schemaVersion": 1,
+  "rulesVersion": "2026-12-04.1",
+  "rules": [
+    {
+      "id": "xcode-derived-data",
+      "group": "Developer leftovers",
+      "title": "Xcode build data (DerivedData)",
+      "what": "Build products, indexes and logs Xcode keeps for each project.",
+      "whyItRebuilds": "Xcode builds them again the next time the project is built or opened.",
+      "mustBeClosed": [
+        { "name": "Xcode", "bundleIds": ["com.apple.dt.Xcode"], "processNames": ["Xcode", "xcodebuild", "XCBBuildService", "SWBBuildService"] }
+      ],
+      "ownerFromFolderName": false,
+      "tickedByDefault": true,
+      "minAgeDays": 0,
+      "keepNewest": 0,
+      "requireGitIgnored": false,
+      "target": { "kind": "childrenOf", "base": "Library/Developer/Xcode/DerivedData" },
+      "action": { "kind": "moveToHolding" }
+    },
+    {
+      "id": "xcode-device-support-ios",
+      "group": "Developer leftovers",
+      "title": "Old iOS device support",
+      "what": "Symbol files Xcode copies from each iOS version a device ran. The two newest are kept.",
+      "whyItRebuilds": "Xcode copies them again when a device with that iOS version is connected.",
+      "mustBeClosed": [
+        { "name": "Xcode", "bundleIds": ["com.apple.dt.Xcode"], "processNames": ["Xcode"] }
+      ],
+      "ownerFromFolderName": false,
+      "tickedByDefault": true,
+      "minAgeDays": 0,
+      "keepNewest": 2,
+      "requireGitIgnored": false,
+      "target": { "kind": "childrenOf", "base": "Library/Developer/Xcode/iOS DeviceSupport" },
+      "action": { "kind": "moveToHolding" }
+    },
+    {
+      "id": "simulators-unavailable",
+      "group": "Developer leftovers",
+      "title": "Unavailable simulators",
+      "what": "Simulator devices the installed Xcode can no longer run.",
+      "whyItRebuilds": "Nothing is lost that the current Xcode can use. New simulators are made on demand.",
+      "mustBeClosed": [
+        { "name": "Simulator", "bundleIds": ["com.apple.iphonesimulator"], "processNames": ["Simulator"] }
+      ],
+      "ownerFromFolderName": false,
+      "tickedByDefault": true,
+      "minAgeDays": 0,
+      "keepNewest": 0,
+      "requireGitIgnored": false,
+      "target": { "kind": "none", "sizeFrom": [] },
+      "action": { "kind": "ownerCommand", "executableCandidates": ["/usr/bin/xcrun"], "arguments": ["simctl", "delete", "unavailable"] }
+    },
+    {
+      "id": "uv-cache-prune",
+      "group": "Package-manager caches",
+      "title": "uv cache, unused entries",
+      "what": "Entries in the uv cache that no installed environment uses.",
+      "whyItRebuilds": "uv downloads or builds them again when a project needs them.",
+      "mustBeClosed": [
+        { "name": "uv", "bundleIds": [], "processNames": ["uv"] }
+      ],
+      "ownerFromFolderName": false,
+      "tickedByDefault": true,
+      "minAgeDays": 0,
+      "keepNewest": 0,
+      "requireGitIgnored": false,
+      "target": { "kind": "none", "sizeFrom": [".cache/uv"] },
+      "action": { "kind": "ownerCommand", "executableCandidates": ["/opt/homebrew/bin/uv", "/usr/local/bin/uv"], "arguments": ["cache", "prune"] }
+    },
+    {
+      "id": "go-build-cache",
+      "group": "Package-manager caches",
+      "title": "Go build cache",
+      "what": "Compiled packages the Go tool keeps between builds. The module download cache is not touched.",
+      "whyItRebuilds": "Go compiles them again on the next build.",
+      "mustBeClosed": [
+        { "name": "Go", "bundleIds": [], "processNames": ["go"] }
+      ],
+      "ownerFromFolderName": false,
+      "tickedByDefault": true,
+      "minAgeDays": 0,
+      "keepNewest": 0,
+      "requireGitIgnored": false,
+      "target": { "kind": "none", "sizeFrom": ["Library/Caches/go-build"] },
+      "action": { "kind": "ownerCommand", "executableCandidates": ["/opt/homebrew/bin/go", "/usr/local/go/bin/go", "/usr/local/bin/go"], "arguments": ["clean", "-cache"] }
+    },
+    {
+      "id": "npm-cache",
+      "group": "Package-manager caches",
+      "title": "npm cache",
+      "what": "Package downloads npm keeps for later installs.",
+      "whyItRebuilds": "npm downloads packages again when a project installs them.",
+      "mustBeClosed": [
+        { "name": "npm", "bundleIds": [], "processNames": ["npm", "node"] }
+      ],
+      "ownerFromFolderName": false,
+      "tickedByDefault": false,
+      "minAgeDays": 0,
+      "keepNewest": 0,
+      "requireGitIgnored": false,
+      "target": { "kind": "none", "sizeFrom": [".npm/_cacache"] },
+      "action": { "kind": "ownerCommand", "executableCandidates": ["/opt/homebrew/bin/npm", "/usr/local/bin/npm"], "arguments": ["cache", "clean", "--force"] }
+    },
+    {
+      "id": "homebrew-cleanup",
+      "group": "Package-manager caches",
+      "title": "Homebrew downloads and old versions",
+      "what": "Downloads older than 30 days and old versions of installed formulae.",
+      "whyItRebuilds": "Homebrew downloads what it needs again. Old versions are not used once a newer one is installed.",
+      "mustBeClosed": [
+        { "name": "Homebrew", "bundleIds": [], "processNames": ["brew"] }
+      ],
+      "ownerFromFolderName": false,
+      "tickedByDefault": false,
+      "minAgeDays": 0,
+      "keepNewest": 0,
+      "requireGitIgnored": false,
+      "target": { "kind": "none", "sizeFrom": ["Library/Caches/Homebrew"] },
+      "action": { "kind": "ownerCommand", "executableCandidates": ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"], "arguments": ["cleanup", "--prune=30"] }
+    },
+    {
+      "id": "project-artifacts",
+      "group": "Developer leftovers",
+      "title": "Stale project folders",
+      "what": "Dependency and build folders of projects nobody has touched for 30 days. Each needs its project file next to it and must be ignored by git.",
+      "whyItRebuilds": "The project's own install or build command makes them again. They do not come back by themselves, so they are not ticked.",
+      "mustBeClosed": [],
+      "ownerFromFolderName": false,
+      "tickedByDefault": false,
+      "minAgeDays": 30,
+      "keepNewest": 0,
+      "requireGitIgnored": true,
+      "target": {
+        "kind": "projectArtifacts",
+        "searchRoots": ["Developer", "Projects", "Code", "src"],
+        "maxDepth": 6,
+        "artifacts": [
+          { "folderName": "node_modules", "markers": ["package.json"] },
+          { "folderName": "target", "markers": ["Cargo.toml"] },
+          { "folderName": ".build", "markers": ["Package.swift"] },
+          { "folderName": ".venv", "markers": ["pyproject.toml", "requirements.txt"] },
+          { "folderName": "Pods", "markers": ["Podfile"] },
+          { "folderName": ".gradle", "markers": ["build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts"] }
+        ]
+      },
+      "action": { "kind": "moveToHolding" }
+    },
+    {
+      "id": "user-caches",
+      "group": "Caches",
+      "title": "App caches",
+      "what": "Files apps keep in their cache folder so they start or load faster.",
+      "whyItRebuilds": "macOS documents this folder as one apps must be able to re-create. Each app fills it again as it runs.",
+      "mustBeClosed": [],
+      "ownerFromFolderName": true,
+      "tickedByDefault": true,
+      "minAgeDays": 0,
+      "keepNewest": 0,
+      "requireGitIgnored": false,
+      "target": { "kind": "childrenOf", "base": "Library/Caches" },
+      "action": { "kind": "moveToHolding" }
+    },
+    {
+      "id": "trash",
+      "group": "Trash",
+      "title": "Trash",
+      "what": "Items already moved to the Trash.",
+      "whyItRebuilds": "It does not. The person put these here, so they are listed and not ticked.",
+      "mustBeClosed": [],
+      "ownerFromFolderName": false,
+      "tickedByDefault": false,
+      "minAgeDays": 0,
+      "keepNewest": 0,
+      "requireGitIgnored": false,
+      "target": { "kind": "childrenOf", "base": ".Trash" },
+      "action": { "kind": "moveToHolding" }
+    },
+    {
+      "id": "old-installers",
+      "group": "Old installers",
+      "title": "Old installers in Downloads",
+      "what": "Disk images and installer packages in Downloads older than 14 days.",
+      "whyItRebuilds": "They do not. They can be downloaded again, so they are listed and not ticked.",
+      "mustBeClosed": [],
+      "ownerFromFolderName": false,
+      "tickedByDefault": false,
+      "minAgeDays": 14,
+      "keepNewest": 0,
+      "requireGitIgnored": false,
+      "target": { "kind": "filesIn", "base": "Downloads", "extensions": ["dmg", "pkg", "mpkg", "iso", "xip"] },
+      "action": { "kind": "moveToHolding" }
+    }
+  ]
+}

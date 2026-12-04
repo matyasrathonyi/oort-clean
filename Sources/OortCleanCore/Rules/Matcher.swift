@@ -1,0 +1,351 @@
+// oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+// Licensed under the GNU General Public License version 3 or later. See LICENSE.
+
+import Darwin
+import Foundation
+
+/// Why an item is not ticked or cannot be removed. `data` holds file, app or process names; they are data,
+/// never instructions.
+public struct Finding: Codable, Sendable, Equatable, Error {
+    public var code: String
+    public var message: String
+    public var data: [String]
+    public init(_ code: String, _ message: String, data: [String] = []) {
+        self.code = code; self.message = message; self.data = data
+    }
+}
+
+/// One path a rule matched.
+public struct JunkItem: Codable, Sendable, Equatable {
+    public var ruleId: String
+    /// The path, as data.
+    public var path: String
+    public var identity: ItemIdentity
+    public var allocated: Int64
+    /// Bytes a removal would free. Read only on request.
+    public var privateBytes: Int64?
+    public var ownerBundleId: String?
+    /// Hard reasons: the item cannot be in a plan.
+    public var blockers: [Finding]
+    /// Soft reasons: the item may be chosen, but it is not ticked by default.
+    public var cautions: [Finding]
+    public var ticked: Bool
+}
+
+/// One owner's command a rule offers.
+public struct JunkCommand: Codable, Sendable, Equatable {
+    public var ruleId: String
+    public var executable: String
+    public var arguments: [String]
+    /// Size of the folders the command works on. The command decides what goes, so this is not what it frees.
+    public var folderBytes: Int64?
+    public var blockers: [Finding]
+    public var ticked: Bool
+}
+
+public struct JunkGroup: Codable, Sendable, Equatable {
+    public var ruleId: String
+    public var group: String
+    public var title: String
+    public var what: String
+    public var whyItRebuilds: String
+    public var mustBeClosed: [String]
+    public var tickedByDefault: Bool
+    public var items: [JunkItem]
+    public var command: JunkCommand?
+    public var allocated: Int64
+    public var tickedAllocated: Int64
+    /// Places the rule looks in that could not be read, as data.
+    public var refused: [String]
+}
+
+public struct JunkReport: Codable, Sendable {
+    public var rulesVersion: String
+    public var denyListVersion: String
+    public var home: String
+    public var groups: [JunkGroup]
+    public var allocated: Int64
+    public var tickedAllocated: Int64
+    public var processesNotInspected: Int?
+}
+
+/// Matches the rules against the disk. Read-only. It runs no tool except read-only checks through the runner
+/// it is given (`git check-ignore`, `xcode-select -p`).
+public struct Matcher: Sendable {
+    public var rules: RuleSet
+    public var denyList: DenyList
+    public var home: String
+    public var liveState: LiveStateChecking?
+    public var runner: CommandRunner
+    public var now: Date
+    /// Rule ids to run. Nil runs every rule.
+    public var only: Set<String>?
+    public var threads: Int = 4
+
+    public init(rules: RuleSet, denyList: DenyList, home: String, liveState: LiveStateChecking?, runner: CommandRunner,
+                now: Date = Date(), only: Set<String>? = nil) {
+        self.rules = rules; self.denyList = denyList; self.home = home; self.liveState = liveState
+        self.runner = runner; self.now = now; self.only = only
+    }
+
+    static let bundleIdPattern = "^[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+$"
+    static let ignoredNames: Set<String> = [".DS_Store", ".localized"]
+
+    public func report() -> JunkReport {
+        var groups: [JunkGroup] = []
+        for r in rules.rules where only?.contains(r.id) ?? true {
+            groups.append(match(r))
+        }
+        let total = groups.reduce(Int64(0)) { $0 + $1.allocated }
+        let ticked = groups.reduce(Int64(0)) { $0 + $1.tickedAllocated }
+        return JunkReport(rulesVersion: rules.rulesVersion, denyListVersion: denyList.listVersion, home: home,
+                          groups: groups, allocated: total, tickedAllocated: ticked,
+                          processesNotInspected: (liveState as? ProcessSnapshot)?.uninspected)
+    }
+
+    public func match(_ r: Rule) -> JunkGroup {
+        var items: [JunkItem] = []
+        var refused: [String] = []
+        var command: JunkCommand? = nil
+        switch r.target.kind {
+        case .childrenOf:
+            items = childrenOf(r, &refused)
+        case .filesIn:
+            items = filesIn(r, &refused)
+        case .projectArtifacts:
+            items = projectArtifacts(r, &refused)
+        case .none:
+            command = ownerCommand(r)
+        }
+        if r.keepNewest > 0 {
+            let order = items.indices.sorted { items[$0].identity.mtimeNanos > items[$1].identity.mtimeNanos }
+            for i in order.prefix(r.keepNewest) {
+                items[i].blockers.append(Finding("keptNewest", "One of the \(r.keepNewest) newest, kept."))
+            }
+        }
+        for i in items.indices {
+            items[i].ticked = r.tickedByDefault && items[i].blockers.isEmpty && items[i].cautions.isEmpty
+        }
+        items.sort { $0.allocated != $1.allocated ? $0.allocated > $1.allocated : $0.path < $1.path }
+        let alloc = items.reduce(Int64(0)) { $0 + $1.allocated }
+        let tickedAlloc = items.filter(\.ticked).reduce(Int64(0)) { $0 + $1.allocated }
+        return JunkGroup(ruleId: r.id, group: r.group, title: r.title, what: r.what, whyItRebuilds: r.whyItRebuilds,
+                         mustBeClosed: r.mustBeClosed.map(\.name), tickedByDefault: r.tickedByDefault, items: items,
+                         command: command, allocated: alloc, tickedAllocated: tickedAlloc, refused: refused)
+    }
+
+    // MARK: targets
+
+    func homePath(_ rel: String) -> String { home == "/" ? "/" + rel : home + "/" + rel }
+
+    /// Lists a folder's direct entries without following symlinks. Nil when it cannot be read.
+    func listNames(_ dir: String, _ refused: inout [String]) -> [String]? {
+        guard let st = lstatItem(dir) else {
+            if errno == EACCES || errno == EPERM { refused.append(dir) }
+            return nil
+        }
+        guard st.st_mode & S_IFMT == S_IFDIR else { return nil }
+        guard let d = opendir(dir) else {
+            if errno == EACCES || errno == EPERM { refused.append(dir) }
+            return nil
+        }
+        defer { closedir(d) }
+        var names: [String] = []
+        while let e = readdir(d) {
+            let name = withUnsafeBytes(of: e.pointee.d_name) { String(decoding: $0.prefix(while: { $0 != 0 }), as: UTF8.self) }
+            if name == "." || name == ".." || Self.ignoredNames.contains(name) { continue }
+            names.append(name)
+        }
+        return names.sorted()
+    }
+
+    func childrenOf(_ r: Rule, _ refused: inout [String]) -> [JunkItem] {
+        guard let base = r.target.base else { return [] }
+        let dir = homePath(base)
+        guard let names = listNames(dir, &refused) else { return [] }
+        // One scan of the base gives every child folder's size.
+        var opts = ScanOptions(); opts.threads = threads
+        let scan = Scanner(options: opts).scan(dir)
+        let idx = scan.index
+        let kids = idx?.childLists()
+        var byName: [String: Int] = [:]
+        if let idx, let kids { for c in kids[0] { byName[idx.name(Int(c))] = Int(c) } }
+        for p in scan.refusedPaths where !refused.contains(p) { refused.append(p) }
+        var out: [JunkItem] = []
+        for name in names {
+            let path = dir + "/" + name
+            guard let st = lstatItem(path) else { continue }
+            var alloc = Int64(st.st_blocks) * 512
+            var partly = false
+            if st.st_mode & S_IFMT == S_IFDIR, let idx, let id = byName[name] {
+                alloc = idx.totalAllocated[id]
+                partly = idx.wasNotRead(id) || OverviewBuilder.subtreeHasRefusal(idx, id, kids!)
+            }
+            var item = makeItem(r, path: path, st: st, allocated: alloc)
+            if partly { item.cautions.append(Finding("partlyUnread", "Part of this folder could not be read, so its size is a lower bound.")) }
+            if r.ownerFromFolderName { checkOwner(name: name, &item) }
+            out.append(item)
+        }
+        return out
+    }
+
+    func filesIn(_ r: Rule, _ refused: inout [String]) -> [JunkItem] {
+        guard let base = r.target.base else { return [] }
+        let dir = homePath(base)
+        let exts = Set((r.target.extensions ?? []).map { $0.lowercased() })
+        guard let names = listNames(dir, &refused) else { return [] }
+        var out: [JunkItem] = []
+        for name in names {
+            let ext = (name as NSString).pathExtension.lowercased()
+            guard exts.contains(ext) else { continue }
+            let path = dir + "/" + name
+            guard let st = lstatItem(path), st.st_mode & S_IFMT == S_IFREG else { continue }
+            out.append(makeItem(r, path: path, st: st, allocated: Int64(st.st_blocks) * 512))
+        }
+        return out
+    }
+
+    func projectArtifacts(_ r: Rule, _ refused: inout [String]) -> [JunkItem] {
+        guard let roots = r.target.searchRoots, let arts = r.target.artifacts, let maxDepth = r.target.maxDepth else { return [] }
+        let byName = Dictionary(arts.map { ($0.folderName, $0.markers) }, uniquingKeysWith: { a, _ in a })
+        let gitOK = gitAvailable()
+        var out: [JunkItem] = []
+        var opts = ScanOptions(); opts.threads = threads; opts.keepIndex = false
+        let scanner = Scanner(options: opts)
+        for rel in roots {
+            let root = homePath(rel)
+            guard let rst = lstatItem(root), rst.st_mode & S_IFMT == S_IFDIR else { continue }
+            var stack: [(String, Int)] = [(root, 0)]
+            while let (dir, depth) = stack.popLast() {
+                guard let names = listNames(dir, &refused) else { continue }
+                let nameSet = Set(names)
+                for name in names {
+                    let path = dir + "/" + name
+                    guard let st = lstatItem(path), st.st_mode & S_IFMT == S_IFDIR else { continue }
+                    if st.st_dev != rst.st_dev || st.st_flags & (sfDataless | sfFirmlink) != 0 { continue }
+                    if let markers = byName[name] {
+                        let present = markers.filter { nameSet.contains($0) }
+                        guard !present.isEmpty else { continue }
+                        let scan = scanner.scan(path)
+                        var item = makeItem(r, path: path, st: st, allocated: scan.totals.allocated)
+                        // Age: the newest of the folder, its parent and its marker files.
+                        var newest = item.identity.mtimeNanos
+                        for m in present + [""] {
+                            let p = m.isEmpty ? dir : dir + "/" + m
+                            if let s = lstatItem(p) { newest = max(newest, ItemIdentity(s).mtimeNanos) }
+                        }
+                        checkAge(r, newest, &item)
+                        if scan.totals.refused > 0 { item.cautions.append(Finding("partlyUnread", "Part of this folder could not be read, so its size is a lower bound.")) }
+                        if r.requireGitIgnored {
+                            if !gitOK {
+                                item.blockers.append(Finding("gitUnavailable", "git is not installed, so it cannot be checked that git ignores this folder."))
+                            } else if !isGitIgnored(dir: dir, name: name) {
+                                item.blockers.append(Finding("notGitIgnored", "git does not ignore this folder, so it may hold source."))
+                            }
+                        }
+                        out.append(item)
+                        continue
+                    }
+                    if name.hasPrefix(".") || depth + 1 >= maxDepth { continue }
+                    stack.append((path, depth + 1))
+                }
+            }
+        }
+        return out
+    }
+
+    func ownerCommand(_ r: Rule) -> JunkCommand? {
+        let folders = (r.target.sizeFrom ?? []).map(homePath)
+        let existing = folders.filter { lstatItem($0) != nil }
+        if !folders.isEmpty && existing.isEmpty { return nil }  // the tool has nothing here
+        guard let exe = (r.action.executableCandidates ?? []).first(where: { p in
+            guard let st = lstatItem(p) else { return false }
+            let t = st.st_mode & S_IFMT
+            return t == S_IFREG || t == S_IFLNK
+        }) else { return nil }
+        var bytes: Int64? = nil
+        if !existing.isEmpty {
+            var opts = ScanOptions(); opts.threads = threads; opts.keepIndex = false
+            bytes = existing.reduce(Int64(0)) { $0 + Scanner(options: opts).scan($1).totals.allocated }
+        }
+        var blockers: [Finding] = []
+        checkClosed(r, &blockers)
+        return JunkCommand(ruleId: r.id, executable: exe, arguments: r.action.arguments ?? [], folderBytes: bytes,
+                           blockers: blockers, ticked: r.tickedByDefault && blockers.isEmpty)
+    }
+
+    // MARK: checks
+
+    func makeItem(_ r: Rule, path: String, st: stat, allocated: Int64) -> JunkItem {
+        var item = JunkItem(ruleId: r.id, path: path, identity: ItemIdentity(st), allocated: allocated, privateBytes: nil,
+                            ownerBundleId: nil, blockers: [], cautions: [], ticked: false)
+        if let d = denyList.denial(for: path, home: home) {
+            item.blockers.append(Finding("denied", "On the deny list: \(d.reason)", data: [d.pattern]))
+        }
+        if CloudPlaces.containsCloudComponent(path) || st.st_flags & sfDataless != 0 {
+            item.blockers.append(Finding("cloud", "In a cloud folder or not on this Mac. Never removed."))
+        }
+        if r.target.kind != .projectArtifacts { checkAge(r, item.identity.mtimeNanos, &item) }
+        var b: [Finding] = []
+        checkClosed(r, &b)
+        item.blockers += b
+        if let live = liveState {
+            if let holders = live.openHolders(of: path) {
+                if !holders.isEmpty { item.blockers.append(Finding("open", "Open in another process.", data: holders)) }
+            } else {
+                item.blockers.append(Finding("liveStateUnknown", "Could not tell whether a process has it open."))
+            }
+        } else {
+            item.blockers.append(Finding("liveStateUnknown", "Running apps and open files were not checked."))
+        }
+        return item
+    }
+
+    func checkAge(_ r: Rule, _ mtimeNanos: Int64, _ item: inout JunkItem) {
+        guard r.minAgeDays > 0 else { return }
+        let ageDays = (now.timeIntervalSince1970 - Double(mtimeNanos) / 1e9) / 86_400
+        if ageDays < Double(r.minAgeDays) {
+            item.blockers.append(Finding("tooNew", "Changed in the last \(r.minAgeDays) days."))
+        }
+    }
+
+    func checkClosed(_ r: Rule, _ blockers: inout [Finding]) {
+        guard !r.mustBeClosed.isEmpty else { return }
+        guard let live = liveState,
+              let hits = live.runningMatches(bundleIds: r.mustBeClosed.flatMap(\.bundleIds),
+                                             processNames: r.mustBeClosed.flatMap(\.processNames)) else {
+            blockers.append(Finding("liveStateUnknown", "Could not tell whether \(r.mustBeClosed.map(\.name).joined(separator: ", ")) is running."))
+            return
+        }
+        if !hits.isEmpty { blockers.append(Finding("ownerRunning", "Must be closed first.", data: hits)) }
+    }
+
+    func checkOwner(name: String, _ item: inout JunkItem) {
+        if name.range(of: Self.bundleIdPattern, options: .regularExpression) != nil {
+            item.ownerBundleId = name
+            if let live = liveState, let hits = live.runningMatches(bundleIds: [name], processNames: []) {
+                if !hits.isEmpty { item.blockers.append(Finding("ownerRunning", "Its app is running.", data: hits)) }
+            } else {
+                item.blockers.append(Finding("liveStateUnknown", "Could not tell whether its app is running."))
+            }
+        } else {
+            if let live = liveState, let hits = live.runningMatches(bundleIds: [], processNames: [name]), !hits.isEmpty {
+                item.blockers.append(Finding("ownerRunning", "A process with this name is running.", data: hits))
+            }
+            item.cautions.append(Finding("ownerUnknown", "The folder name does not say which app owns it, so it is not ticked."))
+        }
+    }
+
+    func gitAvailable() -> Bool {
+        // xcode-select -p only prints a path; it does not offer to install anything.
+        guard let r = try? runner.run(executable: "/usr/bin/xcode-select", arguments: ["-p"], environment: pinnedEnvironment(home: home)),
+              r.status == 0 else { return false }
+        return lstatItem("/usr/bin/git") != nil
+    }
+
+    func isGitIgnored(dir: String, name: String) -> Bool {
+        guard let r = try? runner.run(executable: "/usr/bin/git", arguments: ["-C", dir, "check-ignore", "-q", "--", name],
+                                      environment: pinnedEnvironment(home: home)) else { return false }
+        return r.status == 0
+    }
+}

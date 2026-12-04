@@ -1,0 +1,90 @@
+// oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+// Licensed under the GNU General Public License version 3 or later. See LICENSE.
+
+import Foundation
+
+/// One item a clean would move into the holding folder.
+public struct PlanItem: Codable, Sendable, Equatable {
+    public var ruleId: String
+    /// The path, as data.
+    public var path: String
+    public var identity: ItemIdentity
+    public var allocated: Int64
+    public var privateBytes: Int64?
+    /// Apps and tools that must be closed, copied from the rule.
+    public var mustBeClosed: [CloseRequirement]
+    /// The app that owns a cache folder, when its name says so.
+    public var ownerBundleId: String?
+
+    public init(ruleId: String, path: String, identity: ItemIdentity, allocated: Int64, privateBytes: Int64? = nil,
+                mustBeClosed: [CloseRequirement] = [], ownerBundleId: String? = nil) {
+        self.ruleId = ruleId; self.path = path; self.identity = identity; self.allocated = allocated
+        self.privateBytes = privateBytes; self.mustBeClosed = mustBeClosed; self.ownerBundleId = ownerBundleId
+    }
+}
+
+/// One owner's command a clean would run. It cannot be put back.
+public struct PlanCommand: Codable, Sendable, Equatable {
+    public var ruleId: String
+    public var executable: String
+    public var arguments: [String]
+    public var mustBeClosed: [CloseRequirement]
+    public var folderBytes: Int64?
+
+    public init(ruleId: String, executable: String, arguments: [String], mustBeClosed: [CloseRequirement] = [], folderBytes: Int64? = nil) {
+        self.ruleId = ruleId; self.executable = executable; self.arguments = arguments
+        self.mustBeClosed = mustBeClosed; self.folderBytes = folderBytes
+    }
+}
+
+/// The exact list a person saw. Removal acts on this and nothing else (SPEC section 3 rule 7).
+public struct CleanPlan: Codable, Sendable, Equatable {
+    public static let schemaVersion = 1
+    public var schemaVersion: Int
+    public var id: String
+    public var createdAt: Date
+    public var rulesVersion: String
+    public var denyListVersion: String
+    public var home: String
+    public var items: [PlanItem]
+    public var commands: [PlanCommand]
+
+    public init(id: String = UUID().uuidString, createdAt: Date = Date(), rulesVersion: String, denyListVersion: String,
+                home: String, items: [PlanItem], commands: [PlanCommand]) {
+        self.schemaVersion = Self.schemaVersion; self.id = id; self.createdAt = createdAt
+        self.rulesVersion = rulesVersion; self.denyListVersion = denyListVersion; self.home = home
+        self.items = items; self.commands = commands
+    }
+
+    public var allocated: Int64 { items.reduce(0) { $0 + $1.allocated } }
+    /// Sum of private sizes, when every item has one.
+    public var privateBytes: Int64? {
+        var s: Int64 = 0
+        for i in items { guard let p = i.privateBytes else { return nil }; s += p }
+        return s
+    }
+
+    /// The plan made of what is ticked in a report. With `ruleIds`, only those rules.
+    public static func fromReport(_ report: JunkReport, rules: RuleSet, ruleIds: Set<String>? = nil,
+                                  readPrivateSizes: Bool = false) -> CleanPlan {
+        var items: [PlanItem] = []
+        var commands: [PlanCommand] = []
+        for g in report.groups where ruleIds?.contains(g.ruleId) ?? true {
+            let closes = rules.rule(g.ruleId)?.mustBeClosed ?? []
+            for i in g.items where i.ticked {
+                items.append(PlanItem(ruleId: g.ruleId, path: i.path, identity: i.identity, allocated: i.allocated,
+                                      mustBeClosed: closes, ownerBundleId: i.ownerBundleId))
+            }
+            if let c = g.command, c.ticked {
+                commands.append(PlanCommand(ruleId: g.ruleId, executable: c.executable, arguments: c.arguments,
+                                            mustBeClosed: closes, folderBytes: c.folderBytes))
+            }
+        }
+        if readPrivateSizes {
+            let sizes = PrivateSize.read(paths: items.map(\.path))
+            for i in items.indices { items[i].privateBytes = sizes[items[i].path] ?? nil }
+        }
+        return CleanPlan(rulesVersion: report.rulesVersion, denyListVersion: report.denyListVersion, home: report.home,
+                         items: items, commands: commands)
+    }
+}
