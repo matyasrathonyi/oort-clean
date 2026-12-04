@@ -79,3 +79,53 @@ public struct FolderIndex: Sendable {
             .prefix(limit))
     }
 }
+
+/// Children of every folder in two flat arrays: a few bytes a folder, against about 50 for an array per folder.
+struct ChildTable: Sendable {
+    let offsets: [Int32]
+    let ids: [Int32]
+
+    /// `skip` says which folders to leave out.
+    init(parent: [Int32], skip: (Int) -> Bool = { _ in false }) {
+        let n = parent.count
+        var counts = [Int32](repeating: 0, count: n + 1)
+        for i in 1..<max(1, n) where !skip(i) { counts[Int(parent[i]) + 1] += 1 }
+        for i in 0..<n { counts[i + 1] += counts[i] }
+        var fill = counts
+        var ids = [Int32](repeating: 0, count: Int(counts[n]))
+        for i in 1..<max(1, n) where !skip(i) {
+            let p = Int(parent[i])
+            ids[Int(fill[p])] = Int32(i)
+            fill[p] += 1
+        }
+        offsets = counts
+        self.ids = ids
+    }
+
+    subscript(_ i: Int) -> ArraySlice<Int32> { ids[Int(offsets[i])..<Int(offsets[i + 1])] }
+    var isEmpty: Bool { offsets.count <= 1 }
+}
+
+extension FolderIndex {
+    func childTable() -> ChildTable { ChildTable(parent: parent) }
+
+    /// Finds a folder by its path, using a table from `childTable()`.
+    func id(of path: String, table children: ChildTable) -> Int? {
+        let root = name(0)
+        guard isSameOrUnder(path, root) else { return nil }
+        if path == root { return 0 }
+        let rest = path.dropFirst(root == "/" ? 1 : root.count + 1)
+        var cur = 0
+        for part in rest.split(separator: "/") {
+            let key = Array(part.utf8)
+            guard let next = children[cur].first(where: { nameEquals(Int($0), key) }) else { return nil }
+            cur = Int(next)
+        }
+        return cur
+    }
+
+    func nameEquals(_ id: Int, _ key: [UInt8]) -> Bool {
+        let s = Int(nameStart[id]), n = Int(nameLen[id])
+        return n == key.count && arena[s..<s + n].elementsEqual(key)
+    }
+}

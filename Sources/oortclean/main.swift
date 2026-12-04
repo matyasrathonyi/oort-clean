@@ -15,6 +15,9 @@ usage: oortclean <command> [options]
   scan PATH [--top N] [--private]     Walk a folder: totals and the largest folders.
   junk [--rule ID]...                 What the rules match, and what a clean would remove.
   plan [--rule ID]... [--private]     The exact list a clean would follow. Nothing is removed.
+  bench [--runs N] [--tree PATH] [--only synth,applications,home,overview,first-scan,launch]
+        [--store DIR]                 Repeat the app's scans; median and range. Reads only; its own index
+                                      goes to a temporary folder, or to DIR and is kept there.
 
   Common options: --json   --threads N (default 4)
 
@@ -183,6 +186,14 @@ case "junk", "plan":
         for i in plan.items { print("    \(bytes(i.allocated).padding(toLength: 10, withPad: " ", startingAt: 0)) [\(i.ruleId)] \(i.path)") }
         for c in plan.commands { print("    [\(c.ruleId)] would run \(c.executable) \(c.arguments.joined(separator: " "))") }
     }
+
+case "bench":
+    let runs = Int(value("--runs") ?? "7") ?? 7
+    let tree = value("--tree")
+    let only = value("--only")?.split(separator: ",").map(String.init) ?? ["synth", "applications", "home", "overview"]
+    let storeDir = value("--store")
+    let out = runBench(runs: runs, tree: tree, only: only, json: json, threads: threads, home: home, storeDir: storeDir)
+    if json { emit(out) }
 
 default:
     fail(usage)
