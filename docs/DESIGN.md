@@ -128,7 +128,7 @@ Freeing the space is the reward, not a notice.
 The app is a serious tool that is a pleasure to use, like a well-made instrument.
 
 - The fun is in motion, timing, touch and small details: springs that settle, digits that roll, a press state on
-  every control (it gives by 3 % for 100 ms), hover that lightens a block, blocks that grow into place when a scan
+  every pill button (it gives by 3 % for 100 ms; checkboxes next), hover that lightens a block, blocks that grow into place when a scan
   finishes. The scanner reports at the end of a scan today; the Map already takes partial trees, so a streaming
   scanner can show blocks arriving without a change here.
 - Never: mascots, confetti, sounds on by default, jokes in the copy, gradients, 3D art, countdowns, badges.
