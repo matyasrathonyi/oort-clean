@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "rulesVersion": "2026-12-04.1",
+  "rulesVersion": "2026-12-04.2",
   "rules": [
     {
       "id": "xcode-derived-data",
@@ -50,7 +50,7 @@
       "minAgeDays": 0,
       "keepNewest": 0,
       "requireGitIgnored": false,
-      "target": { "kind": "none", "sizeFrom": [] },
+      "target": { "kind": "none", "sizeFrom": ["Library/Developer/CoreSimulator/Devices"] },
       "action": { "kind": "ownerCommand", "executableCandidates": ["/usr/bin/xcrun"], "arguments": ["simctl", "delete", "unavailable"] }
     },
     {

@@ -81,6 +81,9 @@ public struct Matcher: Sendable {
     /// Rule ids to run. Nil runs every rule.
     public var only: Set<String>?
     public var threads: Int = 4
+    /// Folders not to read (see `ProtectedPlaces`). A rule that looks inside one lists nothing and names the
+    /// folder in `refused`.
+    public var avoid: [String] = []
 
     public init(rules: RuleSet, denyList: DenyList, home: String, liveState: LiveStateChecking?, runner: CommandRunner,
                 now: Date = Date(), only: Set<String>? = nil) {
@@ -140,6 +143,10 @@ public struct Matcher: Sendable {
 
     /// Lists a folder's direct entries without following symlinks. Nil when it cannot be read.
     func listNames(_ dir: String, _ refused: inout [String]) -> [String]? {
+        if avoid.contains(where: { isSameOrUnder(dir, $0) }) {
+            refused.append(dir)
+            return nil
+        }
         guard let st = lstatItem(dir) else {
             if errno == EACCES || errno == EPERM { refused.append(dir) }
             return nil

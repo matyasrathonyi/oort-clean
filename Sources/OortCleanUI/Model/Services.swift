@@ -1,0 +1,106 @@
+// oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+// Licensed under the GNU General Public License version 3 or later. See LICENSE.
+
+import Darwin
+import Foundation
+import OortCleanCore
+import os
+
+let log = Logger(subsystem: "com.oortclean.app", category: "scan")
+
+/// What the screens read and do, as functions, so tests and the offscreen renderer can give their own.
+public struct Services: Sendable {
+    public var home: String
+    public var rules: RuleSet
+    /// Reads the Overview. Read-only.
+    public var overview: @Sendable () throws -> Overview
+    /// Matches the rules against the disk. Read-only.
+    public var junkReport: @Sendable () throws -> JunkReport
+    /// The private size of each path: what removing it gives back. Read-only.
+    public var privateSizes: @Sendable ([String]) -> [String: Int64?]
+    /// The removal engine. With `create` false it returns nil when nothing was ever held, and makes no folder.
+    public var engine: @Sendable (_ create: Bool) throws -> RemovalEngine?
+    public var now: @Sendable () -> Date
+    /// Opens a System Settings pane. The app never presses this itself.
+    public var openSettings: @Sendable (URL) -> Void
+
+    public init(home: String, rules: RuleSet, overview: @escaping @Sendable () throws -> Overview,
+                junkReport: @escaping @Sendable () throws -> JunkReport,
+                privateSizes: @escaping @Sendable ([String]) -> [String: Int64?],
+                engine: @escaping @Sendable (Bool) throws -> RemovalEngine?,
+                now: @escaping @Sendable () -> Date = { Date() },
+                openSettings: @escaping @Sendable (URL) -> Void) {
+        self.home = home; self.rules = rules; self.overview = overview; self.junkReport = junkReport; self.privateSizes = privateSizes
+        self.engine = engine; self.now = now; self.openSettings = openSettings
+    }
+
+    /// The Full Disk Access pane of System Settings.
+    public static let fullDiskAccessURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!
+
+    /// This user's real home folder, from the user database.
+    public static var userHome: String {
+        guard let pw = getpwuid(getuid()), let dir = pw.pointee.pw_dir else { return "" }
+        return String(decoding: UnsafeRawBufferPointer(start: dir, count: strlen(dir)), as: UTF8.self)
+    }
+
+    /// The runner for owner commands: a real one only for this user's real home folder.
+    public static func ownerCommandRunner(home: String) -> CommandRunner {
+        home == userHome && !home.isEmpty ? ProcessCommandRunner() : RefusingCommandRunner()
+    }
+
+    /// The services of the real app on this Mac. Owner commands (such as `xcrun simctl delete unavailable`) act on
+    /// the whole Mac, not on a folder, so they run only when `home` is this user's real home folder. For any other
+    /// home, a test's or the renderer's temporary one, they are refused.
+    public static func live(home: String = NSHomeDirectory(), openSettings: @escaping @Sendable (URL) -> Void) throws -> Services {
+        let rules = try RuleLoader.loadBundled()
+        let deny = try DenyList.loadBundled()
+        let ownerCommands = ownerCommandRunner(home: home)
+        return Services(
+            home: home, rules: rules,
+            overview: {
+                let volume = try VolumeFacts.read(path: home)
+                // The home folder as the scan sees it: on the data volume it sits under the volume's mount point.
+                let root = volume.mountPoint
+                let homeInScan = root == "/" || home.hasPrefix(root + "/") ? home : root + home
+                var opts = ScanOptions()
+                let fda = ProtectedPlaces.fullDiskAccessGranted()
+                opts.avoid = ProtectedPlaces.toAvoid(home: homeInScan, fullDiskAccess: fda)
+                log.info("overview: full disk access \(fda, privacy: .public), \(opts.avoid.count, privacy: .public) places avoided, root \(root, privacy: .private)")
+                let scan = Scanner(options: opts).scan(root)
+                let snaps = SnapshotList.read(mountPoint: volume.mountPoint == "/System/Volumes/Data" ? "/" : volume.mountPoint,
+                                              runner: ProcessCommandRunner(), home: home)
+                return OverviewBuilder.build(volume: volume, snapshots: snaps, scan: scan, home: home)
+            },
+            junkReport: {
+                var m = Matcher(rules: rules, denyList: deny, home: home, liveState: ProcessSnapshot.take(),
+                                runner: ProcessCommandRunner())
+                m.avoid = ProtectedPlaces.toAvoid(home: home)
+                log.info("junk: \(m.avoid.count, privacy: .public) places avoided")
+                return m.report()
+            },
+            privateSizes: { PrivateSize.read(paths: $0) },
+            engine: { create in
+                let holding = EngineConfiguration.holdingFolder(home: home)
+                if create {
+                    try EngineConfiguration.makeHoldingFolder(home: home)
+                } else if !FileManager.default.fileExists(atPath: holding) {
+                    return nil
+                }
+                return try RemovalEngine(EngineConfiguration.environment(
+                    home: home, rules: rules, denyList: deny, liveState: ProcessSnapshot.take(),
+                    runner: ownerCommands))
+            },
+            openSettings: openSettings)
+    }
+}
+
+/// A runner that runs nothing. Every call fails.
+public struct RefusingCommandRunner: CommandRunner {
+    public struct Refused: Error, CustomStringConvertible {
+        public var description: String { "Owner commands run only for this user's real home folder." }
+    }
+    public init() {}
+    public func run(executable: String, arguments: [String], environment: [String: String]) throws -> CommandResult {
+        throw Refused()
+    }
+}

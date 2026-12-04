@@ -45,9 +45,9 @@ public struct Overview: Codable, Sendable {
     /// Used minus named. It holds the bands whose size is not visible, and is never shown as zero by mistake.
     public var remainder: Int64
     public var remainderLabel: String
-    /// True when the scan named more than the volume reports used. Partial clones (files that share only some
-    /// blocks) are counted in full for each file, and files change during a scan. The remainder is then zero and
-    /// the label says why.
+    /// True when the scan named more than the volume reports used. Large files that may share blocks are counted
+    /// by their private size, with the shared part once (see `Collector.countShared`), but small partial copies
+    /// are counted in full and files change during a scan. The remainder is then zero and the label says why.
     public var namedExceedsUsed: Bool
     public var bands: [OverviewBand]
     public var scanRoot: String
@@ -123,11 +123,30 @@ public enum OverviewBuilder {
         }
         namedParts.sort { ($0.bytes ?? 0) > ($1.bytes ?? 0) }
 
-        let fdaParts = fullDiskAccessPlaces.map { rel -> OverviewPart in
+        var fdaParts = fullDiskAccessPlaces.map { rel -> OverviewPart in
             let p = homeInScan + "/" + rel
             let (b, refused) = size(p)
             return OverviewPart(path: p, bytes: b, dealtWith: "Grant Full Disk Access to see inside. Leftovers of removed apps can then be reviewed.",
                                 partlyRefused: refused || b == nil)
+        }
+        // Folders the scan did not enter so that macOS would not ask the person (ProtectedPlaces): Full Disk
+        // Access names them too.
+        if let idx = index {
+            let listed = Set(fdaParts.map(\.path))
+            var stack = [0]
+            while let i = stack.popLast() {
+                if idx.wasAvoided(i) {
+                    let p = idx.path(i)
+                    if !listed.contains(p) {
+                        fdaParts.append(OverviewPart(path: p, bytes: nil,
+                                                     dealtWith: "macOS asks before an app reads this folder. Full Disk Access lets oort clean read it without asking.",
+                                                     partlyRefused: true))
+                    }
+                    continue
+                }
+                stack.append(contentsOf: children[i].map(Int.init))
+            }
+            fdaParts.sort { a, b in a.bytes == nil && b.bytes == nil ? a.path < b.path : (a.bytes ?? -1) > (b.bytes ?? -1) }
         }
         let adminParts = administratorPlaces.map { rel -> OverviewPart in
             let p = root == "/" ? "/" + rel : root + "/" + rel
@@ -147,7 +166,7 @@ public enum OverviewBuilder {
         ]
         return Overview(volume: volume, snapshots: snapshots, used: used, named: named, remainder: remainder,
                         remainderLabel: named > used
-                            ? "The scan named more than the volume reports used, so the remainder is shown as zero. Files that share only part of their blocks, such as copies of virtual machine disks, are counted in full for each file; the private size of those files gives the true figure. Files that changed during the scan also count."
+                            ? "The scan named more than the volume reports used, so the remainder is shown as zero. Small files that share only part of their blocks are counted in full, and files changed during the scan."
                             : "Not named by this scan. It holds the last three bands. Their split is not visible without more access, and part of it no app can see.",
                         namedExceedsUsed: named > used, bands: bands, scanRoot: root, refusedFolders: scan.totals.refused,
                         scanSeconds: scan.seconds,

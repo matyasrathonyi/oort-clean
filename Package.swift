@@ -9,6 +9,7 @@ let package = Package(
     platforms: [.macOS(.v14)],
     products: [
         .library(name: "OortCleanCore", targets: ["OortCleanCore"]),
+        .library(name: "OortCleanUI", targets: ["OortCleanUI"]),
         .executable(name: "oortclean", targets: ["oortclean"]),
     ],
     targets: [
@@ -22,6 +23,27 @@ let package = Package(
             name: "oortclean",
             dependencies: ["OortCleanCore"],
             path: "Sources/oortclean",
+            swiftSettings: [.swiftLanguageMode(.v6)]
+        ),
+        // The app's screens and their models. SwiftUI and AppKit; the core stays free of both.
+        .target(
+            name: "OortCleanUI",
+            dependencies: ["OortCleanCore"],
+            path: "Sources/OortCleanUI",
+            resources: [.copy("Resources/FunnelDisplay.woff2"), .copy("Resources/OFL-FunnelDisplay.txt")],
+            swiftSettings: [.swiftLanguageMode(.v6)]
+        ),
+        // Draws each screen off screen to PNG, for review. Reads this Mac; removes nothing.
+        .executableTarget(
+            name: "oortclean-shots",
+            dependencies: ["OortCleanUI", "OortCleanCore"],
+            path: "Sources/oortclean-shots",
+            swiftSettings: [.swiftLanguageMode(.v6)]
+        ),
+        .testTarget(
+            name: "OortCleanUITests",
+            dependencies: ["OortCleanUI", "OortCleanCore"],
+            path: "Tests/OortCleanUITests",
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         .testTarget(

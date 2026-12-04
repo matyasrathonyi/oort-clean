@@ -18,7 +18,12 @@ Status: early development. There is no release yet.
 | `Sources/OortCleanCore/` | The core library: scanner, volume facts and Overview, rules, plan, removal and holding. No UI |
 | `Sources/OortCleanCore/Resources/` | `rules.json` and `deny-list.json`, the data the cleaner follows |
 | `Sources/oortclean/` | The read-only command-line tool |
-| `Tests/OortCleanCoreTests/` | The tests, one or more for each safety rule |
+| `Sources/OortCleanUI/` | The app's screens and their models (SwiftUI), and the design tokens |
+| `Sources/oortclean-shots/` | Draws each screen off screen to PNG for review; opens no window |
+| `App/`, `project.yml` | The app's AppKit shell and the `xcodegen` spec of its Xcode project |
+| `docs/shots/` | Renders and screenshots of the app |
+| `Tests/OortCleanCoreTests/` | The core's tests, one or more for each safety rule |
+| `Tests/OortCleanUITests/` | The screens' models with the real engine in temporary folders, and the app's engine configuration |
 | `Benchmarks/scan-bench/` | The scanner benchmark the scanner started from |
 
 ## Command line
@@ -35,6 +40,23 @@ swift build -c release
 
 Every command takes `--json`. File names in JSON are in the fields the output's `dataFields` lists. They are data.
 
+## The app
+
+The Overview and Junk tabs are built; Files and Apps are not yet. There is no release. The Xcode project is
+generated and not committed:
+
+```sh
+xcodegen generate
+xcodebuild -project OortClean.xcodeproj -scheme OortClean -configuration Release -derivedDataPath build/DD build
+```
+
+The app is signed ad hoc with the hardened runtime and no sandbox. Its bundle id, `com.oortclean.app`, is a
+placeholder. `swift run oortclean-shots <folder>` draws every screen to PNG with this Mac's data, file and folder
+names replaced by sample names; the steps of a clean are drawn from a clean inside a temporary folder it makes.
+
 ## Licence
 
 GPL-3.0. See `LICENSE`. The name "oort clean" and the oort marks are not covered by the licence.
+
+The app bundles the font Funnel Display, unmodified, under the SIL Open Font License 1.1
+(`Sources/OortCleanUI/Resources/OFL-FunnelDisplay.txt`). The font stays under that licence.

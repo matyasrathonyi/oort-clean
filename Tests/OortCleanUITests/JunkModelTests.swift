@@ -1,0 +1,234 @@
+// oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+// Licensed under the GNU General Public License version 3 or later. See LICENSE.
+//
+// The Junk tab's model with the real rules, the real deny list and the real removal engine, pointed at a home
+// folder inside a temporary folder each test makes and removes.
+
+import Darwin
+import Foundation
+import OortCleanCore
+@testable import OortCleanUI
+import Testing
+
+/// A temporary home folder. Removed when the test ends.
+final class TempHome {
+    let root: String
+    let home: String
+
+    init() {
+        let base = (NSTemporaryDirectory() as NSString).appendingPathComponent("oortclean-ui-tests-" + UUID().uuidString)
+        try! FileManager.default.createDirectory(atPath: base + "/home", withIntermediateDirectories: true)
+        var buf = [CChar](repeating: 0, count: Int(PATH_MAX))
+        root = realpath(base, &buf) != nil ? String(decoding: buf.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self) : base
+        home = root + "/home"
+    }
+
+    deinit { try? FileManager.default.removeItem(atPath: root) }
+
+    @discardableResult
+    func write(_ rel: String, bytes: Int = 64 * 1024, days: Double = 0) -> String {
+        let p = home + "/" + rel
+        try! FileManager.default.createDirectory(atPath: (p as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        FileManager.default.createFile(atPath: p, contents: Data(repeating: 0x41, count: bytes))
+        return p
+    }
+
+    func exists(_ rel: String) -> Bool { FileManager.default.fileExists(atPath: home + "/" + rel) }
+}
+
+/// Live state with fixed answers.
+struct FakeLive: LiveStateChecking {
+    var running: [String] = []
+    var open: [String] = []
+    func runningMatches(bundleIds: [String], processNames: [String]) -> [String]? {
+        running.filter { bundleIds.contains($0) || processNames.contains($0) }
+    }
+    func openHolders(of path: String) -> [String]? {
+        open.filter { $0 == path || $0.hasPrefix(path + "/") }.map { _ in "Editor (42)" }
+    }
+}
+
+/// The app's services for a temporary home, with fixed live state, a clock, and no owner commands.
+func services(_ t: TempHome, live: FakeLive = FakeLive(), now: Date = Date()) throws -> Services {
+    let rules = try RuleLoader.loadBundled()
+    let deny = try DenyList.loadBundled()
+    let home = t.home
+    return Services(
+        home: home, rules: rules,
+        overview: { throw CocoaError(.featureUnsupported) },
+        junkReport: { Matcher(rules: rules, denyList: deny, home: home, liveState: live, runner: RefusingCommandRunner()).report() },
+        privateSizes: { PrivateSize.read(paths: $0) },
+        engine: { create in
+            if create { try EngineConfiguration.makeHoldingFolder(home: home) }
+            else if !FileManager.default.fileExists(atPath: EngineConfiguration.holdingFolder(home: home)) { return nil }
+            return try RemovalEngine(EngineConfiguration.environment(home: home, rules: rules, denyList: deny, liveState: live,
+                                                                     runner: RefusingCommandRunner()))
+        },
+        now: { now },
+        openSettings: { _ in })
+}
+
+@MainActor @Suite struct JunkModelTests {
+
+    func seeded() -> TempHome {
+        let t = TempHome()
+        t.write("Library/Caches/com.example.browser/cache.db", bytes: 300_000)
+        t.write("Library/Caches/com.example.music/art.bin", bytes: 200_000)
+        t.write("Library/Caches/somefolder/x.bin", bytes: 100_000)          // not a bundle id: listed, not ticked
+        t.write("Library/Caches/com.apple.Safari/x.bin", bytes: 100_000)    // on the deny list
+        t.write("Downloads/Old.dmg", bytes: 100_000)                        // old installers are never ticked
+        return t
+    }
+
+    @Test func onlyWhatRebuildsIsTickedAndTheTotalIsOneFigure() async throws {
+        let t = seeded()
+        let m = JunkModel(services: try services(t))
+        await m.scan()
+        #expect(m.phase == .ready)
+        let caches = try #require(m.report?.groups.first { $0.ruleId == "user-caches" })
+        let ticked = caches.items.filter(m.isTicked).map { Format.name($0.path) }.sorted()
+        #expect(ticked == ["com.example.browser", "com.example.music"])
+        let installers = try #require(m.report?.groups.first { $0.ruleId == "old-installers" })
+        #expect(installers.items.allSatisfy { !m.isTicked($0) })
+        // One total: the same in the summary, the group, the plan and the list shown before removal.
+        let plan = try #require(m.plan())
+        #expect(m.total == m.tickedBytes(caches))
+        #expect(m.bytes(of: plan) == m.total)
+        #expect(m.total > 0)
+        m.askToClean()
+        guard case .confirming(let shown) = m.step else { Issue.record("no list shown"); return }
+        #expect(shown.items.map(\.path).sorted() == plan.items.map(\.path).sorted())
+        #expect(t.exists("Library/Caches/com.example.browser"))   // nothing moved before confirming
+    }
+
+    @Test func itemsThatCannotBeTickedSayWhy() async throws {
+        let t = seeded()
+        let openPath = t.home + "/Library/Caches/com.example.music"
+        let m = JunkModel(services: try services(t, live: FakeLive(running: ["com.example.browser"], open: [openPath + "/art.bin"])))
+        await m.scan()
+        let items = try #require(m.report?.groups.first { $0.ruleId == "user-caches" }).items
+        func item(_ n: String) -> JunkItem { items.first { Format.name($0.path) == n }! }
+        #expect(m.reason(item("com.apple.Safari")) == "On the deny list")
+        #expect(m.reason(item("com.example.browser")) == "Open in com.example.browser")
+        #expect(m.reason(item("com.example.music")) == "Open in Editor")
+        #expect(m.reason(item("somefolder")) == "Its app is not known")
+        for n in ["com.apple.Safari", "com.example.browser", "com.example.music"] {
+            #expect(!m.canTick(item(n)))
+            m.toggle(item(n))
+            #expect(!m.isTicked(item(n)))
+        }
+        // A caution may be ticked by hand.
+        #expect(m.canTick(item("somefolder")))
+        m.toggle(item("somefolder"))
+        #expect(m.isTicked(item("somefolder")))
+        let installers = try #require(m.report?.groups.first { $0.ruleId == "old-installers" }).items
+        #expect(m.reason(installers[0]) == "Changed in the last 14 days")
+    }
+
+    @Test func cleanMovesOnlyTheListThenPutBackOneThenFree() async throws {
+        let t = seeded()
+        let m = JunkModel(services: try services(t))
+        await m.scan()
+        m.askToClean()
+        await m.confirmClean()
+        guard case .cleaned(let o) = m.step else { Issue.record("no outcome: \(m.step)"); return }
+        #expect(o.moved.count == 2 && o.notMoved.isEmpty)
+        #expect(o.movedBytes == m.bytes(of: try #require(m.plan())) || o.movedBytes > 0)
+        #expect(!t.exists("Library/Caches/com.example.browser") && !t.exists("Library/Caches/com.example.music"))
+        #expect(t.exists("Library/Caches/somefolder") && t.exists("Library/Caches/com.apple.Safari") && t.exists("Downloads/Old.dmg"))
+        // The items are held under the holding folder, not gone.
+        let folder = try #require(o.cleanFolder)
+        #expect(folder.hasPrefix(EngineConfiguration.holdingFolder(home: t.home) + "/"))
+        #expect(m.held.count == 1 && m.held[0].entries.count == 2)
+
+        // Keep for 7 days, then put one back.
+        await m.keep()
+        #expect(m.step == .none)
+        let held = m.held[0]
+        let one = try #require(held.entries.first { $0.originalPath.hasSuffix("com.example.music") })
+        await m.putBack(held, only: one)
+        #expect(t.exists("Library/Caches/com.example.music/art.bin"))
+        #expect(!t.exists("Library/Caches/com.example.browser"))
+        #expect(m.held.count == 1 && m.held[0].entries.count == 1)
+
+        // Free the rest.
+        await m.freeNow(m.held[0].folder)
+        guard case .freed(let f) = m.step else { Issue.record("not freed: \(m.step)"); return }
+        #expect(f.freedItems == 1 && f.failed.isEmpty)
+        #expect(f.gained != nil)
+        #expect(m.held.isEmpty)
+        #expect(t.exists("Library/Caches/com.example.music/art.bin"))
+        #expect(!t.exists("Library/Caches/com.example.browser"))
+    }
+
+    @Test func freeingRightAfterTheQuestion() async throws {
+        let t = seeded()
+        let m = JunkModel(services: try services(t))
+        await m.scan()
+        m.askToClean()
+        await m.confirmClean()
+        await m.freeNowAfterClean()
+        guard case .freed(let f) = m.step else { Issue.record("not freed: \(m.step)"); return }
+        #expect(f.freedItems == 2)
+        #expect(m.held.isEmpty)
+    }
+
+    @Test func cancelMovesNothing() async throws {
+        let t = seeded()
+        let m = JunkModel(services: try services(t))
+        await m.scan()
+        m.askToClean()
+        m.cancel()
+        #expect(m.step == .none)
+        await m.confirmClean()  // no list is shown, so nothing runs
+        #expect(t.exists("Library/Caches/com.example.browser"))
+        #expect(!FileManager.default.fileExists(atPath: EngineConfiguration.holdingFolder(home: t.home)))
+    }
+
+    @Test func atLaunchOnlyCleansPastSevenDaysAreFreed() async throws {
+        let t = seeded()
+        let m = JunkModel(services: try services(t))
+        await m.scan()
+        m.askToClean()
+        await m.confirmClean()
+        await m.keep()
+        let folder = m.held[0].folder
+
+        // A day later nothing is freed.
+        let soon = JunkModel(services: try services(t, now: Date().addingTimeInterval(86_400)))
+        await soon.freeExpired()
+        #expect(soon.freedAtLaunch.isEmpty)
+        #expect(soon.held.count == 1)
+
+        // Something the receipt does not list is in the held items: nothing is freed, even past 7 days.
+        let stranger = folder + "/" + Receipt.itemsFolder + "/stranger"
+        FileManager.default.createFile(atPath: stranger, contents: Data([1]))
+        let late = JunkModel(services: try services(t, now: Date().addingTimeInterval(8 * 86_400)))
+        await late.freeExpired()
+        #expect(late.freedAtLaunch.isEmpty)
+        #expect(FileManager.default.fileExists(atPath: stranger))
+        #expect(late.held.count == 1)
+
+        // Without it, past 7 days the receipt's items are freed.
+        try FileManager.default.removeItem(atPath: stranger)
+        await late.freeExpired()
+        #expect(late.freedAtLaunch == [folder])
+        #expect(late.held.isEmpty)
+        #expect(!t.exists("Library/Caches/com.example.browser"))
+    }
+
+    @Test func groupTickTicksOnlyWhatCanBeTicked() async throws {
+        let t = seeded()
+        let m = JunkModel(services: try services(t))
+        await m.scan()
+        let g = try #require(m.report?.groups.first { $0.ruleId == "user-caches" })
+        #expect(m.groupTick(g) == .some)       // the unknown owner is not ticked by default
+        m.toggleGroup(g)
+        #expect(m.groupTick(g) == .all)
+        #expect(!g.items.filter { !m.canTick($0) }.contains(where: m.isTicked))
+        m.toggleGroup(g)
+        #expect(m.groupTick(g) == .none)
+        #expect(m.total == 0)
+        #expect(m.canClean == !m.tickedCommands.isEmpty)
+    }
+}

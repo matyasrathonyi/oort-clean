@@ -74,6 +74,31 @@ import Testing
         #expect(Scanner(options: o).scan(t.path + "/c").totals.privateBytes == 0)
     }
 
+    @Test func partialCopyCountsSharedBlocksOnce() throws {
+        let t = TempDir()
+        let mb = 1 << 20
+        let a = t.write("v/a/disk.img", bytes: 32 * mb, byte: 7)
+        t.mkdirs("v/b")
+        let b = t.path + "/v/b/disk.img"
+        #expect(clonefile(a, b, 0) == 0)
+        // Change 1 MB of the copy, so it shares only part of its blocks and gets its own clone id.
+        let fh = try #require(FileHandle(forWritingAtPath: b))
+        try fh.seek(toOffset: UInt64(4 * mb))
+        fh.write(Data(repeating: 9, count: mb))
+        try fh.synchronize(); try fh.close()
+        let full = Scanner().scan(t.path + "/v/a").totals.allocated
+        let r = Scanner().scan(t.path + "/v")
+        #expect(r.totals.sharedLargeFiles == 2)
+        // Counted in full this would be about 2 x 32 MB. The disk holds 32 MB plus the changed 1 MB.
+        #expect(r.totals.allocated >= full)
+        #expect(r.totals.allocated <= full + Int64(2 * mb))
+        #expect(r.totals.allocatedClonesSeparately >= 2 * full)
+        #expect(r.index!.totalAllocated[0] == r.totals.allocated)
+        // Turned off, both files count in full.
+        var o = ScanOptions(); o.sharedFileThreshold = nil
+        #expect(Scanner(options: o).scan(t.path + "/v").totals.allocated >= 2 * full)
+    }
+
     @Test func privateSizeOnlyOnRequest() {
         let t = TempDir()
         t.write("p/a.bin", bytes: 50_000)
@@ -154,5 +179,55 @@ import Testing
         #expect(idx.totalAllocated[0] == r.totals.allocated)
         #expect(idx.path(b) == t.path + "/i/a/b")
         #expect(idx.totalFiles[0] == 2)
+    }
+}
+
+@Suite struct AvoidTests {
+    @Test func avoidedFoldersAreNotEnteredAndAreMarked() {
+        let t = TempDir()
+        t.write("h/Documents/secret.bin", bytes: 100_000)
+        t.write("h/Developer/a.bin", bytes: 50_000)
+        var o = ScanOptions()
+        o.avoid = ProtectedPlaces.toAvoid(home: t.path + "/h", fullDiskAccess: false)
+        let r = Scanner(options: o).scan(t.path + "/h")
+        #expect(r.totals.avoidedFolders == 1)
+        #expect(r.totals.files == 1)
+        let idx = r.index!
+        let id = idx.id(of: t.path + "/h/Documents", children: idx.childLists())!
+        #expect(idx.wasAvoided(id) && idx.wasNotRead(id))
+        // With Full Disk Access nothing is avoided.
+        #expect(ProtectedPlaces.toAvoid(home: "/Users/x", fullDiskAccess: true).isEmpty)
+        #expect(ProtectedPlaces.toAvoid(home: "/Users/x", fullDiskAccess: false).contains("/Users/x/Downloads"))
+    }
+
+    @Test func overviewNamesAvoidedFoldersInTheFullDiskAccessBand() {
+        let t = TempDir()
+        let home = t.path + "/Users/me"
+        t.write("Users/me/Documents/a.bin", bytes: 100_000)
+        t.write("Users/me/Notes/b.bin", bytes: 10_000)
+        var o = ScanOptions()
+        o.avoid = ProtectedPlaces.toAvoid(home: home, fullDiskAccess: false)
+        let scan = Scanner(options: o).scan(t.path)
+        let v = VolumeFacts(mountPoint: t.path, fileSystem: "apfs", device: 1, totalCapacity: 10_000_000, available: 5_000_000,
+                            availableForImportantUsage: nil, availableForOpportunisticUsage: nil, volumeUsed: 1_000_000)
+        let ov = OverviewBuilder.build(volume: v, snapshots: SnapshotList.parse(""), scan: scan, home: home)
+        let band2 = ov.bands.first { $0.kind == .namedWithFullDiskAccess }!
+        #expect(band2.parts.contains { $0.path == home + "/Documents" && $0.bytes == nil })
+        #expect(!ov.bands[0].parts.contains { $0.path == home + "/Documents" })
+        #expect(ov.bands[0].parts.contains { $0.path == home + "/Notes" })
+    }
+
+    @Test func matcherDoesNotReadAvoidedFolders() throws {
+        let t = TempDir()
+        let home = t.path + "/home"
+        t.write("home/Downloads/Old.dmg", bytes: 10_000)
+        t.setOld("home/Downloads/Old.dmg", days: 40)
+        var m = Matcher(rules: try RuleLoader.loadBundled(), denyList: try DenyList.loadBundled(), home: home,
+                        liveState: FakeLiveState(), runner: FakeRunner(), only: ["old-installers"])
+        #expect(m.report().groups[0].items.count == 1)
+        m.avoid = ProtectedPlaces.toAvoid(home: home, fullDiskAccess: false)
+        let g = m.report().groups[0]
+        #expect(g.items.isEmpty)
+        #expect(g.refused == [home + "/Downloads"])
     }
 }

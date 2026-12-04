@@ -1,0 +1,154 @@
+// oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+// Licensed under the GNU General Public License version 3 or later. See LICENSE.
+
+import AppKit
+import Observation
+import OortCleanCore
+import SwiftUI
+
+public enum Tab: String, CaseIterable, Identifiable, Sendable {
+    case overview, junk, files, apps
+    public var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .overview: "Overview"
+        case .junk: "Junk"
+        case .files: "Files"
+        case .apps: "Apps"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .overview: "internaldrive"
+        case .junk: "archivebox"
+        case .files: "doc.on.doc"
+        case .apps: "square.grid.2x2"
+        }
+    }
+}
+
+@MainActor @Observable
+public final class AppModel {
+    public var tab: Tab = .overview
+    public let overview: OverviewModel
+    public let junk: JunkModel
+
+    public init(services: Services) {
+        overview = OverviewModel(services: services)
+        junk = JunkModel(services: services)
+    }
+
+    public init(overview: OverviewModel, junk: JunkModel, tab: Tab = .overview) {
+        self.overview = overview; self.junk = junk; self.tab = tab
+    }
+
+    /// At launch: free what the receipts say is past its 7 days, then read the disk. No permission is asked.
+    public func start() async {
+        await junk.freeExpired()
+        async let a: Void = junk.scan()
+        async let b: Void = overview.scan()
+        _ = await (a, b)
+    }
+}
+
+/// The window's content: the floating sidebar and the page.
+public struct RootView: View {
+    @Bindable var model: AppModel
+    @Environment(\.live) private var live
+    @Namespace private var selection
+
+    public init(model: AppModel) { self.model = model }
+
+    public var body: some View {
+        HStack(spacing: 0) {
+            sidebar
+                .frame(width: Size.pane)
+                .padding(Space.xs)
+            ZStack(alignment: .top) {
+                page
+                JunkModal(model: model.junk)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        }
+        .background(Palette.windowGround)
+        .foregroundStyle(Palette.text)
+        // The pane floats from the window's top edge, with the traffic lights inside it.
+        .ignoresSafeArea()
+        // Controls draw no focus ring; the pointer and the default button are how they are used.
+        .focusEffectDisabled()
+    }
+
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: Space.xxs) {
+            ForEach(Tab.allCases) { t in
+                Button { withAnimation(Motion.curve(Motion.glide)) { model.tab = t } } label: {
+                    HStack(spacing: Space.xs) {
+                        Image(systemName: t.symbol)
+                            .font(.system(size: TypeStyle.bodySize + 1))
+                            .frame(width: Size.icon, height: Size.icon)
+                        Text(t.title).font(TypeStyle.medium)
+                        Spacer(minLength: 0)
+                    }
+                    .foregroundStyle(Palette.text)
+                    .padding(.horizontal, Space.xs)
+                    .frame(height: Size.sidebarRow)
+                    .background {
+                        if model.tab == t {
+                            RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
+                                .fill(Palette.sidebarSelected)
+                                .matchedGeometryEffect(id: "selection", in: selection)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Space.xs)
+        .padding(.top, Size.titleBar)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background {
+            if live {
+                SidebarMaterial().clipShape(RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+            } else {
+                RoundedRectangle(cornerRadius: Radius.small, style: .continuous).fill(Palette.sidebarMaterial)
+            }
+        }
+    }
+
+    @ViewBuilder private var page: some View {
+        switch model.tab {
+        case .overview: OverviewView(model: model.overview)
+        case .junk: JunkView(model: model.junk)
+        case .files: NotBuiltView(title: "Files", sentence: "Not built yet. Large and old files and duplicates come in a later version.")
+        case .apps: NotBuiltView(title: "Apps", sentence: "Not built yet. Apps with their true size and the leftovers of removed apps come in a later version.")
+        }
+    }
+}
+
+/// The system's sidebar material behind the window.
+struct SidebarMaterial: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let v = NSVisualEffectView()
+        v.material = .sidebar
+        v.blendingMode = .behindWindow
+        v.state = .followsWindowActiveState
+        return v
+    }
+    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
+}
+
+struct NotBuiltView: View {
+    var title: String
+    var sentence: String
+
+    var body: some View {
+        Page(title: title) { EmptyView() } content: {
+            Box {
+                Text(sentence).font(TypeStyle.body).foregroundStyle(Palette.text)
+                    .frame(minHeight: Size.textRow)
+            }
+        }
+    }
+}

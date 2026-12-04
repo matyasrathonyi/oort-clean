@@ -1,0 +1,372 @@
+// oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+// Licensed under the GNU General Public License version 3 or later. See LICENSE.
+
+import Foundation
+import Observation
+import OortCleanCore
+
+/// One clean whose items are held, as "Recently removed" shows it.
+public struct HeldClean: Identifiable, Equatable, Sendable {
+    public struct Entry: Identifiable, Equatable, Sendable {
+        public var heldName: String
+        public var ruleId: String
+        /// Where it was, as data.
+        public var originalPath: String
+        public var allocated: Int64
+        public var id: String { heldName }
+    }
+    public var folder: String
+    public var createdAt: Date
+    public var keepUntil: Date
+    public var entries: [Entry]
+    public var id: String { folder }
+    public var bytes: Int64 { entries.reduce(0) { $0 + $1.allocated } }
+}
+
+/// What a clean did.
+public struct CleanOutcome: Equatable, Sendable {
+    public var moved: [ItemOutcome]
+    public var notMoved: [ItemOutcome]
+    public var commands: [CommandOutcome]
+    /// The figure the person was shown for the moved items.
+    public var movedBytes: Int64
+    public var cleanFolder: String?
+    /// What the volume gained during the clean. Moving into the holding folder frees nothing yet.
+    public var gained: Int64?
+}
+
+/// What freeing the space did.
+public struct FreeOutcome: Equatable, Sendable {
+    public var freedItems: Int
+    public var failed: [ItemOutcome]
+    /// The figure the person was shown before freeing.
+    public var expected: Int64
+    /// What the volume gained, read before and after.
+    public var gained: Int64?
+}
+
+@MainActor @Observable
+public final class JunkModel {
+    public enum Phase: Equatable { case idle, scanning, ready, failed(String) }
+    public enum Step: Equatable {
+        case none
+        /// The exact list a clean will follow, before anything moves.
+        case confirming(CleanPlan)
+        case cleaning
+        /// After a clean: what moved, and the question of SPEC rule 8.
+        case cleaned(CleanOutcome)
+        case freeing
+        case freed(FreeOutcome)
+        case failed(String)
+    }
+
+    public private(set) var phase: Phase = .idle
+    public private(set) var report: JunkReport?
+    /// What removing each item gives back, by path, read for the items a person may remove.
+    public private(set) var privateBytes: [String: Int64] = [:]
+    public var ticked: Set<String> = []
+    public var tickedCommands: Set<String> = []
+    public var expanded: Set<String> = []
+    public var step: Step = .none
+    public private(set) var held: [HeldClean] = []
+    public private(set) var heldError: String?
+    /// Clean folders freed at launch because their 7 days were over.
+    public private(set) var freedAtLaunch: [String] = []
+
+    let services: Services
+    public var home: String { services.home }
+
+    public init(services: Services) { self.services = services }
+
+    // MARK: reading
+
+    public func scan() async {
+        if phase == .scanning { return }
+        phase = .scanning
+        let read = services.junkReport, sizes = services.privateSizes
+        let result = await Task.detached(priority: .userInitiated) { () -> Result<(JunkReport, [String: Int64?]), Error> in
+            Result {
+                let r = try read()
+                // The private size is read only for items a person may remove (SPEC section 4).
+                let paths = r.groups.flatMap { $0.items.filter { $0.blockers.isEmpty }.map(\.path) }
+                return (r, sizes(paths))
+            }
+        }.value
+        switch result {
+        case .success(let (r, sizes)): apply(r, privateSizes: sizes)
+        case .failure(let e): phase = .failed("\(e)")
+        }
+    }
+
+    /// Sets a report directly, with what is ticked by default. Used by `scan`, tests and the offscreen renderer.
+    public func apply(_ r: JunkReport, privateSizes: [String: Int64?]) {
+        report = r
+        privateBytes = privateSizes.compactMapValues { $0 }
+        ticked = Set(r.groups.flatMap { $0.items.filter(\.ticked).map(Self.key) })
+        tickedCommands = Set(r.groups.compactMap { $0.command?.ticked == true ? $0.ruleId : nil })
+        phase = .ready
+    }
+
+    public static func key(_ i: JunkItem) -> String { i.ruleId + "\u{0}" + i.path }
+
+    // MARK: what is shown
+
+    /// The rule groups in the order of the rules, each with the rules that found something.
+    public var sections: [(name: String, groups: [JunkGroup])] {
+        guard let r = report else { return [] }
+        var out: [(name: String, groups: [JunkGroup])] = []
+        for g in r.groups where !g.items.isEmpty || g.command != nil || needsAccess(g) {
+            if let i = out.firstIndex(where: { $0.name == g.group }) { out[i].groups.append(g) }
+            else { out.append((g.group, [g])) }
+        }
+        return out
+    }
+
+    /// True when a rule found nothing because the folder it looks in cannot be read without Full Disk Access.
+    public func needsAccess(_ g: JunkGroup) -> Bool { g.items.isEmpty && g.command == nil && !g.refused.isEmpty }
+
+    /// What removing an item gives back: its private size when read, else its allocated size.
+    public func frees(_ i: JunkItem) -> Int64 { privateBytes[i.path] ?? i.allocated }
+
+    public func isTicked(_ i: JunkItem) -> Bool { ticked.contains(Self.key(i)) }
+
+    public func canTick(_ i: JunkItem) -> Bool { i.blockers.isEmpty }
+
+    /// Why an item cannot be ticked, or why it is not ticked by default. Nil when nothing holds it back.
+    public func reason(_ i: JunkItem) -> String? {
+        if let b = i.blockers.first { return Self.text(b) }
+        if let c = i.cautions.first { return Self.text(c) }
+        return nil
+    }
+
+    static func text(_ f: Finding) -> String {
+        switch f.code {
+        case "ownerRunning":
+            return f.data.isEmpty ? "Its app is running" : "Open in \(f.data.joined(separator: ", "))"
+        case "open":
+            let names = f.data.map { $0.components(separatedBy: " (").first ?? $0 }
+            return names.isEmpty ? "Open in another app" : "Open in \(Array(Set(names)).sorted().joined(separator: ", "))"
+        case "denied": return "On the deny list"
+        case "tooNew": return f.message.replacingOccurrences(of: ".", with: "")
+        case "keptNewest": return "Kept: one of the newest"
+        case "cloud": return "In a cloud folder"
+        case "notGitIgnored": return "Not ignored by git"
+        case "gitUnavailable": return "git is not installed"
+        case "ownerUnknown": return "Its app is not known"
+        case "partlyUnread": return "Part of it cannot be read"
+        case "liveStateUnknown": return "Cannot tell if it is in use"
+        default: return f.message.hasSuffix(".") ? String(f.message.dropLast()) : f.message
+        }
+    }
+
+    /// The one total: what the ticked items give back. The same figure on the Clean button, in the list a person
+    /// sees before removal, and in the summary.
+    public var total: Int64 {
+        guard let r = report else { return 0 }
+        return r.groups.reduce(0) { $0 + tickedBytes($1) }
+    }
+
+    public func tickedBytes(_ g: JunkGroup) -> Int64 {
+        g.items.filter(isTicked).reduce(0) { $0 + frees($1) }
+    }
+
+    public func foundBytes(_ g: JunkGroup) -> Int64 { g.items.reduce(0) { $0 + frees($1) } }
+
+    public var found: Int64 { report?.groups.reduce(0) { $0 + foundBytes($1) } ?? 0 }
+
+    public var tickedCount: Int { ticked.count }
+
+    // MARK: ticking
+
+    public func toggle(_ i: JunkItem) {
+        guard canTick(i) else { return }
+        let k = Self.key(i)
+        if ticked.contains(k) { ticked.remove(k) } else { ticked.insert(k) }
+    }
+
+    public enum GroupTick { case none, some, all }
+
+    public func groupTick(_ g: JunkGroup) -> GroupTick {
+        let can = g.items.filter(canTick)
+        let on = can.filter(isTicked).count + (g.command != nil && tickedCommands.contains(g.ruleId) ? 1 : 0)
+        let all = can.count + (g.command.map { $0.blockers.isEmpty ? 1 : 0 } ?? 0)
+        if on == 0 { return .none }
+        return on == all ? .all : .some
+    }
+
+    /// Ticks every item of a rule that can be ticked, or unticks them all.
+    public func toggleGroup(_ g: JunkGroup) {
+        let on = groupTick(g) != .all
+        for i in g.items where canTick(i) {
+            if on { ticked.insert(Self.key(i)) } else { ticked.remove(Self.key(i)) }
+        }
+        if let c = g.command, c.blockers.isEmpty {
+            if on { tickedCommands.insert(g.ruleId) } else { tickedCommands.remove(g.ruleId) }
+        }
+    }
+
+    /// Ticks or unticks a rule's owner command.
+    public func toggleGroupCommand(_ g: JunkGroup) {
+        guard g.command?.blockers.isEmpty == true else { return }
+        if tickedCommands.contains(g.ruleId) { tickedCommands.remove(g.ruleId) } else { tickedCommands.insert(g.ruleId) }
+    }
+
+    public func toggleExpanded(_ g: JunkGroup) {
+        if expanded.contains(g.ruleId) { expanded.remove(g.ruleId) } else { expanded.insert(g.ruleId) }
+    }
+
+    // MARK: the plan
+
+    /// The plan made of what is ticked now.
+    public func plan() -> CleanPlan? {
+        guard var r = report else { return nil }
+        for gi in r.groups.indices {
+            for ii in r.groups[gi].items.indices {
+                let i = r.groups[gi].items[ii]
+                r.groups[gi].items[ii].ticked = canTick(i) && isTicked(i)
+            }
+            if r.groups[gi].command != nil {
+                r.groups[gi].command!.ticked = r.groups[gi].command!.blockers.isEmpty && tickedCommands.contains(r.groups[gi].ruleId)
+            }
+        }
+        var p = CleanPlan.fromReport(r, rules: services.rules)
+        for i in p.items.indices { p.items[i].privateBytes = privateBytes[p.items[i].path] }
+        return p
+    }
+
+    /// Bytes a plan's items give back, counted the same way as `total`.
+    public func bytes(of plan: CleanPlan) -> Int64 {
+        plan.items.reduce(0) { $0 + ($1.privateBytes ?? $1.allocated) }
+    }
+
+    public var canClean: Bool { phase == .ready && (!ticked.isEmpty || !tickedCommands.isEmpty) }
+
+    /// Shows the exact list before anything is removed.
+    public func askToClean() {
+        guard canClean, let p = plan() else { return }
+        step = .confirming(p)
+    }
+
+    public func cancel() { step = .none }
+
+    /// Runs the plan the person saw. Nothing else.
+    public func confirmClean() async {
+        guard case .confirming(let plan) = step else { return }
+        step = .cleaning
+        let make = services.engine
+        let result = await Task.detached(priority: .userInitiated) { () -> Result<RemovalReport, Error> in
+            Result {
+                guard let e = try make(true) else { throw CocoaError(.fileNoSuchFile) }
+                return e.run(plan, mode: .remove)
+            }
+        }.value
+        switch result {
+        case .failure(let e):
+            step = .failed("Nothing was removed. \(e)")
+        case .success(let rep):
+            let shown = Dictionary(plan.items.map { ($0.path, $0.privateBytes ?? $0.allocated) }, uniquingKeysWith: { a, _ in a })
+            let moved = rep.items.filter { $0.status == .moved }
+            step = .cleaned(CleanOutcome(
+                moved: moved, notMoved: rep.items.filter { $0.status != .moved }, commands: rep.commands,
+                movedBytes: moved.reduce(0) { $0 + (shown[$1.path] ?? $1.allocated) },
+                cleanFolder: rep.holdingFolder,
+                gained: zip2(rep.availableBefore, rep.availableAfter).map { $1 - $0 }))
+        }
+        await loadHeld()
+    }
+
+    /// The person chose to keep the moved items for 7 days.
+    public func keep() async {
+        step = .none
+        await scan()
+    }
+
+    // MARK: held cleans
+
+    public func loadHeld() async {
+        let make = services.engine
+        let result = await Task.detached { () -> Result<[HeldClean], Error> in
+            Result {
+                guard let e = try make(false) else { return [] }
+                return e.cleanFolders().compactMap { f -> HeldClean? in
+                    guard let r = try? e.receipt(cleanFolder: f), !r.freed else { return nil }
+                    let entries = r.entries.filter { !$0.putBack }.map {
+                        HeldClean.Entry(heldName: $0.heldName, ruleId: $0.ruleId, originalPath: $0.originalPath, allocated: $0.allocated)
+                    }
+                    return entries.isEmpty ? nil : HeldClean(folder: f, createdAt: r.createdAt, keepUntil: r.keepUntil, entries: entries)
+                }.sorted { $0.createdAt > $1.createdAt }
+            }
+        }.value
+        switch result {
+        case .success(let h): held = h; heldError = nil
+        case .failure(let e): heldError = "\(e)"
+        }
+    }
+
+    /// Puts held items back where they were: one, or all of a clean.
+    @discardableResult
+    public func putBack(_ clean: HeldClean, only entry: HeldClean.Entry? = nil) async -> RemovalReport? {
+        let make = services.engine, folder = clean.folder
+        let only = entry.map { Set([$0.heldName]) }
+        let rep = await Task.detached { () -> RemovalReport? in
+            (try? make(false))?.putBack(cleanFolder: folder, only: only, mode: .remove)
+        }.value
+        await loadHeld()
+        if phase == .ready { await scan() }
+        return rep
+    }
+
+    /// Frees the space of one held clean now. Only what its receipt lists.
+    public func freeNow(_ folder: String) async {
+        step = .freeing
+        let make = services.engine
+        let result = await Task.detached { () -> Result<RemovalReport, Error> in
+            Result {
+                guard let e = try make(false) else { throw CocoaError(.fileNoSuchFile) }
+                return e.freeNow(cleanFolder: folder, mode: .remove)
+            }
+        }.value
+        switch result {
+        case .failure(let e): step = .failed("Nothing was freed. \(e)")
+        case .success(let rep):
+            let done = rep.items.filter { $0.status == .freed }
+            step = .freed(FreeOutcome(freedItems: done.count, failed: rep.items.filter { $0.status != .freed },
+                                      expected: rep.items.filter { $0.status == .freed }.reduce(0) { $0 + $1.allocated },
+                                      gained: zip2(rep.availableBefore, rep.availableAfter).map { $1 - $0 }))
+        }
+        await loadHeld()
+    }
+
+    /// The person freed the space right after a clean.
+    public func freeNowAfterClean() async {
+        guard case .cleaned(let o) = step, let f = o.cleanFolder else { step = .none; return }
+        await freeNow(f)
+    }
+
+    public func done() async {
+        step = .none
+        await scan()
+    }
+
+    /// At launch: frees the cleans whose receipt says their 7 days are over. Nothing else.
+    public func freeExpired() async {
+        let make = services.engine, now = services.now()
+        let freed = await Task.detached { () -> [String] in
+            guard let e = try? make(false) else { return [] }
+            var out: [String] = []
+            for f in e.cleanFolders() {
+                guard let r = try? e.receipt(cleanFolder: f), !r.freed, r.keepUntil <= now else { continue }
+                let rep = e.freeNow(cleanFolder: f, mode: .remove)
+                if rep.items.contains(where: { $0.status == .freed }) { out.append(f) }
+            }
+            return out
+        }.value
+        freedAtLaunch = freed
+        await loadHeld()
+    }
+}
+
+func zip2<A, B>(_ a: A?, _ b: B?) -> (A, B)? {
+    guard let a, let b else { return nil }
+    return (a, b)
+}
