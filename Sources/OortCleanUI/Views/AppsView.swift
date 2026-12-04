@@ -329,7 +329,7 @@ struct SearchField: View {
         }
         .padding(.horizontal, Space.s)
         .frame(width: 220, height: Size.control) // off-scale: the field's width
-        .background(Capsule().fill(Palette.box))
+        .background(Capsule().fill(Palette.box)) // a pill: the corner rule's pill exception
     }
 }
 
