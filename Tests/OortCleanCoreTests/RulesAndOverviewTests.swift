@@ -151,6 +151,7 @@ import Testing
         // A scan that names more than the volume reports never shows a negative remainder.
         let over = OverviewBuilder.build(volume: facts(used: 1), snapshots: snaps, scan: scan, home: home)
         #expect(over.remainder == 0 && over.namedExceedsUsed)
+        #expect(over.remainderLabel.contains("more than the volume reports used"))
     }
 
     @Test func snapshotsAreReadOnlyThroughTheRunner() {

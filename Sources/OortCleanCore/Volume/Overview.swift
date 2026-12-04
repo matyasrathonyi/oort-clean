@@ -45,8 +45,9 @@ public struct Overview: Codable, Sendable {
     /// Used minus named. It holds the bands whose size is not visible, and is never shown as zero by mistake.
     public var remainder: Int64
     public var remainderLabel: String
-    /// True when the scan named more than the volume reports used. That happens while files change during the
-    /// scan; the remainder is then shown as zero and this flag says why.
+    /// True when the scan named more than the volume reports used. Partial clones (files that share only some
+    /// blocks) are counted in full for each file, and files change during a scan. The remainder is then zero and
+    /// the label says why.
     public var namedExceedsUsed: Bool
     public var bands: [OverviewBand]
     public var scanRoot: String
@@ -145,7 +146,9 @@ public enum OverviewBuilder {
                          note: "APFS metadata, space macOS attributes privately, and files that changed during the scan. It is inside the remainder."),
         ]
         return Overview(volume: volume, snapshots: snapshots, used: used, named: named, remainder: remainder,
-                        remainderLabel: "Not named by this scan. It holds the last three bands. Their split is not visible without more access, and part of it no app can see.",
+                        remainderLabel: named > used
+                            ? "The scan named more than the volume reports used, so the remainder is shown as zero. Files that share only part of their blocks, such as copies of virtual machine disks, are counted in full for each file; the private size of those files gives the true figure. Files that changed during the scan also count."
+                            : "Not named by this scan. It holds the last three bands. Their split is not visible without more access, and part of it no app can see.",
                         namedExceedsUsed: named > used, bands: bands, scanRoot: root, refusedFolders: scan.totals.refused,
                         scanSeconds: scan.seconds,
                         storageSettingsNote: "Storage settings computes System Data privately as what is left over. These numbers will not match it, and oort clean does not claim they do.")
