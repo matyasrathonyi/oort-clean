@@ -88,6 +88,18 @@ public struct Services: Sendable {
     /// Shows a path in the Finder. Only ever on the person's press.
     public var reveal: @Sendable (String) -> Void = { _ in }
 
+    /// The person's keep and skip lists (SPEC section 3, rule 11), changed only in Settings.
+    public var personalLists: PersonalListsStore = .memory()
+
+    /// A plan without what the person keeps. Lists that cannot be read leave an empty plan: nothing is removed.
+    public func keeping(_ plan: CleanPlan) -> CleanPlan {
+        guard let l = try? personalLists.load() else {
+            var p = plan; p.items = []; p.commands = []
+            return p
+        }
+        return plan.keeping(l, rules: rules)
+    }
+
     public init(home: String, rules: RuleSet, overview: @escaping @Sendable () throws -> Overview,
                 junkReport: @escaping @Sendable () throws -> JunkReport,
                 privateSizes: @escaping @Sendable ([String]) -> [String: Int64?],
@@ -127,6 +139,7 @@ public struct Services: Sendable {
         let deny = try DenyList.loadBundled()
         let ownerCommands = ownerCommandRunner(home: home)
         let access = AccessStore.preferences
+        let personal = PersonalListsStore.preferences()
         let read: @Sendable () throws -> (Overview, MapFolders?) = {
             let volume = try VolumeFacts.read(path: home)
             // The home folder as the scan sees it: on the data volume it sits under the volume's mount point.
@@ -135,6 +148,8 @@ public struct Services: Sendable {
             var opts = ScanOptions()
             let fda = ProtectedPlaces.fullDiskAccessGranted()
             opts.avoid = ProtectedPlaces.toAvoid(home: homeInScan, fullDiskAccess: fda, allowed: access.load().allowed)
+            // The person's skip list: never read. Lists that cannot be read stop the read.
+            opts.avoid += try personal.load().avoidPaths(scanRoot: root)
             opts.enterLibraries = fda
             log.info("overview: full disk access \(fda, privacy: .public), \(opts.avoid.count, privacy: .public) places avoided, root \(root, privacy: .private)")
             let scan = Scanner(options: opts).scan(root)
@@ -155,6 +170,7 @@ public struct Services: Sendable {
                 m.avoid = ProtectedPlaces.toAvoidForRules(home: home, fullDiskAccess: ProtectedPlaces.fullDiskAccessGranted(),
                                                           allowed: access.load().allowed)
                 m.enterLibraries = false
+                m.personal = try personal.load()
                 log.info("junk: \(m.avoid.count, privacy: .public) places avoided")
                 return m.report()
             },
@@ -176,6 +192,8 @@ public struct Services: Sendable {
             session: { () -> any OverviewSource in
                 let s = OverviewSession(home: home, store: IndexStore.standard(home: home))
                 s.allowedPlaces = access.load().allowed
+                // The skip list is not entered. If it cannot be read, nothing of the home folder is.
+                s.extraAvoid = (try? personal.load())?.skip ?? [home]
                 let holding = EngineConfiguration.holdingFolder(home: home)
                 // The Map's folders, made while the index is in memory and saved for the next launch.
                 s.summarize = { idx in MapFolders.read(index: idx, home: home, holdingFolder: holding).encoded() }
@@ -195,6 +213,13 @@ public struct Services: Sendable {
                                                                           liveState: ProcessSnapshot.take()))
         }
         s.chosenFolders = .preferences
+        s.personalLists = personal
+        s.filesRead = { roots, o in
+            var o = o
+            // The skip list is not entered; if it cannot be read, nothing is.
+            o.avoid += (try? personal.load())?.skip ?? roots
+            return FilesScanner(options: o).scan(roots)
+        }
         s.findDuplicates = { idx, cancel in DuplicateFinder(home: home, denyList: deny).find(in: idx, cancellation: cancel) }
         s.openScopedBookmark = { data in
             var stale = false
@@ -216,7 +241,9 @@ public struct Services: Sendable {
         s.openURL = openSettings
         let appRules = try AppRuleLoader.loadBundled()
         s.appsReport = {
-            LaunchServicesLookup.reader(rules: appRules, home: home, fullDiskAccess: ProtectedPlaces.fullDiskAccessGranted()).read()
+            var r = LaunchServicesLookup.reader(rules: appRules, home: home, fullDiskAccess: ProtectedPlaces.fullDiskAccessGranted())
+            r.personal = try personal.load()
+            return r.read()
         }
         s.appsEngine = { create -> (any CleanEngine)? in
             let holding = EngineConfiguration.holdingFolder(home: home)

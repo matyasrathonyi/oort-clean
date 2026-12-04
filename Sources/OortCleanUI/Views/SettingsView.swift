@@ -9,8 +9,12 @@ import SwiftUI
 public struct SettingsView: View {
     var app: AppModel
     @State private var enabled: Bool = OortOffer.isEnabled
+    @State private var lists: PersonalListsModel
 
-    public init(app: AppModel) { self.app = app }
+    public init(app: AppModel) {
+        self.app = app
+        _lists = State(initialValue: PersonalListsModel(store: app.files.services.personalLists, home: app.files.services.home))
+    }
 
     private func setEnabled(_ v: Bool) {
         enabled = v
@@ -23,6 +27,7 @@ public struct SettingsView: View {
         VStack(alignment: .leading, spacing: Space.l) {
             // Changing it shows the choice in the main window; Settings closes so the choice is in view.
             AccessSettings(access: app.access) { NSApp.keyWindow?.close() }
+            KeepSettings(model: lists)
             HStack(alignment: .top, spacing: Space.s) {
                 CheckBox(state: enabled ? .on : .off) { setEnabled(!enabled) }
                     .padding(.top, 2)

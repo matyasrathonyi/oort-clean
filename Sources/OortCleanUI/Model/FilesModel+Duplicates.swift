@@ -91,8 +91,8 @@ extension FilesModel {
         }
         guard !items.isEmpty else { return }
         items.sort { $0.allocated > $1.allocated }
-        step = .confirming(CleanPlan(rulesVersion: services.rules.rulesVersion, denyListVersion: services.denyList?.listVersion ?? "",
-                                     home: home, items: items, commands: []))
+        step = .confirming(services.keeping(CleanPlan(rulesVersion: services.rules.rulesVersion, denyListVersion: services.denyList?.listVersion ?? "",
+                                                      home: home, items: items, commands: [])))
     }
 
     func duplicatesReviewSentence(_ plan: CleanPlan) -> String {

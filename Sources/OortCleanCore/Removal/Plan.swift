@@ -80,6 +80,17 @@ public struct CleanPlan: Codable, Sendable, Equatable {
         return s
     }
 
+    /// The plan without anything on the person's keep or skip list, inside an entry or holding one, and without an
+    /// owner's command whose folder overlaps one (SPEC section 3, rule 11). The engine checks the same again.
+    public func keeping(_ lists: PersonalLists, rules: RuleSet? = nil) -> CleanPlan {
+        var p = self
+        p.items.removeAll { lists.protecting($0.path) != nil || resolvedPath($0.path).map { lists.protecting($0) != nil } ?? false }
+        p.commands.removeAll { c in
+            (rules?.rule(c.ruleId)?.target.sizeFrom ?? []).contains { lists.protecting(home + "/" + $0) != nil }
+        }
+        return p
+    }
+
     /// The plan made of what is ticked in a report. With `ruleIds`, only those rules.
     public static func fromReport(_ report: JunkReport, rules: RuleSet, ruleIds: Set<String>? = nil,
                                   readPrivateSizes: Bool = false) -> CleanPlan {

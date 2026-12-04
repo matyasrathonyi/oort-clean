@@ -183,8 +183,8 @@ public final class AppsModel: CleanFlow {
     }
 
     func plan(_ items: [PlanItem]) -> CleanPlan {
-        CleanPlan(rulesVersion: report?.rulesVersion ?? "", denyListVersion: services.denyList?.listVersion ?? "", home: home,
-                  items: items, commands: [])
+        services.keeping(CleanPlan(rulesVersion: report?.rulesVersion ?? "", denyListVersion: services.denyList?.listVersion ?? "",
+                                   home: home, items: items, commands: []))
     }
 
     public func cancel() { step = .none; removing = nil }
