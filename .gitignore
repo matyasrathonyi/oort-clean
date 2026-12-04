@@ -10,3 +10,5 @@ dist/
 .env
 .env.*
 .secrets/
+# Generated from project.yml
+OortClean.xcodeproj/

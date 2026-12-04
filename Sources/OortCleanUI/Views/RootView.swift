@@ -72,6 +72,10 @@ public struct RootView: View {
         }
         .background(Palette.windowGround)
         .foregroundStyle(Palette.text)
+        // The pane floats from the window's top edge, with the traffic lights inside it.
+        .ignoresSafeArea()
+        // Controls draw no focus ring; the pointer and the default button are how they are used.
+        .focusEffectDisabled()
     }
 
     private var sidebar: some View {

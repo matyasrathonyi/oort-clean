@@ -44,6 +44,8 @@ public struct FolderIndex: Sendable {
     public func isMountPoint(_ id: Int) -> Bool { flags[id] & FolderFlags.mountPoint != 0 }
     public func isCloudOnly(_ id: Int) -> Bool { flags[id] & FolderFlags.cloudOnly != 0 }
     public func isFirmlink(_ id: Int) -> Bool { flags[id] & FolderFlags.firmlink != 0 }
+    /// True when the folder was not entered because the scan was told to avoid it.
+    public func wasAvoided(_ id: Int) -> Bool { flags[id] & FolderFlags.avoided != 0 }
     /// True when the scan did not read inside this folder.
     public func wasNotRead(_ id: Int) -> Bool { flags[id] & (FolderFlags.notEntered | FolderFlags.refused) != 0 }
 

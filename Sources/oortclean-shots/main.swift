@@ -47,6 +47,7 @@ final class Sampler {
         "Assistants", "Audio", "Compositions", "Favorites", "Frameworks", "Input Methods", "Keyboard Layouts",
         "LaunchAgents", "Passes", "PersonalizationPortrait", "Printers", "Sounds", "Spelling", "Suggestions",
         "Translation", "IdentityServices", "Sharing", "Staging", "Trash", "sw", "Recents",
+        "AddressBook", "CallHistoryDB", "Photos Library.photoslibrary", "Reminders", "TV", "iTunes", "com.apple.TCC",
     ]
     static let topLevel = ["Projects", "Virtual machines", "Archive", "Work", "Notes", "Media", "Tools", "Backups",
                            "Scratch", "Courses", "Photos export", "Sketches", "Writing", "Games", "Old Mac"]
@@ -117,7 +118,7 @@ final class Sampler {
 
 // MARK: drawing
 
-@MainActor func render<V: View>(_ view: V, _ name: String, dark: Bool, height: CGFloat? = nil) {
+@MainActor func render<V: View>(_ view: V, _ name: String, dark: Bool, height: CGFloat? = nil, scale: CGFloat = scale) {
     let sized = view
         .environment(\.colorScheme, dark ? .dark : .light)
         .frame(width: 1000, height: height)
@@ -177,7 +178,8 @@ sample.engine = { _ in nil }
 for dark in [false, true] {
     let suffix = dark ? "dark" : "light"
     let m = AppModel(overview: OverviewModel(services: sample, overview: ov), junk: JunkModel(services: sample), tab: .overview)
-    render(window(m), "overview-\(suffix)", dark: dark)
+    // The whole Overview is tall; a smaller scale keeps the file under 500 KB.
+    render(window(m), "overview-\(suffix)", dark: dark, scale: min(scale, 1.25))
     m.junk.apply(report, privateSizes: sizes)
     if let g = report.groups.first(where: { $0.ruleId == "user-caches" && !$0.items.isEmpty }) { m.junk.expanded.insert(g.ruleId) }
     m.tab = .junk

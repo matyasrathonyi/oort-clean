@@ -181,3 +181,53 @@ import Testing
         #expect(idx.totalFiles[0] == 2)
     }
 }
+
+@Suite struct AvoidTests {
+    @Test func avoidedFoldersAreNotEnteredAndAreMarked() {
+        let t = TempDir()
+        t.write("h/Documents/secret.bin", bytes: 100_000)
+        t.write("h/Developer/a.bin", bytes: 50_000)
+        var o = ScanOptions()
+        o.avoid = ProtectedPlaces.toAvoid(home: t.path + "/h", fullDiskAccess: false)
+        let r = Scanner(options: o).scan(t.path + "/h")
+        #expect(r.totals.avoidedFolders == 1)
+        #expect(r.totals.files == 1)
+        let idx = r.index!
+        let id = idx.id(of: t.path + "/h/Documents", children: idx.childLists())!
+        #expect(idx.wasAvoided(id) && idx.wasNotRead(id))
+        // With Full Disk Access nothing is avoided.
+        #expect(ProtectedPlaces.toAvoid(home: "/Users/x", fullDiskAccess: true).isEmpty)
+        #expect(ProtectedPlaces.toAvoid(home: "/Users/x", fullDiskAccess: false).contains("/Users/x/Downloads"))
+    }
+
+    @Test func overviewNamesAvoidedFoldersInTheFullDiskAccessBand() {
+        let t = TempDir()
+        let home = t.path + "/Users/me"
+        t.write("Users/me/Documents/a.bin", bytes: 100_000)
+        t.write("Users/me/Notes/b.bin", bytes: 10_000)
+        var o = ScanOptions()
+        o.avoid = ProtectedPlaces.toAvoid(home: home, fullDiskAccess: false)
+        let scan = Scanner(options: o).scan(t.path)
+        let v = VolumeFacts(mountPoint: t.path, fileSystem: "apfs", device: 1, totalCapacity: 10_000_000, available: 5_000_000,
+                            availableForImportantUsage: nil, availableForOpportunisticUsage: nil, volumeUsed: 1_000_000)
+        let ov = OverviewBuilder.build(volume: v, snapshots: SnapshotList.parse(""), scan: scan, home: home)
+        let band2 = ov.bands.first { $0.kind == .namedWithFullDiskAccess }!
+        #expect(band2.parts.contains { $0.path == home + "/Documents" && $0.bytes == nil })
+        #expect(!ov.bands[0].parts.contains { $0.path == home + "/Documents" })
+        #expect(ov.bands[0].parts.contains { $0.path == home + "/Notes" })
+    }
+
+    @Test func matcherDoesNotReadAvoidedFolders() throws {
+        let t = TempDir()
+        let home = t.path + "/home"
+        t.write("home/Downloads/Old.dmg", bytes: 10_000)
+        t.setOld("home/Downloads/Old.dmg", days: 40)
+        var m = Matcher(rules: try RuleLoader.loadBundled(), denyList: try DenyList.loadBundled(), home: home,
+                        liveState: FakeLiveState(), runner: FakeRunner(), only: ["old-installers"])
+        #expect(m.report().groups[0].items.count == 1)
+        m.avoid = ProtectedPlaces.toAvoid(home: home, fullDiskAccess: false)
+        let g = m.report().groups[0]
+        #expect(g.items.isEmpty)
+        #expect(g.refused == [home + "/Downloads"])
+    }
+}

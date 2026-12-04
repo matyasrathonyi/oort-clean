@@ -115,12 +115,15 @@ public final class JunkModel {
     public var sections: [(name: String, groups: [JunkGroup])] {
         guard let r = report else { return [] }
         var out: [(name: String, groups: [JunkGroup])] = []
-        for g in r.groups where !g.items.isEmpty || g.command != nil {
+        for g in r.groups where !g.items.isEmpty || g.command != nil || needsAccess(g) {
             if let i = out.firstIndex(where: { $0.name == g.group }) { out[i].groups.append(g) }
             else { out.append((g.group, [g])) }
         }
         return out
     }
+
+    /// True when a rule found nothing because the folder it looks in cannot be read without Full Disk Access.
+    public func needsAccess(_ g: JunkGroup) -> Bool { g.items.isEmpty && g.command == nil && !g.refused.isEmpty }
 
     /// What removing an item gives back: its private size when read, else its allocated size.
     public func frees(_ i: JunkItem) -> Int64 { privateBytes[i.path] ?? i.allocated }

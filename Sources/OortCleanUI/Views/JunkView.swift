@@ -89,7 +89,8 @@ struct JunkView: View {
     private func rule(_ g: JunkGroup) -> some View {
         let open = model.expanded.contains(g.ruleId)
         let selectable = g.items.contains(where: model.canTick) || g.command?.blockers.isEmpty == true
-        let count = g.command != nil && g.items.isEmpty ? "Runs its own tool" : Format.count(g.items.count, "item", "items")
+        let count = model.needsAccess(g) ? "Needs Full Disk Access to look here"
+            : g.command != nil && g.items.isEmpty ? "Runs its own tool" : Format.count(g.items.count, "item", "items")
         return VStack(alignment: .leading, spacing: Space.xxs) {
             HStack(spacing: Space.xs) {
                 CheckBox(state: tickState(g), enabled: selectable) { model.toggleGroup(g) }
@@ -101,7 +102,9 @@ struct JunkView: View {
                                 .monospacedDigit().lineLimit(1)
                         }
                         Spacer(minLength: Space.m)
-                        if g.command != nil && g.items.isEmpty {
+                        if model.needsAccess(g) {
+                            EmptyView()
+                        } else if g.command != nil && g.items.isEmpty {
                             Text(g.command?.folderBytes.map { "folder \(Format.bytes($0))" } ?? "").font(TypeStyle.amount)
                                 .foregroundStyle(Palette.secondaryText)
                         } else {

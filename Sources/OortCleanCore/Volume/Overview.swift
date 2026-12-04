@@ -123,11 +123,30 @@ public enum OverviewBuilder {
         }
         namedParts.sort { ($0.bytes ?? 0) > ($1.bytes ?? 0) }
 
-        let fdaParts = fullDiskAccessPlaces.map { rel -> OverviewPart in
+        var fdaParts = fullDiskAccessPlaces.map { rel -> OverviewPart in
             let p = homeInScan + "/" + rel
             let (b, refused) = size(p)
             return OverviewPart(path: p, bytes: b, dealtWith: "Grant Full Disk Access to see inside. Leftovers of removed apps can then be reviewed.",
                                 partlyRefused: refused || b == nil)
+        }
+        // Folders the scan did not enter so that macOS would not ask the person (ProtectedPlaces): Full Disk
+        // Access names them too.
+        if let idx = index {
+            let listed = Set(fdaParts.map(\.path))
+            var stack = [0]
+            while let i = stack.popLast() {
+                if idx.wasAvoided(i) {
+                    let p = idx.path(i)
+                    if !listed.contains(p) {
+                        fdaParts.append(OverviewPart(path: p, bytes: nil,
+                                                     dealtWith: "macOS asks before an app reads this folder. Full Disk Access lets oort clean read it without asking.",
+                                                     partlyRefused: true))
+                    }
+                    continue
+                }
+                stack.append(contentsOf: children[i].map(Int.init))
+            }
+            fdaParts.sort { a, b in a.bytes == nil && b.bytes == nil ? a.path < b.path : (a.bytes ?? -1) > (b.bytes ?? -1) }
         }
         let adminParts = administratorPlaces.map { rel -> OverviewPart in
             let p = root == "/" ? "/" + rel : root + "/" + rel

@@ -4,6 +4,9 @@
 import Darwin
 import Foundation
 import OortCleanCore
+import os
+
+let log = Logger(subsystem: "com.oortclean.app", category: "scan")
 
 /// What the screens read and do, as functions, so tests and the offscreen renderer can give their own.
 public struct Services: Sendable {
@@ -56,14 +59,24 @@ public struct Services: Sendable {
             home: home, rules: rules,
             overview: {
                 let volume = try VolumeFacts.read(path: home)
-                let scan = Scanner().scan(volume.mountPoint)
+                // The home folder as the scan sees it: on the data volume it sits under the volume's mount point.
+                let root = volume.mountPoint
+                let homeInScan = root == "/" || home.hasPrefix(root + "/") ? home : root + home
+                var opts = ScanOptions()
+                let fda = ProtectedPlaces.fullDiskAccessGranted()
+                opts.avoid = ProtectedPlaces.toAvoid(home: homeInScan, fullDiskAccess: fda)
+                log.info("overview: full disk access \(fda, privacy: .public), \(opts.avoid.count, privacy: .public) places avoided, root \(root, privacy: .private)")
+                let scan = Scanner(options: opts).scan(root)
                 let snaps = SnapshotList.read(mountPoint: volume.mountPoint == "/System/Volumes/Data" ? "/" : volume.mountPoint,
                                               runner: ProcessCommandRunner(), home: home)
                 return OverviewBuilder.build(volume: volume, snapshots: snaps, scan: scan, home: home)
             },
             junkReport: {
-                Matcher(rules: rules, denyList: deny, home: home, liveState: ProcessSnapshot.take(),
-                        runner: ProcessCommandRunner()).report()
+                var m = Matcher(rules: rules, denyList: deny, home: home, liveState: ProcessSnapshot.take(),
+                                runner: ProcessCommandRunner())
+                m.avoid = ProtectedPlaces.toAvoid(home: home)
+                log.info("junk: \(m.avoid.count, privacy: .public) places avoided")
+                return m.report()
             },
             privateSizes: { PrivateSize.read(paths: $0) },
             engine: { create in

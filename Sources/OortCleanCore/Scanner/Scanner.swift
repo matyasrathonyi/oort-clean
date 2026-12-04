@@ -25,6 +25,9 @@ public struct ScanOptions: Sendable {
     /// Files at least this large that may share blocks get their private size read, so that a partial copy (for
     /// example a copied virtual machine disk) is not counted in full. Nil turns it off.
     public var sharedFileThreshold: Int64? = 16 << 20
+    /// Folders not to enter, as absolute paths in the scan's own terms (see `ProtectedPlaces`). They are kept in
+    /// the index as not read.
+    public var avoid: [String] = []
     /// How many refused folder paths to return. The count is always complete.
     public var maxRefusedPaths: Int = 500
     public var hooks = ScanHooks()
@@ -67,6 +70,8 @@ public struct ScanTotals: Codable, Sendable, Equatable {
     public var sharedLargeFiles = 0
     /// Bytes not counted again because large files share them. `allocated` is already reduced by this.
     public var sharedLargeBytesCountedOnce: Int64 = 0
+    /// Folders not entered because they were in `ScanOptions.avoid`.
+    public var avoidedFolders = 0
 
     public var entries: Int { files + folders + symlinks + other }
 }
@@ -113,12 +118,19 @@ public struct Scanner: Sendable {
 
         let threads = max(1, options.threads)
         let collector = Collector()
+        // The folders to avoid, by the folder that holds them, so a worker looks up one entry per folder it reads.
+        var avoidByParent: [String: Set<[UInt8]>] = [:]
+        for a in options.avoid {
+            let parent = (a as NSString).deletingLastPathComponent
+            avoidByParent[parent, default: []].insert(Array((a as NSString).lastPathComponent.utf8))
+        }
+        let avoidMap = avoidByParent
         let group = DispatchGroup()
         let opts = options
         for _ in 0..<threads {
             group.enter()
             let th = Thread {
-                let w = Worker(options: opts, queue: queue)
+                let w = Worker(options: opts, queue: queue, avoid: avoidMap)
                 while let item = queue.pop() {
                     if cancellation.isCancelled { queue.cancelAll(); queue.finished(); break }
                     w.scan(item)
@@ -160,7 +172,8 @@ enum FolderFlags {
     static let firmlink: UInt8 = 8
     static let error: UInt8 = 16
     static let skipped: UInt8 = 32
-    static let notEntered: UInt8 = mountPoint | cloudOnly | firmlink | skipped
+    static let avoided: UInt8 = 64
+    static let notEntered: UInt8 = mountPoint | cloudOnly | firmlink | skipped | avoided
 }
 
 struct QueueItem { var id: Int32; var path: String; var dev: Int32 }
@@ -295,6 +308,7 @@ final class Collector: @unchecked Sendable {
             t.mountPointsSkipped += o.mountPointsSkipped; t.firmlinksSkipped += o.firmlinksSkipped
             t.refused += o.refused; t.errors += o.errors
             t.purgeableFiles += o.purgeableFiles; t.purgeableAllocated += o.purgeableAllocated
+            t.avoidedFolders += o.avoidedFolders
             perDir.append(contentsOf: w.perDir)
             for (k, v) in w.links { links[k] = combine(links[k], v) }
             for (k, v) in w.clones { clones[k] = combine(clones[k], v) }
@@ -363,9 +377,12 @@ final class Worker {
     var refusedPaths: [String] = []
     private var children: [ChildFolder] = []
 
-    init(options: ScanOptions, queue: WalkQueue) {
+    let avoid: [String: Set<[UInt8]>]
+
+    init(options: ScanOptions, queue: WalkQueue, avoid: [String: Set<[UInt8]>] = [:]) {
         self.options = options
         self.queue = queue
+        self.avoid = avoid
         buf = UnsafeMutableRawPointer.allocate(byteCount: bufSize, alignment: 8)
         if options.privateSizes { t.privateBytes = 0 }
         // Order of fields in each record follows sys/attr.h and getattrlist(2): common, then folder, then file,
@@ -396,6 +413,7 @@ final class Worker {
         let options = UInt64(FSOPT_NOFOLLOW) | UInt64(FSOPT_ATTR_CMN_EXTENDED)
         let wantPrivate = self.options.privateSizes
         let sharedLimit = self.options.sharedFileThreshold
+        let avoidHere = avoid.isEmpty ? nil : avoid[dir]
         let hooks = self.options.hooks
         while true {
             let n = getattrlistbulk(fd, &attrs, buf, bufSize, options)
@@ -442,6 +460,8 @@ final class Worker {
                         t.cloudOnlyFoldersSkipped += 1; f = FolderFlags.cloudOnly
                     } else if flags & sfFirmlink != 0 {
                         t.firmlinksSkipped += 1; f = FolderFlags.firmlink
+                    } else if let a = avoidHere, a.contains(name) {
+                        t.avoidedFolders += 1; f = FolderFlags.avoided
                     } else if err != 0 {
                         f = FolderFlags.error | FolderFlags.skipped  // not entered: its attributes cannot be trusted
                     }

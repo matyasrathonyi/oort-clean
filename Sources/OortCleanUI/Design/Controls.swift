@@ -68,6 +68,7 @@ struct QuietButton: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .focusEffectDisabled()
         .disabled(!enabled)
         .onHover { hover = $0 }
     }
@@ -94,9 +95,9 @@ struct FilledButton: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .focusEffectDisabled()
         .disabled(!enabled)
         .onHover { hover = $0 }
-        .keyboardShortcut(.defaultAction)
     }
 }
 
@@ -126,6 +127,8 @@ struct CheckBox: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(state == .on ? "Ticked" : state == .mixed ? "Partly ticked" : "Not ticked")
+        .focusEffectDisabled()
         .disabled(!enabled)
     }
 }

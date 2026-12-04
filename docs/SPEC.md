@@ -58,6 +58,14 @@ Each group is a rule (section 3). Version 1 holds only groups that rebuild by th
    modification time). An item that changed is skipped and reported.
 8. Undo. Removed items move into a holding folder on the same volume. After each clean the app asks: keep these for
    7 days, or free the space now. Held items can be put back to their exact place. A put-back never overwrites.
+   The holding folder is `~/Library/Application Support/oort clean/Held`, readable by this user only (decided
+   2026-12-04). It is on the home folder's volume, outside every allowed root, outside iCloud Drive and every File
+   Provider folder, and not on the deny list. Each clean has its own folder with the items and a receipt. At
+   launch, cleans whose 7 days are over are freed, and only the items their receipt lists; if anything else is in
+   the items folder, nothing is freed.
+   The app's allowed roots are the folders its moving rules name (`base` and `searchRoots` in `rules.json`) that
+   exist, never the home folder. Owner commands act on the whole Mac, so they run only when the engine's home is
+   this user's real home folder.
 9. Never run as root. No helper daemon, no login item, no menu bar item by default. An administrator's approval is
    asked per action, only where macOS requires it.
 10. Dry run is the default everywhere outside the app's own Clean button.
@@ -65,7 +73,9 @@ Each group is a rule (section 3). Version 1 holds only groups that rebuild by th
 ## 4. Numbers
 
 - Sizes are allocated bytes, not logical bytes.
-- A hard link is counted once. A clone is counted once.
+- A hard link is counted once. A clone is counted once. A file of 16 MB or more that may share blocks (a copied
+  virtual machine disk, for example) counts by its private size, and the part such files share counts once, so
+  the Overview never names more than the volume uses because of them.
 - The figure next to "frees" is the APFS private size, read only for items a person may remove.
 - After a clean, the app reports what the volume gained and says so when it differs from the plan.
 
@@ -97,5 +107,10 @@ The scanner reads directories in bulk with `getattrlistbulk` on about four threa
 
 ## 8. Permissions
 
-- The first scan runs with no permission.
+- The first scan runs with no permission and raises no prompt. Without Full Disk Access the scans do not enter the
+  folders macOS guards with a prompt or with Full Disk Access (`ProtectedPlaces` in the core): Desktop, Documents,
+  Downloads, iCloud Drive, File Provider folders, the photo and media libraries, the Trash, and app data. They are
+  named in the Full Disk Access band, and a rule that looks in one of them (old installers in Downloads, the
+  Trash) says it needs Full Disk Access. Decided 2026-12-04, after a test guest showed prompts for Documents,
+  Downloads and the Apple Music library from a scan of the whole volume.
 - Full Disk Access is offered from the band it would unlock, never at launch.
