@@ -10,6 +10,8 @@ let package = Package(
     products: [
         .library(name: "OortCleanCore", targets: ["OortCleanCore"]),
         .library(name: "OortCleanUI", targets: ["OortCleanUI"]),
+        // The Dev build's dummy mode and dev window (docs/DEV.md). Only the Dev app target links it.
+        .library(name: "OortCleanDev", targets: ["OortCleanDev"]),
         .executable(name: "oortclean", targets: ["oortclean"]),
     ],
     targets: [
@@ -31,6 +33,18 @@ let package = Package(
             dependencies: ["OortCleanCore"],
             path: "Sources/OortCleanUI",
             resources: [.copy("Resources/FunnelDisplay.woff2"), .copy("Resources/OFL-FunnelDisplay.txt")],
+            swiftSettings: [.swiftLanguageMode(.v6)]
+        ),
+        .target(
+            name: "OortCleanDev",
+            dependencies: ["OortCleanUI", "OortCleanCore"],
+            path: "Sources/OortCleanDev",
+            swiftSettings: [.swiftLanguageMode(.v6)]
+        ),
+        .testTarget(
+            name: "OortCleanDevTests",
+            dependencies: ["OortCleanDev", "OortCleanUI", "OortCleanCore"],
+            path: "Tests/OortCleanDevTests",
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         // Draws each screen off screen to PNG, for review. Reads this Mac; removes nothing.

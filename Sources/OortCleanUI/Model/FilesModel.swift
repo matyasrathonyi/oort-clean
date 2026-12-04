@@ -321,8 +321,8 @@ public final class FilesModel: CleanFlow {
             guard first, !p.finished else { return }
             Task { @MainActor in self?.stream(p, roots: roots, generation: g) }
         }
-        let o = opts
-        let idx = await Task.detached(priority: .userInitiated) { FilesScanner(options: o).scan(roots) }.value
+        let o = opts, read = services.filesRead
+        let idx = await Task.detached(priority: .userInitiated) { read(roots, o) }.value
         guard g == generation else { return }
         scanning = false
         streamed = nil

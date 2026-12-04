@@ -135,13 +135,16 @@ public enum TypeStyle {
 
 /// Motion: transform and opacity only, one ease-out curve, every step under 300 ms.
 public enum Motion {
-    public static let hover: Double = 0.150
-    public static let fade: Double = 0.200
-    public static let glide: Double = 0.240
+    /// How many times slower every animation runs: the springs of the Map, every fade and glide. 1 in the released
+    /// app; only the Dev build's animation speed control changes it (docs/DEV.md). Set on the main thread.
+    nonisolated(unsafe) public static var slowdown: Double = 1
+    public static var hover: Double { 0.150 * slowdown }
+    public static var fade: Double { 0.200 * slowdown }
+    public static var glide: Double { 0.240 * slowdown }
     /// A figure rolling its digits to a new value.
-    public static let roll: Double = 0.280
+    public static var roll: Double { 0.280 * slowdown }
     /// A control's press: it gives by 3 % and comes back.
-    public static let press: Double = 0.100
+    public static var press: Double { 0.100 * slowdown }
     public static let pressScale: CGFloat = 0.97
     /// cubic-bezier(.16, 1, .3, 1).
     public static func curve(_ duration: Double) -> Animation {

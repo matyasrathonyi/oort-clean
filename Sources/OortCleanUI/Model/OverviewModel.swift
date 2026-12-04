@@ -27,7 +27,7 @@ public final class OverviewModel {
     public private(set) var revision = 0
     /// How the next Map should come in.
     public private(set) var arrival: MapArrival = .reflow
-    private var session: OverviewSession?
+    private var session: (any OverviewSource)?
     private var early: AsyncStream<Received>?
     /// Called with the saved Map's tree as soon as it is read, before any view asks for it.
     public var onSavedTree: ((MapNode) -> Void)?
@@ -69,7 +69,7 @@ public final class OverviewModel {
         let s = make()
         session = s
         LaunchMarks.mark("session started")
-        early = Self.received(s.updates(), home: home, first: firstBox)
+        early = Self.received(s.updates(forceFullScan: false), home: home, first: firstBox)
     }
 
     private let firstBox = FirstUpdate()
@@ -88,7 +88,7 @@ public final class OverviewModel {
     public func start(forceFullScan: Bool = false) async {
         guard let make = services.session else { await scan(); return }
         let updates: AsyncStream<Received>
-        let s: OverviewSession
+        let s: any OverviewSource
         var skipFirst = false
         if let e = early, !forceFullScan, let current = session {
             updates = e; s = current; early = nil

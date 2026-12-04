@@ -7,11 +7,30 @@ import AppKit
 import OortCleanCore
 import OortCleanUI
 import SwiftUI
+#if OORTCLEAN_DEV
+// The Dev build only (docs/DEV.md). The released app neither compiles this nor links the module.
+import OortCleanDev
+#endif
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var window: NSWindow?
     var model: AppModel?
+    #if OORTCLEAN_DEV
+    let dev = DevSettings(launch: DevLaunch())
+    lazy var devWindow = DevWindowController(dev: dev)
+    private var folderPanel: (@MainActor (String?) async -> ChosenFolder?)?
+    #endif
+
+    /// The one place the app chooses its services. The Dev build may choose dummy ones (docs/DEV.md).
+    func makeServices() throws -> Services {
+        #if OORTCLEAN_DEV
+        if let s = dev.services() { return s }
+        #endif
+        return try Services.live(openSettings: { url in
+            Task { @MainActor in NSWorkspace.shared.open(url) }
+        })
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         LaunchMarks.mark("did finish launching")
@@ -23,10 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let content: NSView
         do {
-            let services = try Services.live(openSettings: { url in
-                Task { @MainActor in NSWorkspace.shared.open(url) }
-            })
-            let model = AppModel(services: services)
+            let model = AppModel(services: try makeServices())
             self.model = model
             // "Choose a folder" in Files: the system's own open panel, only when the person presses it.
             model.files.openPanel = { @MainActor at in
@@ -44,9 +60,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let b = try? url.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil)
                 return ChosenFolder(path: url.path, bookmark: b, scoped: b != nil)
             }
+            #if OORTCLEAN_DEV
+            folderPanel = model.files.openPanel
+            #endif
             // The saved Map is read while the window is built.
             model.overview.begin()
-            content = NSHostingView(rootView: RootView(model: model))
+            content = makeContent(model)
             Task { await model.start() }
         } catch {
             // The rules or the deny list did not load: nothing can be removed, and the window says so.
@@ -70,7 +89,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         w.makeKeyAndOrderFront(nil)
         window = w
         LaunchMarks.mark("window ordered front")
+        #if OORTCLEAN_DEV
+        w.title = "oort clean Dev"
+        NSApp.dockTile.badgeLabel = "DEV"
+        dev.install = { [weak self] s in self?.reinstall(s) }
+        devWindow.show()
+        #endif
     }
+
+    private func makeContent(_ model: AppModel) -> NSView {
+        #if OORTCLEAN_DEV
+        dev.attach(model)
+        return NSHostingView(rootView: DevRootView(model: model, dev: dev))
+        #else
+        return NSHostingView(rootView: RootView(model: model))
+        #endif
+    }
+
+    #if OORTCLEAN_DEV
+    /// The Dev build's switch of mode or scenario: a new model on new services, in the same window.
+    private func reinstall(_ services: Services) -> AppModel? {
+        model?.overview.stop()
+        let m = AppModel(services: services)
+        m.files.openPanel = folderPanel
+        model = m
+        settingsWindow?.close()
+        settingsWindow = nil
+        m.overview.begin()
+        window?.contentView = makeContent(m)
+        m.overview.takeSaved(timeout: 0.05)
+        Task { await m.start() }
+        return m
+    }
+    #endif
 
     private var settingsWindow: NSWindow?
 
@@ -117,10 +168,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         win.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         windowItem.submenu = win
         NSApp.windowsMenu = win
+        #if OORTCLEAN_DEV
+        devWindow.addMenu(to: main)
+        #endif
         NSApp.mainMenu = main
     }
 }
 
+#if OORTCLEAN_DEV
+MainActor.assumeIsolated { DevLaunch.selfCheckIfAsked() }
+#endif
 let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate

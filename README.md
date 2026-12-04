@@ -17,15 +17,18 @@ Status: early development. There is no release yet.
 | `docs/DESIGN.md` | How the app looks and moves: the visual of each tab, corners, motion, the frame budget |
 | `docs/RULES.md` | The format of the rules, the deny list and the app rules, and what the Apps tab offers |
 | `docs/PERFORMANCE.md` | How fast it scans and feels: method, numbers, what was tried |
+| `docs/DEV.md` | The Dev build: dummy mode, scenarios, the dev window, `scripts/dev-app.sh` |
 | `Sources/OortCleanCore/` | The core library: scanner, volume facts and Overview, rules, plan, removal and holding. No UI |
 | `Sources/OortCleanCore/Resources/` | `rules.json`, `deny-list.json` and `app-rules.json`, the data the cleaner follows |
 | `Sources/oortclean/` | The read-only command-line tool |
 | `Sources/OortCleanUI/` | The app's screens and their models (SwiftUI), and the design tokens |
+| `Sources/OortCleanDev/` | The Dev build's dummy mode and dev window; only the Dev app links it |
 | `Sources/oortclean-shots/` | Draws each screen off screen to PNG for review; opens no window |
 | `App/`, `project.yml` | The app's AppKit shell and the `xcodegen` spec of its Xcode project |
 | `docs/shots/` | Renders and screenshots of the app |
 | `Tests/OortCleanCoreTests/` | The core's tests, one or more for each safety rule |
 | `Tests/OortCleanUITests/` | The screens' models with the real engine in temporary folders, and the app's engine configuration |
+| `Tests/OortCleanDevTests/` | Dummy mode touches no disk and stays consistent; the release has no Dev code |
 | `Benchmarks/scan-bench/` | The scanner benchmark the scanner started from |
 | `Benchmarks/speed/` | `oortclean bench` and A/B runs; results in `docs/PERFORMANCE.md` |
 
@@ -63,6 +66,9 @@ placeholder. `swift run oortclean-shots <folder>` draws every screen to PNG with
 names replaced by sample names; the steps of a clean are drawn from a clean inside a temporary folder it makes.
 It also draws filmstrips of the Map's animations from sample trees. `swift run -c release oortclean-shots --bench`
 prints the Map's frame times (see `docs/DESIGN.md`, Motion).
+
+To explore the interface without a real disk, `scripts/dev-app.sh` builds and launches "oort clean Dev" in dummy
+mode: a made-up Mac with realistic timings and a dev window of switches. See `docs/DEV.md`.
 
 ## Licence
 

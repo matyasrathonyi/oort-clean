@@ -22,13 +22,13 @@ public struct Services: Sendable {
     public var freeSpace: @Sendable () -> Int64?
     /// A session that shows the saved Overview and Map at once, then a fresh one, then changes while the app runs.
     /// Read-only on the disk; it writes only its own cache. Nil: the Overview is read with `overviewWithFolders`.
-    public var session: (@Sendable () -> OverviewSession)?
+    public var session: (@Sendable () -> any OverviewSource)?
     /// Matches the rules against the disk. Read-only.
     public var junkReport: @Sendable () throws -> JunkReport
     /// The private size of each path: what removing it gives back. Read-only.
     public var privateSizes: @Sendable ([String]) -> [String: Int64?]
     /// The removal engine. With `create` false it returns nil when nothing was ever held, and makes no folder.
-    public var engine: @Sendable (_ create: Bool) throws -> RemovalEngine?
+    public var engine: @Sendable (_ create: Bool) throws -> (any CleanEngine)?
     public var now: @Sendable () -> Date
     /// Opens a System Settings pane. The app never presses this itself.
     public var openSettings: @Sendable (URL) -> Void
@@ -38,9 +38,13 @@ public struct Services: Sendable {
     public var fullDiskAccess: @Sendable () -> Bool = { false }
     /// Where the Files read is saved. Nil: not saved.
     public var filesStorePath: String?
+    /// Reads the chosen folders for Files. Read-only.
+    public var filesRead: @Sendable (_ roots: [String], _ options: FilesScanOptions) -> FilesIndex = { roots, o in
+        FilesScanner(options: o).scan(roots)
+    }
     /// The Files tab's removal engine for the chosen folders. With `create` false it returns nil when nothing was
     /// ever held.
-    public var filesEngine: @Sendable (_ chosen: [String], _ create: Bool) throws -> RemovalEngine? = { _, _ in nil }
+    public var filesEngine: @Sendable (_ chosen: [String], _ create: Bool) throws -> (any CleanEngine)? = { _, _ in nil }
     public var chosenFolders: ChosenFolderStore = .memory()
     /// Opens a folder and closes it again: true when this app may read it. For a folder macOS guards this is the
     /// moment macOS asks the person, and it waits for the answer. Only ever on the person's press.
@@ -70,19 +74,19 @@ public struct Services: Sendable {
     /// Lists the apps with what belongs to each, and leftovers of removed apps. Read-only.
     public var appsReport: @Sendable () throws -> AppsReport = { throw CocoaError(.featureUnsupported) }
     /// The Apps tab's removal engine. With `create` false it returns nil when nothing was ever held.
-    public var appsEngine: @Sendable (_ create: Bool) throws -> RemovalEngine? = { _ in nil }
+    public var appsEngine: @Sendable (_ create: Bool) throws -> (any CleanEngine)? = { _ in nil }
     /// Shows a path in the Finder. Only ever on the person's press.
     public var reveal: @Sendable (String) -> Void = { _ in }
 
     public init(home: String, rules: RuleSet, overview: @escaping @Sendable () throws -> Overview,
                 junkReport: @escaping @Sendable () throws -> JunkReport,
                 privateSizes: @escaping @Sendable ([String]) -> [String: Int64?],
-                engine: @escaping @Sendable (Bool) throws -> RemovalEngine?,
+                engine: @escaping @Sendable (Bool) throws -> (any CleanEngine)?,
                 now: @escaping @Sendable () -> Date = { Date() },
                 openSettings: @escaping @Sendable (URL) -> Void,
                 overviewWithFolders: (@Sendable () throws -> (Overview, MapFolders?))? = nil,
                 freeSpace: @escaping @Sendable () -> Int64? = { nil },
-                session: (@Sendable () -> OverviewSession)? = nil) {
+                session: (@Sendable () -> any OverviewSource)? = nil) {
         self.home = home; self.rules = rules; self.overview = overview; self.junkReport = junkReport; self.privateSizes = privateSizes
         self.engine = engine; self.now = now; self.openSettings = openSettings
         self.overviewWithFolders = overviewWithFolders; self.freeSpace = freeSpace; self.session = session
@@ -140,7 +144,7 @@ public struct Services: Sendable {
                 return m.report()
             },
             privateSizes: { PrivateSize.read(paths: $0) },
-            engine: { create in
+            engine: { create -> (any CleanEngine)? in
                 let holding = EngineConfiguration.holdingFolder(home: home)
                 if create {
                     try EngineConfiguration.makeHoldingFolder(home: home)
@@ -154,7 +158,7 @@ public struct Services: Sendable {
             openSettings: openSettings,
             overviewWithFolders: read,
             freeSpace: { try? VolumeFacts.read(path: home).available },
-            session: {
+            session: { () -> any OverviewSource in
                 let s = OverviewSession(home: home, store: IndexStore.standard(home: home))
                 let holding = EngineConfiguration.holdingFolder(home: home)
                 // The Map's folders, made while the index is in memory and saved for the next launch.
@@ -163,7 +167,7 @@ public struct Services: Sendable {
             })
         s.fullDiskAccess = { ProtectedPlaces.fullDiskAccessGranted() }
         s.filesStorePath = FilesIndex.storePath(home: home)
-        s.filesEngine = { chosen, create in
+        s.filesEngine = { chosen, create -> (any CleanEngine)? in
             let holding = EngineConfiguration.holdingFolder(home: home)
             if create {
                 try EngineConfiguration.makeHoldingFolder(home: home)
@@ -196,7 +200,7 @@ public struct Services: Sendable {
         s.appsReport = {
             LaunchServicesLookup.reader(rules: appRules, home: home, fullDiskAccess: ProtectedPlaces.fullDiskAccessGranted()).read()
         }
-        s.appsEngine = { create in
+        s.appsEngine = { create -> (any CleanEngine)? in
             let holding = EngineConfiguration.holdingFolder(home: home)
             if create {
                 try EngineConfiguration.makeHoldingFolder(home: home)

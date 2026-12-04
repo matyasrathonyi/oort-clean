@@ -22,7 +22,7 @@ public struct IndexStore: Sendable {
 
     /// `~/Library/Application Support/oort clean/Index` for a home folder.
     public static func standard(home: String) -> IndexStore {
-        IndexStore(directory: home + "/Library/Application Support/oort clean/Index")
+        IndexStore(directory: home + "/" + AppSupport.relative + "/Index")
     }
 
     /// One file per scan root and avoid list, so the Overview's and other scans' states do not overwrite each other.
