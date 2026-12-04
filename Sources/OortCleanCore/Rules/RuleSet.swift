@@ -78,6 +78,11 @@ public struct Rule: Codable, Sendable, Equatable, Identifiable {
     public var requireGitIgnored: Bool
     public var target: RuleTarget
     public var action: RuleAction
+    /// Where the rule's claims come from: each a URL of the tool's own documentation or source and the date it was
+    /// read, as "URL (read YYYY-MM-DD)". Required for rules added from 2026-12-05 (`docs/RULES.md`).
+    public var evidence: [String]? = nil
+    /// What the person waits for after a clean, in words: a download, a rebuild, nothing.
+    public var afterwards: String? = nil
 }
 
 public struct RuleSet: Codable, Sendable, Equatable {
@@ -86,6 +91,14 @@ public struct RuleSet: Codable, Sendable, Equatable {
     public var rules: [Rule]
 
     public func rule(_ id: String) -> Rule? { rules.first { $0.id == id } }
+
+    /// The folders every rule but `except` names (`base`, `sizeFrom`), as absolute paths. A folder one rule names is
+    /// never an item of another rule: listed once, counted once, removed only by its own rule.
+    public func pathsNamed(home: String, except: String) -> [String] {
+        rules.filter { $0.id != except }.flatMap { r in
+            ([r.target.base].compactMap { $0 } + (r.target.sizeFrom ?? [])).map { home == "/" ? "/" + $0 : home + "/" + $0 }
+        }
+    }
 }
 
 public enum RuleLoadError: Error, CustomStringConvertible, Equatable {
@@ -183,6 +196,12 @@ public enum RuleLoader {
                 }
             }
             if r.ownerFromFolderName && r.target.kind != .childrenOf { throw bad("\(r.id): ownerFromFolderName needs childrenOf") }
+            for e in r.evidence ?? [] {
+                guard e.range(of: "^https://[^ ]+ \\(read 20[0-9]{2}-[0-9]{2}-[0-9]{2}\\)$", options: .regularExpression) != nil else {
+                    throw bad("\(r.id): evidence \(e) is not \"https://... (read YYYY-MM-DD)\"")
+                }
+            }
+            if let a = r.afterwards, a.trimmingCharacters(in: .whitespaces).isEmpty { throw bad("\(r.id): afterwards is empty") }
             if r.requireGitIgnored && r.target.kind != .projectArtifacts { throw bad("\(r.id): requireGitIgnored needs projectArtifacts") }
         }
     }
@@ -221,7 +240,7 @@ enum StrictKeys {
     static let allowed: [String: Set<String>] = [
         "RuleSet": ["schemaVersion", "rulesVersion", "rules"],
         "Rule": ["id", "group", "title", "what", "whyItRebuilds", "mustBeClosed", "ownerFromFolderName", "tickedByDefault",
-                 "minAgeDays", "keepNewest", "requireGitIgnored", "target", "action"],
+                 "minAgeDays", "keepNewest", "requireGitIgnored", "target", "action", "evidence", "afterwards"],
         "CloseRequirement": ["name", "bundleIds", "processNames"],
         "RuleTarget": ["kind", "base", "extensions", "searchRoots", "maxDepth", "artifacts", "sizeFrom"],
         "ArtifactKind": ["folderName", "markers"],

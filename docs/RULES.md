@@ -30,6 +30,8 @@ Each rule:
 | `requireGitIgnored` | Project folders only: git must ignore the folder. |
 | `target` | Where the items are. See below. |
 | `action` | `moveToHolding`, or `ownerCommand` with `executableCandidates` (absolute paths, first found is used) and fixed `arguments`. |
+| `evidence` | Optional, required for rules added from 2026-12-05: the tool's own documentation or source, each as `https://... (read YYYY-MM-DD)`. Any other form does not load. |
+| `afterwards` | Optional, required for rules added from 2026-12-05: what the person waits for after a clean (a download, a rebuild, nothing). Shown in Junk's group as `afterwards`. |
 
 Targets. Every path is relative to the home folder, with no leading slash, no `.` or `..`, and never inside
 `Library/Mobile Documents` or `Library/CloudStorage`.
@@ -44,6 +46,64 @@ Targets. Every path is relative to the home folder, with no leading slash, no `.
 
 A rule with `ownerCommand` has no path target, and a rule with `moveToHolding` has no command. The removal engine
 runs a command only if the plan's executable is one of the rule's candidates and its arguments equal the rule's.
+
+One folder, one rule. A folder that a rule names (`base` or `sizeFrom`) is never an item of another rule: Junk does
+not list it under the other rule (so App caches does not list `Library/Caches/JetBrains`, for example), and the
+engine refuses it, or a folder that holds it, under any rule but its own (`otherRule`). So a folder is counted once
+and removed only on its own rule's terms.
+
+## Developer and downloaded-tool rules (added 2026-12-05)
+
+Each was checked against the tool's own documentation or source; the pages are in each rule's `evidence`. Ticked by
+default only when it rebuilds by itself, offline or cheaply, and nothing a person made can be inside.
+
+| Rule | Folder (home) | How | Ticked | Must be closed | Afterwards |
+|---|---|---|---|---|---|
+| `pip-cache` | `Library/Caches/pip` | `pip3 cache purge` | no | pip | next install downloads again |
+| `pnpm-store-prune` | `Library/pnpm/store`, `Library/Caches/pnpm` | `pnpm store prune` (unused packages only) | yes | pnpm | nothing, unless a removed package is needed again |
+| `go-module-cache` | `go/pkg/mod` | `go clean -modcache` | no | go | next build downloads modules; offline fails |
+| `cocoapods-cache` | `Library/Caches/CocoaPods` | `pod cache clean --all` | no | pod | next pod install downloads again |
+| `cargo-registry-src` | `.cargo/registry/src` | move to holding | yes | cargo, rustc | Cargo unpacks again from its archives, offline |
+| `cargo-git-checkouts` | `.cargo/git/checkouts` | move to holding | yes | cargo, rustc | Cargo checks out again from its bare clones, offline |
+| `cargo-registry-cache` | `.cargo/registry/cache` | move to holding | no | cargo, rustc | next build downloads crates; offline fails |
+| `jetbrains-caches` | `Library/Caches/JetBrains` | move to holding | no (Local History is here) | an item open in a running IDE is not removed | re-index, can take minutes |
+| `jetbrains-logs` | `Library/Logs/JetBrains` | move to holding | yes | an item open in a running IDE is not removed | nothing |
+| `vscode-code-cache` | `Library/Application Support/Code/Code Cache` | move to holding | yes | VS Code | one slower start |
+| `vscode-logs` | `Library/Application Support/Code/logs` | move to holding | yes | VS Code | nothing |
+| `simulator-dyld-cache` | `Library/Developer/CoreSimulator/Caches/dyld` | move to holding | no (Apple does not document it) | Simulator, Xcode | slower first start per runtime |
+| `playwright-browsers` | `Library/Caches/ms-playwright` | move to holding | no | an item open in a running test is not removed | tests fail until `npx playwright install` |
+| `puppeteer-browsers` | `.cache/puppeteer` | move to holding | no | as above | scripts fail until the browser is downloaded again |
+| `huggingface-hub` | `.cache/huggingface/hub` | move to holding | never: a person chose these downloads ("can go, your choice") | an item open in a running program is not removed | the next use downloads the model again, often several GB |
+
+JetBrains IDEs, Playwright, Puppeteer and the Hugging Face cache name no app or process: their items are blocked by
+the open-file check, not by a process name. A project's `node_modules` is matched only by the existing
+`project-artifacts` rule (unticked, 30 days, ignored by git); no cache rule matches it.
+
+Checked and left out:
+
+| Candidate | Why left out |
+|---|---|
+| Yarn classic cache | Its documentation gives no macOS path. |
+| Yarn Berry global cache | The documentation shows `~/.yarn/berry` as a value, not as the default; projects using Plug'n'Play read from it. |
+| bun cache | `bun pm cache rm` also deletes the global store projects with `globalStore` depend on, and the official install puts `bun` in a home folder a rule cannot name. |
+| Poetry cache | Project virtual environments live in the same folder by default, and its clean command needs a repository name. |
+| uv, whole cache | Its documentation says it is never safe to change the cache by hand; the existing `uv cache prune` rule stays. |
+| Gradle caches | Gradle cleans them itself; its documentation does not say deleting them by hand is safe. |
+| Maven `.m2/repository` | Holds what `mvn install` put there, which may exist nowhere else. Denied. |
+| Carthage, SwiftPM caches | Only their source names the folders; App caches already lists them by their bundle-like names. |
+| Xcode watchOS, tvOS, visionOS device support | No Apple page found that names or describes them. |
+| Docker and container images | In `Library/Containers` (denied), large, not rebuildable offline. |
+| Ollama models | Models a person chose, with no folder per model. `.ollama` stays denied. |
+| Hugging Face `xet` folder | Holds upload staging a person may resume. |
+| Electron apps' `Cache`, `Code Cache`, `GPUCache` in general | Electron's documentation does not name these folders, and the same place holds cookies and local storage. |
+| Cursor, Windsurf, Continue, Zed caches | Their documentation names no cache folder (Cursor's pages could not be reached). |
+| Claude Code, Codex, Gemini CLI, Copilot CLI logs | They sit inside folders that hold sessions, memories and credentials, which are denied whole; Claude Code sweeps its own after 30 days. |
+
+Denied from 2026-12-05 (`deny-list.json`): every `.claude*` folder and file, `.cursor`, `.gemini`, `.grok`,
+`.copilot`, `.continue`, `.codeium`, `Library/Application Support/Claude`, `Library/Application Support/Cursor`, VS
+Code's `User` and `Backups`, JetBrains settings, `.cargo/bin`, Cargo's credentials and settings, `go/bin`, `.m2`,
+Gradle's `init.d` and `gradle.properties`, `.cocoapods`. `Library/Caches/ms-playwright` left the deny list: it is
+the `playwright-browsers` rule now, never ticked.
 
 ## `deny-list.json`
 

@@ -303,6 +303,10 @@ public final class RemovalEngine: @unchecked Sendable {
         switch r.target.kind {
         case .childrenOf, .filesIn:
             guard parent == base else { return Finding("notNamedByRule", "The rule does not name this path.", data: [canonical]) }
+            // A folder another rule names, or one that holds it, is that rule's alone.
+            for o in env.rules.pathsNamed(home: home, except: r.id) where isSameOrUnder(resolvedPath(o) ?? o, canonical) {
+                return Finding("otherRule", "Another rule deals with this folder.", data: [canonical])
+            }
             if r.target.kind == .filesIn {
                 let ext = (leaf as NSString).pathExtension.lowercased()
                 if !(r.target.extensions ?? []).map({ $0.lowercased() }).contains(ext) {

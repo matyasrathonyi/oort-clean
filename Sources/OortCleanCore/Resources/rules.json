@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "rulesVersion": "2026-12-04.3",
+  "rulesVersion": "2026-12-05.1",
   "rules": [
     {
       "id": "xcode-derived-data",
@@ -120,6 +120,317 @@
       "requireGitIgnored": false,
       "target": { "kind": "none", "sizeFrom": ["Library/Caches/Homebrew"] },
       "action": { "kind": "ownerCommand", "executableCandidates": ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"], "arguments": ["cleanup", "--prune=30"] }
+    },
+    {
+      "id": "pip-cache",
+      "group": "Package-manager caches",
+      "title": "pip cache",
+      "what": "Packages pip downloaded and wheels it built from them, kept for later installs.",
+      "whyItRebuilds": "pip's own documentation says this cache works like a web browser cache. pip fills it again on the next install.",
+      "mustBeClosed": [
+        { "name": "pip", "bundleIds": [], "processNames": ["pip", "pip3"] }
+      ],
+      "ownerFromFolderName": false,
+      "tickedByDefault": false,
+      "minAgeDays": 0,
+      "keepNewest": 0,
+      "requireGitIgnored": false,
+      "target": { "kind": "none", "sizeFrom": ["Library/Caches/pip"] },
+      "action": { "kind": "ownerCommand", "executableCandidates": ["/opt/homebrew/bin/pip3", "/usr/local/bin/pip3"], "arguments": ["cache", "purge"] },
+      "evidence": [
+        "https://pip.pypa.io/en/stable/topics/caching/ (read 2026-12-05)",
+        "https://pip.pypa.io/en/stable/cli/pip_cache/ (read 2026-12-05)"
+      ],
+      "afterwards": "The next pip install downloads its packages again."
+    },
+    {
+      "id": "pnpm-store-prune",
+      "group": "Package-manager caches",
+      "title": "pnpm store, unused packages",
+      "what": "Packages in the pnpm store that no project uses, and pnpm's metadata cache.",
+      "whyItRebuilds": "pnpm's own documentation says pruning the store has no side effects on projects. A package needed again is downloaded again.",
+      "mustBeClosed": [
+        { "name": "pnpm", "bundleIds": [], "processNames": ["pnpm"] }
+      ],
+      "ownerFromFolderName": false,
+      "tickedByDefault": true,
+      "minAgeDays": 0,
+      "keepNewest": 0,
+      "requireGitIgnored": false,
+      "target": { "kind": "none", "sizeFrom": ["Library/pnpm/store", "Library/Caches/pnpm"] },
+      "action": { "kind": "ownerCommand", "executableCandidates": ["/opt/homebrew/bin/pnpm", "/usr/local/bin/pnpm"], "arguments": ["store", "prune"] },
+      "evidence": [
+        "https://pnpm.io/cli/store (read 2026-12-05)",
+        "https://pnpm.io/settings/store (read 2026-12-05)"
+      ],
+      "afterwards": "Nothing, unless a project later needs a removed package; then pnpm downloads it."
+    },
+    {
+      "id": "go-module-cache",
+      "group": "Package-manager caches",
+      "title": "Go module downloads",
+      "what": "Source of every Go module downloaded for builds. Installed Go tools in go/bin are not touched.",
+      "whyItRebuilds": "The go command downloads modules again as builds need them.",
+      "mustBeClosed": [
+        { "name": "Go", "bundleIds": [], "processNames": ["go"] }
+      ],
+      "ownerFromFolderName": false,
+      "tickedByDefault": false,
+      "minAgeDays": 0,
+      "keepNewest": 0,
+      "requireGitIgnored": false,
+      "target": { "kind": "none", "sizeFrom": ["go/pkg/mod"] },
+      "action": { "kind": "ownerCommand", "executableCandidates": ["/opt/homebrew/bin/go", "/usr/local/go/bin/go", "/usr/local/bin/go"], "arguments": ["clean", "-modcache"] },
+      "evidence": [
+        "https://go.dev/ref/mod (read 2026-12-05)",
+        "https://pkg.go.dev/cmd/go (read 2026-12-05)"
+      ],
+      "afterwards": "The next Go build downloads its modules again. Offline it fails until then."
+    },
+    {
+      "id": "cocoapods-cache",
+      "group": "Package-manager caches",
+      "title": "CocoaPods cache",
+      "what": "Pods CocoaPods downloaded, kept for later installs. Spec repos and settings in .cocoapods are not touched.",
+      "whyItRebuilds": "pod install downloads them again.",
+      "mustBeClosed": [
+        { "name": "CocoaPods", "bundleIds": [], "processNames": ["pod"] }
+      ],
+      "ownerFromFolderName": false,
+      "tickedByDefault": false,
+      "minAgeDays": 0,
+      "keepNewest": 0,
+      "requireGitIgnored": false,
+      "target": { "kind": "none", "sizeFrom": ["Library/Caches/CocoaPods"] },
+      "action": { "kind": "ownerCommand", "executableCandidates": ["/opt/homebrew/bin/pod", "/usr/local/bin/pod"], "arguments": ["cache", "clean", "--all"] },
+      "evidence": [
+        "https://guides.cocoapods.org/terminal/commands.html (read 2026-12-05)",
+        "https://raw.githubusercontent.com/CocoaPods/CocoaPods/master/lib/cocoapods/config.rb (read 2026-12-05)"
+      ],
+      "afterwards": "The next pod install downloads its pods again."
+    },
+    {
+      "id": "cargo-registry-src",
+      "group": "Package-manager caches",
+      "title": "Cargo unpacked crate sources",
+      "what": "Crate sources Cargo unpacked from its downloaded archives.",
+      "whyItRebuilds": "Cargo unpacks them again from the archives it keeps next to them, without the network.",
+      "mustBeClosed": [
+        { "name": "Cargo", "bundleIds": [], "processNames": ["cargo", "rustc"] }
+      ],
+      "ownerFromFolderName": false,
+      "tickedByDefault": true,
+      "minAgeDays": 0,
+      "keepNewest": 0,
+      "requireGitIgnored": false,
+      "target": { "kind": "childrenOf", "base": ".cargo/registry/src" },
+      "action": { "kind": "moveToHolding" },
+      "evidence": [
+        "https://doc.rust-lang.org/cargo/guide/cargo-home.html (read 2026-12-05)"
+      ],
+      "afterwards": "The next Rust build unpacks the crates it needs, a few seconds."
+    },
+    {
+      "id": "cargo-git-checkouts",
+      "group": "Package-manager caches",
+      "title": "Cargo git checkouts",
+      "what": "Working copies of git dependencies Cargo checked out from its bare clones.",
+      "whyItRebuilds": "Cargo checks them out again from the bare clones it keeps in git/db, without the network.",
+      "mustBeClosed": [
+        { "name": "Cargo", "bundleIds": [], "processNames": ["cargo", "rustc"] }
+      ],
+      "ownerFromFolderName": false,
+      "tickedByDefault": true,
+      "minAgeDays": 0,
+      "keepNewest": 0,
+      "requireGitIgnored": false,
+      "target": { "kind": "childrenOf", "base": ".cargo/git/checkouts" },
+      "action": { "kind": "moveToHolding" },
+      "evidence": [
+        "https://doc.rust-lang.org/cargo/guide/cargo-home.html (read 2026-12-05)"
+      ],
+      "afterwards": "The next Rust build checks out the commits it needs, a few seconds."
+    },
+    {
+      "id": "cargo-registry-cache",
+      "group": "Package-manager caches",
+      "title": "Cargo downloaded crates",
+      "what": "Crate archives Cargo downloaded. Installed tools in .cargo/bin and Cargo's settings are not touched.",
+      "whyItRebuilds": "Cargo downloads them again when a build needs them.",
+      "mustBeClosed": [
+        { "name": "Cargo", "bundleIds": [], "processNames": ["cargo", "rustc"] }
+      ],
+      "ownerFromFolderName": false,
+      "tickedByDefault": false,
+      "minAgeDays": 0,
+      "keepNewest": 0,
+      "requireGitIgnored": false,
+      "target": { "kind": "childrenOf", "base": ".cargo/registry/cache" },
+      "action": { "kind": "moveToHolding" },
+      "evidence": [
+        "https://doc.rust-lang.org/cargo/guide/cargo-home.html (read 2026-12-05)"
+      ],
+      "afterwards": "The next Rust build downloads its crates again. Offline it fails until then."
+    },
+    {
+      "id": "jetbrains-caches",
+      "group": "Developer leftovers",
+      "title": "JetBrains IDE caches",
+      "what": "Indexes and caches of each JetBrains IDE version. Local History, the IDE's own record of file changes, is kept here too.",
+      "whyItRebuilds": "The IDE indexes the project again when it opens. Local History does not come back, so this is not ticked.",
+      "mustBeClosed": [],
+      "ownerFromFolderName": false,
+      "tickedByDefault": false,
+      "minAgeDays": 0,
+      "keepNewest": 0,
+      "requireGitIgnored": false,
+      "target": { "kind": "childrenOf", "base": "Library/Caches/JetBrains" },
+      "action": { "kind": "moveToHolding" },
+      "evidence": [
+        "https://www.jetbrains.com/help/idea/directories-used-by-the-ide-to-store-settings-caches-plugins-and-logs.html (read 2026-12-05)",
+        "https://www.jetbrains.com/help/idea/invalidate-caches.html (read 2026-12-05)"
+      ],
+      "afterwards": "The next time the IDE opens a project it indexes it again, which can take minutes."
+    },
+    {
+      "id": "jetbrains-logs",
+      "group": "Developer leftovers",
+      "title": "JetBrains IDE logs",
+      "what": "Log files of each JetBrains IDE version. Settings and plugins are elsewhere and not touched.",
+      "whyItRebuilds": "The IDE writes new logs as it runs. A log open in a running IDE is not removed.",
+      "mustBeClosed": [],
+      "ownerFromFolderName": false,
+      "tickedByDefault": true,
+      "minAgeDays": 0,
+      "keepNewest": 0,
+      "requireGitIgnored": false,
+      "target": { "kind": "childrenOf", "base": "Library/Logs/JetBrains" },
+      "action": { "kind": "moveToHolding" },
+      "evidence": [
+        "https://www.jetbrains.com/help/idea/directories-used-by-the-ide-to-store-settings-caches-plugins-and-logs.html (read 2026-12-05)"
+      ],
+      "afterwards": "Nothing."
+    },
+    {
+      "id": "vscode-code-cache",
+      "group": "Developer leftovers",
+      "title": "VS Code compiled code cache",
+      "what": "Compiled JavaScript VS Code keeps so it starts faster. Settings, extensions, workspace state and unsaved files are elsewhere and not touched.",
+      "whyItRebuilds": "VS Code fills it again as it runs.",
+      "mustBeClosed": [
+        { "name": "Visual Studio Code", "bundleIds": ["com.microsoft.VSCode"], "processNames": ["Code"] }
+      ],
+      "ownerFromFolderName": false,
+      "tickedByDefault": true,
+      "minAgeDays": 0,
+      "keepNewest": 0,
+      "requireGitIgnored": false,
+      "target": { "kind": "childrenOf", "base": "Library/Application Support/Code/Code Cache" },
+      "action": { "kind": "moveToHolding" },
+      "evidence": [
+        "https://raw.githubusercontent.com/microsoft/vscode/main/src/vs/code/electron-main/app.ts (read 2026-12-05)"
+      ],
+      "afterwards": "VS Code may start a little slower once."
+    },
+    {
+      "id": "vscode-logs",
+      "group": "Developer leftovers",
+      "title": "VS Code logs",
+      "what": "VS Code's log folders, one per session.",
+      "whyItRebuilds": "VS Code writes a new log folder each time it starts.",
+      "mustBeClosed": [
+        { "name": "Visual Studio Code", "bundleIds": ["com.microsoft.VSCode"], "processNames": ["Code"] }
+      ],
+      "ownerFromFolderName": false,
+      "tickedByDefault": true,
+      "minAgeDays": 0,
+      "keepNewest": 0,
+      "requireGitIgnored": false,
+      "target": { "kind": "childrenOf", "base": "Library/Application Support/Code/logs" },
+      "action": { "kind": "moveToHolding" },
+      "evidence": [
+        "https://raw.githubusercontent.com/microsoft/vscode/main/src/vs/platform/environment/common/environmentService.ts (read 2026-12-05)"
+      ],
+      "afterwards": "Nothing."
+    },
+    {
+      "id": "simulator-dyld-cache",
+      "group": "Developer leftovers",
+      "title": "Simulator system caches",
+      "what": "Shared library caches the iOS simulators build for each runtime.",
+      "whyItRebuilds": "The simulator builds them again when a device of that runtime starts. An Apple engineer suggests moving this folder aside as a fix, which shows it is not needed. It is not ticked because Apple does not document it.",
+      "mustBeClosed": [
+        { "name": "Simulator", "bundleIds": ["com.apple.iphonesimulator"], "processNames": ["Simulator"] },
+        { "name": "Xcode", "bundleIds": ["com.apple.dt.Xcode"], "processNames": ["Xcode"] }
+      ],
+      "ownerFromFolderName": false,
+      "tickedByDefault": false,
+      "minAgeDays": 0,
+      "keepNewest": 0,
+      "requireGitIgnored": false,
+      "target": { "kind": "childrenOf", "base": "Library/Developer/CoreSimulator/Caches/dyld" },
+      "action": { "kind": "moveToHolding" },
+      "evidence": [
+        "https://developer.apple.com/forums/thread/707496 (read 2026-12-05)"
+      ],
+      "afterwards": "The first simulator start of each runtime takes longer."
+    },
+    {
+      "id": "playwright-browsers",
+      "group": "Downloaded browsers and models",
+      "title": "Playwright test browsers",
+      "what": "Browsers Playwright downloaded to run tests. Playwright already removes versions no installed Playwright needs.",
+      "whyItRebuilds": "They do not come back by themselves: npx playwright install downloads them again. So they are listed and not ticked.",
+      "mustBeClosed": [],
+      "ownerFromFolderName": false,
+      "tickedByDefault": false,
+      "minAgeDays": 0,
+      "keepNewest": 0,
+      "requireGitIgnored": false,
+      "target": { "kind": "childrenOf", "base": "Library/Caches/ms-playwright" },
+      "action": { "kind": "moveToHolding" },
+      "evidence": [
+        "https://playwright.dev/docs/browsers (read 2026-12-05)"
+      ],
+      "afterwards": "Tests that use Playwright fail until npx playwright install downloads the browsers again, a few hundred MB each."
+    },
+    {
+      "id": "puppeteer-browsers",
+      "group": "Downloaded browsers and models",
+      "title": "Puppeteer browsers",
+      "what": "Browsers Puppeteer downloaded for scripts and tests.",
+      "whyItRebuilds": "They do not come back by themselves: npx puppeteer browsers install downloads them again. So they are listed and not ticked.",
+      "mustBeClosed": [],
+      "ownerFromFolderName": false,
+      "tickedByDefault": false,
+      "minAgeDays": 0,
+      "keepNewest": 0,
+      "requireGitIgnored": false,
+      "target": { "kind": "childrenOf", "base": ".cache/puppeteer" },
+      "action": { "kind": "moveToHolding" },
+      "evidence": [
+        "https://pptr.dev/guides/configuration (read 2026-12-05)"
+      ],
+      "afterwards": "Scripts that use Puppeteer fail until the browser is downloaded again."
+    },
+    {
+      "id": "huggingface-hub",
+      "group": "Downloaded browsers and models",
+      "title": "Hugging Face models and datasets",
+      "what": "Models and datasets downloaded from the Hugging Face Hub, one folder each. You chose to download them. Can go, your choice.",
+      "whyItRebuilds": "A model is downloaded again the next time a program asks for it, which can take long for a large one. So nothing here is ticked.",
+      "mustBeClosed": [],
+      "ownerFromFolderName": false,
+      "tickedByDefault": false,
+      "minAgeDays": 0,
+      "keepNewest": 0,
+      "requireGitIgnored": false,
+      "target": { "kind": "childrenOf", "base": ".cache/huggingface/hub" },
+      "action": { "kind": "moveToHolding" },
+      "evidence": [
+        "https://huggingface.co/docs/huggingface_hub/guides/manage-cache (read 2026-12-05)"
+      ],
+      "afterwards": "The next use of a removed model downloads it again, often several GB."
     },
     {
       "id": "project-artifacts",

@@ -62,6 +62,8 @@ public struct JunkGroup: Codable, Sendable, Equatable {
     public var keptByYou: [String]? = nil
     /// Places the rule looks in that the person asked never to read (their skip list). As data. Nil when none.
     public var notLookedAt: [String]? = nil
+    /// What the person waits for after a clean (`Rule.afterwards`).
+    public var afterwards: String? = nil
 }
 
 public struct JunkReport: Codable, Sendable {
@@ -168,7 +170,8 @@ public struct Matcher: Sendable {
         return JunkGroup(ruleId: r.id, group: r.group, title: r.title, what: r.what, whyItRebuilds: r.whyItRebuilds,
                          mustBeClosed: r.mustBeClosed.map(\.name), tickedByDefault: r.tickedByDefault, items: items,
                          command: command, allocated: alloc, tickedAllocated: tickedAlloc, refused: refused,
-                         keptByYou: kept.isEmpty ? nil : kept.sorted(), notLookedAt: notLookedAt.isEmpty ? nil : notLookedAt)
+                         keptByYou: kept.isEmpty ? nil : kept.sorted(), notLookedAt: notLookedAt.isEmpty ? nil : notLookedAt,
+                         afterwards: r.afterwards)
     }
 
     // MARK: targets
@@ -234,8 +237,11 @@ public struct Matcher: Sendable {
         if let idx, let kids { for c in kids[0] { byName[idx.name(Int(c))] = Int(c) } }
         for p in scan.refusedPaths where !refused.contains(p) { refused.append(p) }
         var out: [JunkItem] = []
+        let others = rules.pathsNamed(home: home, except: r.id)
         for name in names {
             let path = dir + "/" + name
+            // A folder another rule names is that rule's alone, so it is never listed twice.
+            if others.contains(where: { isSameOrUnder($0, path) }) { continue }
             guard let st = lstatItem(path) else { continue }
             var alloc = Int64(st.st_blocks) * 512
             var partly = false
