@@ -24,7 +24,7 @@ menu bar monitor, language-file removal, thinning of app binaries.
 
 ### Overview
 
-- The Map: the volume's used space as blocks, bigger block for more space, blue for what Junk's ticks would remove,
+- The Map: the volume's used space as blocks, bigger block for more space, orange for what Junk's ticks would remove,
   hatched for what no app can see inside. Free space is not drawn. Decided by the owner 2026-12-04; how it looks and
   moves is in `docs/DESIGN.md`.
 - The Clean button removes nothing itself. It opens the same confirmation as Junk, with the exact list (rule 7).

@@ -27,7 +27,7 @@ struct JunkView: View {
                 }
             case .ready:
                 summary
-                ForEach(model.sections, id: \.name) { s in section(s.name, s.groups).transition(.opacity) }
+                ForEach(model.sections, id: \.name) { s in section(s.name, s.groups).transition(.leaving) }
             }
             if !model.held.isEmpty || !model.freedAtLaunch.isEmpty { recentlyRemoved.transition(.opacity) }
         }
@@ -81,7 +81,7 @@ struct JunkView: View {
             }
             Box {
                 VStack(alignment: .leading, spacing: Space.xxs) {
-                    ForEach(groups, id: \.ruleId) { g in rule(g) }
+                    ForEach(groups, id: \.ruleId) { g in rule(g).transition(.leaving) }
                 }
             }
         }
@@ -161,6 +161,7 @@ struct JunkView: View {
                     Text(Format.bytes(model.frees(i))).font(TypeStyle.amount)
                         .foregroundStyle(model.canTick(i) ? Palette.text : Palette.secondaryText)
                 }
+                .transition(.leaving)
             }
             if let c = g.command {
                 ItemRow(title: "Runs \(Format.name(c.executable)) \(c.arguments.joined(separator: " "))",
@@ -250,7 +251,8 @@ struct JunkView: View {
     }
 }
 
-/// A group's size as a thin bar, to the scale of the largest group: blue for what is chosen, graphite for the rest.
+/// A group's size as a thin bar, to the scale of the largest group: the can-go colour for what is chosen, a lighter
+/// step of it for the rest.
 struct GroupBar: View {
     var found: Int64
     var chosen: Int64
@@ -264,12 +266,31 @@ struct GroupBar: View {
         let c = found > 0 ? f * CGFloat(Double(min(chosen, found)) / Double(found)) : 0
         return ZStack(alignment: .leading) {
             Capsule().fill(Palette.track)
-            Capsule().fill(Palette.lightGraphite).frame(width: max(f, f > 0 ? Size.thinBar : 0))
-            Capsule().fill(Palette.blue).frame(width: max(c, c > 0 ? Size.thinBar : 0))
+            Capsule().fill(MapTones.swatch(.held)).frame(width: max(f, f > 0 ? Size.thinBar : 0))
+            Capsule().fill(MapTones.swatch(.canGo)).frame(width: max(c, c > 0 ? Size.thinBar : 0))
         }
         .frame(width: inner, height: Size.thinBar)
         .animation(Motion.curve(Motion.glide), value: chosen)
         .animation(Motion.curve(Motion.glide), value: found)
         .accessibilityHidden(true)
     }
+}
+
+/// A row that a clean removed: it takes on the can-go colour as it fades out. Only opacity changes.
+struct LeavingTint: ViewModifier {
+    var gone: Bool
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
+                    .fill(MapTones.swatch(.canGo))
+                    .opacity(gone ? 0.35 : 0)
+                    .allowsHitTesting(false)
+            }
+            .opacity(gone ? 0 : 1)
+    }
+}
+
+extension AnyTransition {
+    static var leaving: AnyTransition { .modifier(active: LeavingTint(gone: true), identity: LeavingTint(gone: false)) }
 }

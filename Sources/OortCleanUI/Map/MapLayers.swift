@@ -35,8 +35,8 @@ public enum MapLabels {
         let r = b.rect
         let available = r.width - 2 * MapRenderer.labelInset
         guard r.width >= MapRenderer.minLabelWidth, r.height >= MapRenderer.sizeOnlyHeight else { return nil }
-        let ink = MapTones.inkLabel(b.kind, dark: dark)
-        let c = MapTones.color(ink ? 0x1D1D1F : 0xFFFFFF)
+        let labelHex = MapTones.label(b.kind, shade: b.depth, dark: dark)
+        let c = MapTones.color(labelHex)
         let size = line(b.sizeText, sizeFont, c)
         let sizeW = CGFloat(CTLineGetTypographicBounds(size, nil, nil, nil))
         guard sizeW <= available else { return nil }
@@ -44,10 +44,10 @@ public enum MapLabels {
         var name: CTLine?
         var nameW: CGFloat = 0
         if both {
-            let full = line(b.name, nameFont, MapTones.color(ink ? 0x1D1D1F : 0xFFFFFF, 0.82))
+            let full = line(b.name, nameFont, MapTones.color(labelHex, 1))
             let w = CGFloat(CTLineGetTypographicBounds(full, nil, nil, nil))
             if w <= available { name = full; nameW = w } else {
-                let ell = line("\u{2026}", nameFont, MapTones.color(ink ? 0x1D1D1F : 0xFFFFFF, 0.82))
+                let ell = line("\u{2026}", nameFont, MapTones.color(labelHex, 1))
                 name = CTLineCreateTruncatedLine(full, Double(available), .end, ell)
                 nameW = name.map { CGFloat(CTLineGetTypographicBounds($0, nil, nil, nil)) } ?? 0
             }
@@ -97,7 +97,6 @@ public final class MapLayers {
     private var blocks: [UInt64: Block] = [:]
     private let hover = CALayer()
     private let ring = CALayer()
-    private var hatchColour: (dark: Bool, colour: CGColor)?
     /// Layer properties set in the last sync, for the benchmark.
     public private(set) var lastSets = 0
 
@@ -145,7 +144,6 @@ public final class MapLayers {
                 x.layer.position = r.origin
                 x.rect = r
                 sets += 2
-                x.hatch?.frame = CGRect(origin: .zero, size: r.size)
             }
             let rad = max(0, min(b.r.value, r.width / 2, r.height / 2))
             if abs(rad - x.radius) > 0.05 { x.layer.cornerRadius = rad; x.radius = rad; sets += 1 }
@@ -215,35 +213,28 @@ public final class MapLayers {
 
     private func setHatch(_ x: Block, _ on: Bool, dark: Bool) {
         if !on { x.hatch?.removeFromSuperlayer(); x.hatch = nil; x.layer.masksToBounds = false; return }
-        let h = x.hatch ?? {
-            let h = CALayer()
-            h.anchorPoint = .zero
-            x.layer.insertSublayer(h, at: 0)
-            x.hatch = h
-            return h
-        }()
+        x.hatch?.removeFromSuperlayer()
+        let h = stripes(dark)
+        x.layer.insertSublayer(h, at: 0)
+        x.hatch = h
         x.layer.masksToBounds = true
-        h.backgroundColor = hatch(dark)
-        h.frame = CGRect(origin: .zero, size: x.rect.isNull ? .zero : x.rect.size)
     }
 
-    /// The stripes as a pattern colour, made once per appearance.
-    private func hatch(_ dark: Bool) -> CGColor {
-        if let h = hatchColour, h.dark == dark { return h.colour }
-        let s: CGFloat = 10
-        let img = NSImage(size: NSSize(width: s, height: s), flipped: false) { r in
-            let c = NSGraphicsContext.current!.cgContext
-            c.setStrokeColor(MapTones.stripe(dark: dark))
-            c.setLineWidth(4)
-            for o in [-s, 0, s] {
-                c.move(to: CGPoint(x: o, y: 0)); c.addLine(to: CGPoint(x: o + s, y: s))
-            }
-            c.strokePath()
-            return true
-        }
-        let colour = NSColor(patternImage: img).cgColor
-        hatchColour = (dark, colour)
-        return colour
+    /// Diagonal stripes 10 pt apart and 4 pt wide, as in the still drawer: one thin layer repeated by the GPU, so a
+    /// hatched block costs nothing per frame. The block clips it with its own continuous corners.
+    private func stripes(_ dark: Bool) -> CALayer {
+        let line = CALayer()
+        line.backgroundColor = MapTones.stripe(dark: dark)
+        line.bounds = CGRect(x: 0, y: 0, width: 4, height: 4000)
+        line.position = CGPoint(x: -1500, y: 0)
+        line.transform = CATransform3DMakeRotation(.pi / 4, 0, 0, 1)
+        let r = CAReplicatorLayer()
+        r.instanceCount = 460
+        r.instanceTransform = CATransform3DMakeTranslation(10, 0, 0)
+        r.addSublayer(line)
+        r.anchorPoint = .zero
+        r.position = .zero
+        return r
     }
 
     /// How much of the label shows at this size: it fades in as the block grows past the room it needs.

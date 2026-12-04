@@ -60,7 +60,7 @@ struct MapSection: View {
 
     private func canGoLine(_ b: Int64) -> String {
         switch app.junk.phase {
-        case .ready where b > 0: return "\(Format.bytes(b)) can go without losing anything. Blue blocks are what goes."
+        case .ready where b > 0: return "\(Format.bytes(b)) can go without losing anything. Orange blocks are what goes."
         case .ready where app.junk.found > 0: return "Nothing is ticked in Junk."
         case .ready: return "Nothing left that rebuilds by itself."
         case .failed: return "The rules could not run, so nothing is marked to go."
@@ -86,6 +86,13 @@ struct MapSection: View {
                 }
             }
             Spacer(minLength: Space.m)
+            // Escape goes back from anywhere in the window, unless a step of a clean is open.
+            Button("Back") { map.zoomOut() }
+                .keyboardShortcut(.escape, modifiers: [])
+                .disabled(t.count < 2 || app.junk.step != .none)
+                .opacity(0)
+                .frame(width: 0, height: 0)
+                .accessibilityHidden(true)
             Text(t.count > 1 ? "Esc or swipe right to go back" : "Press a block to go inside it")
                 .font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
         }
@@ -98,7 +105,7 @@ struct MapSection: View {
 
     private var legend: some View {
         HStack(spacing: Space.m) {
-            ForEach([MapKind.canGo, .yourFiles, .developer, .apps, .system, .notVisible], id: \.self) { k in
+            ForEach([MapKind.yourFiles, .apps, .developer, .system, .canGo, .notVisible], id: \.self) { k in
                 HStack(spacing: Space.xs) {
                     Swatch(kind: k)
                     Text(legendText(k)).font(TypeStyle.body).foregroundStyle(Palette.secondaryText).lineLimit(1).fixedSize()
@@ -139,7 +146,7 @@ struct Swatch: View {
                 let r = CGRect(origin: .zero, size: size)
                 let path = blockPath(r, 3)
                 cg.addPath(path)
-                cg.setFillColor(MapTones.color(MapTones.fill(kind, shade: 0, dark: scheme == .dark)))
+                cg.setFillColor(MapTones.color(Category.fill(kind, step: 0, dark: scheme == .dark)))
                 cg.fillPath()
                 if kind == .notVisible {
                     cg.addPath(path); cg.clip()

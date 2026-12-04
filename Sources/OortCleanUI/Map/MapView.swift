@@ -48,6 +48,9 @@ public final class MapNSView: NSView {
     private var keyRing = false
     private var laidOutSize: CGSize = .zero
     private let stats = FrameStats()
+    /// For filming the Map's motion: `defaults write com.oortclean.app OortCleanSlowMotion -float 10` plays it ten
+    /// times slower. Not shown anywhere in the app.
+    static let slowMotion = max(1, UserDefaults.standard.double(forKey: "OortCleanSlowMotion"))
 
     public override init(frame: NSRect) {
         super.init(frame: frame)
@@ -138,12 +141,14 @@ public final class MapNSView: NSView {
         let dt = lastTimestamp.map { now - $0 } ?? (l.targetTimestamp - l.timestamp)
         lastTimestamp = now
         let t0 = monotonic()
-        let moving = animator.step(CGFloat(dt))
+        let moving = animator.step(CGFloat(dt / Self.slowMotion))
         // Blocks that finished leaving are gone from the animator; their layers go too.
         sync(reorder: animator.blocks.count != syncedCount, atRest: !moving)
+        let t1 = monotonic()
         // Send the frame to the render server now, so its cost is counted in this frame's main-thread time.
         CATransaction.flush()
-        stats.frame(interval: dt, mainMs: (monotonic() - t0) * 1000)
+        let t2 = monotonic()
+        stats.frame(interval: dt, mainMs: (t2 - t0) * 1000, flushMs: (t2 - t1) * 1000)
         if !moving {
             l.isPaused = true
             stats.end()
@@ -173,6 +178,11 @@ public final class MapNSView: NSView {
         sync(reorder: false, atRest: !animator.isMoving)
         onHover(b.map { MapHover(id: $0.block.id, name: $0.block.name, size: $0.block.sizeText, place: $0.block.place,
                                  kind: $0.block.kind, point: p) })
+    }
+
+    public override func mouseDown(with event: NSEvent) {
+        // A click puts the keyboard on the Map, so arrow keys and Return work after it.
+        window?.makeFirstResponder(self)
     }
 
     public override func mouseUp(with event: NSEvent) {
@@ -292,6 +302,7 @@ final class MapElement: NSAccessibilityElement {
         super.init()
         setAccessibilityParent(view)
         setAccessibilityRole(block.hasChildren ? .button : .staticText)
+        setAccessibilityEnabled(true)
         setAccessibilityLabel("\(block.name), \(block.sizeText)")
         setAccessibilityHelp(kindText(block.kind) + ". " + block.place)
     }
@@ -326,6 +337,7 @@ func kindText(_ k: MapKind) -> String {
 final class FrameStats {
     private var intervals: [Double] = []
     private var mains: [Double] = []
+    private var flushes: [Double] = []
     private var blocks = 0
     private var layoutMs = 0.0
     private var applyMs = 0.0
@@ -336,12 +348,12 @@ final class FrameStats {
         if active { end() }
         active = true
         self.blocks = blocks; self.layoutMs = layoutMs; self.applyMs = applyMs
-        intervals.removeAll(keepingCapacity: true); mains.removeAll(keepingCapacity: true)
+        intervals.removeAll(keepingCapacity: true); mains.removeAll(keepingCapacity: true); flushes.removeAll(keepingCapacity: true)
     }
 
-    func frame(interval: Double, mainMs: Double) {
+    func frame(interval: Double, mainMs: Double, flushMs: Double) {
         guard active else { return }
-        intervals.append(interval * 1000); mains.append(mainMs)
+        intervals.append(interval * 1000); mains.append(mainMs); flushes.append(flushMs)
     }
 
     func end() {
@@ -349,9 +361,9 @@ final class FrameStats {
         active = false
         guard Self.enabled, intervals.count > 1 else { return }
         let i = Array(intervals.dropFirst())
-        let line = String(format: "map transition: blocks %d, layout and labels %.1f ms off main, apply %.2f ms, frames %d, interval median %.2f p99 %.2f max %.2f ms, main per frame median %.3f p99 %.3f max %.3f ms, frames over 1.5x interval %d",
+        let line = String(format: "map transition: blocks %d, layout and labels %.1f ms off main, apply %.2f ms, frames %d, interval median %.2f p99 %.2f max %.2f ms, main per frame median %.3f p99 %.3f max %.3f ms (of which the flush to the render server median %.3f max %.3f ms), frames over 1.5x interval %d",
                           blocks, layoutMs, applyMs, intervals.count, pct(i, 0.5), pct(i, 0.99), i.max() ?? 0,
-                          pct(mains, 0.5), pct(mains, 0.99), mains.max() ?? 0, i.filter { $0 > 1.5 * pct(i, 0.5) }.count)
+                          pct(mains, 0.5), pct(mains, 0.99), mains.max() ?? 0, pct(flushes, 0.5), flushes.max() ?? 0, i.filter { $0 > 1.5 * pct(i, 0.5) }.count)
         frameLog.log("\(line, privacy: .public)")
     }
 }

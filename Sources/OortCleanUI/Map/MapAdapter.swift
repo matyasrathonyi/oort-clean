@@ -29,6 +29,9 @@ public struct MapFolders: Sendable {
     var homeLooseFiles: Int64 = 0
     /// Bytes that can go inside a folder's smaller items, by folder. Set by `MapAdapter.place`.
     var canGoInside: [Int32: Int64] = [:]
+    /// What the scan puts before the home folder's path, such as the data volume's mount point. Facts from Junk use
+    /// the plain path, so they are looked up with and without it.
+    var scanPrefix = ""
 
     public var count: Int { folders.count }
 
@@ -66,6 +69,7 @@ public struct MapFolders: Sendable {
             m.folders[i].path = p
             m.folders[i].name = tops.contains(Int32(i)) ? Format.path(p, home: home) : (p as NSString).lastPathComponent
         }
+        if !m.scanPrefix.isEmpty { m.scanPrefix = rename(m.scanPrefix) }
         return m
     }
 
@@ -156,6 +160,7 @@ public struct MapFolders: Sendable {
         func bytes(_ i: Int) -> Int64 { max(0, idx.totalAllocated[i] - (minus[Int32(i)] ?? 0)) }
 
         var out = MapFolders()
+        if homeInScan != home && homeInScan.hasSuffix(home) { out.scanPrefix = String(homeInScan.dropLast(home.count)) }
         if let h = homeId { out.homeLooseFiles = idx.ownAllocated[h] }
         var byKind: [MapKind: [Int32]] = [:]
         // A frontier of folders to open, largest first.
@@ -287,8 +292,9 @@ public enum MapAdapter {
             byPath[x.path] = Int32(i)
             for c in x.children { parent[c] = Int32(i) }
         }
+        let prefix = f.scanPrefix
         func deepest(_ p: String) -> (Int32, exact: Bool)? {
-            var s = p
+            var s = !prefix.isEmpty && byPath[p] == nil && p.hasPrefix("/") ? prefix + p : p
             var exact = true
             while !s.isEmpty && s != "/" {
                 if let i = byPath[s] { return (i, exact) }

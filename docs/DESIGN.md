@@ -10,18 +10,17 @@ The app is visual where a picture says more than a list, and only there. Each ta
 | Tab | Visual | State |
 |---|---|---|
 | Overview | The Map: a squarified treemap of the disk's used space | Built |
-| Junk | No map. A list of groups, each with a thin size bar to the scale of the largest group | Built |
+| Junk | No map. A list of groups, each with a thin size bar in the can-go colour, to the scale of the largest group | Built |
 | Files | The same Map, drawn only inside the person's own files, with "Keep in oort" on a block (SPEC section 7: the oort offer appears only next to a person's own files) | Proposed |
 | Apps | An icon grid, each tile sized by the app's true size (the app plus its data), largest first | Proposed |
 
 ### The Map
 
 - Bigger block, more space. Free space is not drawn; the header says how much is free.
-- One colour per kind, in oort's graphite tones: your files darkest, then developer, apps, macOS and system. One
-  blue for what can go. Pale blue for what a clean moved and holds for undo. A hatch for what no app can see
-  inside at this level of access. No rainbow, no gradient, no shading, no 3D.
-- Each kind has two shades that alternate with depth, so a block stands out from the block it sits in. A block keeps
-  its colour when the Map zooms, because the shade comes from its depth from the whole disk, not from the zoom.
+- One colour per category (section 2, Colour). What can go is orange wherever it sits. What a clean moved and holds
+  for undo is a lighter step of that orange. What no app can see inside is hatched. No gradient, no shading, no 3D.
+- Children inside a block are a lighter or darker step of their parent's colour, alternating with depth. A block
+  keeps its colour when the Map zooms, because the step comes from its depth from the whole disk, not from the zoom.
 - At least two levels show at once. A block draws its children only when its label fits above them, so no block is
   left without a name. A folder that is nearly all one folder is drawn as one block named for both.
 - Labels only where they fit whole: the name (truncated with an ellipsis) and the size with tabular digits. Below
@@ -33,7 +32,31 @@ The app is visual where a picture says more than a list, and only there. Each ta
 - The list of bands from the Overview stays below the Map. It holds the remainder, the Full Disk Access offer and
   the sentence about Storage settings.
 
-## 2. Corners
+## 2. Colour
+
+The Map is colourful (the owner, 2026-12-04). The fills come from the oort website. Tokens: `Design/Categories.swift`.
+
+| Token | Light | Dark | Text on it | Used for |
+|---|---|---|---|---|
+| categoryFiles | #1B2F86 | #345CD6 | white | the person's own files |
+| categoryApps | #2A8371 | #2A8371 | white | apps |
+| categoryDeveloper | #F2C94C | #F2C94C | #1D1D1F | developer and agent data |
+| categorySystem | #8EA6F0 | #8EA6F0 | #1D1D1F | macOS and system |
+| canGo | #FF5C1A | #FF5C1A | #1D1D1F | what a clean would remove |
+| unseen | #8A8D94 with a hatch | same | #1D1D1F | what no app can see inside |
+
+- These fill Map blocks, bar parts and legend swatches only. Never a text colour, a box ground or a button. The one
+  filled button of a screen stays `Palette.press`.
+- A category keeps its colour everywhere. Legends list them in the table's order.
+- Children are a step lighter or darker than their parent (16 % toward white or black). The step goes lighter when
+  the label still reaches 4.5:1 there, darker otherwise.
+- The label colour on every fill and step is white or #1D1D1F, whichever has more contrast, and it is at least 4.5:1.
+  `CategoryTests` computes it for every fill and step in light and dark.
+- In Junk the size bars and the rows that leave after a clean use canGo. In the freeing moment the orange blocks
+  leave and their space becomes free space.
+- No other colour is added without the owner.
+
+## 3. Corners
 
 - Corners are continuous (Apple's continuous corner curve) everywhere, except pills and circles. Decided by the
   owner on 2026-12-04.
@@ -49,7 +72,7 @@ The app is visual where a picture says more than a list, and only there. Each ta
   on it. The still drawer uses the system's continuous shape for every block; it serves the renders only, so its
   cost is outside the frame budget. No block falls back to a circular corner.
 
-## 3. Motion
+## 4. Motion
 
 - What may animate: position, size, corner radius and opacity. Never colour, never blur, never shadow.
 - The Map moves on critically damped springs (`MapAnimator.omega`, 38 rad/s): no overshoot, 95 % of the way in
@@ -82,8 +105,10 @@ The app is visual where a picture says more than a list, and only there. Each ta
   line to the log (category `frames`): frames, frame interval median, 99th percentile and worst, main-thread time
   per frame, and frames that took more than 1.5 intervals. Read with
   `log show --last 5m --predicate 'subsystem == "com.oortclean.app" AND category == "frames"'`.
+- To film a transition, `defaults write com.oortclean.app OortCleanSlowMotion -float 10` plays the Map's motion ten
+  times slower. Frame times are read at normal speed.
 
-## 4. The freeing moment
+## 5. The freeing moment
 
 Freeing the space is the reward, not a notice.
 
@@ -98,7 +123,7 @@ Freeing the space is the reward, not a notice.
 - It holds nobody up. The card sits over the top of the page without dimming it, its Done button works from the
   first frame, and the page around it stays usable.
 
-## 5. Serious and fun
+## 6. Serious and fun
 
 The app is a serious tool that is a pleasure to use, like a well-made instrument.
 

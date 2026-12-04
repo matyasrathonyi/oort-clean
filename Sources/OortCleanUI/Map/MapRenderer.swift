@@ -9,46 +9,26 @@ import AppKit
 import CoreText
 import SwiftUI
 
-/// The Map's colours: oort's graphite tones by kind, one blue for what can go, and a pale blue for what is held.
-/// Two shades per kind, alternating with depth, so a block stands out from the block it sits in.
+/// The Map's colours: the category fills of `Category`, a step lighter or darker with depth, so a block stands out
+/// from the block it sits in, and a hatch over what no app can see inside.
 public enum MapTones {
-    static func fill(_ k: MapKind, shade: Int, dark: Bool) -> UInt32 {
-        let s = shade & 1
-        switch (k, dark) {
-        case (.yourFiles, false): return s == 0 ? 0x2B2E33 : 0x41454D
-        case (.developer, false): return s == 0 ? 0x4E535B : 0x636871
-        case (.apps, false): return s == 0 ? 0x737882 : 0x878C95
-        case (.system, false): return s == 0 ? 0xA3A7AE : 0xB6B9BF
-        case (.notVisible, false): return 0xA9ACB3
-        case (.canGo, false): return s == 0 ? 0x345CD6 : 0x4469DC
-        case (.held, false): return s == 0 ? 0xAFC1F2 : 0xBCCBF4
-        case (.yourFiles, true): return s == 0 ? 0x6D737D : 0x7C828C
-        case (.developer, true): return s == 0 ? 0x575C65 : 0x656A73
-        case (.apps, true): return s == 0 ? 0x464A52 : 0x53575F
-        case (.system, true): return s == 0 ? 0x36393F : 0x41444A
-        case (.notVisible, true): return 0x34373C
-        case (.canGo, true): return s == 0 ? 0x4A72EA : 0x5A7FEE
-        case (.held, true): return s == 0 ? 0x2E3D68 : 0x364775
-        }
-    }
+    /// `shade` is the block's depth from the whole disk: the groups (depth 1) have their category's own colour, and
+    /// each level inside alternates with a step.
+    static func fill(_ k: MapKind, shade: Int, dark: Bool) -> UInt32 { Category.fill(k, step: shade + 1, dark: dark) }
 
-    /// True when the label on this kind is dark ink.
-    static func inkLabel(_ k: MapKind, dark: Bool) -> Bool {
-        !dark && (k == .system || k == .notVisible || k == .held)
-    }
+    /// The label colour on a block: white or ink, by computed contrast.
+    static func label(_ k: MapKind, shade: Int, dark: Bool) -> UInt32 { Category.label(on: fill(k, shade: shade, dark: dark)) }
 
-    static func stripe(dark: Bool) -> CGColor {
-        dark ? CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.09) : CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.5)
-    }
+    static func stripe(dark: Bool) -> CGColor { CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.32) }
 
     public static func color(_ hex: UInt32, _ alpha: CGFloat = 1) -> CGColor {
         CGColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
                 blue: CGFloat(hex & 0xFF) / 255, alpha: alpha)
     }
 
-    /// The swatch colour of a kind, for the legend.
-    public static func swatch(_ k: MapKind, dark: Bool) -> Tone {
-        Tone(fill(k, shade: 0, dark: false), fill(k, shade: 0, dark: true))
+    /// The swatch colour of a kind, for legends and bars.
+    public static func swatch(_ k: MapKind) -> Tone {
+        Tone(Category.fill(k, step: 0, dark: false), Category.fill(k, step: 0, dark: true))
     }
 }
 
@@ -221,7 +201,7 @@ public final class MapRenderer {
                 let bucket = Int(available / 6)
                 if let t = l.truncated, t.bucket == bucket { line = t.line }
                 else {
-                    let ell = CTLineCreateWithAttributedString(NSAttributedString(string: "\u{2026}", attributes: attrs(nameFont, b.block.kind, s.dark, 0.82)))
+                    let ell = CTLineCreateWithAttributedString(NSAttributedString(string: "\u{2026}", attributes: attrs(nameFont, b.block, s.dark, 1)))
                     line = CTLineCreateTruncatedLine(l.nameLine, Double(CGFloat(bucket) * 6), .end, ell) ?? l.nameLine
                     l.truncated = (bucket, line)
                 }
@@ -236,17 +216,16 @@ public final class MapRenderer {
         ctx.restoreGState()
     }
 
-    private func attrs(_ font: CTFont, _ k: MapKind, _ dark: Bool, _ alpha: CGFloat) -> [NSAttributedString.Key: Any] {
-        let ink = MapTones.inkLabel(k, dark: dark)
-        let c = ink ? MapTones.color(0x1D1D1F, alpha) : MapTones.color(0xFFFFFF, alpha)
+    private func attrs(_ font: CTFont, _ b: PlacedBlock, _ dark: Bool, _ alpha: CGFloat) -> [NSAttributedString.Key: Any] {
+        let c = MapTones.color(MapTones.label(b.kind, shade: b.depth, dark: dark), alpha)
         return [NSAttributedString.Key(kCTFontAttributeName as String): font,
                 NSAttributedString.Key(kCTForegroundColorAttributeName as String): c]
     }
 
     private func labelFor(_ b: PlacedBlock, _ dark: Bool) -> Label {
         if let l = labels[b.id], l.name == b.name, l.size == b.sizeText { return l }
-        let n = CTLineCreateWithAttributedString(NSAttributedString(string: b.name, attributes: attrs(nameFont, b.kind, dark, 0.82)))
-        let z = CTLineCreateWithAttributedString(NSAttributedString(string: b.sizeText, attributes: attrs(sizeFont, b.kind, dark, 1)))
+        let n = CTLineCreateWithAttributedString(NSAttributedString(string: b.name, attributes: attrs(nameFont, b, dark, 1)))
+        let z = CTLineCreateWithAttributedString(NSAttributedString(string: b.sizeText, attributes: attrs(sizeFont, b, dark, 1)))
         let l = Label(name: b.name, size: b.sizeText, nameLine: n, nameWidth: CGFloat(CTLineGetTypographicBounds(n, nil, nil, nil)),
                       sizeLine: z, sizeWidth: CGFloat(CTLineGetTypographicBounds(z, nil, nil, nil)))
         labels[b.id] = l

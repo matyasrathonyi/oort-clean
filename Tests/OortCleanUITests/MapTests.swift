@@ -164,6 +164,13 @@ import Testing
         #expect(freed.bytes == plain.bytes - size)
         // Ids are stable: the same folder has the same id in every tree.
         #expect(Set(plain.children.map(\.id)).isSubset(of: Set(held.children.map(\.id))))
+        // A whole-volume scan sees the home folder under the volume's mount point; Junk names the plain path. The
+        // adapter matches both: here the scan root plays the mount point and the home folder is named without it.
+        let plainHome = "/" + (t.home as NSString).lastPathComponent
+        let prefixed = MapFolders.read(index: index, home: plainHome, holdingFolder: nil)
+        let plainCache = plainHome + "/Library/Caches/com.example.a"
+        let viaPrefix = MapAdapter.tree(overview: o, folders: prefixed, facts: MapFacts(canGo: [plainCache: size]))
+        #expect(viaPrefix.bytes(of: .canGo) == size)
         // Names from the disk reach the tree only as names.
         #expect(MapAdapter.labels.contains("Smaller items"))
     }
@@ -206,5 +213,38 @@ import Testing
         let rows = MapBench.run(sizes: [200])
         #expect(rows.count == 11)
         for r in rows { #expect(r.frames < 240, "\(r.transition) did not come to rest") }
+    }
+}
+
+/// The owner's category colours (2026-12-04): exact fills, and every label on every fill and step at 4.5:1 or more.
+@Suite struct CategoryTests {
+    @Test func theFillsAreTheOwnersTable() {
+        let table: [(MapKind, UInt32, UInt32)] = [
+            (.yourFiles, 0x1B2F86, 0x345CD6), (.apps, 0x2A8371, 0x2A8371), (.developer, 0xF2C94C, 0xF2C94C),
+            (.system, 0x8EA6F0, 0x8EA6F0), (.canGo, 0xFF5C1A, 0xFF5C1A), (.notVisible, 0x8A8D94, 0x8A8D94),
+        ]
+        for (k, light, dark) in table {
+            #expect(Category.fill(k, step: 0, dark: false) == light)
+            #expect(Category.fill(k, step: 0, dark: true) == dark)
+        }
+    }
+
+    @Test func everyLabelReachesFourAndAHalfToOne() {
+        for k in MapKind.allCases {
+            for dark in [false, true] {
+                for step in 0...3 {
+                    let f = Category.fill(k, step: step, dark: dark)
+                    let l = Category.label(on: f)
+                    let c = Category.contrast(f, l)
+                    #expect(c >= 4.5, "\(k) step \(step) \(dark ? "dark" : "light"): fill \(String(f, radix: 16)) label \(String(l, radix: 16)) is \(c)")
+                }
+            }
+        }
+    }
+
+    @Test func aChildStepDiffersFromItsParent() {
+        for k in MapKind.allCases where k != .notVisible && k != .held && k != .canGo {
+            for dark in [false, true] { #expect(Category.fill(k, step: 1, dark: dark) != Category.fill(k, step: 0, dark: dark)) }
+        }
     }
 }
