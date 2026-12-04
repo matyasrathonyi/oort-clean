@@ -1,0 +1,235 @@
+// oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+// Licensed under the GNU General Public License version 3 or later. See LICENSE.
+
+import OortCleanCore
+import SwiftUI
+
+struct JunkView: View {
+    @Bindable var model: JunkModel
+    @State private var showAll: Set<String> = []
+    @State private var openHeld: Set<String> = []
+
+    var body: some View {
+        Page(title: "Junk") {
+            QuietButton(title: "Scan again", enabled: model.phase != .scanning) { Task { await model.scan() } }
+        } content: {
+            switch model.phase {
+            case .idle, .scanning:
+                Box {
+                    Text("Reading the rules' folders").font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
+                        .frame(minHeight: Size.textRow)
+                }
+            case .failed(let why):
+                Box {
+                    Text("The rules could not run. Nothing will be removed. \(why)").font(TypeStyle.body)
+                        .frame(minHeight: Size.textRow)
+                }
+            case .ready:
+                summary
+                ForEach(model.sections, id: \.name) { s in section(s.name, s.groups) }
+            }
+            if !model.held.isEmpty || !model.freedAtLaunch.isEmpty { recentlyRemoved }
+        }
+    }
+
+    // MARK: summary
+
+    private var summary: some View {
+        Box {
+            HStack(alignment: .center, spacing: Space.m) {
+                VStack(alignment: .leading, spacing: Space.xxs) {
+                    HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
+                        Text(Format.bytes(model.total)).font(TypeStyle.figure)
+                        Text("chosen of \(Format.bytes(model.found)) found").font(TypeStyle.amount)
+                            .foregroundStyle(Palette.secondaryText)
+                    }
+                    Text(summaryLine).font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
+                }
+                Spacer(minLength: Space.m)
+                FilledButton(title: model.total > 0 ? "Clean \(Format.bytes(model.total))" : "Clean", enabled: model.canClean) {
+                    model.askToClean()
+                }
+            }
+        }
+    }
+
+    private var summaryLine: String {
+        var s = model.found == 0 ? "Nothing the rules name was found." : "Only what rebuilds by itself is ticked."
+        let tools = model.tickedCommands.count
+        if tools > 0 { s += tools == 1 ? " 1 tool also runs its own cleanup." : " \(tools) tools also run their own cleanup." }
+        return s
+    }
+
+    // MARK: groups
+
+    private func section(_ name: String, _ groups: [JunkGroup]) -> some View {
+        VStack(alignment: .leading, spacing: Space.s) {
+            SectionHeading(title: name) {
+                if groups.contains(where: { !$0.items.isEmpty }) {
+                    Text(Format.bytes(groups.reduce(0) { $0 + model.foundBytes($1) })).font(TypeStyle.amount)
+                        .foregroundStyle(Palette.secondaryText)
+                }
+            }
+            Box {
+                VStack(alignment: .leading, spacing: Space.xxs) {
+                    ForEach(groups, id: \.ruleId) { g in rule(g) }
+                }
+            }
+        }
+    }
+
+    private func tickState(_ g: JunkGroup) -> CheckBox.State {
+        switch model.groupTick(g) {
+        case .none: .off
+        case .some: .mixed
+        case .all: .on
+        }
+    }
+
+    private func rule(_ g: JunkGroup) -> some View {
+        let open = model.expanded.contains(g.ruleId)
+        let selectable = g.items.contains(where: model.canTick) || g.command?.blockers.isEmpty == true
+        let count = g.command != nil && g.items.isEmpty ? "Runs its own tool" : Format.count(g.items.count, "item", "items")
+        return VStack(alignment: .leading, spacing: Space.xxs) {
+            HStack(spacing: Space.xs) {
+                CheckBox(state: tickState(g), enabled: selectable) { model.toggleGroup(g) }
+                Button { withAnimation(Motion.curve(Motion.fade)) { model.toggleExpanded(g) } } label: {
+                    HStack(spacing: Space.xs) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(g.title).font(TypeStyle.medium).foregroundStyle(Palette.text)
+                            Text(ruleDetail(g, count)).font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
+                                .monospacedDigit().lineLimit(1)
+                        }
+                        Spacer(minLength: Space.m)
+                        if g.command != nil && g.items.isEmpty {
+                            Text(g.command?.folderBytes.map { "folder \(Format.bytes($0))" } ?? "").font(TypeStyle.amount)
+                                .foregroundStyle(Palette.secondaryText)
+                        } else {
+                            Text(Format.bytes(model.foundBytes(g))).font(TypeStyle.amount)
+                        }
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: TypeStyle.bodySize - 2, weight: .semibold))
+                            .foregroundStyle(Palette.secondaryText)
+                            .rotationEffect(.degrees(open ? 90 : 0))
+                            .frame(width: Size.check)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            .frame(minHeight: Size.row + Space.xs)
+            if open { items(g) }
+        }
+    }
+
+    private func ruleDetail(_ g: JunkGroup, _ count: String) -> String {
+        let chosen = model.tickedBytes(g)
+        if chosen > 0 { return "\(count), \(Format.bytes(chosen)) chosen" }
+        return count
+    }
+
+    private func items(_ g: JunkGroup) -> some View {
+        let limit = 12
+        let list = showAll.contains(g.ruleId) ? g.items : Array(g.items.prefix(limit))
+        return VStack(alignment: .leading, spacing: 0) {
+            Text(g.whyItRebuilds).font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.bottom, Space.xs)
+            ForEach(list, id: \.path) { i in
+                let reason = model.reason(i)
+                ItemRow(title: Format.name(i.path),
+                        detail: reason ?? Format.folder(i.path, home: model.home),
+                        detailTone: Palette.secondaryText) {
+                    CheckBox(state: model.isTicked(i) ? .on : .off, enabled: model.canTick(i)) { model.toggle(i) }
+                } trailing: {
+                    Text(Format.bytes(model.frees(i))).font(TypeStyle.amount)
+                        .foregroundStyle(model.canTick(i) ? Palette.text : Palette.secondaryText)
+                }
+            }
+            if let c = g.command {
+                ItemRow(title: "Runs \(Format.name(c.executable)) \(c.arguments.joined(separator: " "))",
+                        detail: c.blockers.first.map(JunkModel.text) ?? "The tool decides what goes. It cannot be put back.") {
+                    CheckBox(state: model.tickedCommands.contains(g.ruleId) ? .on : .off, enabled: c.blockers.isEmpty) {
+                        model.toggleGroupCommand(g)
+                    }
+                } trailing: {
+                    Text(c.folderBytes.map { "folder \(Format.bytes($0))" } ?? "").font(TypeStyle.amount)
+                        .foregroundStyle(Palette.secondaryText)
+                }
+            }
+            if g.items.count > limit {
+                HStack {
+                    QuietButton(title: showAll.contains(g.ruleId) ? "Show fewer" : "Show all \(g.items.count)") {
+                        if showAll.contains(g.ruleId) { showAll.remove(g.ruleId) } else { showAll.insert(g.ruleId) }
+                    }
+                    Spacer()
+                }
+                .padding(.top, Space.xs)
+            }
+        }
+        .padding(.leading, Space.l)
+        .padding(.bottom, Space.xs)
+    }
+
+    // MARK: recently removed
+
+    private var recentlyRemoved: some View {
+        VStack(alignment: .leading, spacing: Space.s) {
+            SectionHeading(title: "Recently removed") {
+                Text(Format.bytes(model.held.reduce(0) { $0 + $1.bytes })).font(TypeStyle.amount)
+                    .foregroundStyle(Palette.secondaryText)
+            }
+            Box {
+                VStack(alignment: .leading, spacing: Space.xxs) {
+                    if !model.freedAtLaunch.isEmpty {
+                        Text("\(Format.count(model.freedAtLaunch.count, "clean", "cleans")) past 7 days freed at launch.")
+                            .font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
+                            .frame(minHeight: Size.textRow)
+                    }
+                    ForEach(model.held) { h in held(h) }
+                }
+            }
+        }
+    }
+
+    private func held(_ h: HeldClean) -> some View {
+        let open = openHeld.contains(h.id)
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: Space.xs) {
+                Button {
+                    withAnimation(Motion.curve(Motion.fade)) { if open { openHeld.remove(h.id) } else { openHeld.insert(h.id) } }
+                } label: {
+                    HStack(spacing: Space.xs) {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: TypeStyle.bodySize - 2, weight: .semibold))
+                            .foregroundStyle(Palette.secondaryText)
+                            .rotationEffect(.degrees(open ? 90 : 0))
+                            .frame(width: Size.icon)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(Format.date(h.createdAt)).font(TypeStyle.medium).monospacedDigit()
+                            Text("\(Format.count(h.entries.count, "item", "items")), \(Format.bytes(h.bytes)). Kept until \(Format.day(h.keepUntil))")
+                                .font(TypeStyle.body).monospacedDigit().foregroundStyle(Palette.secondaryText)
+                        }
+                        Spacer(minLength: Space.m)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                QuietButton(title: "Put back") { Task { await model.putBack(h) } }
+                QuietButton(title: "Free now") { Task { await model.freeNow(h.folder) } }
+            }
+            .frame(minHeight: Size.row + Space.xs)
+            if open {
+                ForEach(h.entries) { e in
+                    ItemRow(title: Format.name(e.originalPath), detail: Format.folder(e.originalPath, home: model.home)) {
+                        Color.clear.frame(width: Size.icon, height: Size.icon)
+                    } trailing: {
+                        Text(Format.bytes(e.allocated)).font(TypeStyle.amount)
+                        QuietButton(title: "Put back") { Task { await model.putBack(h, only: e) } }
+                    }
+                }
+                .padding(.leading, Space.l)
+            }
+        }
+    }
+}

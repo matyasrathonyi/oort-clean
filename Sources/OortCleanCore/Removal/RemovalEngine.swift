@@ -502,7 +502,8 @@ public final class RemovalEngine: @unchecked Sendable {
     }
 
     /// Puts held items back where they were. Never overwrites: an item whose place is taken stays held.
-    public func putBack(cleanFolder: String, mode: RemovalMode = .dryRun) -> RemovalReport {
+    /// With `only`, just the entries with those held names.
+    public func putBack(cleanFolder: String, only: Set<String>? = nil, mode: RemovalMode = .dryRun) -> RemovalReport {
         var report = RemovalReport(mode: mode, planId: "", items: [], commands: [], holdingFolder: cleanFolder,
                                    receiptPath: nil, availableBefore: nil, availableAfter: nil)
         guard let dir = try? ownCleanFolder(cleanFolder), var r = try? receipt(cleanFolder: dir) else {
@@ -518,7 +519,7 @@ public final class RemovalEngine: @unchecked Sendable {
             return report
         }
         let heldDir = dir + "/" + Receipt.itemsFolder
-        for i in r.entries.indices where !r.entries[i].putBack {
+        for i in r.entries.indices where !r.entries[i].putBack && (only?.contains(r.entries[i].heldName) ?? true) {
             let e = r.entries[i]
             var why: [Finding] = []
             guard let comps = strictComponents(e.originalPath), !comps.isEmpty else {
