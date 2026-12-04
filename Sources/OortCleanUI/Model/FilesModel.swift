@@ -193,6 +193,15 @@ public final class FilesModel: CleanFlow {
             setStatus(path, why == Self.cloudText ? .cloud : .refused(why))
             return
         }
+        guard !services.chosenFolders.load().contains(where: { $0.path == path }) else { return }
+        // A folder macOS guards (Desktop, Documents, Downloads) is opened once on its own first, so macOS asks the
+        // person now, and the read of the other folders never waits for the answer. A refusal is shown, not saved.
+        setStatus(path, .reading)
+        let probe = services.canOpenFolder
+        guard await Task.detached(priority: .userInitiated, operation: { probe(path) }).value else {
+            setStatus(path, .notAllowed)
+            return
+        }
         var c = services.chosenFolders.load()
         guard !c.contains(where: { $0.path == path }) else { return }
         c.append(ChosenFolder(path: path, bookmark: try? URL(fileURLWithPath: path).bookmarkData(options: [])))

@@ -41,6 +41,13 @@ public struct Services: Sendable {
     /// ever held.
     public var filesEngine: @Sendable (_ chosen: [String], _ create: Bool) throws -> RemovalEngine? = { _, _ in nil }
     public var chosenFolders: ChosenFolderStore = .memory()
+    /// Opens a folder and closes it again: true when this app may read it. For a folder macOS guards this is the
+    /// moment macOS asks the person, and it waits for the answer. Only ever on the person's press.
+    public var canOpenFolder: @Sendable (String) -> Bool = { p in
+        let fd = open(p, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        if fd >= 0 { close(fd); return true }
+        return false
+    }
     /// Small choices remembered between launches, such as the detail level of a page.
     public var flags: FlagStore = .memory()
     public var denyList: DenyList?
