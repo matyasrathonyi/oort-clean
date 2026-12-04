@@ -15,9 +15,11 @@ struct MapSection: View {
 
     var body: some View {
         let pane = CleanPaneState(app.junk.step)
+        let detail = app.overview.detail
         VStack(alignment: .leading, spacing: Space.s) {
             if !pane.isActive { header }
-            if !pane.isActive { trail }
+            // The trail shows in Details, and whenever the Map is inside a block so the way back is always there.
+            if !pane.isActive && (detail || map.trail.count > 1) { trail }
             ZStack(alignment: .topLeading) {
                 if map.tree == nil {
                     RoundedRectangle(cornerRadius: Radius.small, style: .continuous).fill(Palette.box)
@@ -32,8 +34,13 @@ struct MapSection: View {
             .animation(Motion.curve(Motion.hover), value: map.hover)
             switch pane {
             case .none:
-                legend
-                ownFilesLine
+                if detail {
+                    Group {
+                        legend
+                        ownFilesLine
+                    }
+                    .transition(.opacity)
+                }
             case .review(let plan): CleanReview(model: app.junk, plan: plan).padding(.horizontal, Space.m)
             case .result(let step):
                 CleanResult(model: app.junk, step: step, capacity: app.overview.overview?.volume.totalCapacity)
@@ -81,7 +88,7 @@ struct MapSection: View {
 
     private func canGoLine(_ b: Int64) -> String {
         switch app.junk.phase {
-        case .ready where b > 0: return "\(Format.bytes(b)) can go without losing anything. Orange is what goes, marked where it is too small to draw."
+        case .ready where b > 0: return "\(Format.bytes(b)) can go without losing anything."
         case .ready where app.junk.found > 0: return "Nothing is ticked in Junk."
         case .ready: return "Nothing left that rebuilds by itself."
         case .failed: return "The rules could not run, so nothing is marked to go."
@@ -148,6 +155,7 @@ struct MapSection: View {
     // MARK: legend
 
     private var legend: some View {
+        VStack(alignment: .leading, spacing: Space.xxs) {
         HStack(spacing: Space.m) {
             ForEach([MapKind.yourFiles, .apps, .developer, .system, .canGo, .notVisible], id: \.self) { k in
                 HStack(spacing: Space.xs) {
@@ -163,8 +171,13 @@ struct MapSection: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, Space.m)
         .accessibilityElement(children: .combine)
+        if app.junk.total > 0 {
+            Text("Orange is what goes, marked where it is too small to draw.")
+                .font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
+        }
+        }
+        .padding(.horizontal, Space.m)
     }
 }
 

@@ -348,14 +348,21 @@ var sample = live
 sample.home = sampler.sampleHome
 // The drawn models never remove: their engine is refused.
 sample.engine = { _ in nil }
+// Nothing the renders open is remembered on this Mac.
+sample.flags = .memory()
 
 for dark in [false, true] {
     let suffix = dark ? "dark" : "light"
     let m = AppModel(overview: OverviewModel(services: sample, overview: ov, folders: folders), junk: JunkModel(services: sample), tab: .overview)
     m.junk.apply(report, privateSizes: sizes)
     await m.refreshMap()
-    // The window as it opens: the Map, with the bands below the fold.
-    render(window(m), "overview-\(suffix)", dark: dark, top: 660)
+    // The window as it opens (simple first): the Map, the free space, one sentence and the Clean button.
+    m.overview.detail = false
+    render(window(m), "overview-\(suffix)", dark: dark, height: 660)
+    // After "Details": the legend, the bands, the remainder and Full Disk Access below the Map.
+    m.overview.detail = true
+    render(window(m), "overview-details-\(suffix)", dark: dark, top: 1300)
+    m.overview.detail = false
     if dark, let tree = m.map.tree, let files = tree.children.first(where: { $0.kind == .yourFiles }) ?? tree.children.first {
         // Zoomed into a group, with the hover card on its largest block.
         m.map.zoom(to: files.id)
@@ -370,7 +377,12 @@ for dark in [false, true] {
     }
     if let g = report.groups.first(where: { $0.ruleId == "user-caches" && !$0.items.isEmpty }) { m.junk.expanded.insert(g.ruleId) }
     m.tab = .junk
-    render(window(m), "junk-\(suffix)", dark: dark)
+    // As it opens: the figure, one sentence, the tiles and the Clean button. After "Review": every item.
+    m.junk.detail = false
+    render(window(m), "junk-\(suffix)", dark: dark, height: 660)
+    m.junk.detail = true
+    render(window(m), "junk-review-\(suffix)", dark: dark)
+    m.junk.detail = false
 }
 // MARK: a clean as states of the Overview's pane: review, the rule 8 question, and the freeing moment
 
@@ -467,7 +479,8 @@ func seed() {
 }
 seed()
 
-let sandbox = try Services.live(home: resolved(home), openSettings: noop)
+var sandbox = try Services.live(home: resolved(home), openSettings: noop)
+sandbox.flags = .memory()
 for (dark, stage) in [(false, 0), (true, 1)] {
     let suffix = dark ? "dark" : "light"
     seed()

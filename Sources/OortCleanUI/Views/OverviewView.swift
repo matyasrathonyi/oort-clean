@@ -4,16 +4,25 @@
 import OortCleanCore
 import SwiftUI
 
+// Simple first, control on request (docs/DESIGN.md section 7): the page opens with the Map, the free space, one
+// sentence and the Clean button. "Details" reveals the legend, the bands, the remainder, the sentence about Storage
+// settings and the Full Disk Access offer, in the same pane.
 struct OverviewView: View {
     var app: AppModel
     @State private var showAll = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var model: OverviewModel { app.overview }
 
     var body: some View {
         let paneActive = app.junk.step != .none
         Page(title: "Overview") {
             if !paneActive {
-                QuietButton(title: "Scan again", enabled: !model.isScanning) { Task { await model.scan() } }
+                if model.detail {
+                    QuietButton(title: "Scan again", enabled: !model.isScanning) { Task { await model.scan() } }
+                }
+                QuietButton(title: model.detail ? "Hide details" : "Details") {
+                    withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.detail.toggle() }
+                }
             }
         } content: {
             if case .failed(let why) = model.phase {
@@ -24,9 +33,12 @@ struct OverviewView: View {
             } else {
                 MapSection(app: app)
             }
-            if case .ready(let o) = model.phase, !paneActive {
-                volumeBox(o)
-                ForEach(o.bands, id: \.kind) { b in bandSection(b, o) }
+            if case .ready(let o) = model.phase, !paneActive, model.detail {
+                Group {
+                    volumeBox(o)
+                    ForEach(o.bands, id: \.kind) { b in bandSection(b, o) }
+                }
+                .transition(.opacity)
             }
         }
     }

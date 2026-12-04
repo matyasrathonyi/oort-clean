@@ -4,17 +4,26 @@
 import OortCleanCore
 import SwiftUI
 
+// Simple first, control on request (docs/DESIGN.md section 7): the page opens with what can go, one sentence, a few
+// tiles with size bars and the Clean button. "Review" reveals every item with its tick and its reason, the tools'
+// own cleanups, Recently removed and "Scan again", in the same pane.
 struct JunkView: View {
     @Bindable var model: JunkModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showAll: Set<String> = []
     @State private var openHeld: Set<String> = []
+    static let tileBar: CGFloat = 200 // off-scale: a tile's bar at the largest group's size
 
     var body: some View {
         let pane = CleanPaneState(model.step)
         Page(title: "Junk") {
             if !pane.isActive {
-                QuietButton(title: "Scan again", enabled: model.phase != .scanning) { Task { await model.scan() } }
+                if model.detail {
+                    QuietButton(title: "Scan again", enabled: model.phase != .scanning) { Task { await model.scan() } }
+                }
+                QuietButton(title: model.detail ? "Hide" : "Review") {
+                    withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.detail.toggle() }
+                }
             }
         } content: {
             // A clean's review and result are states of this page, in place of the list.
@@ -43,9 +52,13 @@ struct JunkView: View {
                 }
             case .ready:
                 summary
-                ForEach(model.sections, id: \.name) { s in section(s.name, s.groups).transition(.leaving) }
+                if model.detail {
+                    ForEach(model.sections, id: \.name) { s in section(s.name, s.groups).transition(.leaving) }
+                } else {
+                    tiles.transition(.opacity)
+                }
             }
-            if !model.held.isEmpty || !model.freedAtLaunch.isEmpty { recentlyRemoved.transition(.opacity) }
+            if model.detail && (!model.held.isEmpty || !model.freedAtLaunch.isEmpty) { recentlyRemoved.transition(.opacity) }
     }
 
     /// The largest group's size, so each group's bar is to the same scale.
@@ -53,6 +66,7 @@ struct JunkView: View {
 
     // MARK: summary
 
+    /// The one figure, the same in both levels: what the ticked items give back.
     private var summary: some View {
         Box {
             HStack(alignment: .center, spacing: Space.m) {
@@ -61,15 +75,41 @@ struct JunkView: View {
                         Text(Format.bytes(model.total)).font(TypeStyle.figure)
                             .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(model.total)))
                             .animation(Motion.curve(Motion.roll), value: model.total)
-                        Text("chosen of \(Format.bytes(model.found)) found").font(TypeStyle.amount)
+                        Text(model.detail ? "chosen of \(Format.bytes(model.found)) found" : "can go").font(TypeStyle.amount)
                             .foregroundStyle(Palette.secondaryText)
                     }
-                    Text(summaryLine).font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
+                    Text(model.detail ? summaryLine : simpleLine).font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
                 }
                 Spacer(minLength: Space.m)
                 FilledButton(title: model.total > 0 ? "Clean \(Format.bytes(model.total))" : "Clean", enabled: model.canClean) {
                     model.askToClean()
                 }
+            }
+        }
+    }
+
+    private var simpleLine: String {
+        model.found == 0 ? "Nothing the rules name was found." : "Only what rebuilds by itself is ticked."
+    }
+
+    /// A few tiles, one per group of rules, each with what goes and a size bar to the scale of the largest. Their
+    /// figures add up to the one above.
+    private var tiles: some View {
+        let t = model.tiles()
+        let largest = t.map(\.found).max() ?? 0
+        return HStack(alignment: .top, spacing: Space.s) {
+            ForEach(t, id: \.name) { tile in
+                VStack(alignment: .leading, spacing: Space.xxs) {
+                    Text(tile.name).font(TypeStyle.body).foregroundStyle(Palette.secondaryText).lineLimit(1)
+                    Text(Format.bytes(tile.chosen)).font(TypeStyle.emphasis).monospacedDigit()
+                        .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(tile.chosen)))
+                    GroupBar(found: tile.found, chosen: tile.chosen, largest: largest, length: Self.tileBar)
+                        .padding(.top, Space.xxs)
+                }
+                .padding(Space.s)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Palette.box, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+                .accessibilityElement(children: .combine)
             }
         }
     }
@@ -269,11 +309,13 @@ struct GroupBar: View {
     var found: Int64
     var chosen: Int64
     var largest: Int64
+    /// The bar's length at the largest group's size. The tiles of the simple page give their own.
+    var length: CGFloat = GroupBar.width
     static let width: CGFloat = 96 // off-scale: the bar's length
     static let amountWidth: CGFloat = 72 // off-scale: the amount column
 
     var body: some View {
-        let inner = Self.width
+        let inner = length
         let f = largest > 0 ? inner * CGFloat(Double(found) / Double(largest)) : 0
         let c = found > 0 ? f * CGFloat(Double(min(chosen, found)) / Double(found)) : 0
         return ZStack(alignment: .leading) {

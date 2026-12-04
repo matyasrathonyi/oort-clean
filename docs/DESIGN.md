@@ -10,7 +10,7 @@ The app is visual where a picture says more than a list, and only there. Each ta
 | Tab | Visual | State |
 |---|---|---|
 | Overview | The Map: a squarified treemap of the disk's used space | Built |
-| Junk | No map. A list of groups, each with a thin size bar in the can-go colour, to the scale of the largest group | Built |
+| Junk | No map. A few tiles, one per group of rules, each with a size bar in the can-go colour to the scale of the largest; "Review" shows every item with its tick and its reason | Built |
 | Files | The same Map, drawn only inside the folders the person chose, with "Keep in oort" beside it (SPEC section 7: the oort offer appears only next to a person's own files) | Built |
 | Apps | An icon grid, each tile sized by the app's true size (the app plus its data), largest first | Proposed |
 
@@ -41,8 +41,8 @@ The app is visual where a picture says more than a list, and only there. Each ta
   Changes on disk while the app runs reflow the Map. Nothing is ever cleaned from the saved Map: Junk plans only from
   its own fresh read.
 - Every block one or two levels under the focus is a VoiceOver element with its name and size; pressing it goes in.
-- The list of bands from the Overview stays below the Map. It holds the remainder, the Full Disk Access offer and
-  the sentence about Storage settings.
+- The legend, the bands, the remainder, the Full Disk Access offer and the sentence about Storage settings are in
+  the Overview's Details (section 7), below the Map.
 
 ## 2. Colour
 
@@ -197,6 +197,18 @@ Rule (the owner, 2026-12-04): a page opens simple, and control is one deliberate
 - The simple figure equals the detailed total. Files' headline ("in files you have not opened in a year") is the
   total of the "Old" list, and the list says its total (`FilesModelTests.theHeadlineEqualsTheOldListsTotal`).
 - The reveal follows section 4: springs under 300 ms, a fade with Reduce Motion.
+
+Overview, by default (18 words in `docs/shots/overview-light.png`): the free space and the disk's size, one
+sentence ("1.19 GB can go without losing anything." in that render), the filled Clean button and a quiet "Details", over the Map.
+The trail shows only once the Map is inside a block. Details adds "Scan again", the trail's hint, the legend with
+the sentence about the orange mark, the line offering oort next to the person's own files, the disk's bar with the
+remainder and the sentence about Storage settings, and the four bands with the Full Disk Access offer.
+
+Junk, by default (23 words in `docs/shots/junk-light.png`): the figure that can go, one sentence ("Only what
+rebuilds by itself is ticked."), the filled Clean button, a quiet "Review", and at most three tiles, the rest summed
+into a tile "Other". The tiles' figures add up to the Clean button's figure (`JunkModelTests`). "Review" shows the
+figure as "chosen of ... found", the tools that run their own cleanup, every item with its tick and its reason,
+Recently removed and "Scan again". The Clean button shows the exact list at either level.
 
 Files, by default (32 words in the sample render `docs/shots/files-simple-light.png`): the headline figure and its
 line, the chosen folders as quiet labels, the Map, "Keep these in oort instead" (quiet) and "Review" (filled), with

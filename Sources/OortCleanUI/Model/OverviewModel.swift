@@ -33,13 +33,18 @@ public final class OverviewModel {
     public var onSavedTree: ((MapNode) -> Void)?
     let services: Services
     public var home: String { services.home }
+    /// The detail level the person chose: the legend, the bands, the remainder and Full Disk Access. Remembered
+    /// between launches (docs/DESIGN.md section 7).
+    public var detail: Bool = false { didSet { if detail != oldValue { services.flags.save(Self.detailKey, detail) } } }
+    static let detailKey = "OortCleanOverviewDetail"
 
-    public init(services: Services) { self.services = services }
+    public init(services: Services) { self.services = services; detail = services.flags.load(Self.detailKey) }
 
     /// Sets a result directly. Used by tests and the offscreen renderer.
     public init(services: Services, overview: Overview, folders: MapFolders? = nil) {
         self.services = services
         self.folders = folders
+        detail = services.flags.load(Self.detailKey)
         scannedAt = services.now()
         phase = .ready(overview)
     }
