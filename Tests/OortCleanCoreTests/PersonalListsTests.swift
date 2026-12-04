@@ -52,20 +52,17 @@ import Testing
         #expect(!l.isReleased("/x/keep/a"))
     }
 
-    /// The command-line tool reads the app's preferences domain, not its own.
-    @Test func preferencesOfAnotherDomainAreRead() throws {
-        let domain = "com.oortdrive.clean.tests-" + UUID().uuidString.prefix(8).lowercased()
-        defer {
-            UserDefaults(suiteName: domain)?.removePersistentDomain(forName: domain)
-            unlink(NSHomeDirectory() + "/Library/Preferences/\(domain).plist")
-        }
-        let store = PersonalListsStore.preferences(domain: domain)
-        #expect(try store.load() == PersonalLists())
+    /// The command-line tool reads the app's preferences domain, not its own. Reads only: a test never writes to
+    /// this Mac's preferences (an earlier version did, and macOS kept the files after the test removed them).
+    @Test func preferencesOfAnotherDomainAreReadAndTheStoredValueFailsClosed() throws {
+        let domain = "com.oortdrive.clean.tests-absent-" + UUID().uuidString.prefix(8).lowercased()
+        #expect(try PersonalListsStore.preferences(domain: domain).load() == PersonalLists())
+        #expect(!FileManager.default.fileExists(atPath: NSHomeDirectory() + "/Library/Preferences/\(domain).plist"))
         let l = try PersonalLists(keep: ["/Users/someone/.ssh"])
-        try store.save(l)
-        #expect(try store.load() == l)
-        UserDefaults(suiteName: domain)!.set("garbage", forKey: PersonalListsStore.defaultsKey)
-        #expect(throws: PersonalListsError.self) { try store.load() }
+        #expect(try PersonalListsStore.decodeStored(nil) == PersonalLists())
+        #expect(try PersonalListsStore.decodeStored(l.encoded()) == l)
+        #expect(throws: PersonalListsError.self) { try PersonalListsStore.decodeStored("garbage") }
+        #expect(throws: PersonalListsError.self) { try PersonalListsStore.decodeStored(Data("{}".utf8)) }
     }
 
     // MARK: Junk: never offered, never ticked, skip never read
