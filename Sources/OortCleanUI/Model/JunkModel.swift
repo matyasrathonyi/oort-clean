@@ -160,7 +160,9 @@ public final class JunkModel {
     public func apply(_ r: JunkReport, privateSizes: [String: Int64?]) {
         report = r
         privateBytes = privateSizes.compactMapValues { $0 }
-        ticked = Set(r.groups.flatMap { $0.items.filter(\.ticked).map(Self.key) })
+        // An item that frees nothing (an empty cache folder, or one whose blocks are all shared) is never ticked:
+        // ticking it changes no figure, and the group's box would show a partial tick next to "Zero KB chosen".
+        ticked = Set(r.groups.flatMap { $0.items.filter { $0.ticked && canTick($0) }.map(Self.key) })
         tickedCommands = Set(r.groups.compactMap { $0.command?.ticked == true ? $0.ruleId : nil })
         phase = .ready
     }
@@ -188,11 +190,12 @@ public final class JunkModel {
 
     public func isTicked(_ i: JunkItem) -> Bool { ticked.contains(Self.key(i)) }
 
-    public func canTick(_ i: JunkItem) -> Bool { i.blockers.isEmpty }
+    public func canTick(_ i: JunkItem) -> Bool { i.blockers.isEmpty && frees(i) > 0 }
 
     /// Why an item cannot be ticked, or why it is not ticked by default. Nil when nothing holds it back.
     public func reason(_ i: JunkItem) -> String? {
         if let b = i.blockers.first { return Self.text(b) }
+        if frees(i) <= 0 { return "Frees no space" }
         if let c = i.cautions.first { return Self.text(c) }
         return nil
     }
