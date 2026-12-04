@@ -52,6 +52,28 @@ import SwiftUI
             rows.append(String(format: "| %d | %@ | %d | %.3f | %.3f | %.2f | %.2f |", n, name, motion.count, p(motion, 0.5), p(motion, 0.99),
                                p(whole, 0.5), whole.max() ?? 0))
         }
+        // The disk picture while the slice opens and the figures roll: one whole frame per step, a small gain with its
+        // lens and a big gain without.
+        let tb: Int64 = 2_000_000_000_000
+        let bands = [DiskBand(kind: .yourFiles, bytes: 900_000_000_000), DiskBand(kind: .apps, bytes: 140_000_000_000),
+                     DiskBand(kind: .developer, bytes: 40_000_000_000), DiskBand(kind: .system, bytes: 60_000_000_000)]
+        for (name, given) in [("disk rolls, slice with lens", Int64(410_000_000)), ("disk rolls, wide slice", Int64(600_000_000_000))] {
+            var whole: [Double] = []
+            for f in 0...Int(Motion.roll * 1.25 * 120) {
+                let p = min(1, Double(f) / (Motion.roll * 1.25 * 120))
+                let v = DiskPicture(capacity: tb, before: 900_000_000_000, given: given, bands: bands, progress: p,
+                                    after: 900_000_000_000 + given)
+                    .frame(width: rect.width, height: rect.height)
+                let r = ImageRenderer(content: v)
+                r.scale = 2
+                let w0 = DispatchTime.now().uptimeNanoseconds
+                _ = r.cgImage
+                whole.append(Double(DispatchTime.now().uptimeNanoseconds - w0) / 1e6)
+            }
+            func p(_ v: [Double], _ q: Double) -> Double { let s = v.sorted(); return s[min(s.count - 1, Int(Double(s.count - 1) * q))] }
+            rows.append(String(format: "| - | %@ | %d | - | - | %.2f | %.2f (after the first frame: %.2f) |", name, whole.count, p(whole, 0.5),
+                               whole.max() ?? 0, whole.dropFirst().max() ?? 0))
+        }
         return """
         | Blocks | Stage transition | Frames | Motion per frame median (ms) | p99 (ms) | Whole frame drawn off screen, median (ms) | worst (ms) |
         |---:|---|---:|---:|---:|---:|---:|

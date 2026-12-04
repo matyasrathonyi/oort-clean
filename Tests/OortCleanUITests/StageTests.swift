@@ -29,26 +29,31 @@ import Testing
         for i in gapped.indices { for j in gapped.indices where i < j { #expect(!gapped[i].intersects(gapped[j])) } }
     }
 
-    @Test func smallRulesGatherAndTheTickedBlocksAddUpToWhatCanGo() {
+    /// Every block carries its name, at its true size: no floor, no gathering. A rule too small for its name is a
+    /// chip under the pile, with its own name and figure; nothing is lost.
+    @MainActor @Test func everyBlockIsNamedAndSmallRulesAreChips() {
         func item(_ id: String, _ b: Int64, _ t: Bool) -> PileItem { PileItem(id: id, title: id, glyph: "x", bytes: b, ticked: t, rules: [id]) }
         let raw = [item("a", 1_000, true), item("b", 600, false), item("c", 20, true), item("d", 15, true), item("e", 5, false)]
-        let pile = PileItem.gather(raw)
-        // Three rules under the share gather into one block; none is lost.
-        #expect(pile.count == 3)
-        #expect(pile.reduce(0) { $0 + $1.bytes } == raw.reduce(0) { $0 + $1.bytes })
-        let smaller = try! #require(pile.first { $0.id == PileItem.smallerID })
-        #expect(Set(smaller.rules) == ["c", "d", "e"])
-        #expect(smaller.atLeast)
-        // Ticked blocks come first, the gathered block last among them.
-        #expect(pile.map(\.id) == ["a", PileItem.smallerID, "b"])
-        // A gathered block is drawn at least at the gathering share; its label keeps its true figure.
-        let drawn = PileItem.drawnSizes(pile)
-        #expect(drawn[1] >= Double(pile.reduce(0) { $0 + $1.bytes }) * PileItem.gatherShare - 0.001)
-        #expect(smaller.bytes == 40)
-        // One small rule alone keeps its own name.
-        let one = PileItem.gather([item("a", 1_000, true), item("z", 3, true)])
-        #expect(one.map(\.id) == ["a", "z"])
-        #expect(one[1].atLeast)
+        for size in [CGSize(width: 672, height: 420), CGSize(width: 380, height: 200), CGSize(width: 1240, height: 640)] {
+            let rect = CGRect(origin: .zero, size: size)
+            let a = PileArrangement.make(raw, in: rect)
+            #expect(a.blocks.allSatisfy { PileArrangement.fits($0.rect) })
+            #expect(a.blocks.count + a.chips.count + a.more == raw.count)
+            #expect(Set(a.blocks.map(\.item.id) + a.chips.map(\.id)).count == a.blocks.count + a.chips.count)
+            // Blocks keep their true share of the pile's area: no floor.
+            let area = a.blocks.reduce(0.0) { $0 + Double($1.rect.width * $1.rect.height) }
+            let bytes = Double(a.blocks.reduce(0) { $0 + $1.item.bytes })
+            for (i, r) in a.blocks { #expect(abs(Double(r.width * r.height) / area - Double(i.bytes) / bytes) < 0.03) }
+            // The chips sit in a strip under the pile, inside the frame.
+            if let strip = a.strip {
+                #expect(rect.contains(strip))
+                #expect(a.blocks.allSatisfy { $0.rect.maxY <= strip.minY })
+            } else {
+                #expect(a.chips.isEmpty && a.more == 0)
+            }
+        }
+        // The largest rule is always a block.
+        #expect(PileArrangement.make(raw, in: CGRect(x: 0, y: 0, width: 120, height: 120)).blocks.first?.item.id == "a")
     }
 
     // MARK: motion
@@ -145,16 +150,43 @@ import Testing
 
     // MARK: the meter
 
-    @Test func aSmallGainIsMagnifiedAndABigOneIsNot() {
+    /// The lens only when the slice is narrower than its own figure; never on a readable slice.
+    @MainActor @Test func aSmallGainIsMagnifiedAndABigOneIsNot() {
         let tb: Int64 = 2_000_000_000_000
-        // 86 MB on 2 TB: far under 1 percent.
-        #expect(DiskMeter.magnifies(capacity: tb, before: 1_700_000_000_000, after: 1_700_086_000_000, width: 672))
-        // 38 GB on 2 TB is 1.9 percent, but 13 pt wide: too narrow for its figure.
-        #expect(DiskMeter.magnifies(capacity: tb, before: 1_700_000_000_000, after: 1_738_000_000_000, width: 672))
-        // 200 GB on 2 TB is wide enough to carry its figure.
-        #expect(!DiskMeter.magnifies(capacity: tb, before: 1_000_000_000_000, after: 1_200_000_000_000, width: 672))
+        func lens(_ before: Int64, _ given: Int64, _ size: CGSize = CGSize(width: 672, height: 420)) -> DiskPicture.Geometry {
+            DiskPicture.geometry(size: size, capacity: tb, before: before, given: given, bands: [], progress: 1)
+        }
+        // 86 MB on 2 TB: a sliver.
+        #expect(lens(1_700_000_000_000, 86_000_000).lens != nil)
+        // 38 GB on 2 TB: about 13 pt wide, too narrow for its figure.
+        #expect(lens(1_700_000_000_000, 38_000_000_000).lens != nil)
+        // 600 GB on 2 TB is about 200 pt wide: it carries its figure.
+        let big = lens(1_000_000_000_000, 600_000_000_000)
+        #expect(big.lens == nil)
+        #expect(big.slice.width >= DiskPicture.labelWidth(600_000_000_000))
         // Nothing gained, nothing to magnify.
-        #expect(!DiskMeter.magnifies(capacity: tb, before: 5, after: 5, width: 672))
+        #expect(lens(5, 0).lens == nil)
+        // The lens stays inside the picture, small or wide.
+        for size in [CGSize(width: 380, height: 180), CGSize(width: 1240, height: 640)] {
+            let g = lens(1_700_000_000_000, 86_000_000, size)
+            let l = try! #require(g.lens)
+            #expect(g.picture.contains(l.rect))
+        }
+    }
+
+    /// The disk is in true proportion: the used part, the held part and the free part add up to the inner width.
+    @MainActor @Test func theDiskIsInTrueProportion() {
+        let cap: Int64 = 256_000_000_000
+        let bands = [DiskBand(kind: .yourFiles, bytes: 120_000_000_000), DiskBand(kind: .apps, bytes: 60_000_000_000)]
+        for p in [0.0, 0.5, 1.0] {
+            let g = DiskPicture.geometry(size: CGSize(width: 800, height: 400), capacity: cap, before: 30_000_000_000,
+                                         given: 20_000_000_000, bands: bands, progress: p)
+            let used = g.columns.reduce(0) { $0 + $1.rect.width }
+            let k = g.inner.width / CGFloat(cap)
+            #expect(abs(used - CGFloat(cap - 30_000_000_000 - 20_000_000_000) * k) < 0.5)
+            #expect(abs(g.held.width + g.slice.width - 20_000_000_000 * k) < 0.5)
+            #expect(abs(g.columns[0].rect.width / g.columns[1].rect.width - 2) < 0.01)
+        }
     }
 }
 

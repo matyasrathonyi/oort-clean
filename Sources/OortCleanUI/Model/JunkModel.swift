@@ -131,6 +131,8 @@ public final class JunkModel {
     public private(set) var heldError: String?
     /// Held cleans freed while the app ran, so the Map can take their items out of the places the scan saw.
     public private(set) var freedThisSession: [HeldClean] = []
+    /// What the held clean being freed holds, while it is freed: the held block's figure on the way to the disk.
+    public internal(set) var freeingBytes: Int64 = 0
     /// Clean folders freed at launch because their 7 days were over.
     public private(set) var freedAtLaunch: [String] = []
 
@@ -348,6 +350,9 @@ public final class JunkModel {
         case .success(let rep):
             let shown = Dictionary(plan.items.map { ($0.path, $0.privateBytes ?? $0.allocated) }, uniquingKeysWith: { a, _ in a })
             let moved = rep.items.filter { $0.status == .moved }
+            // What moved is no longer where the scan saw it: the Junk total and the sidebar drop by exactly the
+            // moved figure now, not at the next scan. Put back rescans.
+            dropMoved(Set(moved.map(\.path)), ranCommands: Set(rep.commands.filter { $0.status == .ran }.map(\.ruleId)))
             step = .cleaned(CleanOutcome(
                 moved: moved, notMoved: rep.items.filter { $0.status != .moved }, commands: rep.commands,
                 movedBytes: moved.reduce(0) { $0 + (shown[$1.path] ?? $1.allocated) },
@@ -355,6 +360,16 @@ public final class JunkModel {
                 gained: zip2(rep.availableBefore, rep.availableAfter).map { $1 - $0 }))
         }
         await loadHeld()
+    }
+
+    /// Takes what a clean moved out of the report, its ticks and its sizes, and unticks the owner commands that ran.
+    func dropMoved(_ paths: Set<String>, ranCommands: Set<String>) {
+        tickedCommands.subtract(ranCommands)
+        guard var r = report, !paths.isEmpty else { return }
+        for gi in r.groups.indices { r.groups[gi].items.removeAll { paths.contains($0.path) } }
+        report = r
+        ticked = ticked.filter { k in !paths.contains(String(k.split(separator: "\u{0}", maxSplits: 1).last ?? "")) }
+        for p in paths { privateBytes.removeValue(forKey: p) }
     }
 
     /// The person chose to keep the moved items for 7 days.
@@ -395,8 +410,9 @@ public final class JunkModel {
 
     /// Frees the space of one held clean now. Only what its receipt lists.
     public func freeNow(_ folder: String) async {
-        step = .freeing
         let wasHeld = held.first { $0.folder == folder }
+        freeingBytes = wasHeld?.bytes ?? 0
+        step = .freeing
         let make = services.engine
         let result = await Task.detached { () -> Result<RemovalReport, Error> in
             Result {

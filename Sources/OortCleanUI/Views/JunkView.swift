@@ -13,6 +13,8 @@ struct JunkView: View {
     /// The volume's size and free space, for the meter of a clean's scene. Nil: no meter.
     var capacity: Int64? = nil
     var free: Int64? = nil
+    /// The Map's categories, for the disk's used part.
+    var bands: [DiskBand] = []
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.stillProgress) private var still
     @Environment(\.live) private var live
@@ -30,7 +32,7 @@ struct JunkView: View {
               sentence: active ? parts.sentence : sentence(phase), note: active ? parts.note : nil,
               noteTone: parts.problem ? Palette.problem : Palette.secondaryText, settle: parts.settle) {
             VStack(alignment: .leading, spacing: Space.m) {
-                JunkScene(model: model, phase: phase, meter: meter(parts), progress: parts.rolled)
+                JunkScene(model: model, phase: phase, meter: meter(parts), bands: bands, progress: parts.rolled)
                     .frame(height: phase.stripHeight)
                     .frame(maxHeight: phase.stripHeight == nil ? .infinity : nil)
                 below(phase, parts)

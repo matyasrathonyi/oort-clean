@@ -83,7 +83,9 @@ struct OverviewView: View {
             CleanReviewList(parts: parts)
         } else {
             if let m = parts.meter(capacity: model.overview?.volume.totalCapacity) {
-                DiskMeter(capacity: m.capacity, before: m.before, after: m.after, progress: parts.rolled)
+                DiskPicture(capacity: m.capacity, before: m.before, given: max(0, m.after - m.before), bands: DiskBand.from(app.map.tree),
+                            progress: parts.rolled, after: m.after)
+                    .frame(height: DiskPicture.compactHeight)
             }
             // Without the volume's figures there is no meter; the list of what went is the picture then.
                 if (showList || (parts.isFreed && parts.meter(capacity: capacityForMeter) == nil)) && !parts.rows.isEmpty { CleanList(rows: parts.rows) }

@@ -72,7 +72,8 @@ The Map is colourful (the owner, 2026-12-04). The fills come from the oort websi
   area follows the size; the icon is the app's own.
 - In Junk the pile's ticked blocks are canGo exactly. A rule that found something and is not ticked is a quiet step
   of canGo (72 % toward the ground). The held block of a clean is the held step. In the freeing moment the held
-  block flows into the meter and the part the disk gained stays marked in the held step.
+  block shrinks into its place on the disk picture, and the part the disk gained becomes a slice of canGo exactly
+  (round 2, 2026-12-05: the space given back is the one orange of the result, so it reads at a glance).
 - In Files each kind of file has a tint of categoryFiles (`Category.FileTint`): movies the files colour itself, disk
   images and installers 35 % toward black, pictures 45 %, archives 62 %, documents 78 % and other files 90 % toward
 white. Folders alternate 16 % and 30 % toward white with depth (30 % and 55 % in dark, where the files colour is
@@ -188,20 +189,29 @@ CleanMyMac's (the content area itself becomes the result, the sidebar stays, a q
   lower right.
 - Freeing: the held block empties in place (it fades out over about 120 ms while it keeps its room, so the room
   reads as free space), then the rest of the Map closes over the room on the usual springs.
-- Junk's scene (2026-12-04): the review keeps only the ticked blocks on the pile, which becomes a strip above the
-  exact list; what is not ticked fades in place. Moving: each ticked block heads for the middle of one held block and
-  fades as it arrives, one after another, while the held block grows out of its centre. Moved: the held block ("Held
-  for 7 days" with the moved figure) above the disk meter. Freeing: the held block flows into the meter, toward the
-  end of the used part. Freed: the meter moves to the middle of the stage; its used part draws back by exactly what
-  the disk gained, and that slice stays marked in the held step.
-- The meter (`DiskMeter`): the volume as one squircle bar, used in graphite and free as the track, "Free before" and
-  "Free now" with the engine's figures. When the gained slice is under 1 percent of the disk, or too narrow to carry
-  its own figure (64 pt), an inset above the bar shows that place magnified with the slice at a third of its width,
-  joined to the bar by two hairlines. The inset says only the true figure. Every tab's result uses the same meter.
+- Junk's scene (2026-12-04, round 2 on 2026-12-05): the review keeps only the ticked blocks on the pile, which
+  becomes a strip above the exact list; what is not ticked fades in place. Moving and moved, in the pile's own frame:
+  the ticked blocks slide together into one held block ("Held for 7 days" with the moved figure) in the pile's place,
+  packed at its true size with the rules that were not ticked, which stay where the pile has room for them at 38 %
+  opacity. No card, no bar. Freeing: the disk picture takes the frame and the held block shrinks, on the stage's
+  spring (within half a point by 300 ms, interruptible), into the held part of the disk's used space, so the stage is
+  never empty while the engine works. Freed: the held part turns into the slice given back while the figures roll.
+- The disk picture (`Views/DiskPicture.swift`, round 2, replaces the round 1 bar `DiskMeter`): the volume drawn as
+  the picture, filling the stage's frame like the Map and the pile. Left to right, full height: the used part as the
+  Overview's category colours (your files, apps, developer, system, not visible, from the Map's own reading, in true
+  proportion of the used space the volume reports), the held part in the held step, the slice given back in canGo
+  with its "+N" figure (Funnel Display 30 pt), then free space as open ground (the box colour). A band wide enough
+  carries its name and figure. "Free before" and "Free now" (rolling) under the picture, with the engine's figures.
+  When the slice is narrower than its own figure, a lens grows out of it as the slice opens: one filled shape in the
+  slice's colour, the slice widening through a neck into a squircle above it (beside it when the picture is short)
+  that shows that place magnified (the band before it, what is still held, the slice and free ground) with the true
+  figure. A readable slice never has a lens. Files, Apps and the Overview show the same picture, 136 pt tall, under
+  their own picture once space was freed.
 - Freed: title "Space freed", the one big figure (Funnel Display, 40 pt, tabular digits) rolls up digit by digit to
-  what the volume gained, read from the disk before and after, never rounded up. Under it the volume's bar: used
-  space, the part just given back in orange shrinking into free space as the figure rolls (drawn at least 8 pt wide,
-  the same rule as the mark), "Free before" and "Free now" with the true figures, "Free now" rolling. One calm line:
+  what the volume gained, read from the disk before and after, never rounded up. Under it, or as the whole picture
+  in Junk, the disk picture: used space, the part just given back opening as an orange slice while the figure rolls
+  (with its lens when it is too narrow for its figure), "Free before" and "Free now" with the true figures, "Free
+  now" rolling. One calm line:
   what the disk gained and how many items were deleted for good. A difference from the list's figure is said in one
   more line. "See what was removed" at the lower left, one filled "Done" at the lower right, which returns to the
   fresh Map.
@@ -299,18 +309,23 @@ not: no gradient, glass, 3D object or glow. The stage is `Design/Stage.swift`.
   text at the top left, under it the one figure in Funnel Display 40 pt with tabular digits and a short qualifier
   beside it, then at most one sentence and one quiet note. The picture fills the middle. Quiet controls sit at the
   lower left, the one filled button at the lower right; a second answer to a question ("Free the space now") sits
-  just before the filled button. The column is at most 880 pt, 48 pt from the sides, 24 pt from the top and bottom.
+  just before the filled button. The column fills the window, 48 pt from the sides, 24 pt from the top and bottom
+  (round 2, 2026-12-05: the 880 pt cap is gone, so a wide window has no dead band; the picture scales and the
+  buttons stay at the corners). Checked offscreen at the window's smallest size (680 by 460) and at 1600 by 1000.
 - The figure rolls its digits when it changes (`numericText` in the app; `RollingText` for the result's count-up).
 - Every picture is made of the same thing: blocks that stand for real bytes, sized by true size, with continuous
   corners, in the palette's colours and their steps. Overview: the Map. Junk: the pile. Files: the Map of the chosen
-  folders. Apps: the grid. A clean's result: the meter.
+  folders. Apps: the grid. A clean's result: the disk.
 - Junk's pile (`Views/JunkPile.swift`): one block per rule that found something, sized by what it frees (the ticked
   bytes, or what was found when nothing is ticked), packed by the Map's squarified layout with an 8 pt gap. Ticked
   blocks first, largest first. Each block names its rule, its figure (Funnel Display 26 pt on a large block) and a
-  glyph of the rule's kind. A rule under 6 % of the pile has no room for a label: such rules gather into one block
-  "Smaller things", drawn at least at 6 % so it can be seen; its figure is the true sum. A lone small rule keeps its
-  own name. Pressing a block opens that rule's items with their ticks in place, under the block as a strip; "Back"
-  (Escape) returns. Pressing "Smaller things" opens Review.
+  glyph of the rule's kind. Every block carries its name and figure, at its true size, with no floor (round 2,
+  2026-12-05, replaces "Smaller things"): while any block is smaller than a name and a figure need (88 by 52 pt),
+  the smallest rule leaves the pile for a strip of chips under it. A chip is a pill with the rule's tone as a dot,
+  its name and its figure; as many as fit the width, then one "N more" chip. Pressing a block or a chip opens that
+  rule's items with their ticks in place, under the pile as a strip; "Back" (Escape) returns. "N more" opens Review.
+  Rules that are found but not ticked by default, such as the "Downloaded browsers and models" group, are blocks or
+  chips in the quiet step like any other unticked rule.
 - Empty and calm states are pictures too (`StageCalm`): a quiet box with faint block outlines, one glyph and one line.
   Junk reading ("Looking for what rebuilds by itself."), nothing left ("Nothing left that rebuilds by itself."), the
   rules could not run; the Overview before the disk is read; Apps reading or failing; Files with no folder chosen.
@@ -328,7 +343,16 @@ not: no gradient, glass, 3D object or glow. The stage is `Design/Stage.swift`.
   A whole frame of the pile drawn off screen by SwiftUI (body, layout and drawing with labels) has a median of 1.56 ms
   while it arrives and 1.30 ms while it re-flows; the first frame drawn took 26 ms once (fonts and caches warming),
   not confirmed on a real screen. The Map's figures did not change (2,000 blocks: median 0.03 to 0.53 ms before,
-  0.03 to 0.51 ms after; worst 2.18 ms before, 2.06 ms after).
-- The offscreen films (`oortclean-shots <folder> --stage-only`): `film-pile-arrive`, `film-clean-small`,
-  `film-clean-big`, `film-tab-change` and `film-sidebar`, light and dark, drawn by the same code the app plays
-  (`StageFilm`).
+  0.03 to 0.51 ms after; worst 2.18 ms before, 2.06 ms after). Round 2, measured 2026-12-05 the same way: the pile
+  arrives at a median of 1.81 to 1.84 ms (first frame 25.4 ms) and re-flows at 0.87 ms (worst 1.08 ms); the disk
+  picture rolling with its lens draws at a median of 1.60 to 1.61 ms, worst 2.34 ms after a first frame of 4.7 ms;
+  with a wide slice, 1.03 ms, worst 1.59 ms. The Map's rows for 2,000 blocks did not move (median 0.03 to 0.52 ms).
+- The offscreen films (`oortclean-shots <folder> --stage-only`): `film-pile-arrive`, `film-tab-change` and
+  `film-sidebar` from this Mac's read, renamed; `film-clean-big`, `film-clean-small`, `film-moved-*` and
+  `film-freeing-*`, light and dark, each one dummy Mac from the pile to the result, so the plan, the moved figure,
+  the gain and the sidebar are one chain (`--clean-films-only` draws only these, and the `size-min-*` and
+  `size-1600-*` renders, reading nothing from this Mac). All drawn by the same code the app plays (`StageFilm`).
+- One chain of figures (round 2): the plan's figure, the moved figure, what the disk gained and the Junk figure in
+  the sidebar are the same number. The Junk model drops what a clean moved from its report and its ticks the moment
+  the clean finishes, so the headline, the Clean button and the sidebar drop at once, not at the next scan
+  (`JunkModelTests.theTotalDropsTheMomentTheCleanFinishes`, `StageSceneTests.theFiguresAreOneChain`).

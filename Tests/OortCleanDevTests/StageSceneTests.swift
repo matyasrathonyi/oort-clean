@@ -35,12 +35,20 @@ import Testing
         await m.junk.confirmClean()
         #expect(JunkScenePhase(m.junk) == .held)
         let held = JunkScene.layout(model: m.junk, phase: .held, meter: meter, size: size)
-        #expect(held.blocks.map(\.id) == [JunkScene.heldID])
-        #expect(held.meterRect != nil)
+        // The moved step is in the pile's frame: the held block first and largest, what was not ticked beside it, quiet.
+        #expect(held.blocks.first?.id == JunkScene.heldID)
+        #expect(held.blocks.dropFirst().allSatisfy { $0.content.dimmed && $0.content.tone == .notTicked })
+        let heldRect = try #require(held.blocks.first?.rect)
+        #expect(held.blocks.dropFirst().allSatisfy { $0.rect.width * $0.rect.height <= heldRect.width * heldRect.height })
+        #expect(held.pile?.blocks.allSatisfy { PileArrangement.fits($0.rect) } == true)
+        // Freeing: the held block heads for its place on the disk, which fills the frame.
+        let freeing = JunkScene.layout(model: m.junk, phase: .freeing, meter: meter, size: size)
+        #expect(freeing.disk != nil)
         await m.junk.freeNowAfterClean()
         #expect(JunkScenePhase(m.junk) == .freed)
         guard case .freed(let o) = m.junk.step, let b = o.freeBefore, let a = o.freeAfter else { Issue.record("no figures"); return (0, false, 0) }
-        return (pile.count, DiskMeter.magnifies(capacity: cap, before: b, after: a, width: size.width), a - b)
+        let g = DiskPicture.geometry(size: size, capacity: cap, before: b, given: a - b, bands: [], progress: 1)
+        return (pile.count, g.lens != nil, a - b)
     }
 
     @Test func aNearlyFullMacFreesABigSlice() async throws {
@@ -53,6 +61,35 @@ import Testing
         let r = try await run(.big2TB)
         #expect(r.pile >= 1)
         #expect(r.magnified)
+    }
+
+    /// One chain of figures (docs/DESIGN.md section 8): the plan's figure, the moved figure, what the disk gained and
+    /// the drop of the Junk figure in the sidebar are the same number, and the sidebar drops the moment the clean ends.
+    @Test(arguments: [DummyScenario.Kind.typical256, .big2TB])
+    func theFiguresAreOneChain(_ k: DummyScenario.Kind) async throws {
+        let d = DummyDisk(DummyScenario.make(k), clock: DummyClock(.instant))
+        let m = AppModel(services: d.services())
+        await m.junk.scan()
+        m.junk.tickedCommands = []
+        let sidebarBefore = m.junk.total
+        let freeBefore = d.available
+        m.junk.askToClean()
+        guard case .confirming(let plan) = m.junk.step else { Issue.record("no plan"); return }
+        let planned = m.junk.bytes(of: plan)
+        #expect(planned == sidebarBefore && planned > 0)
+        await m.junk.confirmClean()
+        guard case .cleaned(let o) = m.junk.step else { Issue.record("not moved: \(m.junk.step)"); return }
+        #expect(o.movedBytes == planned)
+        // The sidebar's Junk figure is `junk.total`; it dropped by the moved figure before any rescan.
+        #expect(m.junk.total == sidebarBefore - o.movedBytes)
+        let pile = JunkScene.layout(model: m.junk, phase: .held, meter: nil, size: size).blocks
+        #expect(pile.first { $0.id == JunkScene.heldID }?.content.figure == Format.bytes(o.movedBytes))
+        await m.junk.freeNowAfterClean()
+        guard case .freed(let f) = m.junk.step, let b = f.freeBefore, let a = f.freeAfter else { Issue.record("no figures"); return }
+        #expect(b == freeBefore)
+        #expect(f.gained == a - b)
+        #expect(f.gained == planned)
+        #expect(m.junk.total == sidebarBefore - planned)
     }
 
     @Test func nothingLeftIsACalmPicture() async throws {

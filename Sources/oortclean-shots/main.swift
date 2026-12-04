@@ -88,6 +88,11 @@ try forbidCloudDownloads()
 raiseOpenFileLimit()
 Fonts.register()
 print("Funnel Display registered: \(Fonts.displayAvailable)")
+if args.contains("--clean-films-only") {
+    // Dummy Macs only: nothing on this Mac is read.
+    for dark in [false, true] { await cleanFilms(dark: dark) }
+    exit(0)
+}
 
 // MARK: the first-launch choice (SPEC section 8), from fixed answers: nothing is read or opened
 
@@ -261,13 +266,13 @@ final class Sampler {
 // MARK: drawing
 
 @MainActor func render<V: View>(_ view: V, _ name: String, dark: Bool, height: CGFloat? = nil, scale: CGFloat = scale,
-                                top: CGFloat? = nil) {
+                                top: CGFloat? = nil, width: CGFloat = 1000) {
     let sized = view
         .environment(\.colorScheme, dark ? .dark : .light)
-        .frame(width: 1000, height: height)
+        .frame(width: width, height: height)
     let r = ImageRenderer(content: sized)
     r.scale = scale
-    r.proposedSize = ProposedViewSize(width: 1000, height: height)
+    r.proposedSize = ProposedViewSize(width: width, height: height)
     guard var cg = r.cgImage else { print("could not draw \(name)"); return }
     // The top of a tall page, as the window shows it when it opens.
     if let top, CGFloat(cg.height) > top * scale, let c = cg.cropping(to: CGRect(x: 0, y: 0, width: cg.width, height: Int(top * scale))) { cg = c }
@@ -285,6 +290,23 @@ final class Sampler {
 let realHome = NSHomeDirectory()
 let sampler = Sampler(realHome: realHome)
 let noop: @Sendable (URL) -> Void = { _ in }
+
+/// Every Services the renderer uses goes through here: nothing it chooses, ticks or proposes is written on this
+/// Mac. The stores that `Services.live` points at the app's preferences and at the support folder under ~/Library
+/// (chosen folders, proposals, access, keep lists, flags, the offer counter) become stores in memory, seeded with
+/// what they read.
+func sealed(_ s: Services) -> Services {
+    var s = s
+    s.flags = .memory()
+    s.access = .memory(s.access.load())
+    s.personalLists = .memory((try? s.personalLists.load()) ?? PersonalLists())
+    s.chosenFolders = .memory(s.chosenFolders.load())
+    s.offerCounter = MemoryOfferCounter()
+    s.loadProposals = nil
+    s.recordProposal = { _, _ in }
+    s.proposalsFolder = nil
+    return s
+}
 
 // MARK: Apps, from sample app bundles in a temporary home folder
 
@@ -378,7 +400,7 @@ if args.contains("--apps-only") {
     let symbols = Dictionary(uniqueKeysWithValues: samples.map { ($0.0, $0.4) })
     let icons = AppIconSource { b in sampleIcon(symbols[b.name] ?? "app") }
     func services(fda: Bool) -> Services {
-        var s = try! Services.live(home: ah, openSettings: noop)
+        var s = sealed(try! Services.live(home: ah, openSettings: noop))
         s.flags = .memory()
         let rules = s.rules, deny = s.denyList!
         s.appsReport = {
@@ -477,7 +499,7 @@ if args.contains("--files-only") {
     put("Downloads/Trip to the coast (1).mov", mb: 48, daysOld: 30); put("Documents/Archive/Scans copy.zip", mb: 9, daysOld: 100)
     _ = clonefile(fhome + "/Movies/Exports/Short cut v3.mov", fhome + "/Documents/Short cut v3.mov", 0)
     let fs = { () -> Services in
-        var s = try! Services.live(home: resolved(fhome), openSettings: noop)
+        var s = sealed(try! Services.live(home: resolved(fhome), openSettings: noop))
         s.chosenFolders = .memory()
         // Nothing the renders choose is remembered on this Mac.
         s.flags = .memory()
@@ -563,7 +585,7 @@ if args.contains("--files-only") {
 
 // MARK: Overview and Junk from this Mac, read-only
 
-let live = try Services.live(home: realHome, openSettings: noop)
+let live = sealed(try Services.live(home: realHome, openSettings: noop))
 let t0 = monotonicSeconds()
 var (ov, realFolders) = try live.overviewWithFolders!()
 print(String(format: "overview read in %.2f s, %d folders kept for the Map", monotonicSeconds() - t0, realFolders?.count ?? 0))
@@ -680,42 +702,7 @@ for dark in [false, true] {
               "film-tab-change-\(sfx)", dark: dark)
         strip(tabTimes.map { ms in (frame(StageFilm.window(m, t: Double(ms) / 1000, tabFrom: .overview, dark: dark)), "\(ms) ms") },
               "film-sidebar-\(sfx)", dark: dark, crop: CGRect(x: 0, y: 0, width: 240, height: 240))
-        // A clean as a scene. Small gain: the junk this Mac really has; big gain: a sample 38 GB.
-        let freeNow = ov.volume.available
-        for (label, gained) in [("small", m.junk.total), ("big", 38 * gb)] {
-            m.junk.step = .none
-            m.junk.askToClean()
-            guard case .confirming(let plan) = m.junk.step else { continue }
-            let moved = plan.items.compactMap { i -> ItemOutcome? in
-                let json = #"{"ruleId":"\#(i.ruleId)","path":"\#(i.path)","status":"moved","reasons":[],"allocated":\#(i.allocated)}"#
-                return try? JSONDecoder().decode(ItemOutcome.self, from: Data(json.utf8))
-            }
-            let cleaned = JunkModel.Step.cleaned(CleanOutcome(moved: moved, notMoved: [], commands: [], movedBytes: gained,
-                                                              cleanFolder: nil, gained: 0))
-            let freed = JunkModel.Step.freed(FreeOutcome(freedItems: moved.count, failed: [], expected: gained, gained: gained,
-                                                         freeBefore: freeNow, freeAfter: freeNow + gained))
-            var frames: [(CGImage?, String)] = []
-            m.junk.step = .none
-            frames.append((frame(StageFilm.window(m, dark: dark)), "pile"))
-            m.junk.step = .confirming(plan)
-            frames.append((frame(StageFilm.window(m, junkFrom: .pile, t: 0.08, dark: dark)), "review 80 ms"))
-            frames.append((frame(StageFilm.window(m, junkFrom: .pile, t: 0.3, dark: dark)), "review 300 ms"))
-            m.junk.step = cleaned
-            for ms in [40, 100, 200, 300] {
-                frames.append((frame(StageFilm.window(m, junkFrom: .review, t: Double(ms) / 1000, progress: Double(ms) / 350, dark: dark)), "moved \(ms) ms"))
-            }
-            m.junk.step = .freeing
-            frames.append((frame(StageFilm.window(m, junkFrom: .held, t: 0.06, dark: dark)), "freeing 60 ms"))
-            frames.append((frame(StageFilm.window(m, junkFrom: .held, t: 0.14, dark: dark)), "freeing 140 ms"))
-            m.junk.step = freed
-            for p in [0.3, 0.6, 1.0] {
-                frames.append((frame(StageFilm.window(m, junkFrom: .freeing, t: 0.3, progress: p, dark: dark)), "freed \(Int(p * 350)) ms"))
-            }
-            strip(frames, "film-clean-\(label)-\(sfx)", dark: dark)
-            render(StageFilm.window(m, junkFrom: .freeing, t: 1, progress: 1, dark: dark), "stage-freed-\(label)-\(sfx)", dark: dark, height: 660)
-            m.junk.step = cleaned
-            render(StageFilm.window(m, junkFrom: .review, t: 1, progress: 1, dark: dark), "stage-moved-\(label)-\(sfx)", dark: dark, height: 660)
-        }
+        await cleanFilms(dark: dark)
         m.junk.step = .none
         // A rule's review, opened by pressing its block.
         if let g = report.groups.first(where: { !$0.items.isEmpty }) {
@@ -725,6 +712,94 @@ for dark in [false, true] {
         }
     }
 }
+/// A dummy Mac with its Overview, Map and Junk read, on the Junk tab. Nothing on this Mac is read or written.
+@MainActor func dummyApp(_ k: DummyScenario.Kind) async throws -> AppModel {
+    let disk = DummyDisk(DummyScenario.make(k), clock: DummyClock(.instant))
+    let s = disk.services()
+    let (o, f) = try s.overviewWithFolders?() ?? (try s.overview(), nil)
+    let m = AppModel(overview: OverviewModel(services: s, overview: o, folders: f), junk: JunkModel(services: s), tab: .junk)
+    await m.junk.scan()
+    m.junk.tickedCommands = []
+    await m.junk.loadHeld()
+    await m.refreshMap()
+    return m
+}
+
+/// A clean as a scene, each film one dummy Mac from start to end, so every figure is one chain: the plan, what
+/// moved, what the disk gained and the sidebar. Big gain: a nearly full 256 GB Mac. Small gain: a 2 TB Mac with
+/// little junk, where the slice needs its lens.
+@MainActor func cleanFilms(dark: Bool) async {
+    let sfx = dark ? "dark" : "light"
+    for (label, kind) in [("big", DummyScenario.Kind.typical256), ("small", .big2TB)] {
+        guard let m = try? await dummyApp(kind) else { print("no dummy \(kind)"); continue }
+        var frames: [(CGImage?, String)] = []
+        var moved: [(CGImage?, String)] = [], freeing: [(CGImage?, String)] = []
+        frames.append((frame(StageFilm.window(m, dark: dark)), "pile"))
+        render(StageFilm.window(m, dark: dark), "stage-pile-\(label)-\(sfx)", dark: dark, height: 660)
+        m.junk.askToClean()
+        guard case .confirming(let plan) = m.junk.step else { print("no plan for \(kind)"); continue }
+        frames.append((frame(StageFilm.window(m, junkFrom: .pile, t: 0.08, dark: dark)), "review 80 ms"))
+        frames.append((frame(StageFilm.window(m, junkFrom: .pile, t: 0.3, dark: dark)), "review 300 ms"))
+        // While the clean runs: the ticked blocks slide together into one held block in the pile's place.
+        m.junk.step = .cleaning
+        for ms in [40, 90, 150, 300] {
+            let f = (frame(StageFilm.window(m, junkFrom: .review, t: Double(ms) / 1000, dark: dark)), "moving \(ms) ms")
+            frames.append(f); moved.append(f)
+        }
+        m.junk.step = .confirming(plan)
+        await m.junk.confirmClean()
+        guard case .cleaned(let o) = m.junk.step else { print("not moved: \(m.junk.step)"); continue }
+        print("\(label): plan \(Format.bytes(m.junk.bytes(of: plan))), moved \(Format.bytes(o.movedBytes)), junk now \(Format.bytes(m.junk.total))")
+        let movedFrame = (frame(StageFilm.window(m, junkFrom: .folding, t: 1, progress: 1, dark: dark)), "moved")
+        frames.append(movedFrame); moved.append(movedFrame)
+        render(StageFilm.window(m, junkFrom: .folding, t: 1, progress: 1, dark: dark), "stage-moved-\(label)-\(sfx)", dark: dark, height: 660)
+        let cleaned = m.junk.step
+        // Freeing: the held block shrinks into its place on the disk while the disk takes the frame.
+        StageFilm.freeing(m.junk, bytes: o.movedBytes)
+        for ms in [40, 100, 180, 300] {
+            let f = (frame(StageFilm.window(m, junkFrom: .held, t: Double(ms) / 1000, progress: 0, dark: dark)), "freeing \(ms) ms")
+            frames.append(f); freeing.append(f)
+        }
+        m.junk.step = cleaned
+        await m.junk.freeNowAfterClean()
+        guard case .freed(let fr) = m.junk.step else { print("not freed: \(m.junk.step)"); continue }
+        print("\(label): gained \(Format.bytes(fr.gained ?? 0)), free \(Format.bytes(fr.freeBefore ?? 0)) to \(Format.bytes(fr.freeAfter ?? 0))")
+        for p in [0.15, 0.35, 0.6, 1.0] {
+            let f = (frame(StageFilm.window(m, junkFrom: .freeing, t: 0.3, progress: p, dark: dark)), "freed \(Int(p * Motion.roll * 1250)) ms")
+            frames.append(f); freeing.append(f)
+        }
+        strip(frames, "film-clean-\(label)-\(sfx)", dark: dark)
+        strip(moved, "film-moved-\(label)-\(sfx)", dark: dark)
+        strip(freeing, "film-freeing-\(label)-\(sfx)", dark: dark)
+        render(StageFilm.window(m, junkFrom: .freeing, t: 1, progress: 1, dark: dark), "stage-freed-\(label)-\(sfx)", dark: dark, height: 660)
+        // The same result on the Overview: the Map, with the disk picture under it.
+        m.tab = .overview
+        render(StageFilm.window(m, progress: 1, dark: dark), "overview-freed-\(label)-\(sfx)", dark: dark, height: 660)
+        m.tab = .junk
+        // The window's smallest size and a wide window: the picture scales, the buttons stay at the corners.
+        for (w, h, tag) in [(Size.windowMin.width, Size.windowMin.height, "min"), (1600, 1000, "1600")] as [(CGFloat, CGFloat, String)] {
+            render(StageFilm.window(m, junkFrom: .freeing, t: 1, progress: 1, dark: dark), "size-\(tag)-freed-\(label)-\(sfx)",
+                   dark: dark, height: h, scale: 1, width: w)
+        }
+        guard label == "big", let again = try? await dummyApp(kind) else { continue }
+        for (w, h, tag) in [(Size.windowMin.width, Size.windowMin.height, "min"), (1600, 1000, "1600")] as [(CGFloat, CGFloat, String)] {
+            again.junk.step = .none
+            render(StageFilm.window(again, dark: dark), "size-\(tag)-pile-\(sfx)", dark: dark, height: h, scale: 1, width: w)
+            again.junk.askToClean()
+            render(StageFilm.window(again, junkFrom: .pile, t: 1, dark: dark), "size-\(tag)-review-\(sfx)", dark: dark, height: h, scale: 1, width: w)
+            if case .confirming(let p) = again.junk.step {
+                again.junk.step = .cleaning
+                render(StageFilm.window(again, junkFrom: .review, t: 1, dark: dark), "size-\(tag)-moved-\(sfx)", dark: dark, height: h, scale: 1, width: w)
+                again.junk.step = .confirming(p)
+                again.junk.cancel()
+            }
+            again.tab = .overview
+            render(StageFilm.window(again, dark: dark), "size-\(tag)-overview-\(sfx)", dark: dark, height: h, scale: 1, width: w)
+            again.tab = .junk
+        }
+    }
+}
+
 await stageFilms()
 if args.contains("--stage-only") { exit(0) }
 
@@ -823,7 +898,7 @@ func seed() {
 }
 seed()
 
-var sandbox = try Services.live(home: resolved(home), openSettings: noop)
+var sandbox = sealed(try Services.live(home: resolved(home), openSettings: noop))
 sandbox.flags = .memory()
 for (dark, stage) in [(false, 0), (true, 1)] {
     let suffix = dark ? "dark" : "light"

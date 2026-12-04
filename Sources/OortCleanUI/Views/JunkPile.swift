@@ -3,9 +3,9 @@
 
 // Junk's picture, "the pile" (docs/DESIGN.md section 8): one block per rule that found something, sized by what it
 // frees and packed like a small Map. What is ticked is the can-go orange; what was found and is not ticked is a pale
-// step of it. Rules too small to carry a label gather into one "Smaller things" block. The pile is also the stage of
-// a clean: the ticked blocks fold into one held block, the held block flows into the disk meter, and the meter's
-// free part grows by what the disk gained.
+// step of it. Every block carries its name at its true size; a rule too small for its name is a chip under the pile.
+// The pile is also the stage of a clean: the ticked blocks slide together into one held block in the pile's place,
+// the held block shrinks into its place on the disk picture, and the disk shows the slice given back.
 
 import OortCleanCore
 import SwiftUI
@@ -77,7 +77,7 @@ enum PileLayout {
 
 // MARK: what the pile holds
 
-/// One block of the pile: a rule, or the small rules gathered.
+/// One block of the pile: a rule, or the held block of a clean.
 struct PileItem: Equatable, Identifiable {
     var id: String
     var title: String
@@ -87,17 +87,11 @@ struct PileItem: Equatable, Identifiable {
     var ticked: Bool
     /// The rules behind it.
     var rules: [String]
-    /// Drawn at least at the gathering share, though smaller: its label keeps the true figure.
-    var atLeast = false
-
-    static let smallerID = "smaller"
 }
 
 extension PileItem {
-    /// Under this share of the pile a rule has no room for its label; such rules gather into one block.
-    static let gatherShare = 0.06
-
     /// The pile from Junk's read: a block per rule that found something, ticked ones first, each largest first.
+    /// Every rule keeps its true size; a rule too small to carry its name goes to the chips under the pile.
     @MainActor static func items(_ m: JunkModel) -> [PileItem] {
         guard let r = m.report else { return [] }
         let raw: [PileItem] = r.groups.compactMap { g in
@@ -106,35 +100,10 @@ extension PileItem {
             return PileItem(id: g.ruleId, title: shortTitle(g), glyph: glyph(g.ruleId), bytes: chosen > 0 ? chosen : found,
                             ticked: chosen > 0, rules: [g.ruleId])
         }
-        return gather(raw)
-    }
-
-    static func gather(_ raw: [PileItem]) -> [PileItem] {
-        let total = Double(raw.reduce(0) { $0 + $1.bytes })
-        guard total > 0 else { return [] }
-        var big: [PileItem] = [], small: [PileItem] = []
-        for i in raw { (Double(i.bytes) / total < gatherShare ? { small.append(i) } : { big.append(i) })() }
-        var out = big
-        if small.count == 1 {
-            var only = small[0]
-            only.atLeast = true
-            out.append(only)
-        } else if small.count > 1 {
-            out.append(PileItem(id: smallerID, title: "Smaller things", glyph: "square.grid.2x2",
-                                bytes: small.reduce(0) { $0 + $1.bytes }, ticked: small.contains(where: \.ticked),
-                                rules: small.flatMap(\.rules), atLeast: true))
-        }
-        return out.sorted { a, b in
+        return raw.sorted { a, b in
             if a.ticked != b.ticked { return a.ticked }
-            if a.atLeast != b.atLeast { return !a.atLeast }
             return a.bytes > b.bytes
         }
-    }
-
-    /// The sizes the layout draws: true sizes, except a gathered block, drawn at least at the gathering share.
-    static func drawnSizes(_ items: [PileItem]) -> [Double] {
-        let total = Double(items.reduce(0) { $0 + $1.bytes })
-        return items.map { i in i.atLeast ? max(Double(i.bytes), total * gatherShare) : Double(i.bytes) }
     }
 
     /// The rule's title, without what is in brackets: the block names the thing, the review explains it.
@@ -148,12 +117,70 @@ extension PileItem {
         case "xcode-derived-data": "hammer"
         case "xcode-device-support-ios": "iphone"
         case "simulators-unavailable": "ipad.and.iphone"
-        case "uv-cache-prune", "go-build-cache", "npm-cache", "homebrew-cleanup": "shippingbox"
+        case "uv-cache-prune", "go-build-cache", "npm-cache", "homebrew-cleanup", "pip-cache", "pnpm-store-prune",
+             "go-module-cache", "cocoapods-cache", "cargo-registry-src", "cargo-git-checkouts", "cargo-registry-cache": "shippingbox"
+        case "playwright-browsers", "puppeteer-browsers": "globe"
+        case "huggingface-hub": "cpu"
+        case "vscode-code-cache", "vscode-logs", "jetbrains-caches", "jetbrains-logs": "chevron.left.forwardslash.chevron.right"
+        case "simulator-dyld-cache": "ipad.and.iphone"
         case "project-artifacts": "folder"
         case "user-caches": "square.stack.3d.up"
         case "trash": "trash"
         case "old-installers": "arrow.down.circle"
         default: "archivebox"
+        }
+    }
+}
+
+/// How the pile is packed into a frame: blocks at their true sizes, each big enough to carry its name, and the
+/// rules that are not, as chips in a strip under the pile.
+struct PileArrangement: Equatable {
+    var blocks: [(item: PileItem, rect: CGRect)]
+    /// The chips that fit the strip's width, largest first.
+    var chips: [PileItem]
+    /// Chips that did not fit: one last chip says how many, and opens Review.
+    var more: Int
+    /// Where the strip sits. Nil without chips.
+    var strip: CGRect?
+
+    static func == (a: PileArrangement, b: PileArrangement) -> Bool {
+        a.blocks.map(\.item) == b.blocks.map(\.item) && a.blocks.map(\.rect) == b.blocks.map(\.rect)
+            && a.chips == b.chips && a.more == b.more && a.strip == b.strip
+    }
+
+    /// The smallest block that carries its name and its figure.
+    static let named = CGSize(width: 88, height: 52) // off-scale: a title line and a figure line with their padding
+
+    static func fits(_ r: CGRect) -> Bool { r.width >= named.width && r.height >= named.height }
+
+    /// Packs `items` (in the pile's order) into `rect`. The smallest rule leaves for the chips until every block
+    /// fits its name. The first item always stays a block.
+    static func make(_ items: [PileItem], in rect: CGRect, gap: CGFloat = Space.xs) -> PileArrangement {
+        var shown = items
+        var chipped: [PileItem] = []
+        while true {
+            let strip = chipped.isEmpty ? nil
+                : CGRect(x: rect.minX, y: rect.maxY - Size.control, width: rect.width, height: Size.control)
+            let r = strip == nil ? rect
+                : CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: max(0, rect.height - Size.control - Space.s))
+            let rects = PileLayout.squarify(shown.map { Double($0.bytes) }, in: r, gap: gap)
+            if shown.count > 1, rects.contains(where: { !fits($0) }),
+               let k = shown.indices.dropFirst().min(by: { shown[$0].bytes < shown[$1].bytes }) {
+                chipped.append(shown.remove(at: k))
+                continue
+            }
+            let order = chipped.sorted { a, b in a.ticked != b.ticked ? a.ticked : a.bytes > b.bytes }
+            var chips: [PileItem] = [], used: CGFloat = 0
+            for (i, c) in order.enumerated() {
+                let w = PileChip.width(c)
+                let rest = order.count - i - 1
+                // Room for this chip, and for the "more" chip when others follow.
+                let need = used + w + (rest > 0 ? Space.xs + PileChip.moreWidth(rest) : 0)
+                if need > rect.width && !(rest == 0 && used + w <= rect.width) { break }
+                chips.append(c); used += w + Space.xs
+            }
+            return PileArrangement(blocks: Array(zip(shown, rects)).map { ($0.0, $0.1) }, chips: chips,
+                                   more: order.count - chips.count, strip: strip)
         }
     }
 }
@@ -184,8 +211,10 @@ struct PileContent: Equatable {
     var glyph: String
     var figure: String
     var tone: PileTone
-    /// What a press opens: a rule's review, or Review for the gathered block. Nil: not pressable.
+    /// What a press opens: a rule's review. Nil: not pressable.
     var opens: String?
+    /// Set aside while a clean runs: it stays, quieter.
+    var dimmed = false
 }
 
 // MARK: one block
@@ -198,17 +227,21 @@ struct PileBlockView: View {
     @State private var hover = false
     static let radius: CGFloat = 14 // off-scale: a pile block's corner, continuous
     static let bigFigure: CGFloat = 26 // off-scale: the figure on a large block
+    /// How quiet a block set aside is.
+    static let dimmed = 0.38
 
     var body: some View {
         let minSide = min(size.width, size.height)
         let block = ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: min(Self.radius, minSide / 2), style: .continuous).fill(content.tone.tone)
-            label(minSide)
+            label
                 .opacity(labelAlpha)
         }
+        .opacity(content.dimmed ? Self.dimmed : 1)
         // Hover lifts a block a little; a press gives (PressStyle).
-        .scaleEffect(hover && press != nil ? 1.015 : 1)
+        .scaleEffect(hover && press != nil && content.opens != nil ? 1.015 : 1)
         .animation(Motion.curve(Motion.hover), value: hover)
+        .animation(Motion.curve(Motion.fade), value: content.dimmed)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(content.title), \(content.figure)")
         if let press, let opens = content.opens {
@@ -224,41 +257,87 @@ struct PileBlockView: View {
         }
     }
 
-    @ViewBuilder private func label(_ minSide: CGFloat) -> some View {
+    /// Every block at rest carries its name and its figure (the arrangement sends smaller rules to the chips).
+    /// While a block moves, its label shows only near its resting size.
+    @ViewBuilder private var label: some View {
         let ink = content.tone.labelTone
         let big = size.width >= 200 && size.height >= 140
-        if size.width >= 96 && size.height >= 72 {
+        if PileArrangement.fits(CGRect(origin: .zero, size: size)) {
             VStack(alignment: .leading, spacing: Space.xxs) {
                 Text(content.title).font(TypeStyle.medium).lineLimit(size.height >= 96 ? 2 : 1).truncationMode(.tail)
                 Text(content.figure)
                     .font(big ? Fonts.display(size: Self.bigFigure).monospacedDigit() : TypeStyle.emphasis.monospacedDigit())
-                    .lineLimit(1)
+                    .lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 0)
-                HStack {
-                    Spacer(minLength: 0)
-                    Image(systemName: content.glyph)
-                        .font(.system(size: big ? 28 : 15, weight: .medium)) // off-scale: the block's glyph
+                if size.height >= 96 && size.width >= 120 {
+                    HStack {
+                        Spacer(minLength: 0)
+                        Image(systemName: content.glyph)
+                            .font(.system(size: big ? 28 : 15, weight: .medium)) // off-scale: the block's glyph
+                    }
                 }
             }
             .foregroundStyle(ink)
-            .padding(Space.s)
+            .padding(size.height >= 72 ? Space.s : Space.xs)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        } else if size.width >= 56 && size.height >= 40 {
-            VStack(alignment: .leading, spacing: 0) {
-                Image(systemName: content.glyph).font(.system(size: TypeStyle.bodySize, weight: .medium))
-                Spacer(minLength: 0)
-                Text(content.figure).font(TypeStyle.emphasis.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.8)
-            }
-            .foregroundStyle(ink)
-            .padding(Space.xs)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        } else if size.width >= 28 && size.height >= 28 {
-            // Too narrow for a figure: the glyph alone says what it is; its figure is on hover and in Review.
-            Image(systemName: content.glyph).font(.system(size: TypeStyle.bodySize, weight: .medium))
-                .foregroundStyle(ink)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
+}
+
+// MARK: the chips
+
+/// A rule too small to be a named block: its name and figure in a chip under the pile. Pressing it opens the
+/// rule's review, as pressing a block does. The chip is a pill: one of the corner rule's two exceptions.
+struct PileChip: View {
+    var item: PileItem
+    var dimmed = false
+    /// "N more": opens Review.
+    var more: Int? = nil
+    var press: ((String) -> Void)?
+    @State private var hover = false
+
+    nonisolated static let swatch: CGFloat = 8 // off-scale: the chip's dot
+    nonisolated static let pad: CGFloat = 10   // off-scale: the chip's side padding
+
+    nonisolated static func textWidth(_ s: String, weight: NSFont.Weight) -> CGFloat {
+        ceil((s as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: TypeStyle.bodySize, weight: weight)]).width)
+    }
+
+    nonisolated static func width(_ i: PileItem) -> CGFloat {
+        2 * pad + swatch + 6 + textWidth(i.title, weight: .medium) + 6 + textWidth(Format.bytes(i.bytes), weight: .regular)
+    }
+
+    nonisolated static func moreWidth(_ n: Int) -> CGFloat { 2 * pad + textWidth("\(n) more", weight: .medium) }
+
+    var body: some View {
+        let chip = HStack(spacing: 6) {
+            if let more {
+                Text("\(more) more").font(TypeStyle.medium).foregroundStyle(Palette.text)
+            } else {
+                Circle().fill((item.ticked ? PileTone.ticked : PileTone.notTicked).tone)
+                    .frame(width: Self.swatch, height: Self.swatch)
+                Text(item.title).font(TypeStyle.medium).foregroundStyle(Palette.text).lineLimit(1)
+                Text(Format.bytes(item.bytes)).font(TypeStyle.amount).foregroundStyle(Palette.secondaryText).lineLimit(1)
+            }
+        }
+        .padding(.horizontal, Self.pad)
+        .frame(height: Size.control)
+        .background(hover ? Palette.hoverPlate : Palette.box, in: Capsule()) // a pill: the corner rule's exception
+        .fixedSize()
+        .opacity(dimmed ? PileBlockView.dimmed : 1)
+        if let press, !dimmed {
+            Button { press(more == nil ? item.id : PileChip.moreID) } label: { chip.contentShape(Capsule()) }
+                .buttonStyle(PressStyle())
+                .focusEffectDisabled()
+                .onHover { hover = $0 }
+                .help(more == nil ? "\(item.title), \(Format.bytes(item.bytes)). Press to review." : "Review every rule.")
+                .accessibilityLabel(more == nil ? "\(item.title), \(Format.bytes(item.bytes))" : "\(more ?? 0) more rules")
+        } else {
+            chip
+        }
+    }
+
+    static let moreID = "more"
 }
 
 // MARK: the scene
@@ -309,10 +388,9 @@ enum JunkScenePhase: Equatable {
         }
     }
 
-    var meter: Bool { self == .held || self == .freeing || self == .freed }
 }
 
-/// The meter's figures for a scene: the volume's size and its free space before and after.
+/// The disk's figures for a scene: the volume's size and its free space before and after.
 struct MeterFigures: Equatable {
     var capacity: Int64
     var before: Int64
@@ -323,25 +401,32 @@ struct JunkScene: View {
     var model: JunkModel
     var phase: JunkScenePhase
     var meter: MeterFigures?
-    /// How far the meter has rolled, 0 to 1.
+    /// The Map's categories, for the disk's used part.
+    var bands: [DiskBand] = []
+    /// How far the figures have rolled, 0 to 1.
     var progress: Double
     @Environment(\.junkStill) private var junkStill
 
     var body: some View {
         GeometryReader { geo in
             let size = geo.size
-            let layout = Self.layout(model: model, phase: phase, meter: meter, size: size)
+            let layout = Self.layout(model: model, phase: phase, meter: meter, bands: bands, size: size)
             ZStack(alignment: .topLeading) {
+                if let d = layout.disk {
+                    DiskPicture(capacity: d.capacity, before: d.before, given: d.given, bands: bands,
+                                progress: phase == .freed ? progress : 0, after: phase == .freed ? d.after : nil,
+                                drawHeld: phase == .freed)
+                        .frame(width: size.width, height: size.height)
+                        .transition(.opacity)
+                }
                 ScenePlayer(target: layout.blocks, stillContent: { id in Self.stillContent(model, id) },
                             still: junkStill.map { stillFrom($0, size: size) }) { b, s, a in
                     PileBlockView(content: b.content, size: s, labelAlpha: a) { opens in open(opens) }
                 }
-                if let m = meter, let r = layout.meterRect {
-                    DiskMeter(capacity: m.capacity, before: m.before, after: m.after, progress: phase == .freed ? progress : 0,
-                              showFigures: true,
-                              forceLens: phase == .freed && DiskMeter.magnifies(capacity: m.capacity, before: m.before, after: m.after, width: r.width))
-                        .frame(width: r.width, height: r.height, alignment: .top)
-                        .offset(x: r.minX, y: r.minY)
+                if let strip = layout.pile?.strip, let pile = layout.pile {
+                    chips(pile, dimmed: phase == .folding || phase == .held)
+                        .frame(width: strip.width, height: strip.height, alignment: .leading)
+                        .offset(x: strip.minX, y: strip.minY)
                         .transition(.opacity)
                 }
                 if phase == .reading {
@@ -352,102 +437,140 @@ struct JunkScene: View {
                     StageCalm(symbol: "arrow.clockwise", line: "The rules could not run. Nothing will be removed.").transition(.opacity)
                 }
             }
-            .animation(Motion.curve(Motion.glide), value: layout.meterRect)
             .animation(Motion.curve(Motion.fade), value: phase)
+        }
+    }
+
+    private func chips(_ a: PileArrangement, dimmed: Bool) -> some View {
+        let press: ((String) -> Void)? = model.step == .none ? { id in open(id) } : nil
+        return HStack(spacing: Space.xs) {
+            ForEach(a.chips) { c in PileChip(item: c, dimmed: dimmed, press: press) }
+            if a.more > 0, let first = a.chips.first ?? a.blocks.last?.item {
+                PileChip(item: first, dimmed: dimmed, more: a.more, press: press)
+            }
         }
     }
 
     /// A still moment: the blocks as they rested in the phase before, and the time since the change.
     private func stillFrom(_ j: JunkStill, size: CGSize) -> SceneStill {
         guard let from = j.from else { return SceneStill(from: [:], t: j.t) }
-        let before = Self.layout(model: model, phase: from, meter: meter, size: size).blocks
+        let before = Self.layout(model: model, phase: from, meter: meter, bands: bands, size: size).blocks
         return SceneStill(from: Dictionary(uniqueKeysWithValues: before.map { ($0.id, $0.rect) }), t: j.t,
                           leaving: Dictionary(uniqueKeysWithValues: before.compactMap { b in b.leaveTo.map { (b.id, $0) } }),
                           fading: Set(before.filter(\.fadeOnly).map(\.id)))
     }
 
     private func open(_ id: String) {
-        if id == PileItem.smallerID {
+        if id == PileChip.moreID {
             withAnimation(Motion.curve(Motion.glide)) { model.detail = true }
         } else {
             withAnimation(Motion.curve(Motion.glide)) { model.openRule = id }
         }
     }
 
+    /// The disk under the scene: its figures and what leaves the used part.
+    struct Disk: Equatable {
+        var capacity: Int64
+        var before: Int64
+        var after: Int64
+        var given: Int64
+    }
+
     struct Layout {
         var blocks: [SceneBlock<PileContent>]
-        var meterRect: CGRect?
+        var pile: PileArrangement?
+        var disk: Disk?
     }
 
     static let heldID = "held"
+    static let heldTitle = "Held for 7 days"
+    static let heldGlyph = "clock.arrow.circlepath"
+
+    /// What the held block stands for: what the clean moved, or while it runs, what it will move.
+    @MainActor static func heldBytes(_ model: JunkModel) -> Int64 {
+        if case .cleaned(let o) = model.step { return o.movedBytes }
+        if case .freeing = model.step { return model.freeingBytes }
+        if case .freed(let o) = model.step { return max(0, o.gained ?? o.expected) }
+        return model.total
+    }
 
     /// Where every block of the scene rests for a phase, in a picture of `size`.
-    @MainActor static func layout(model: JunkModel, phase: JunkScenePhase, meter: MeterFigures?, size: CGSize) -> Layout {
+    @MainActor static func layout(model: JunkModel, phase: JunkScenePhase, meter: MeterFigures?, bands: [DiskBand] = [],
+                                  size: CGSize) -> Layout {
         let rect = CGRect(origin: .zero, size: size)
         let items = PileItem.items(model)
-        func blocks(_ items: [PileItem], in r: CGRect, leaveTo: CGPoint? = nil) -> [SceneBlock<PileContent>] {
-            let rects = PileLayout.squarify(PileItem.drawnSizes(items), in: r, gap: Space.xs)
-            return zip(items, rects).enumerated().map { k, e in
-                let (i, rr) = e
-                return SceneBlock(id: i.id, rect: rr,
-                                  content: PileContent(title: i.title, glyph: i.glyph, figure: Format.bytes(i.bytes),
-                                                       tone: i.ticked ? .ticked : .notTicked,
-                                                       opens: model.step == .none ? (i.id == PileItem.smallerID ? i.id : i.rules.first) : nil),
-                                  rank: k, leaveTo: leaveTo)
+        let open = model.step == .none
+        func blocks(_ a: PileArrangement, dimmed: Bool = false) -> [SceneBlock<PileContent>] {
+            a.blocks.enumerated().map { k, e in
+                let (i, r) = e
+                let tone: PileTone = i.id == heldID ? .held : i.ticked ? .ticked : .notTicked
+                return SceneBlock(id: i.id, rect: r,
+                                  content: PileContent(title: i.title, glyph: i.glyph, figure: Format.bytes(i.bytes), tone: tone,
+                                                       opens: open && i.id != heldID ? i.rules.first : nil,
+                                                       dimmed: dimmed && i.id != heldID),
+                                  rank: k)
             }
         }
-        let freedMagnified = meter.map { phase == .freed
-            && DiskMeter.magnifies(capacity: $0.capacity, before: $0.before, after: $0.after, width: size.width) } ?? false
-        let meterH = meter == nil ? 0 : DiskMeter.height(magnified: freedMagnified)
-        let pileRect = CGRect(x: 0, y: 0, width: size.width, height: max(0, size.height - (meter == nil ? 0 : meterH + Space.l)))
-        let heldRect = pileRect.insetBy(dx: (pileRect.width * 0.2).rounded(), dy: (pileRect.height * 0.16).rounded())
-        let heldCentre = CGPoint(x: heldRect.midX, y: heldRect.midY)
+        /// The moved step's arrangement: one held block in the pile's place, with what was not moved beside it.
+        func heldArrangement(_ heldBytes: Int64, rest: [PileItem]) -> PileArrangement {
+            let held = PileItem(id: heldID, title: heldTitle, glyph: heldGlyph, bytes: max(1, heldBytes), ticked: false, rules: [])
+            return PileArrangement.make([held] + rest, in: rect)
+        }
         /// The pile: what is ticked heads for the held block when a clean moves it; the rest is set aside in place.
-        func pile(_ items: [PileItem], in r: CGRect) -> [SceneBlock<PileContent>] {
-            blocks(items, in: r).map { b in
+        func pile(_ shown: [PileItem]) -> Layout {
+            let a = PileArrangement.make(shown, in: rect)
+            let held = heldArrangement(model.total, rest: items.filter { !$0.ticked })
+            let target = held.blocks.first { $0.item.id == heldID }?.rect ?? rect
+            let into = CGPoint(x: target.midX, y: target.midY)
+            return Layout(blocks: blocks(a).map { b in
                 var b = b
-                if b.content.tone == .ticked { b.leaveTo = heldCentre } else { b.fadeOnly = true }
+                if b.content.tone == .ticked { b.leaveTo = into } else { b.fadeOnly = true }
                 return b
-            }
+            }, pile: a)
         }
         switch phase {
         case .reading, .empty, .failed:
-            return Layout(blocks: [], meterRect: nil)
+            return Layout(blocks: [])
         case .pile, .detail:
-            return Layout(blocks: pile(items, in: rect))
+            return pile(items)
         case .review:
             // Only what goes stays; what is not ticked is set aside in place.
-            return Layout(blocks: pile(items.filter(\.ticked), in: rect))
+            return pile(items.filter(\.ticked))
         case .rule(let id):
             let mine = items.filter { $0.rules.contains(id) }
-            return Layout(blocks: pile(mine.isEmpty ? items : mine, in: rect))
-        case .folding, .held, .freeing, .freed:
-            let meterRect: CGRect? = meter == nil ? nil
-                : phase == .freed ? CGRect(x: 0, y: max(0, (size.height - meterH) / 2).rounded(), width: size.width, height: meterH)
-                : CGRect(x: 0, y: size.height - meterH, width: size.width, height: meterH)
-            guard phase == .folding || phase == .held else { return Layout(blocks: [], meterRect: meterRect) }
-            // Where the held block goes when the space is freed: the end of the used part, on the meter.
-            let toMeter: CGPoint = {
-                guard let m = meter, let r = meterRect else { return CGPoint(x: size.width / 2, y: size.height) }
-                return DiskMeter.boundary(capacity: m.capacity, free: m.before, in: r, magnified: false)
-            }()
-            let movedBytes: Int64 = {
-                if case .cleaned(let o) = model.step { return o.movedBytes }
-                return model.total
-            }()
-            let held = SceneBlock(id: heldID, rect: heldRect,
-                                  content: PileContent(title: "Held for 7 days", glyph: "clock.arrow.circlepath",
-                                                       figure: Format.bytes(movedBytes), tone: .held, opens: nil),
-                                  rank: 0, leaveTo: toMeter)
-            return Layout(blocks: [held], meterRect: meterRect)
+            return pile(mine.isEmpty ? items : mine)
+        case .folding, .held:
+            // While the clean runs the report still lists what moves; once it moved, the report lists only the rest.
+            let rest = phase == .folding ? items.filter { !$0.ticked } : items
+            let a = heldArrangement(heldBytes(model), rest: rest)
+            return Layout(blocks: blocks(a, dimmed: true).map { b in
+                var b = b
+                // What was set aside only fades when the disk takes the stage.
+                if b.id != heldID { b.fadeOnly = true }
+                return b
+            }, pile: a)
+        case .freeing, .freed:
+            guard let m = meter else {
+                // Without the volume's figures there is no disk to draw: the held block stays until the result.
+                if phase == .freed { return Layout(blocks: []) }
+                return Layout(blocks: blocks(heldArrangement(heldBytes(model), rest: []), dimmed: true))
+            }
+            let given = phase == .freed ? max(0, m.after - m.before) : heldBytes(model)
+            let disk = Disk(capacity: m.capacity, before: m.before, after: m.after, given: given)
+            guard phase == .freeing else { return Layout(blocks: [], disk: disk) }
+            // The held block shrinks into its place on the disk: the held part of the used space.
+            let g = DiskPicture.geometry(size: size, capacity: m.capacity, before: m.before, given: given, bands: bands, progress: 0)
+            let held = SceneBlock(id: heldID, rect: g.held.insetBy(dx: 0, dy: 0),
+                                  content: PileContent(title: heldTitle, glyph: heldGlyph, figure: Format.bytes(given), tone: .held, opens: nil),
+                                  rank: 0, fadeOnly: true)
+            return Layout(blocks: [held], disk: disk)
         }
     }
 
     /// What a block that only a still's `from` knows draws as it leaves.
     @MainActor static func stillContent(_ model: JunkModel, _ id: String) -> PileContent? {
         if id == heldID {
-            let b: Int64 = { if case .cleaned(let o) = model.step { return o.movedBytes }; return model.total }()
-            return PileContent(title: "Held for 7 days", glyph: "clock.arrow.circlepath", figure: Format.bytes(b), tone: .held, opens: nil)
+            return PileContent(title: heldTitle, glyph: heldGlyph, figure: Format.bytes(heldBytes(model)), tone: .held, opens: nil)
         }
         guard let i = PileItem.items(model).first(where: { $0.id == id }) else { return nil }
         return PileContent(title: i.title, glyph: i.glyph, figure: Format.bytes(i.bytes), tone: i.ticked ? .ticked : .notTicked, opens: nil)
@@ -469,6 +592,12 @@ extension EnvironmentValues {
 @MainActor public enum StageFilm {
     /// Where Junk's scene comes from in a frame.
     public enum JunkFrom: Sendable { case nothing, pile, review, folding, held, freeing }
+
+    /// Puts Junk in the freeing step for a frame, as `freeNow` does while the engine works.
+    public static func freeing(_ m: JunkModel, bytes: Int64) {
+        m.freeingBytes = bytes
+        m.step = .freeing
+    }
 
     public static func window(_ app: AppModel, junkFrom: JunkFrom? = nil, t: Double = 1, progress: Double? = nil,
                               tabFrom: Tab? = nil, dark: Bool) -> AnyView {

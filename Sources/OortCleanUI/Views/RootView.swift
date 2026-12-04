@@ -151,9 +151,9 @@ public struct RootView: View {
         case .overview: OverviewView(app: model)
         case .junk:
             JunkView(model: model.junk, capacity: model.overview.overview?.volume.totalCapacity,
-                     free: model.map.free ?? model.overview.overview?.volume.available)
-        case .files: FilesView(model: model.files, capacity: model.overview.overview?.volume.totalCapacity)
-        case .apps: AppsView(model: model.apps, capacity: model.overview.overview?.volume.totalCapacity)
+                     free: model.map.free ?? model.overview.overview?.volume.available, bands: DiskBand.from(model.map.tree))
+        case .files: FilesView(model: model.files, capacity: model.overview.overview?.volume.totalCapacity, bands: DiskBand.from(model.map.tree))
+        case .apps: AppsView(model: model.apps, capacity: model.overview.overview?.volume.totalCapacity, bands: DiskBand.from(model.map.tree))
         }
     }
 }

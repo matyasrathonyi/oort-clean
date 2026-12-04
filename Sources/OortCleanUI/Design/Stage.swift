@@ -57,7 +57,8 @@ struct Stage<Picture: View, Quiet: View, Filled: View>: View {
             .frame(height: Size.control)
             .padding(.top, Space.l)
         }
-        .frame(maxWidth: Size.column, maxHeight: .infinity, alignment: .topLeading)
+        // No cap on the width: the picture scales with the window, so a wide window has no dead band.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(.horizontal, Space.xxl)
         .padding(.top, Space.l)
         .padding(.bottom, Space.l)

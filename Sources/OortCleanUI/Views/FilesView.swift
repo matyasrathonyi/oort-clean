@@ -24,6 +24,8 @@ struct FilesView: View {
     @State private var showList = false
     /// The volume's size, for the meter once space was freed.
     var capacity: Int64? = nil
+    /// The Map's categories, for the disk's used part.
+    var bands: [DiskBand] = []
     private var capacityForMeter: Int64? { capacity }
 
     // The Files stage (docs/DESIGN.md sections 7 and 8): the headline figure, the folder chips, the legend of kinds
@@ -57,7 +59,8 @@ struct FilesView: View {
                             CleanReviewList(parts: parts)
                         } else {
                             if let m = parts.meter(capacity: capacity) {
-                                DiskMeter(capacity: m.capacity, before: m.before, after: m.after, progress: parts.rolled)
+                                DiskPicture(capacity: m.capacity, before: m.before, given: max(0, m.after - m.before), bands: bands, progress: parts.rolled, after: m.after)
+                                .frame(height: DiskPicture.compactHeight)
                             }
                             // Without the volume's figures there is no meter; the list of what went is the picture then.
                 if (showList || (parts.isFreed && parts.meter(capacity: capacityForMeter) == nil)) && !parts.rows.isEmpty { CleanList(rows: parts.rows) }
