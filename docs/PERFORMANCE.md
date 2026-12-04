@@ -231,11 +231,28 @@ target "under 25 MB for a million files in the command-line tool" holds on both 
   throttles. Left for a decision.
 - A guest run: the earlier comparison with dua was in a Tart guest with 4 cores. Not repeated, so the guest figures
   for this change are not measured. With 4 cores the guest gets 4 threads, as before.
-- Which folder a hard-linked file is shown in. Totals are exact, but the folder is the one with the lowest id that
-  holds a link, and ids follow the order the threads find folders, so it can change from run to run. On the
-  package tree 2 of the first 5 runs of the new binary (with timing probes built in) put the package store's 800 MB
-  under the store instead of the project; 16 later runs and 12 runs of the old binary did not. The rule is the same
-  as before this change. Not fixed here.
+- Which folder a hard-linked file is shown in. Fixed later, see "Which folder shows a hard-linked file" below.
+
+## Which folder shows a hard-linked file
+
+Fixed 2026-12-04. Totals were exact, but a hard-linked file, a set of clones and the shared part of large copies
+were shown in the folder with the lowest id that held them, and ids follow the order the threads found folders. On
+a test tree (a package store of 80,000 files, each with names in three projects' `node_modules`) the old binary put
+the store's 352 MB under `store` at 1, 2 and 4 threads, under `proj2` at 6 and under `proj0` at 8 and 12.
+
+Now the folder is the one whose path sorts first: compared part by part, each part as bytes, a folder before what
+it holds (`ScanState.pathPrecedes`). It is decided after the walk, only between the folders of one group, by
+walking up their parent chains, so the walk and its memory do not change. The same tree gives `proj0` at 1, 2, 4,
+6, 8 and 12 threads. `ScanAttributionTests` scans one tree 20 times at 1 to 16 threads and expects equal own and
+total bytes for every folder; it failed on the old rule.
+
+Cost, `Benchmarks/speed/h2h.py`, interleaved, MacBook Pro M5 Pro, release builds, warm, `oortclean scan PATH --top
+3`. Median (range):
+
+| Tree | Rounds | Before (585548a) | After | Load |
+|---|---|---|---|---|
+| The test tree above: 320,000 hard-link entries to 80,000 inodes | 9 | 0.220 s (0.210 to 0.290), 1.07 s kernel, 23.0 MB | 0.220 s (0.210 to 0.250), 1.06 s, 23.0 MB | 6.0 to 6.4 |
+| `/Applications` | 7 | 0.560 s (0.550 to 0.890), 3.13 s, 11.4 MB | 0.560 s (0.560 to 0.900), 3.15 s, 11.2 MB | 6.4 |
 
 ## Design
 

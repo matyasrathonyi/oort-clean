@@ -214,7 +214,7 @@ public struct ScanState: Sendable {
             while e < order.count {
                 let x = shared[Int(order[e])]
                 if x.kind != first.kind || x.key != first.key { break }
-                s.dir = min(s.dir, x.dir); s.privateBytes = min(s.privateBytes, x.privateBytes); s.entries += 1
+                if x.dir != s.dir { s.dir = firstByPath(s.dir, x.dir) }; s.privateBytes = min(s.privateBytes, x.privateBytes); s.entries += 1
                 if x.kind == .clone {
                     t.allocatedClonesSeparately += x.allocated; t.logical += x.logical
                     if privateSizes { t.privateBytes! += x.privateBytes }
@@ -242,7 +242,7 @@ public struct ScanState: Sendable {
             large[e.key] = combine(large[e.key], Shared(allocated: e.allocated, logical: e.logical, privateBytes: e.privateBytes, dir: e.dir, entries: 1))
         }
         t.cloneGroups += large.count
-        let sharedRecords = Self.countShared(large)
+        let sharedRecords = Self.countShared(large, precedes: pathPrecedes)
         for r in sharedRecords { perDir[Int(r.dir)] += r.allocated }
         let counted = sharedRecords.reduce(Int64(0)) { $0 + $1.allocated }
         t.allocated += counted
@@ -253,7 +253,7 @@ public struct ScanState: Sendable {
 
     private func combine(_ a: Shared?, _ b: Shared) -> Shared {
         guard var a = a else { return b }
-        a.dir = min(a.dir, b.dir)
+        a.dir = firstByPath(a.dir, b.dir)
         a.entries += b.entries
         a.privateBytes = min(a.privateBytes, b.privateBytes)
         return a
@@ -265,12 +265,14 @@ public struct ScanState: Sendable {
     /// of the others are not named: the figure is a lower bound and never more than the disk holds, and what is not
     /// named stays in the remainder.
     /// Returns bytes per folder: each stream's private part in its own folder, the shared part in the folder of
-    /// the file with the largest shared part.
-    static func countShared(_ large: [UInt64: Shared]) -> [(dir: Int32, allocated: Int64)] {
+    /// the file with the largest shared part, the first by path on a tie.
+    /// `precedes` orders folders; the scan passes `pathPrecedes`, so the folder chosen does not depend on the order
+    /// the threads found folders in.
+    static func countShared(_ large: [UInt64: Shared], precedes: (Int32, Int32) -> Bool = { $0 < $1 }) -> [(dir: Int32, allocated: Int64)] {
         var out: [(dir: Int32, allocated: Int64)] = []
         var maxShared: Int64 = 0
         var sharedDir: Int32 = 0
-        for m in large.values.sorted(by: { $0.dir != $1.dir ? $0.dir < $1.dir : $0.allocated < $1.allocated }) {
+        for m in large.values.sorted(by: { $0.dir != $1.dir ? precedes($0.dir, $1.dir) : ($0.allocated != $1.allocated ? $0.allocated < $1.allocated : $0.privateBytes < $1.privateBytes) }) {
             let priv = min(max(0, m.privateBytes), m.allocated)
             out.append((m.dir, priv))
             let sh = m.allocated - priv
@@ -307,5 +309,6 @@ public struct ScanState: Sendable {
     }
 }
 
-/// A hard-linked inode or a set of pure clones: its size, and the lowest folder id that holds it.
+/// A hard-linked inode or a set of pure clones: its size, and the folder that shows it: of the folders that hold
+/// it, the one whose path sorts first (`pathPrecedes`).
 struct Shared { var allocated: Int64; var logical: Int64; var privateBytes: Int64; var dir: Int32; var entries: Int }
