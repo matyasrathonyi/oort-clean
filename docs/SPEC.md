@@ -32,6 +32,9 @@ menu bar monitor, language-file removal, thinning of app binaries.
   it (decided by the owner 2026-12-04; `docs/DESIGN.md` section 5).
 - At launch the Map and the Overview saved by the last scan are shown at once and marked as from that scan. They are
   never a basis for a removal: Junk's list comes only from its own fresh read.
+- It opens simple (`docs/DESIGN.md` section 7): the Map, the free space, one sentence and the Clean button. The bar,
+  the bands, the remainder and the Full Disk Access offer are behind "Details", one step away. Decided by the owner
+  2026-12-04.
 - One bar for the whole volume.
 - System Data is not a set of folders; macOS computes it privately as what is left over. The app never claims to
   match the figure in Storage settings and says why.
@@ -48,6 +51,12 @@ menu bar monitor, language-file removal, thinning of app binaries.
   chosen folders, "Review" and the offer. The list of the largest and old files is in Details.
 - A person selects files on the Map or in the list. "Remove" shows the exact list, then moves the files through the
   same engine, holding folder and 7-day question as Junk (rule 8), under the rule `own-files`.
+
+### Junk
+
+- It opens simple (`docs/DESIGN.md` section 7): what can go, a few tiles with size bars, and the Clean button. Every
+  item with its tick and its reason is behind "Review", one step away. The Clean button always shows the exact list
+  first (rule 7). Decided by the owner 2026-12-04.
 
 ### Junk, first groups
 

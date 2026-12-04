@@ -123,7 +123,7 @@ public final class FilesModel: CleanFlow {
     public private(set) var streamed: [(path: String, record: FileRecord)]?
     public var show: Show = .largest { didSet { rebuildRows() } }
     /// The detail level the person chose: the list, the folders and Full Disk Access. Remembered between launches.
-    public var detail: Bool = false { didSet { services.flags.save(Self.detailKey, detail) } }
+    public var detail: Bool = false { didSet { if detail != oldValue { services.flags.save(Self.detailKey, detail) } } }
     static let detailKey = "OortCleanFilesDetail"
     /// What the files not used for `oldAfter` take: the page's headline figure.
     public private(set) var oldBytes: Int64 = 0

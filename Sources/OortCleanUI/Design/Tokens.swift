@@ -147,4 +147,8 @@ public enum Motion {
     public static func curve(_ duration: Double) -> Animation {
         .timingCurve(0.16, 1, 0.3, 1, duration: duration)
     }
+    /// A page's detail opening or closing (docs/DESIGN.md section 7): a glide, or with Reduce Motion a fade.
+    public static func reveal(reduceMotion: Bool) -> Animation {
+        reduceMotion ? .easeOut(duration: fade) : curve(glide)
+    }
 }

@@ -117,8 +117,24 @@ public final class JunkModel {
 
     let services: Services
     public var home: String { services.home }
+    /// The detail level the person chose: every item with its tick and its reason. Remembered between launches
+    /// (docs/DESIGN.md section 7).
+    public var detail: Bool = false { didSet { if detail != oldValue { services.flags.save(Self.detailKey, detail) } } }
+    static let detailKey = "OortCleanJunkDetail"
 
-    public init(services: Services) { self.services = services }
+    public init(services: Services) { self.services = services; detail = services.flags.load(Self.detailKey) }
+
+    /// The simple page's tiles: the groups of rules by what they free, largest first, at most `limit`; the rest
+    /// are one tile "Other". The tiles' figures add up to `total`, the figure on the Clean button.
+    public func tiles(limit: Int = 3) -> [(name: String, chosen: Int64, found: Int64)] {
+        var t = sections.map { s in
+            (name: s.name, chosen: s.groups.reduce(Int64(0)) { $0 + tickedBytes($1) }, found: s.groups.reduce(Int64(0)) { $0 + foundBytes($1) })
+        }.filter { $0.found > 0 }
+        t.sort { ($0.chosen, $0.found) > ($1.chosen, $1.found) }
+        guard t.count > limit else { return t }
+        let rest = t[(limit - 1)...]
+        return Array(t.prefix(limit - 1)) + [(name: "Other", chosen: rest.reduce(0) { $0 + $1.chosen }, found: rest.reduce(0) { $0 + $1.found })]
+    }
 
     // MARK: reading
 

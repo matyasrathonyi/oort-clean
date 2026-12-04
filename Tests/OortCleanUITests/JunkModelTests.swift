@@ -101,6 +101,31 @@ func services(_ t: TempHome, live: FakeLive = FakeLive(), now: Date = Date()) th
         #expect(t.exists("Library/Caches/com.example.browser"))   // nothing moved before confirming
     }
 
+    /// Simple first (docs/DESIGN.md section 7): the tiles add up to the one figure, with any number of groups, and
+    /// the detail level a person opened is remembered for the next launch, on both pages.
+    @Test func tilesAddUpToTheTotalAndTheDetailLevelIsRemembered() async throws {
+        let t = seeded()
+        let s = try services(t)
+        let m = JunkModel(services: s)
+        await m.scan()
+        #expect(m.total > 0)
+        for limit in [1, 2, 3, 8] {
+            let tiles = m.tiles(limit: limit)
+            #expect(tiles.count <= limit)
+            #expect(tiles.reduce(0) { $0 + $1.chosen } == m.total)
+            #expect(tiles.reduce(0) { $0 + $1.found } == m.found)
+        }
+        #expect(!m.detail)
+        m.detail = true
+        #expect(JunkModel(services: s).detail)
+        let o = OverviewModel(services: s)
+        #expect(!o.detail)
+        o.detail = true
+        #expect(OverviewModel(services: s).detail)
+        o.detail = false
+        #expect(!OverviewModel(services: s).detail)
+    }
+
     @Test func itemsThatCannotBeTickedSayWhy() async throws {
         let t = seeded()
         let openPath = t.home + "/Library/Caches/com.example.music"
