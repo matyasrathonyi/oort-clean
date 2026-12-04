@@ -55,6 +55,8 @@ public struct PlacedBlock: Sendable {
     /// True when the block's children are drawn inside it, under its label.
     public var nested: Bool
     /// True when the block's children are drawn inside it, with or without room for its label.
+    /// The node's tint within its kind's colour (`MapNode.tint`).
+    public var tint: UInt8 = 0
     public var drawsChildren: Bool = false
     /// Bytes that can go inside this block but are too small or too deep to draw as orange blocks here. When above
     /// zero the block carries the orange mark, so what can go stays visible at any scale. Not to scale; the hover
@@ -116,6 +118,7 @@ public enum MapLayoutEngine {
                                        place: k.place, bytes: k.bytes, hasChildren: !k.children.isEmpty, nested: canNest && head > 0,
                                        drawsChildren: canNest))
                 let at = out.count - 1
+                out[at].tint = k.tint
                 var hidden = k.kind == .canGo ? 0 : inside
                 if canNest {
                     let inner = CGRect(x: br.minX + m.pad, y: br.minY + m.pad + head,

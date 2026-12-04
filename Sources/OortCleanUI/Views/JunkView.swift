@@ -4,114 +4,152 @@
 import OortCleanCore
 import SwiftUI
 
-// Simple first, control on request (docs/DESIGN.md section 7): the page opens with what can go, one sentence, a few
-// tiles with size bars and the Clean button. "Review" reveals every item with its tick and its reason, the tools'
-// own cleanups, Recently removed and "Scan again", in the same pane.
+// Junk's stage (docs/DESIGN.md sections 7 and 8): what can go as one figure, one sentence, the pile as the picture,
+// "Review" at the lower left and the Clean button at the lower right. Pressing a block of the pile opens that rule's
+// review in place; "Review" opens every item with its tick and its reason, the tools' own cleanups, Recently removed
+// and "Scan again", below the pile as a strip. A clean's steps are states of this same stage, around the same pile.
 struct JunkView: View {
     @Bindable var model: JunkModel
+    /// The volume's size and free space, for the meter of a clean's scene. Nil: no meter.
+    var capacity: Int64? = nil
+    var free: Int64? = nil
+    /// The Map's categories, for the disk's used part.
+    var bands: [DiskBand] = []
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.stillProgress) private var still
+    @Environment(\.live) private var live
     @State private var showAll: Set<String> = []
     @State private var openHeld: Set<String> = []
+    @State private var progress = 1.0
+    @State private var showList = false
     static let tileBar: CGFloat = 200 // off-scale: a tile's bar at the largest group's size
 
     var body: some View {
-        let pane = CleanPaneState(model.step)
-        Page(title: "Junk") {
-            if !pane.isActive {
-                if model.detail {
-                    QuietButton(title: "Scan again", enabled: model.phase != .scanning) { Task { await model.scan() } }
-                }
-                QuietButton(title: model.detail ? "Hide" : "Review") {
-                    withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.detail.toggle() }
-                }
+        let phase = JunkScenePhase(model)
+        let parts = CleanParts(flow: model, step: model.step, progress: still ?? progress)
+        let active = model.step != .none
+        Stage(title: active ? parts.title : title(phase), figure: active ? parts.figure : figure(phase),
+              sentence: active ? parts.sentence : sentence(phase), note: active ? parts.note : nil,
+              noteTone: parts.problem ? Palette.problem : Palette.secondaryText, settle: parts.settle) {
+            VStack(alignment: .leading, spacing: Space.m) {
+                JunkScene(model: model, phase: phase, meter: meter(parts), bands: bands, progress: parts.rolled)
+                    .frame(height: phase.stripHeight)
+                    .frame(maxHeight: phase.stripHeight == nil ? .infinity : nil)
+                below(phase, parts)
             }
-        } content: {
-            // A clean's review and result are states of this page, in place of the list.
-            switch pane {
-            case .review(let plan): CleanReview(model: model, plan: plan)
-            case .result(let step): CleanResult(model: model, step: step, capacity: nil)
-            case .none: list
-            }
+        } quiet: {
+            if active { CleanQuiet(parts: parts, showList: $showList) } else { quiet(phase) }
+        } filled: {
+            if active { CleanFilled(parts: parts) } else { cleanButton }
         }
+        .cleanRoll(model.step, progress: $progress)
+        .onChange(of: model.step) { showList = false }
         // After a clean, the rows that went leave and the rest close up; the totals roll to the new figures.
         .animation(Motion.curve(Motion.glide), value: model.found)
         .animation(Motion.curve(Motion.glide), value: model.held.map(\.id))
+        .animation(Motion.reveal(reduceMotion: reduceMotion), value: phase)
     }
 
-    @ViewBuilder private var list: some View {
-            switch model.phase {
-            case .idle, .scanning:
-                Box {
-                    Text("Reading the rules' folders").font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
-                        .frame(minHeight: Size.textRow)
-                }
-            case .failed(let why):
-                Box {
-                    Text("The rules could not run. Nothing will be removed. \(why)").font(TypeStyle.body)
-                        .frame(minHeight: Size.textRow)
-                }
-            case .ready:
-                summary
-                if model.detail {
+    /// The meter's figures: what the engine read before and after once space was freed; before that, the free space now.
+    private func meter(_ parts: CleanParts) -> MeterFigures? {
+        if let m = parts.meter(capacity: capacity) { return m }
+        guard let c = capacity, let f = free, c > 0 else { return nil }
+        return MeterFigures(capacity: c, before: f, after: f)
+    }
+
+    private func title(_ phase: JunkScenePhase) -> String {
+        if case .rule(let id) = phase, let g = group(id) { return g.title }
+        return "Junk"
+    }
+
+    private func figure(_ phase: JunkScenePhase) -> StageFigure? {
+        switch phase {
+        case .reading: return StageFigure(text: " ", value: 0)
+        case .failed: return nil
+        case .rule(let id):
+            guard let g = group(id) else { return nil }
+            let chosen = model.tickedBytes(g)
+            return StageFigure(text: Format.bytes(chosen), value: Double(chosen), qualifier: "chosen of \(Format.bytes(model.foundBytes(g)))")
+        case .detail:
+            return StageFigure(text: Format.bytes(model.total), value: Double(model.total), qualifier: "chosen of \(Format.bytes(model.found)) found")
+        default:
+            return StageFigure(text: Format.bytes(model.total), value: Double(model.total), qualifier: "can go")
+        }
+    }
+
+    private func sentence(_ phase: JunkScenePhase) -> String? {
+        switch phase {
+        case .reading: return "Reading the rules' folders."
+        case .failed:
+            if case .failed(let why) = model.phase { return why }
+            return nil
+        case .empty: return "Nothing the rules name was found."
+        case .rule(let id): return group(id)?.whyItRebuilds
+        case .detail: return summaryLine
+        default: return simpleLine
+        }
+    }
+
+    private func group(_ id: String) -> JunkGroup? { model.report?.groups.first { $0.ruleId == id } }
+
+    @ViewBuilder private func quiet(_ phase: JunkScenePhase) -> some View {
+        switch phase {
+        case .rule:
+            QuietButton(title: "Back") { withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.openRule = nil } }
+                .keyboardShortcut(.cancelAction)
+        case .detail:
+            QuietButton(title: "Hide") { withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.detail = false } }
+            QuietButton(title: "Scan again", enabled: model.phase != .scanning) { Task { await model.scan() } }
+        case .pile:
+            QuietButton(title: "Review") { withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.detail = true } }
+        case .empty, .failed:
+            QuietButton(title: "Scan again", enabled: model.phase != .scanning) { Task { await model.scan() } }
+            if !model.held.isEmpty {
+                QuietButton(title: "Recently removed") { withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.detail = true } }
+            }
+        default:
+            EmptyView()
+        }
+    }
+
+    private var cleanButton: some View {
+        FilledButton(title: model.total > 0 ? "Clean \(Format.bytes(model.total))" : "Clean", enabled: model.canClean) {
+            model.askToClean()
+        }
+    }
+
+    /// What is open below the pile: the exact list, one rule's items, every item, or what a clean moved.
+    @ViewBuilder private func below(_ phase: JunkScenePhase, _ parts: CleanParts) -> some View {
+        switch phase {
+        case .review:
+            CleanReviewList(parts: parts).transition(.opacity)
+        case .rule(let id):
+            if let g = group(id) {
+                scroll { Box { items(g, why: false) } }.transition(.opacity)
+            }
+        case .detail:
+            scroll {
+                VStack(alignment: .leading, spacing: Space.xl) {
                     ForEach(model.sections, id: \.name) { s in section(s.name, s.groups).transition(.leaving) }
-                } else {
-                    tiles.transition(.opacity)
+                    if !model.held.isEmpty || !model.freedAtLaunch.isEmpty { recentlyRemoved }
                 }
             }
-            if model.detail && (!model.held.isEmpty || !model.freedAtLaunch.isEmpty) { recentlyRemoved.transition(.opacity) }
+            .transition(.opacity)
+        case .empty where model.detail && !model.held.isEmpty:
+            scroll { recentlyRemoved }
+        default:
+            // Without the volume's figures there is no meter; the list of what went is the picture then.
+            if (showList || (phase == .freed && meter(parts) == nil)) && !parts.rows.isEmpty { CleanList(rows: parts.rows).transition(.opacity) }
+        }
     }
+
+    private func scroll<C: View>(@ViewBuilder _ c: () -> C) -> some View { StageScroll(content: c()) }
 
     /// The largest group's size, so each group's bar is to the same scale.
     private var largestGroup: Int64 { model.report?.groups.map(model.foundBytes).max() ?? 0 }
 
-    // MARK: summary
-
-    /// The one figure, the same in both levels: what the ticked items give back.
-    private var summary: some View {
-        Box {
-            HStack(alignment: .center, spacing: Space.m) {
-                VStack(alignment: .leading, spacing: Space.xxs) {
-                    HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
-                        Text(Format.bytes(model.total)).font(TypeStyle.figure)
-                            .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(model.total)))
-                            .animation(Motion.curve(Motion.roll), value: model.total)
-                        Text(model.detail ? "chosen of \(Format.bytes(model.found)) found" : "can go").font(TypeStyle.amount)
-                            .foregroundStyle(Palette.secondaryText)
-                    }
-                    Text(model.detail ? summaryLine : simpleLine).font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
-                }
-                Spacer(minLength: Space.m)
-                FilledButton(title: model.total > 0 ? "Clean \(Format.bytes(model.total))" : "Clean", enabled: model.canClean) {
-                    model.askToClean()
-                }
-            }
-        }
-    }
-
     private var simpleLine: String {
         model.found == 0 ? "Nothing the rules name was found." : "Only what rebuilds by itself is ticked."
-    }
-
-    /// A few tiles, one per group of rules, each with what goes and a size bar to the scale of the largest. Their
-    /// figures add up to the one above.
-    private var tiles: some View {
-        let t = model.tiles()
-        let largest = t.map(\.found).max() ?? 0
-        return HStack(alignment: .top, spacing: Space.s) {
-            ForEach(t, id: \.name) { tile in
-                VStack(alignment: .leading, spacing: Space.xxs) {
-                    Text(tile.name).font(TypeStyle.body).foregroundStyle(Palette.secondaryText).lineLimit(1)
-                    Text(Format.bytes(tile.chosen)).font(TypeStyle.emphasis).monospacedDigit()
-                        .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(tile.chosen)))
-                    GroupBar(found: tile.found, chosen: tile.chosen, largest: largest, length: Self.tileBar)
-                        .padding(.top, Space.xxs)
-                }
-                .padding(Space.s)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Palette.box, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
-                .accessibilityElement(children: .combine)
-            }
-        }
     }
 
     private var summaryLine: String {
@@ -196,13 +234,15 @@ struct JunkView: View {
         return count
     }
 
-    private func items(_ g: JunkGroup) -> some View {
+    private func items(_ g: JunkGroup, why: Bool = true) -> some View {
         let limit = 12
         let list = showAll.contains(g.ruleId) ? g.items : Array(g.items.prefix(limit))
         return VStack(alignment: .leading, spacing: 0) {
-            Text(g.whyItRebuilds).font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.bottom, Space.xs)
+            if why {
+                Text(g.whyItRebuilds).font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, Space.xs)
+            }
             ForEach(list, id: \.path) { i in
                 let reason = model.reason(i)
                 ItemRow(title: Format.name(i.path),

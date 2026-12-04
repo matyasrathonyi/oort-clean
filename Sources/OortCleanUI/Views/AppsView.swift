@@ -32,87 +32,119 @@ extension EnvironmentValues {
 
 struct AppsView: View {
     var model: AppsModel
+    /// The volume's size, for the meter once space was freed.
+    var capacity: Int64? = nil
+    /// The Map's categories, for the disk's used part.
+    var bands: [DiskBand] = []
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.live) private var live
+    @Environment(\.stillProgress) private var still
+    @State private var progress = 1.0
+    @State private var showList = false
 
     private var paneState: CleanPaneState { CleanPaneState(model.step) }
+    private var capacityForMeter: Int64? { capacity }
 
     var body: some View {
-        Page(title: "Apps") {
-            if model.openApp == nil && !model.leftoversOpen && !paneState.isActive && model.phase == .ready {
-                QuietButton(title: model.detail ? "Hide details" : "Details") {
-                    withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.detail.toggle() }
-                }
-            }
-        } content: {
-            switch paneState {
-            case .review(let plan):
-                foldingTile
-                CleanReview(model: model, plan: plan)
-            case .result(let step):
-                foldingTile
-                CleanResult(model: model, step: step, capacity: nil)
-            case .none:
-                if let a = model.openApp {
-                    AppPage(model: model, app: a)
-                } else if model.leftoversOpen {
+        Group {
+            if !paneState.isActive, let a = model.openApp {
+                Page(title: "Apps") { EmptyView() } content: { AppPage(model: model, app: a) }
+            } else if !paneState.isActive && model.leftoversOpen {
+                Page(title: "Apps") { EmptyView() } content: {
                     LeftoversPane(model: model) { withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.leftoversOpen = false } }
-                } else {
-                    grid
                 }
+            } else {
+                stage
             }
         }
         .task { await model.appear() }
+        .cleanRoll(model.step, progress: $progress)
+        .onChange(of: model.step) { showList = false }
         .animation(Motion.reveal(reduceMotion: reduceMotion), value: model.open)
         .animation(Motion.reveal(reduceMotion: reduceMotion), value: paneState.isActive)
         .onChange(of: model.step) { _, s in if s == .none && model.leftovers.isEmpty { model.leftoversOpen = false } }
     }
 
-    // MARK: the grid
-
-    @ViewBuilder private var grid: some View {
-        header
-        if model.detail { controls }
-        switch model.phase {
-        case .idle:
-            Text("Reading the apps in Applications.").font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
-        case .scanning where model.report == nil:
-            Text("Reading the apps in Applications.").font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
-        case .failed(let why):
-            Text("The apps could not be read. \(why)").font(TypeStyle.body).foregroundStyle(Palette.problem)
-        default:
-            let largest = model.apps.first?.trueSize ?? 1
-            AppsGridLayout(spacing: Space.xs) {
-                ForEach(model.shown) { a in
-                    AppTile(app: a, side: AppTile.side(a.trueSize, largest: largest)) {
-                        Task { await model.openPage(a) }
+    /// The grid on the stage, and a removal's steps around the app's tile.
+    private var stage: some View {
+        let active = paneState.isActive
+        let parts = CleanParts(flow: model, step: model.step, progress: still ?? progress)
+        return Stage(title: active ? parts.title : "Apps", figure: active ? parts.figure : figure,
+                     sentence: active ? parts.sentence : sentence, note: active ? parts.note : nil,
+                     noteTone: parts.problem ? Palette.problem : Palette.secondaryText, settle: parts.settle) {
+            if active {
+                VStack(alignment: .leading, spacing: Space.m) {
+                    foldingTile
+                    if parts.plan != nil {
+                        CleanReviewList(parts: parts)
+                    } else {
+                        if let m = parts.meter(capacity: capacity) {
+                            DiskPicture(capacity: m.capacity, before: m.before, given: max(0, m.after - m.before), bands: bands, progress: parts.rolled, after: m.after)
+                                .frame(height: DiskPicture.compactHeight)
+                        }
+                        // Without the volume's figures there is no meter; the list of what went is the picture then.
+                if (showList || (parts.isFreed && parts.meter(capacity: capacityForMeter) == nil)) && !parts.rows.isEmpty { CleanList(rows: parts.rows) }
                     }
-                    .transition(reduceMotion ? .opacity : .scale(scale: 0.2).combined(with: .opacity))
+                }
+            } else {
+                scroll {
+                    VStack(alignment: .leading, spacing: Space.l) {
+                        if model.detail { controls }
+                        grid
+                        if model.detail { details }
+                    }
                 }
             }
-            .animation(Motion.curve(Motion.glide), value: model.shown.map(\.id))
-        }
-        if model.detail { details }
-    }
-
-    /// The one headline, the same in both levels: what every app takes with what belongs to it.
-    private var header: some View {
-        HStack(alignment: .center, spacing: Space.m) {
-            VStack(alignment: .leading, spacing: Space.xxs) {
-                HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
-                    Text(Format.bytes(model.total)).font(TypeStyle.figure)
-                        .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(model.total)))
-                    Text("in \(Format.count(model.apps.count, "app", "apps"))").font(TypeStyle.amount).foregroundStyle(Palette.secondaryText)
+        } quiet: {
+            if active {
+                CleanQuiet(parts: parts, showList: $showList)
+            } else if model.phase == .ready {
+                QuietButton(title: model.detail ? "Hide details" : "Details") {
+                    withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.detail.toggle() }
                 }
-                Text(sentence).font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
             }
-            Spacer(minLength: Space.m)
-            if !model.leftovers.isEmpty {
+        } filled: {
+            if active {
+                CleanFilled(parts: parts)
+            } else if !model.leftovers.isEmpty {
                 FilledButton(title: "Review leftovers \(Format.bytes(model.leftoverBytes))") {
                     withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.leftoversOpen = true }
                 }
             }
         }
+    }
+
+    private func scroll<C: View>(@ViewBuilder _ c: () -> C) -> some View { StageScroll(content: c()) }
+
+    // MARK: the grid
+
+    @ViewBuilder private var grid: some View {
+        switch model.phase {
+        case .idle:
+            StageCalm(symbol: "square.grid.2x2", line: "Reading the apps in Applications.").frame(height: 320)
+        case .scanning where model.report == nil:
+            StageCalm(symbol: "square.grid.2x2", line: "Reading the apps in Applications.").frame(height: 320)
+        case .failed(let why):
+            StageCalm(symbol: "arrow.clockwise", line: "The apps could not be read. \(why)").frame(height: 320)
+        default:
+            let largest = model.apps.first?.trueSize ?? 1
+            AppsGridLayout(spacing: Space.xs) {
+                ForEach(Array(model.shown.enumerated()), id: \.element.id) { i, a in
+                    AppTile(app: a, side: AppTile.side(a.trueSize, largest: largest), lastUsed: model.lastUsed[a.bundle.path]) {
+                        Task { await model.openPage(a) }
+                    }
+                    .transition(reduceMotion ? .opacity
+                                : .scale(scale: 0.2).combined(with: .opacity)
+                                    .animation(Motion.curve(Motion.glide).delay(SceneMotion.delay(rank: i))))
+                }
+            }
+            .animation(Motion.curve(Motion.glide), value: model.shown.map(\.id))
+        }
+    }
+
+    private var figure: StageFigure? {
+        if model.report == nil { return StageFigure(text: " ", value: 0) }
+        return StageFigure(text: Format.bytes(model.total), value: Double(model.total), qualifier: "in \(Format.count(model.apps.count, "app", "apps"))")
     }
 
     private var sentence: String {
@@ -215,14 +247,18 @@ struct AppsView: View {
 struct AppTile: View {
     var app: AppEntry
     var side: CGFloat
+    /// When Spotlight saw the app last opened, if it knows. Shown on hover.
+    var lastUsed: Date? = nil
     var action: (() -> Void)?
     @Environment(\.appIcons) private var icons
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hover = false
 
     static let minSide: CGFloat = 64   // off-scale: the smallest tile still shows its icon whole
     static let maxSide: CGFloat = 168  // off-scale: the largest app's tile
     static let paneSide: CGFloat = 112 // off-scale: the tile in the pane while it is removed, with its name
     static let radius: CGFloat = 14    // off-scale: the tile's corner, continuous; the icon's own shape sits inside
+    static let cardWidth: CGFloat = 200 // off-scale: the hover card
 
     static func side(_ size: Int64, largest: Int64) -> CGFloat {
         guard largest > 0 else { return minSide }
@@ -230,8 +266,11 @@ struct AppTile: View {
         return (minSide + (maxSide - minSide) * f).rounded()
     }
 
-    static let fill = Tone(Category.fill(.apps, step: 0, dark: false), Category.fill(.apps, step: 0, dark: true))
-    static let label = Tone(Category.label(on: Category.fill(.apps, step: 0, dark: false)), Category.label(on: Category.fill(.apps, step: 0, dark: true)))
+    /// A quiet tint of the apps colour, so the icons carry the colour (docs/DESIGN.md section 8): a step of the
+    /// category toward the window's ground, never a new colour.
+    static let fillHex = (Category.mix(Category.apps.0, toward: 0xFFFFFF, 0.86), Category.mix(Category.apps.1, toward: 0x1E1E1E, 0.72))
+    static let fill = Tone(fillHex.0, fillHex.1)
+    static let label = Tone(Category.label(on: fillHex.0), Category.label(on: fillHex.1))
 
     var body: some View {
         let tile = ZStack {
@@ -252,11 +291,15 @@ struct AppTile: View {
             .padding(.horizontal, Space.xs)
         }
         .frame(width: side, height: side)
-        .opacity(hover ? 0.9 : 1)
+        // Hover lifts the tile a little and shows its card; a press gives (PressStyle).
+        .scaleEffect(hover && !reduceMotion ? 1.03 : 1)
         .animation(Motion.curve(Motion.hover), value: hover)
-        .help("\(app.bundle.name), \(Format.bytes(app.trueSize))")
+        .overlay(alignment: .top) {
+            if hover && action != nil { card.offset(y: -Space.xs).alignmentGuide(.top) { d in d[.bottom] }.transition(.opacity) }
+        }
+        .zIndex(hover ? 1 : 0)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(app.bundle.name), \(Format.bytes(app.trueSize))")
+        .accessibilityLabel("\(app.bundle.name), \(Format.bytes(app.trueSize))" + (lastUsed.map { ", last opened \(Format.day($0))" } ?? ""))
         if let action {
             Button(action: action) { tile.contentShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous)) }
                 .buttonStyle(PressStyle()).focusEffectDisabled().onHover { hover = $0 }
@@ -265,8 +308,28 @@ struct AppTile: View {
         }
     }
 
+    /// The card above a tile under the pointer: name, true size and when it was last opened.
+    private var card: some View {
+        VStack(alignment: .leading, spacing: Space.xxs) {
+            HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
+                Text(app.bundle.name).font(TypeStyle.emphasis).lineLimit(1).truncationMode(.tail)
+                Spacer(minLength: Space.xs)
+                Text(Format.bytes(app.trueSize)).font(TypeStyle.amount)
+            }
+            Text(lastUsed.map { "Last opened \(Format.day($0))" } ?? "Last opened: not known")
+                .font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
+        }
+        .foregroundStyle(Palette.text)
+        .padding(Space.s)
+        .frame(width: Self.cardWidth, alignment: .leading)
+        .background(Palette.lifted, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+        .shadow(color: .black.opacity(0.16), radius: Space.xs, y: Space.xxs) // off-scale: a shadow
+        .fixedSize()
+        .allowsHitTesting(false)
+    }
+
     private var iconSide: CGFloat {
-        side >= 112 ? side * 0.5 : side >= 84 ? side * 0.52 : side * 0.72
+        side >= 112 ? side * 0.56 : side >= 84 ? side * 0.56 : side * 0.74
     }
 }
 

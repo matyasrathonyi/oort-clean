@@ -52,6 +52,40 @@ public enum Category {
         return mix(b, toward: 0x000000, stepAmount)
     }
 
+    /// Kinds of the person's own files, told apart by tints of the files colour only (docs/DESIGN.md section 8):
+    /// steps toward white or black, never a new colour. 0 is no tint. Each tint's label reaches 4.5:1
+    /// (`CategoryTests`). The order is the legend's.
+    public enum FileTint: UInt8, CaseIterable, Sendable {
+        case movie = 1, diskImage, picture, archive, document, other
+        /// What a filter of the legend sets aside: the files of the kinds not chosen.
+        case setAside
+        /// A folder of the person's own files: a light step of the files colour, alternating with depth, so every
+        /// kind of file stands apart from the folder it is in.
+        case folder
+
+        /// How far toward white (positive) or black (negative) from the files colour.
+        var step: Double {
+            switch self {
+            case .movie: 0
+            case .diskImage: -0.35
+            case .picture: 0.45
+            case .archive: 0.62
+            case .document: 0.78
+            case .other: 0.9
+            case .setAside, .folder: 0
+            }
+        }
+    }
+
+    public static func fileTint(_ raw: UInt8, dark: Bool, depth: Int = 0) -> UInt32 {
+        let b = dark ? files.1 : files.0
+        guard let t = FileTint(rawValue: raw) else { return b }
+        // Dark's files colour is lighter, so its folders start a step further to keep their labels at 4.5:1.
+        if t == .folder { return mix(b, toward: white, dark ? (depth & 1 == 0 ? 0.3 : 0.55) : (depth & 1 == 0 ? 0.16 : 0.3)) }
+        if t == .setAside { return dark ? mix(b, toward: 0x1E1E1E, 0.72) : mix(b, toward: white, 0.9) }
+        return t.step >= 0 ? mix(b, toward: white, t.step) : mix(b, toward: 0x000000, -t.step)
+    }
+
     /// White or ink, whichever has more contrast on `fill`.
     public static func label(on fill: UInt32) -> UInt32 {
         contrast(fill, white) >= contrast(fill, ink) ? white : ink

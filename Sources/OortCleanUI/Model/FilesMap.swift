@@ -19,7 +19,21 @@ public enum FilesMap {
 
     public static func fileID(_ path: String) -> MapID { mapID("file:" + path) }
 
-    public static func tree(_ idx: FilesIndex, selected: Set<Int32>, lastUsed: (Int) -> Date) -> Result {
+    /// The tint of a kind of file on the Map and in the legend.
+    public static func tint(_ k: FileKind) -> Category.FileTint {
+        switch k {
+        case .movie: .movie
+        case .diskImage: .diskImage
+        case .picture: .picture
+        case .archive: .archive
+        case .document: .document
+        case .audio, .other: .other
+        }
+    }
+
+    /// `only`: the legend's filter. Files of the other kinds are gathered in each folder into one block set aside,
+    /// so every folder keeps its true size and the chosen kind stands out.
+    public static func tree(_ idx: FilesIndex, selected: Set<Int32>, only: Category.FileTint? = nil, lastUsed: (Int) -> Date) -> Result {
         let totals = idx.folderTotals()
         let whole = max(1, totals.prefix(idx.roots.count).reduce(0, +))
         let floor = whole / gatherFraction
@@ -32,6 +46,7 @@ public enum FilesMap {
         func folderNode(_ i: Int, path: String) -> MapNode {
             var children: [MapNode] = []
             var gathered: Int64 = idx.folders[i].looseBytes
+            var setAside: Int64 = 0
             for c in kidsFolders[i] {
                 let b = totals[Int(c)]
                 guard b > 0 else { continue }
@@ -41,22 +56,29 @@ public enum FilesMap {
             }
             for f in kidsFiles[i] {
                 let r = idx.files[Int(f)]
+                if let only, tint(r.kind) != only, !selected.contains(f) { setAside += r.allocated; continue }
                 if r.allocated < floor && !selected.contains(f) { gathered += r.allocated; continue }
                 let p = path + "/" + r.name
                 let id = fileID(p)
                 files[id] = f
                 let used = lastUsed(Int(f))
                 children.append(MapNode(id: id, name: r.name, bytes: r.allocated, kind: selected.contains(f) ? .canGo : .yourFiles,
-                                        place: "\(kindName(r.kind)). Last used \(used.formatted(.dateTime.month(.wide).year())). Press to select it."))
+                                        place: "\(kindName(r.kind)). Last used \(used.formatted(.dateTime.month(.wide).year())). Press to select it.",
+                                        tint: selected.contains(f) ? 0 : tint(r.kind).rawValue))
+            }
+            if setAside > 0 {
+                children.append(MapNode(id: mapID("aside:" + path), name: "Other kinds", bytes: setAside, kind: .yourFiles,
+                                        place: "Files of the kinds the legend does not show now.", tint: Category.FileTint.setAside.rawValue))
             }
             if gathered > 0 {
                 children.append(MapNode(id: mapID("smaller:" + path), name: "Smaller files", bytes: gathered, kind: .yourFiles,
-                                        place: "Files under the size the Map draws one by one, and files under 1 MB."))
+                                        place: "Files under the size the Map draws one by one, and files under 1 MB.",
+                                        tint: Category.FileTint.other.rawValue))
             }
             children.sort { $0.bytes > $1.bytes }
             let name = idx.folders[i].parent < 0 ? (path as NSString).lastPathComponent : idx.folders[i].name
             return MapNode(id: mapID("folder:" + path), name: name, bytes: totals[i], kind: .yourFiles,
-                           place: "Your files. Press to go inside.", children: children)
+                           place: "Your files. Press to go inside.", children: children, tint: Category.FileTint.folder.rawValue)
         }
 
         var tops: [MapNode] = []
@@ -76,7 +98,7 @@ public enum FilesMap {
             guard let root = roots.first(where: { p.hasPrefix($0 + "/") }) else { continue }
             let id = fileID(p)
             byRoot[root, default: []].append(MapNode(id: id, name: r.name, bytes: r.allocated, kind: .yourFiles,
-                                                     place: kindName(r.kind)))
+                                                     place: kindName(r.kind), tint: tint(r.kind).rawValue))
         }
         let tops = roots.compactMap { r -> MapNode? in
             guard let kids = byRoot[r], !kids.isEmpty else { return nil }

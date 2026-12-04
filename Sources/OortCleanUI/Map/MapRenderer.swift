@@ -14,10 +14,19 @@ import SwiftUI
 public enum MapTones {
     /// `shade` is the block's depth from the whole disk: the groups (depth 1) have their category's own colour, and
     /// each level inside alternates with a step.
-    static func fill(_ k: MapKind, shade: Int, dark: Bool) -> UInt32 { Category.fill(k, step: shade + 1, dark: dark) }
+    static func fill(_ k: MapKind, shade: Int, dark: Bool, tint: UInt8 = 0) -> UInt32 {
+        tint == 0 ? Category.fill(k, step: shade + 1, dark: dark) : Category.fileTint(tint, dark: dark, depth: shade)
+    }
 
     /// The label colour on a block: white or ink, by computed contrast.
-    static func label(_ k: MapKind, shade: Int, dark: Bool) -> UInt32 { Category.label(on: fill(k, shade: shade, dark: dark)) }
+    static func label(_ k: MapKind, shade: Int, dark: Bool, tint: UInt8 = 0) -> UInt32 {
+        Category.label(on: fill(k, shade: shade, dark: dark, tint: tint))
+    }
+
+    /// The colour key of a block: kind, tint, the parity of its depth, and light or dark.
+    static func key(_ b: PlacedBlock, dark: Bool) -> Int {
+        Int(b.kind.rawValue) << 2 | (b.depth & 1) << 1 | (dark ? 1 : 0) | Int(b.tint) << 8
+    }
 
     static func stripe(dark: Bool) -> CGColor { CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.32) }
 
@@ -78,10 +87,10 @@ public final class MapRenderer {
     static let minLabelHeight: CGFloat = 42
     static let sizeOnlyHeight: CGFloat = 24
 
-    private func colour(_ k: MapKind, _ depth: Int, _ dark: Bool) -> CGColor {
-        let key = Int(k.rawValue) << 2 | (depth & 1) << 1 | (dark ? 1 : 0)
+    private func colour(_ b: PlacedBlock, _ dark: Bool) -> CGColor {
+        let key = MapTones.key(b, dark: dark)
         if let c = colours[key] { return c }
-        let c = MapTones.color(MapTones.fill(k, shade: depth, dark: dark))
+        let c = MapTones.color(MapTones.fill(b.kind, shade: b.depth, dark: dark, tint: b.tint))
         colours[key] = c
         return c
     }
@@ -124,9 +133,9 @@ public final class MapRenderer {
             if a < 0.995 {
                 single.append(i)
             } else {
-                let key = Int(b.block.kind.rawValue) << 1 | (b.block.depth & 1)
+                let key = MapTones.key(b.block, dark: false)
                 let rad = min(b.r.value, r.width / 2, r.height / 2)
-                if batches[key] == nil { batches[key] = (colour(b.block.kind, b.block.depth, s.dark), CGMutablePath()) }
+                if batches[key] == nil { batches[key] = (colour(b.block, s.dark), CGMutablePath()) }
                 addBlock(batches[key]!.1, r, rad)
             }
             if b.block.kind == .notVisible { hatched.append(i) }
@@ -143,7 +152,7 @@ public final class MapRenderer {
             let b = blocks[i]
             let r = align(b.rect, s.scale)
             let rad = max(0, min(b.r.value, r.width / 2, r.height / 2))
-            ctx.setFillColor(colour(b.block.kind, b.block.depth, s.dark).copy(alpha: b.opacity) ?? colour(b.block.kind, b.block.depth, s.dark))
+            ctx.setFillColor(colour(b.block, s.dark).copy(alpha: b.opacity) ?? colour(b.block, s.dark))
             ctx.addPath(blockPath(r, rad))
             ctx.fillPath()
         }
@@ -225,7 +234,7 @@ public final class MapRenderer {
     }
 
     private func attrs(_ font: CTFont, _ b: PlacedBlock, _ dark: Bool, _ alpha: CGFloat) -> [NSAttributedString.Key: Any] {
-        let c = MapTones.color(MapTones.label(b.kind, shade: b.depth, dark: dark), alpha)
+        let c = MapTones.color(MapTones.label(b.kind, shade: b.depth, dark: dark, tint: b.tint), alpha)
         return [NSAttributedString.Key(kCTFontAttributeName as String): font,
                 NSAttributedString.Key(kCTForegroundColorAttributeName as String): c]
     }

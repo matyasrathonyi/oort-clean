@@ -3,8 +3,9 @@
 
 // A clean is one pane that changes state in place: the exact list before anything moves, then what the clean did
 // with the question of SPEC rule 8, then what freeing the space gave back. Nothing is put on top of the page: the
-// result of an action is a state of the pane (docs/DESIGN.md, section 5). The Overview keeps its Map in the pane,
-// so the Map's own motion carries the moment; Junk shows the same pane without the Map.
+// result of an action is a state of the pane (docs/DESIGN.md, section 5). Each tab keeps its own picture on the
+// stage through every step (the Overview's Map, Junk's pile and meter, the Files Map, the app's tile), so its own
+// motion carries the moment.
 
 import AppKit
 import OortCleanCore
@@ -60,306 +61,236 @@ enum CleanPaneState: Equatable {
     var isActive: Bool { self != .none }
 }
 
-// MARK: before
+// MARK: the parts of a clean's stage
 
-/// The exact list a clean will follow (SPEC rule 7), as the pane's own state. Cancel at the lower left, the clean
-/// at the lower right.
-struct CleanReview: View {
-    var model: any CleanFlow
-    var plan: CleanPlan
-    @Environment(\.live) private var live
-
-    var body: some View {
-        let bytes = model.bytes(of: plan)
-        VStack(alignment: .leading, spacing: Space.m) {
-            VStack(alignment: .leading, spacing: Space.xxs) {
-                Text("\(model.cleanVerb) \(Format.bytes(bytes))").font(Fonts.display(size: CleanResult.figureSize).monospacedDigit())
-                    .foregroundStyle(Palette.text)
-                Text(model.reviewSentence(plan))
-                    .font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if let p = model.proposal { ProposalHeader(proposal: p) }
-            list
-            HStack(spacing: Space.xs) {
-                QuietButton(title: "Cancel") { model.cancel() }
-                    .keyboardShortcut(.cancelAction)
-                Spacer()
-                FilledButton(title: "\(model.cleanVerb) \(Format.bytes(bytes))") { Task { await model.confirmClean() } }
-            }
-        }
-    }
-
-    @ViewBuilder private var list: some View {
-        let rows = Box(tone: Palette.box) {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(plan.items.enumerated()), id: \.offset) { _, i in
-                    ItemRow(title: Format.name(i.path), detail: Format.folder(i.path, home: model.home)) {
-                        Swatch(kind: .canGo)
-                    } trailing: {
-                        Text(Format.bytes(i.privateBytes ?? i.allocated)).font(TypeStyle.amount)
-                    }
-                }
-                ForEach(Array(plan.commands.enumerated()), id: \.offset) { _, c in
-                    ItemRow(title: "Runs \(Format.name(c.executable)) \(c.arguments.joined(separator: " "))",
-                            detail: "Cannot be put back") { Swatch(kind: .canGo) } trailing: { EmptyView() }
-                }
-            }
-        }
-        if live { ScrollView { rows }.frame(maxHeight: 260) } else { rows } // off-scale: the list's tallest
-    }
-}
-
-// MARK: after
-
-/// What a clean or a freeing did, as the pane's own state: a short title, the one big figure, the free space
-/// before and after, one calm line, the list on request at the lower left, and the next step at the lower right.
-struct CleanResult: View {
-    var model: any CleanFlow
+/// What a clean's stage shows at each step: the title, the figure, the sentence and the buttons. Each tab puts these
+/// on its own stage around its own picture, so the picture stays the same view through every step and its motion
+/// carries the moment (docs/DESIGN.md sections 5 and 8). Every figure is the engine's.
+@MainActor struct CleanParts {
+    var flow: any CleanFlow
     var step: JunkModel.Step
-    /// The volume's size, for the bar of free space.
-    var capacity: Int64?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.live) private var live
-    @Environment(\.stillProgress) private var still
-    @State private var progress = 0.0
-    @State private var showList = false
-    static let figureSize: CGFloat = 40 // off-scale: the result's one big figure
-    static let figureLine: CGFloat = 46 // off-scale: its line height
+    /// 0 to 1: how far the figure has rolled.
+    var progress: Double
 
-    // Drawn off screen with no fixed moment, the pane shows its settled state.
-    private var p: Double { still ?? (live ? progress : 1) }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Space.m) {
-            VStack(alignment: .leading, spacing: Space.xxs) {
-                HStack(spacing: Space.xs) {
-                    Text(title).font(TypeStyle.heading).foregroundStyle(Palette.text)
-                    if isFreed {
-                        // The finishing touch: a check that settles in when the figure has rolled to its value.
-                        Image(systemName: "checkmark.circle.fill").font(.system(size: TypeStyle.headingSize))
-                            .foregroundStyle(Palette.safe)
-                            .opacity(settle)
-                            .scaleEffect(0.7 + 0.3 * settle)
-                            .accessibilityHidden(true)
-                    }
-                }
-                figure
-            }
-            if case .freed(let o) = step, let before = o.freeBefore, let after = o.freeAfter, let cap = capacity, cap > 0 {
-                FreeBar(before: before, after: after, capacity: cap, progress: rolled)
-            }
-            Text(line).font(TypeStyle.body).monospacedDigit().foregroundStyle(Palette.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
-            if !extra.isEmpty {
-                Text(extra).font(TypeStyle.body).monospacedDigit().foregroundStyle(problem ? Palette.problem : Palette.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if showList { removedList }
-            buttons
-        }
-        .task(id: stepKey) { await run() }
-    }
-
-    private var isFreed: Bool { if case .freed = step { return true }; return false }
-    private var stepKey: String {
-        switch step {
-        case .cleaned: "cleaned"
-        case .freed: "freed"
-        case .cleaning: "cleaning"
-        case .freeing: "freeing"
-        default: "other"
-        }
-    }
+    var plan: CleanPlan? { if case .confirming(let p) = step { return p }; return nil }
+    var isFreed: Bool { if case .freed = step { return true }; return false }
 
     /// The figure's roll, eased out, and the check's settle after it.
-    private var rolled: Double { 1 - pow(1 - min(1, p / 0.8), 3) }
-    private var settle: Double { min(1, max(0, (p - 0.8) / 0.2)) }
+    var rolled: Double { 1 - pow(1 - min(1, progress / 0.8), 3) }
+    var settle: Double? { isFreed ? min(1, max(0, (progress - 0.8) / 0.2)) : nil }
 
-    private func run() async {
-        guard still == nil else { return }
-        progress = 0
+    var title: String {
         switch step {
-        case .freed, .cleaned: break
-        default: return
-        }
-        if reduceMotion || !live { progress = 1; return }
-        // The Map's blocks leave in about 125 ms; the figure rolls with them and settles just after.
-        withAnimation(.linear(duration: Motion.roll * 1.25)) { progress = 1 }
-        try? await Task.sleep(for: .milliseconds(Int(Motion.roll * 1250)))
-        if isFreed {
-            // One tap on a trackpad that supports it. Nothing on other devices. No sound.
-            NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
-        }
-    }
-
-    private var title: String {
-        switch step {
+        case .confirming: "Before anything moves"
         case .cleaning: "Moving the items"
         case .cleaned(let o): o.moved.isEmpty ? "Nothing was moved" : "Moved to Recently removed"
         case .freeing: "Freeing the space"
         case .freed: "Space freed"
         case .failed: "Something went wrong"
-        default: ""
+        case .none: ""
         }
     }
 
-    @ViewBuilder private var figure: some View {
-        let font = Fonts.display(size: Self.figureSize).monospacedDigit()
+    var figure: StageFigure? {
+        func rolling(_ b: Int64, _ q: String) -> StageFigure {
+            let to = Format.bytes(b)
+            return StageFigure(text: to, value: Double(b), qualifier: q,
+                               rollFrom: to.map { $0.isNumber ? "0" : $0 }.map(String.init).joined(), rolled: rolled)
+        }
         switch step {
-        case .freed(let o):
-            let to = Format.bytes(max(0, o.gained ?? 0))
-            RollingText(from: to.map { $0.isNumber ? "0" : $0 }.map(String.init).joined(), to: to, progress: rolled,
-                        font: font, lineHeight: Self.figureLine)
-                .foregroundStyle(Palette.text)
-        case .cleaned(let o):
-            let to = Format.bytes(o.movedBytes)
-            RollingText(from: to.map { $0.isNumber ? "0" : $0 }.map(String.init).joined(), to: to, progress: rolled,
-                        font: font, lineHeight: Self.figureLine)
-                .foregroundStyle(Palette.text)
-        case .cleaning, .freeing:
-            Text(" ").font(font).frame(height: Self.figureLine)
-        default:
-            EmptyView()
+        case .confirming(let p):
+            let b = flow.bytes(of: p)
+            return StageFigure(text: Format.bytes(b), value: Double(b), qualifier: flow.cleanVerb == "Clean" ? "to clean" : "to remove")
+        case .cleaned(let o): return rolling(o.movedBytes, "moved")
+        case .freed(let o): return rolling(max(0, o.gained ?? 0), "freed")
+        // The figure's line keeps its height while the engine works, so nothing below it jumps.
+        case .cleaning, .freeing: return StageFigure(text: " ", value: 0)
+        default: return nil
         }
     }
 
-    private var line: String {
+    var sentence: String? {
         switch step {
+        case .confirming(let p): return flow.reviewSentence(p)
         case .cleaning: return "Each item is checked again before it moves."
         case .freeing: return "Deleting the held items for good."
         case .cleaned(let o):
             guard !o.moved.isEmpty else { return "Nothing on the list could be moved." }
             return "\(Format.count(o.moved.count, "item is", "items are")) held and can be put back. Keep them for 7 days, or free the space now?"
         case .freed(let o):
-            return "The disk gained \(Format.bytes(o.gained ?? 0)), read from the disk before and after. \(Format.count(o.freedItems, "item was", "items were")) deleted for good."
+            return "The disk gained \(Format.bytes(o.gained ?? 0)), read before and after. \(Format.count(o.freedItems, "item was", "items were")) deleted for good."
         case .failed(let why): return why
-        default: return ""
+        case .none: return nil
         }
     }
 
-    private var problem: Bool {
+    var problem: Bool {
         switch step {
-        case .cleaned(let o): !o.notMoved.isEmpty
+        case .cleaned(let o): !o.notMoved.isEmpty || o.commands.contains { $0.status != .ran }
         case .freed(let o): !o.failed.isEmpty
+        case .failed: true
         default: false
         }
     }
 
-    private var extra: String {
+    var note: String? {
         switch step {
         case .cleaned(let o):
             var s = o.notMoved.isEmpty ? "" : "\(Format.count(o.notMoved.count, "item was", "items were")) not moved, because they changed or are in use."
             for c in o.commands where c.status != .ran { s += (s.isEmpty ? "" : " ") + "\(Format.name(c.executable)) did not run." }
-            return s
+            return s.isEmpty ? nil : s
         case .freed(let o):
             var s = ""
-            if let g = o.gained, differs(g, o.expected) {
+            if let g = o.gained, Self.differs(g, o.expected) {
                 s = "The list said \(Format.bytes(o.expected)). The disk reports its free space with a delay, and shares blocks between files."
             }
             if !o.failed.isEmpty { s += (s.isEmpty ? "" : " ") + "\(Format.count(o.failed.count, "item was", "items were")) not freed and stay held." }
-            return s
-        default: return ""
+            return s.isEmpty ? nil : s
+        default: return nil
         }
     }
 
-    @ViewBuilder private var buttons: some View {
-        HStack(spacing: Space.xs) {
-            switch step {
-            case .cleaned(let o) where !o.moved.isEmpty:
-                QuietButton(title: showList ? "Hide the list" : "See what was moved") { showList.toggle() }
-                if let f = o.cleanFolder, let held = model.held.first(where: { $0.folder == f }) {
-                    QuietButton(title: "Put back") { Task { await model.putBackFromResult(held) } }
-                }
-                Spacer()
-                QuietButton(title: "Free the space now") { Task { await model.freeNowAfterClean() } }
-                FilledButton(title: "Keep for 7 days") { Task { await model.keep() } }
-            case .freed:
-                QuietButton(title: showList ? "Hide the list" : "See what was removed") { showList.toggle() }
-                Spacer()
-                FilledButton(title: "Done") { Task { await model.done() } }
-                    .keyboardShortcut(.defaultAction)
-            case .cleaning, .freeing:
-                Spacer()
-                FilledButton(title: "Done", enabled: false) {}
-            default:
-                Spacer()
-                FilledButton(title: "Done") { Task { await model.done() } }
-            }
-        }
+    /// More than 1 percent apart, or more than 1 MB.
+    static func differs(_ a: Int64, _ b: Int64) -> Bool {
+        let d = abs(a - b)
+        return d > 1_000_000 && Double(d) > 0.01 * Double(max(a, b))
     }
 
-    @ViewBuilder private var removedList: some View {
-        let rows: [(String, String, Int64)] = {
-            switch step {
-            case .cleaned(let o): return o.moved.map { (Format.name($0.path), Format.folder($0.path, home: model.home), $0.allocated) }
-            case .freed(let o): return o.removed.map { (Format.name($0.path), Format.folder($0.path, home: model.home), $0.bytes) }
-            default: return []
+    /// The meter's figures when the disk was read before and after.
+    func meter(capacity: Int64?) -> MeterFigures? {
+        guard case .freed(let o) = step, let before = o.freeBefore, let after = o.freeAfter, let cap = capacity, cap > 0 else { return nil }
+        return MeterFigures(capacity: cap, before: before, after: after)
+    }
+
+    /// The rows of the list a step can show: the exact list before, what moved, or what was deleted for good.
+    var rows: [(String, String, Int64)] {
+        switch step {
+        case .confirming(let p):
+            return p.items.map { (Format.name($0.path), Format.folder($0.path, home: flow.home), $0.privateBytes ?? $0.allocated) }
+                + p.commands.map { ("Runs \(Format.name($0.executable)) \($0.arguments.joined(separator: " "))", "Cannot be put back", -1) }
+        case .cleaned(let o): return o.moved.map { (Format.name($0.path), Format.folder($0.path, home: flow.home), $0.allocated) }
+        case .freed(let o): return o.removed.map { (Format.name($0.path), Format.folder($0.path, home: flow.home), $0.bytes) }
+        default: return []
+        }
+    }
+}
+
+/// The quiet controls of a clean's step, at the lower left of the stage.
+struct CleanQuiet: View {
+    var parts: CleanParts
+    @Binding var showList: Bool
+
+    var body: some View {
+        switch parts.step {
+        case .confirming:
+            QuietButton(title: "Cancel") { parts.flow.cancel() }
+                .keyboardShortcut(.cancelAction)
+        case .cleaned(let o) where !o.moved.isEmpty:
+            QuietButton(title: showList ? "Hide the list" : "See what was moved") { showList.toggle() }
+            if let f = o.cleanFolder, let held = parts.flow.held.first(where: { $0.folder == f }) {
+                QuietButton(title: "Put back") { Task { await parts.flow.putBackFromResult(held) } }
             }
-        }()
+        case .freed:
+            QuietButton(title: showList ? "Hide the list" : "See what was removed") { showList.toggle() }
+        default:
+            EmptyView()
+        }
+    }
+}
+
+/// The one filled button of a clean's step, at the lower right, with the other answer to the question beside it.
+struct CleanFilled: View {
+    var parts: CleanParts
+
+    var body: some View {
+        switch parts.step {
+        case .confirming(let p):
+            FilledButton(title: "\(parts.flow.cleanVerb) \(Format.bytes(parts.flow.bytes(of: p)))") { Task { await parts.flow.confirmClean() } }
+                .keyboardShortcut(.defaultAction)
+        case .cleaned(let o) where !o.moved.isEmpty:
+            QuietButton(title: "Free the space now") { Task { await parts.flow.freeNowAfterClean() } }
+            FilledButton(title: "Keep for 7 days") { Task { await parts.flow.keep() } }
+        case .cleaning, .freeing:
+            FilledButton(title: "Done", enabled: false) {}
+        default:
+            FilledButton(title: "Done") { Task { await parts.flow.done() } }
+                .keyboardShortcut(.defaultAction)
+        }
+    }
+}
+
+/// A list of a clean's items in a box: the exact list before anything moves, or what moved or was deleted.
+struct CleanList: View {
+    var rows: [(String, String, Int64)]
+    var swatch = false
+    @Environment(\.live) private var live
+
+    var body: some View {
         let box = Box(tone: Palette.box) {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, r in
-                    ItemRow(title: r.0, detail: r.1) { EmptyView() } trailing: {
-                        Text(Format.bytes(r.2)).font(TypeStyle.amount)
+                    ItemRow(title: r.0, detail: r.1) {
+                        if swatch { Swatch(kind: .canGo) }
+                    } trailing: {
+                        if r.2 >= 0 { Text(Format.bytes(r.2)).font(TypeStyle.amount) }
                     }
                 }
             }
         }
-        if live { ScrollView { box }.frame(maxHeight: 200) } else { box } // off-scale: the list's tallest
-    }
-
-    /// More than 1 percent apart, or more than 1 MB.
-    private func differs(_ a: Int64, _ b: Int64) -> Bool {
-        let d = abs(a - b)
-        return d > 1_000_000 && Double(d) > 0.01 * Double(max(a, b))
+        StageScroll(content: box)
     }
 }
 
-/// The free space before and after, as the volume's bar: what was used, the part this freeing gave back, and free
-/// space. The part given back shrinks into free space as the figure rolls. It is drawn at least `minimumMark` wide,
-/// so it can be seen on a large disk; the figures under it are the true ones.
-struct FreeBar: View {
-    var before: Int64
-    var after: Int64
-    var capacity: Int64
-    /// 0 before, 1 after.
-    var progress: Double
-    static let minimumMark: CGFloat = 8
+/// The exact list before anything moves (SPEC rule 7), with the agent's proposal above it when an agent proposed it.
+struct CleanReviewList: View {
+    var parts: CleanParts
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.xxs) {
-            GeometryReader { geo in
-                let inner = max(0, geo.size.width - 2 * Radius.barInset)
-                let usedAfter = CGFloat(Double(max(0, capacity - after)) / Double(capacity)) * inner
-                let gained = CGFloat(Double(max(0, after - before)) / Double(capacity)) * inner
-                let mark = max(gained, after > before ? Self.minimumMark : 0) * CGFloat(1 - progress)
-                HStack(spacing: 0) {
-                    Rectangle().fill(Palette.graphite).frame(width: max(0, usedAfter))
-                    Rectangle().fill(Palette.orange).frame(width: mark)
-                    Spacer(minLength: 0)
-                }
-                .frame(width: inner, height: max(0, Size.bar - 2 * Radius.barInset))
-                // A pill: the bar's ends are half its height.
-                .clipShape(Capsule())
-                .padding(Radius.barInset)
+        VStack(alignment: .leading, spacing: Space.s) {
+            if let p = parts.flow.proposal { ProposalHeader(proposal: p) }
+            CleanList(rows: parts.rows, swatch: true)
+        }
+    }
+}
+
+/// Plays a step's roll: the figure rolls up, the meter grows, and when space was freed one haptic tap on a trackpad
+/// that supports it. No sound. Off screen, `stillProgress` sets the moment instead.
+struct CleanRoll: ViewModifier {
+    var step: JunkModel.Step
+    @Binding var progress: Double
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.live) private var live
+    @Environment(\.stillProgress) private var still
+
+    private var key: String {
+        switch step {
+        case .cleaned: "cleaned"
+        case .freed: "freed"
+        default: "other"
+        }
+    }
+
+    func body(content: Content) -> some View {
+        content.task(id: key) {
+            guard still == nil else { return }
+            progress = 0
+            switch step {
+            case .freed, .cleaned: break
+            default: progress = 1; return
             }
-            .frame(height: Size.bar)
-            .background(Capsule().fill(Palette.track)) // a pill
-            .overlay(Capsule().strokeBorder(Palette.quietEdgeBox, lineWidth: 1)) // a pill
-            HStack {
-                Text("Free before \(Format.bytes(before))").font(TypeStyle.amount).foregroundStyle(Palette.secondaryText)
-                Spacer()
-                HStack(spacing: Space.xxs) {
-                    Text("Free now").font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
-                    RollingText(from: Format.bytes(before), to: Format.bytes(after), progress: progress,
-                                font: TypeStyle.emphasis.monospacedDigit(), lineHeight: Size.textRow - Space.xs)
-                        .foregroundStyle(Palette.text)
-                }
+            if reduceMotion || !live { progress = 1; return }
+            // The blocks leave in about 125 ms; the figure rolls with them and settles just after.
+            withAnimation(.linear(duration: Motion.roll * 1.25)) { progress = 1 }
+            try? await Task.sleep(for: .milliseconds(Int(Motion.roll * 1250)))
+            if case .freed = step {
+                NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
             }
         }
-        .accessibilityElement(children: .combine)
     }
+}
+
+extension View {
+    func cleanRoll(_ step: JunkModel.Step, progress: Binding<Double>) -> some View { modifier(CleanRoll(step: step, progress: progress)) }
 }
 
 /// Digits that roll to a new value, column by column, with tabular widths so nothing beside them moves. Each digit

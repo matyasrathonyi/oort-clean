@@ -19,50 +19,94 @@ struct FilesView: View {
     private var anyChosen: Bool { model.folders.contains { $0.status != .notLooked } }
     private var paneActive: Bool { model.step != .none || model.offer != nil || model.dupes != nil }
 
-    // Simple first, control on request (docs/DESIGN.md, section 7): by default the page is the headline, the
-    // folder chips, the Map and one row of actions. "Details" opens the list, the folders and Full Disk Access.
+    @Environment(\.stillProgress) private var still
+    @State private var progress = 1.0
+    @State private var showList = false
+    /// The volume's size, for the meter once space was freed.
+    var capacity: Int64? = nil
+    /// The Map's categories, for the disk's used part.
+    var bands: [DiskBand] = []
+    private var capacityForMeter: Int64? { capacity }
+
+    // The Files stage (docs/DESIGN.md sections 7 and 8): the headline figure, the folder chips, the legend of kinds
+    // that doubles as a filter, and the Map as the picture; "Details" and the offer at the lower left, "Review" or
+    // "Remove" at the lower right. "Details" opens the list, the folders and Full Disk Access under a shorter Map.
     var body: some View {
-        Page(title: "Files") {
-            if anyChosen && !paneActive {
-                QuietButton(title: model.detail ? "Hide details" : "Details") { withAnimation(Motion.curve(Motion.glide)) { model.detail.toggle() } }
-            }
-        } content: {
+        let active = model.step != .none
+        let parts = CleanParts(flow: model, step: model.step, progress: still ?? progress)
+        Stage(title: active ? parts.title : "Files", figure: active ? parts.figure : (anyChosen ? figure : nil),
+              sentence: active ? parts.sentence : sentence, note: active ? parts.note : note,
+              noteTone: parts.problem ? Palette.problem : Palette.secondaryText, settle: parts.settle) {
             if !anyChosen {
                 chooser
             } else {
-                header
-                if !paneActive { chips }
-                mapBlock
-                switch (model.offer, CleanPaneState(model.step)) {
-                case (let b?, _): OfferPane(model: model, bytes: b)
-                case (nil, .review(let plan)): CleanReview(model: model, plan: plan)
-                case (nil, .result(let step)): CleanResult(model: model, step: step, capacity: nil)
-                case (nil, .none):
-                    if let d = model.dupes { DuplicatesPane(model: model, state: d) } else {
-                    actions
-                    if model.detail {
-                        list
-                        foldersBox
-                        if !model.held.isEmpty { heldBox }
+                VStack(alignment: .leading, spacing: Space.m) {
+                    if !paneActive {
+                        chips
+                        KindLegend(model: model)
                     }
+                    mapBlock
+                        .frame(height: paneActive ? (model.offer != nil || model.dupes != nil || parts.plan != nil ? MapSection.reviewHeight : MapSection.compactHeight)
+                               : model.detail ? Self.detailMapHeight : nil)
+                        .frame(maxHeight: paneActive || model.detail ? nil : .infinity)
+                    if let b = model.offer {
+                        OfferPane(model: model, bytes: b)
+                    } else if !active, let d = model.dupes {
+                        // Duplicates: a state of the pane, with its own Back and Remove (FilesModel+Duplicates.swift).
+                        DuplicatesPane(model: model, state: d)
+                    } else if active {
+                        if parts.plan != nil {
+                            CleanReviewList(parts: parts)
+                        } else {
+                            if let m = parts.meter(capacity: capacity) {
+                                DiskPicture(capacity: m.capacity, before: m.before, given: max(0, m.after - m.before), bands: bands, progress: parts.rolled, after: m.after)
+                                .frame(height: DiskPicture.compactHeight)
+                            }
+                            // Without the volume's figures there is no meter; the list of what went is the picture then.
+                if (showList || (parts.isFreed && parts.meter(capacity: capacityForMeter) == nil)) && !parts.rows.isEmpty { CleanList(rows: parts.rows) }
+                        }
+                    } else if model.detail {
+                        scroll {
+                            VStack(alignment: .leading, spacing: Space.xl) {
+                                list
+                                foldersBox
+                                if !model.held.isEmpty { heldBox }
+                            }
+                        }
+                        .transition(.opacity)
                     }
                 }
             }
+        } quiet: {
+            if active {
+                CleanQuiet(parts: parts, showList: $showList)
+            } else if anyChosen && model.offer == nil && model.dupes == nil {
+                quietActions
+            }
+        } filled: {
+            if active {
+                CleanFilled(parts: parts)
+            } else if anyChosen && model.offer == nil && model.dupes == nil {
+                filledAction
+            }
         }
         .task { await model.appear() }
+        .cleanRoll(model.step, progress: $progress)
+        .onChange(of: model.step) { showList = false }
         .animation(Motion.curve(Motion.glide), value: model.selection.isEmpty)
         .animation(Motion.curve(Motion.glide), value: paneActive)
         .animation(Motion.curve(Motion.glide), value: model.detail)
     }
 
+    private func scroll<C: View>(@ViewBuilder _ c: () -> C) -> some View { StageScroll(content: c()) }
+
     // MARK: choosing
 
     private var chooser: some View {
         VStack(alignment: .leading, spacing: Space.m) {
-            Text("Choose which of your folders to look at. oort clean reads only those.")
-                .font(TypeStyle.sentence).foregroundStyle(Palette.text)
-                .fixedSize(horizontal: false, vertical: true)
             folderGrid
+            // The calm picture of a page with nothing chosen yet.
+            StageCalm(symbol: "folder", line: "Nothing is read until you choose a folder.")
         }
     }
 
@@ -94,10 +138,18 @@ struct FilesView: View {
         }
     }
 
-    /// The folders looked at, as quiet labels. Adding one is in Details, with the folders (one step away). A folder
-    /// that waits for a press is the only chip that is a button.
-    private var chips: some View {
-        let shown = model.folders.filter { $0.status != .notLooked }
+    /// The folders that need attention, as quiet labels: one being read, one macOS refused, one that waits for a
+    /// press (the only chip that is a button). A folder read in full is named by the Map's own label, so it has no
+    /// chip (docs/DESIGN.md section 8). Adding one is in Details, with the folders.
+    @ViewBuilder private var chips: some View {
+        let shown = model.folders.filter { f in
+            if case .read = f.status { return false }
+            return f.status != .notLooked
+        }
+        if !shown.isEmpty { chipRow(shown) }
+    }
+
+    private func chipRow(_ shown: [FilesModel.Folder]) -> some View {
         return HStack(spacing: Space.xs) {
             ForEach(shown) { f in
                 if f.status == .askAgain {
@@ -113,25 +165,24 @@ struct FilesView: View {
     // MARK: header and Map
 
     /// One headline figure, true and measured: what the files not opened in a year take, or all the folders hold.
-    private var header: some View {
+    private var figure: StageFigure {
         let old = model.oldBytes
         let total = model.index.map { idx in idx.folderTotals().prefix(idx.roots.count).reduce(0, +) } ?? model.map.tree?.bytes ?? 0
-        let figure = old > 0 ? old : total
-        return VStack(alignment: .leading, spacing: Space.xxs) {
-            HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
-                Text(Format.bytes(figure)).font(Fonts.display(size: 28).monospacedDigit()) // off-scale: the page's headline figure
-                    .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(figure)))
-                    .animation(Motion.curve(Motion.roll), value: figure)
-                Text(old > 0 ? "in files you have not opened in \(model.oldAfter.title)" : model.index == nil && model.scanning ? "found so far" : "in the folders you chose")
-                    .font(TypeStyle.sentence).foregroundStyle(Palette.secondaryText)
-            }
-            if let at = model.savedAt {
-                Text("From the read of \(Format.when(at, now: model.services.now())). Updating.")
-                    .font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
-            } else if model.scanning && model.index == nil {
-                Text("Reading. The largest files come first.").font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
-            }
-        }
+        let f = old > 0 ? old : total
+        return StageFigure(text: Format.bytes(f), value: Double(f),
+                           qualifier: old > 0 ? "not opened in \(model.oldAfter.title)" : model.index == nil && model.scanning ? "found so far" : "in the folders you chose")
+    }
+
+    private var sentence: String? {
+        if !anyChosen { return "Choose which of your folders to look at. oort clean reads only those." }
+        let n = model.selection.count
+        if n > 0 { return "\(Format.count(n, "file", "files")) chosen, \(Format.bytes(model.selectedBytes))." }
+        if model.scanning && model.index == nil { return "Reading. The largest files come first." }
+        return nil
+    }
+
+    private var note: String? {
+        model.savedAt.map { "From the read of \(Format.when($0, now: model.services.now())). Updating." }
     }
 
     private var mapBlock: some View {
@@ -147,53 +198,51 @@ struct FilesView: View {
                 MapCanvas(model: model.map)
                 if let h = model.map.hover, !paneActive { HoverCard(hover: h) }
             }
-            .frame(height: paneActive ? MapSection.compactHeight : model.detail ? Self.detailMapHeight : Self.mapHeight)
             .animation(Motion.curve(Motion.hover), value: model.map.hover)
         }
     }
 
     // MARK: actions
 
-    /// One filled button and the offer beside it. With nothing selected the filled button opens the review of the
-    /// old files; with a selection it removes them, through the exact list first.
-    @ViewBuilder private var actions: some View {
+    /// The quiet controls: "Details", and the offer next to the person's own files (SPEC section 7); with a
+    /// selection, "Clear" and the offer for the selection.
+    @ViewBuilder private var quietActions: some View {
         let n = model.selection.count
-        HStack(spacing: Space.xs) {
-            if n == 0 {
-                let focus = model.map.focusNode
-                let zoomed = focus.map { $0.id != FilesMap.rootID && !$0.children.isEmpty } ?? false
-                let offerBytes = zoomed ? focus!.bytes : (model.oldBytes > 0 ? model.oldBytes : model.map.tree?.bytes ?? 0)
-                // Duplicates: a quiet control, a state of the pane (FilesModel+Duplicates.swift).
-                if model.index != nil {
-                    QuietButton(title: "Duplicates") { Task { await model.showDuplicates() } }
-                }
-                Spacer(minLength: Space.m)
-                if model.offerEnabled && offerBytes > 0 {
-                    // The offer next to the person's own files: the folder the Map is inside, or the old files.
-                    QuietButton(title: OortOffer.title(offerBytes)) { model.showOffer(offerBytes) }
-                        .onAppear { model.offerAppeared() }
-                }
-                if !model.detail {
-                    FilledButton(title: model.oldBytes > 0 ? "Review \(Format.bytes(model.oldBytes))" : "Review files") {
-                        withAnimation(Motion.curve(Motion.glide)) {
-                            model.show = model.oldBytes > 0 ? .old : .largest
-                            model.detail = true
-                        }
-                    }
-                }
-            } else {
-                Text("\(Format.count(n, "file", "files")), \(Format.bytes(model.selectedBytes))")
-                    .font(TypeStyle.emphasis).monospacedDigit()
-                QuietButton(title: "Clear") { model.selection = [] }
-                Spacer(minLength: Space.m)
-                if model.offerEnabled {
-                    QuietButton(title: OortOffer.title(model.selectedBytes)) { model.showOffer(model.selectedBytes) }
-                        .onAppear { model.offerAppeared() }
-                }
-                FilledButton(title: "Remove \(Format.bytes(model.selectedFrees))") { model.askToRemove() }
+        if n == 0 {
+            let focus = model.map.focusNode
+            let zoomed = focus.map { $0.id != FilesMap.rootID && !$0.children.isEmpty } ?? false
+            let offerBytes = zoomed ? focus!.bytes : (model.oldBytes > 0 ? model.oldBytes : model.map.tree?.bytes ?? 0)
+            QuietButton(title: model.detail ? "Hide details" : "Details") { withAnimation(Motion.curve(Motion.glide)) { model.detail.toggle() } }
+            // Duplicates: a quiet control, a state of the pane (FilesModel+Duplicates.swift).
+            if model.index != nil {
+                QuietButton(title: "Duplicates") { Task { await model.showDuplicates() } }
+            }
+            if model.offerEnabled && offerBytes > 0 {
+                QuietButton(title: OortOffer.title(offerBytes)) { model.showOffer(offerBytes) }
+                    .onAppear { model.offerAppeared() }
+            }
+        } else {
+            QuietButton(title: "Clear") { model.selection = [] }
+            if model.offerEnabled {
+                QuietButton(title: OortOffer.title(model.selectedBytes)) { model.showOffer(model.selectedBytes) }
+                    .onAppear { model.offerAppeared() }
             }
         }
-        .frame(minHeight: Size.row)
+    }
+
+    /// The one filled button: with nothing selected it opens the review of the old files; with a selection it
+    /// removes them, through the exact list first.
+    @ViewBuilder private var filledAction: some View {
+        if model.selection.isEmpty {
+            FilledButton(title: model.oldBytes > 0 ? "Review \(Format.bytes(model.oldBytes))" : "Review files", enabled: !model.detail) {
+                withAnimation(Motion.curve(Motion.glide)) {
+                    model.show = model.oldBytes > 0 ? .old : .largest
+                    model.detail = true
+                }
+            }
+        } else {
+            FilledButton(title: "Remove \(Format.bytes(model.selectedFrees))") { model.askToRemove() }
+        }
     }
 
     // MARK: the list
@@ -482,6 +531,72 @@ struct OfferPane: View {
                 Spacer()
                 FilledButton(title: model.oortInstalled ? "Open oort" : "Learn about oort") { model.openOort() }
             }
+        }
+    }
+}
+
+/// The legend of the kinds of files on the Map: a swatch of each kind's tint and its glyph. Pressing a kind is a
+/// filter: its files stand out and the rest of each folder is set aside in one block; pressing it again shows every
+/// kind. A pill (the pill exception of the corner rule).
+struct KindLegend: View {
+    var model: FilesModel
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let kinds = model.kindTotals.map(\.0).filter { $0 != .setAside && $0 != .folder }
+        HStack(spacing: Space.xxs) {
+            ForEach(kinds, id: \.self) { k in
+                let on = model.kindFilter == k
+                Button {
+                    withAnimation(Motion.curve(Motion.glide)) { model.kindFilter = on ? nil : k }
+                } label: {
+                    HStack(spacing: Space.xxs) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 4, style: .continuous) // off-scale: the swatch's corner
+                                .fill(Tone(Category.fileTint(k.rawValue, dark: false), Category.fileTint(k.rawValue, dark: true)))
+                            Image(systemName: Self.symbol(k)).font(.system(size: 9, weight: .bold)) // off-scale: a glyph in a swatch
+                                .foregroundStyle(Tone(Category.label(on: Category.fileTint(k.rawValue, dark: false)),
+                                                      Category.label(on: Category.fileTint(k.rawValue, dark: true))))
+                        }
+                        .frame(width: Size.icon, height: Size.icon)
+                        Text(Self.name(k)).font(TypeStyle.body).foregroundStyle(on || model.kindFilter == nil ? Palette.text : Palette.secondaryText)
+                    }
+                    .padding(.leading, Space.xxs + 1)
+                    .padding(.trailing, Space.xs)
+                    .frame(height: Size.control)
+                    .background(Capsule().fill(Palette.sidebarSelected).opacity(on ? 1 : 0))
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(PressStyle())
+                .accessibilityLabel(Self.name(k))
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .fixedSize()
+    }
+
+    static func name(_ k: Category.FileTint) -> String {
+        switch k {
+        case .movie: "Movies"
+        case .diskImage: "Disk images"
+        case .picture: "Pictures"
+        case .archive: "Archives"
+        case .document: "Documents"
+        case .other: "Other"
+        case .setAside: "Other kinds"
+        case .folder: "Folders"
+        }
+    }
+
+    static func symbol(_ k: Category.FileTint) -> String {
+        switch k {
+        case .movie: "film"
+        case .diskImage: "externaldrive"
+        case .picture: "photo"
+        case .archive: "archivebox"
+        case .document: "doc.text"
+        case .other, .setAside: "doc"
+        case .folder: "folder"
         }
     }
 }

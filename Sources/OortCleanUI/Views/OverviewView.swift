@@ -4,43 +4,119 @@
 import OortCleanCore
 import SwiftUI
 
-// Simple first, control on request (docs/DESIGN.md section 7): the page opens with the Map, the free space, one
-// sentence and the Clean button. "Details" reveals the legend, the bands, the remainder, the sentence about Storage
-// settings and the Full Disk Access offer, in the same pane.
+// The Overview's stage (docs/DESIGN.md sections 7 and 8): the free space as the figure, what can go as the sentence,
+// the Map as the picture, "Details" at the lower left and the Clean button at the lower right. Details keeps the Map
+// and opens the legend, the bands, the remainder, the sentence about Storage settings and the Full Disk Access offer
+// below it. A clean's steps are states of this stage around the same Map.
 struct OverviewView: View {
     var app: AppModel
     @State private var showAll = false
+    @State private var progress = 1.0
+    @State private var showList = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.stillProgress) private var still
+    @Environment(\.live) private var live
     private var model: OverviewModel { app.overview }
+    static let detailMapHeight: CGFloat = 260 // off-scale: the Map above the details
 
     var body: some View {
-        let paneActive = app.junk.step != .none
-        Page(title: "Overview") {
-            if !paneActive {
-                if model.detail {
-                    QuietButton(title: "Scan again", enabled: !model.isScanning) { Task { await model.scan() } }
+        let step = app.junk.step
+        let pane = CleanPaneState(step)
+        let active = pane.isActive
+        let parts = CleanParts(flow: app.junk, step: step, progress: still ?? progress)
+        let failed: String? = { if case .failed(let why) = model.phase { return why }; return nil }()
+        Stage(title: active ? parts.title : "Overview", figure: active ? parts.figure : freeFigure,
+              sentence: active ? parts.sentence : failed.map { "The disk could not be read. \($0)" } ?? canGoLine,
+              note: active ? parts.note : savedNote, noteTone: parts.problem ? Palette.problem : Palette.secondaryText,
+              settle: parts.settle) {
+            VStack(alignment: .leading, spacing: Space.m) {
+                MapSection(app: app, showTrail: !active && (model.detail || app.map.trail.count > 1))
+                    .frame(height: active ? MapSection.mapHeight(pane) : model.detail ? Self.detailMapHeight : nil)
+                    .frame(maxHeight: active || model.detail ? nil : .infinity)
+                if !active {
+                    // Part of the disk not looked at: one sentence and the way back to the choice (SPEC section 8).
+                    AccessLine(access: app.access)
+                        // The line keeps its own side padding from the earlier layout; the stage's edge is the column's.
+                        .padding(.horizontal, -Space.m)
                 }
+                if active {
+                    below(parts)
+                } else if model.detail, case .ready(let o) = model.phase {
+                    scroll {
+                        VStack(alignment: .leading, spacing: Space.xl) {
+                            MapDetails(app: app)
+                            volumeBox(o)
+                            ForEach(o.bands, id: \.kind) { b in bandSection(b, o) }
+                        }
+                    }
+                    .transition(.opacity)
+                }
+            }
+        } quiet: {
+            if active {
+                CleanQuiet(parts: parts, showList: $showList)
+            } else {
                 QuietButton(title: model.detail ? "Hide details" : "Details") {
                     withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.detail.toggle() }
                 }
-            }
-        } content: {
-            if case .failed(let why) = model.phase {
-                Box {
-                    Text("The disk could not be read. \(why)").font(TypeStyle.body)
-                        .frame(minHeight: Size.textRow)
+                if model.detail {
+                    QuietButton(title: "Scan again", enabled: !model.isScanning) { Task { await model.scan() } }
                 }
+            }
+        } filled: {
+            if active {
+                CleanFilled(parts: parts)
             } else {
-                MapSection(app: app)
-            }
-            if case .ready(let o) = model.phase, !paneActive, model.detail {
-                Group {
-                    volumeBox(o)
-                    ForEach(o.bands, id: \.kind) { b in bandSection(b, o) }
+                FilledButton(title: app.junk.total > 0 ? "Clean \(Format.bytes(app.junk.total))" : "Clean", enabled: app.junk.canClean) {
+                    app.junk.askToClean()
                 }
-                .transition(.opacity)
             }
         }
+        .cleanRoll(step, progress: $progress)
+        .onChange(of: step) { showList = false }
+        .animation(Motion.reveal(reduceMotion: reduceMotion), value: pane.isActive)
+    }
+
+    /// Below the Map in a clean: the exact list, the meter once space was freed, and the list on request.
+    @ViewBuilder private func below(_ parts: CleanParts) -> some View {
+        if parts.plan != nil {
+            CleanReviewList(parts: parts)
+        } else {
+            if let m = parts.meter(capacity: model.overview?.volume.totalCapacity) {
+                DiskPicture(capacity: m.capacity, before: m.before, given: max(0, m.after - m.before), bands: DiskBand.from(app.map.tree),
+                            progress: parts.rolled, after: m.after)
+                    .frame(height: DiskPicture.compactHeight)
+            }
+            // Without the volume's figures there is no meter; the list of what went is the picture then.
+                if (showList || (parts.isFreed && parts.meter(capacity: capacityForMeter) == nil)) && !parts.rows.isEmpty { CleanList(rows: parts.rows) }
+        }
+    }
+
+    private func scroll<C: View>(@ViewBuilder _ c: () -> C) -> some View { StageScroll(content: c()) }
+
+    private var capacityForMeter: Int64? { model.overview?.volume.totalCapacity }
+
+    private var freeFigure: StageFigure {
+        let o = model.overview
+        let free = app.map.free ?? o?.volume.available ?? 0
+        guard o != nil else { return StageFigure(text: " ", value: 0) }
+        return StageFigure(text: Format.bytes(free), value: Double(free), qualifier: "free of \(Format.bytes(o?.volume.totalCapacity ?? 0))")
+    }
+
+    private var canGoLine: String {
+        let b = app.junk.total
+        switch app.junk.phase {
+        case .ready where b > 0: return "\(Format.bytes(b)) can go without losing anything."
+        case .ready where app.junk.found > 0: return "Nothing is ticked in Junk."
+        case .ready: return "Nothing left that rebuilds by itself."
+        case .failed: return "The rules could not run, so nothing is marked to go."
+        default: return "Looking for what can go."
+        }
+    }
+
+    /// The saved Map is shown at once at launch; it says quietly that it is from an earlier scan.
+    private var savedNote: String? {
+        model.savedAt.map { "From the scan of \(Format.when($0, now: model.services.now())). Updating." }
     }
 
     private func tone(_ k: OverviewModel.BarPart.Kind) -> Tone? {

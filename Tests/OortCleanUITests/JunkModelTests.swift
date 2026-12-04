@@ -186,6 +186,29 @@ func services(_ t: TempHome, live: FakeLive = FakeLive(), now: Date = Date()) th
         #expect(!t.exists("Library/Caches/com.example.browser"))
     }
 
+    /// The moment a clean finishes, the Junk total (the headline, the Clean button and the sidebar) drops by exactly
+    /// what moved: the moved items leave the report and their ticks, without waiting for a rescan.
+    @Test func theTotalDropsTheMomentTheCleanFinishes() async throws {
+        let t = seeded()
+        let m = JunkModel(services: try services(t))
+        await m.scan()
+        let before = m.total, foundBefore = m.found
+        let plan = try #require(m.plan())
+        let planned = m.bytes(of: plan)
+        #expect(planned == before && before > 0)
+        m.askToClean()
+        await m.confirmClean()
+        guard case .cleaned(let o) = m.step else { Issue.record("no outcome: \(m.step)"); return }
+        #expect(o.movedBytes == planned)
+        #expect(m.total == before - o.movedBytes)
+        #expect(m.found == foundBefore - o.movedBytes)
+        let moved = Set(o.moved.map(\.path))
+        #expect(m.report?.groups.flatMap(\.items).contains { moved.contains($0.path) } == false)
+        #expect(!m.canClean)
+        // What was not ticked is still listed.
+        #expect(m.report?.groups.flatMap(\.items).contains { Format.name($0.path) == "somefolder" } == true)
+    }
+
     @Test func freeingRightAfterTheQuestion() async throws {
         let t = seeded()
         let m = JunkModel(services: try services(t))
