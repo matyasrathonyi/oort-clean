@@ -153,13 +153,15 @@ public struct PersonalListsStore: Sendable {
             return d
         }
         return PersonalListsStore(
-            load: {
-                let d = try defaults()
-                guard let v = d.object(forKey: defaultsKey) else { return PersonalLists() }
-                guard let data = v as? Data else { throw PersonalListsError.unreadable("the stored value is not data") }
-                return try PersonalLists.decode(data)
-            },
+            load: { try decodeStored(try defaults().object(forKey: defaultsKey)) },
             save: { lists in try defaults().set(lists.encoded(), forKey: defaultsKey) })
+    }
+
+    /// The value stored under the key: none means empty lists, anything but data throws.
+    static func decodeStored(_ v: Any?) throws -> PersonalLists {
+        guard let v else { return PersonalLists() }
+        guard let data = v as? Data else { throw PersonalListsError.unreadable("the stored value is not data") }
+        return try PersonalLists.decode(data)
     }
 
     /// Kept in memory. For tests and the dummy mode.
