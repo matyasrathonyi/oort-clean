@@ -98,7 +98,8 @@ public struct Matcher: Sendable {
 
     public func report() -> JunkReport {
         var groups: [JunkGroup] = []
-        for r in rules.rules where only?.contains(r.id) ?? true {
+        // A person's own files are listed by the Files tab, never by Junk.
+        for r in rules.rules where (only?.contains(r.id) ?? true) && r.target.kind != .chosenFiles {
             groups.append(match(r))
         }
         let total = groups.reduce(Int64(0)) { $0 + $1.allocated }
@@ -121,6 +122,8 @@ public struct Matcher: Sendable {
             items = projectArtifacts(r, &refused)
         case .none:
             command = ownerCommand(r)
+        case .chosenFiles:
+            break
         }
         if r.keepNewest > 0 {
             let order = items.indices.sorted { items[$0].identity.mtimeNanos > items[$1].identity.mtimeNanos }

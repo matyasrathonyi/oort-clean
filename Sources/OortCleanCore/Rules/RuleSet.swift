@@ -23,6 +23,9 @@ public enum TargetKind: String, Codable, Sendable {
     case filesIn
     /// Folders named in `artifacts`, found under `searchRoots`, each with a marker file next to it.
     case projectArtifacts
+    /// Regular files inside the folders a person chose in the Files tab. It names no folder: the Files tab's engine
+    /// takes the chosen folders as its allowed roots, and only that engine accepts this rule (SPEC section 3).
+    case chosenFiles
     /// No paths. Used by rules whose action is an owner's command.
     case none
 }
@@ -155,6 +158,12 @@ public enum RuleLoader {
                 for a in arts {
                     guard isSafeName(a.folderName), !a.markers.isEmpty, a.markers.allSatisfy(isSafeName) else { throw bad("\(r.id): artifact \(a.folderName)") }
                 }
+            case .chosenFiles:
+                guard r.target.base == nil, r.target.searchRoots == nil, r.target.extensions == nil, r.target.artifacts == nil,
+                      r.target.sizeFrom == nil, r.target.maxDepth == nil else { throw bad("\(r.id): chosenFiles names no folder") }
+                // A person's own files are never ticked by default (SPEC section 2).
+                guard !r.tickedByDefault else { throw bad("\(r.id): chosenFiles is never ticked by default") }
+                guard r.action.kind == .moveToHolding else { throw bad("\(r.id): chosenFiles moves to the holding folder") }
             case .none:
                 break
             }
@@ -216,7 +225,7 @@ enum StrictKeys {
         "ArtifactKind": ["folderName", "markers"],
         "RuleAction": ["kind", "executableCandidates", "arguments"],
         "DenyList": ["schemaVersion", "listVersion", "entries"],
-        "DenyEntry": ["pattern", "scope", "reason"],
+        "DenyEntry": ["pattern", "scope", "reason", "ownFiles"],
     ]
 
     static func check(_ obj: Any, _ type: Any.Type) throws {
