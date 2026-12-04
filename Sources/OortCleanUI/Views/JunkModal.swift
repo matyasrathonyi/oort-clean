@@ -12,7 +12,7 @@ struct JunkModal: View {
 
     var body: some View {
         if case .freed(let o) = model.step {
-            // The freeing moment covers nothing: the page stays in view and usable under it.
+            // The freeing moment does not dim the page: the page stays in view and usable around it.
             FreedMoment(outcome: o, still: live ? nil : 1) { Task { await model.done() } }
                 .frame(width: 520) // off-scale: the card's width
                 .background(Palette.lifted, in: RoundedRectangle(cornerRadius: Radius.box, style: .continuous))
