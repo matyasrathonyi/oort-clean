@@ -138,6 +138,11 @@ public enum Motion {
     public static let hover: Double = 0.150
     public static let fade: Double = 0.200
     public static let glide: Double = 0.240
+    /// A figure rolling its digits to a new value.
+    public static let roll: Double = 0.280
+    /// A control's press: it gives by 3 % and comes back.
+    public static let press: Double = 0.100
+    public static let pressScale: CGFloat = 0.97
     /// cubic-bezier(.16, 1, .3, 1).
     public static func curve(_ duration: Double) -> Animation {
         .timingCurve(0.16, 1, 0.3, 1, duration: duration)

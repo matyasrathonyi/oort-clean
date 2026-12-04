@@ -11,7 +11,16 @@ struct JunkModal: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        if model.step != .none {
+        if case .freed(let o) = model.step {
+            // The freeing moment covers nothing: the page stays in view and usable under it.
+            FreedMoment(outcome: o, still: live ? nil : 1) { Task { await model.done() } }
+                .frame(width: 520) // off-scale: the card's width
+                .background(Palette.lifted, in: RoundedRectangle(cornerRadius: Radius.box, style: .continuous))
+                .shadow(color: .black.opacity(0.18), radius: Space.l, y: Space.xs) // off-scale: a shadow
+                .padding(.top, Size.titleBar + Space.l)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .transition(.opacity.combined(with: .offset(y: -Space.xs)).animation(Motion.curve(Motion.glide)))
+        } else if model.step != .none {
             ZStack {
                 Rectangle().fill(Color.black.opacity(scheme == .dark ? 0.45 : 0.2)).ignoresSafeArea() // off-scale: an opacity
                 card

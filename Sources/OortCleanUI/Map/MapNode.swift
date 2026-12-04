@@ -1,0 +1,70 @@
+// oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+// Licensed under the GNU General Public License version 3 or later. See LICENSE.
+
+// The seam between the core and the Map. The Map draws only these values: a tree of blocks with an id, a name, a
+// size, a kind and children. It knows nothing about files, paths or the scanner. `MapAdapter` is the one place that
+// turns the core's Overview and scan index into this tree.
+
+import Foundation
+
+/// A block's stable identity. The same folder has the same id in every scan, so a new layout moves blocks instead
+/// of drawing new ones.
+public typealias MapID = UInt64
+
+/// What a block is, and so how it looks.
+public enum MapKind: UInt8, Sendable, CaseIterable {
+    /// Rebuilds by itself and can go. The one blue.
+    case canGo
+    /// Moved by a clean and held for undo. Pale blue: it can still go, or come back.
+    case held
+    case yourFiles
+    case apps
+    case developer
+    case system
+    /// No app can see inside at this level of access. Drawn with a hatch.
+    case notVisible
+}
+
+/// One block. A view-ready value: `name` is data to show, never parsed.
+public struct MapNode: Sendable, Identifiable, Equatable {
+    public var id: MapID
+    public var name: String
+    /// Allocated bytes of the block and everything inside it.
+    public var bytes: Int64
+    public var kind: MapKind
+    /// Where the person can deal with it, or that they cannot. Shown on hover.
+    public var place: String
+    public var children: [MapNode]
+
+    public init(id: MapID, name: String, bytes: Int64, kind: MapKind, place: String = "", children: [MapNode] = []) {
+        self.id = id; self.name = name; self.bytes = bytes; self.kind = kind; self.place = place; self.children = children
+    }
+
+    /// The number of blocks in the tree, this one included.
+    public var count: Int { 1 + children.reduce(0) { $0 + $1.count } }
+
+    /// The node with this id, and the ids from this node down to it.
+    public func find(_ target: MapID) -> (node: MapNode, path: [MapID])? {
+        if id == target { return (self, [id]) }
+        for c in children {
+            if let (n, p) = c.find(target) { return (n, [id] + p) }
+        }
+        return nil
+    }
+
+    /// The bytes of every block of a kind, counted at the highest block of that kind.
+    public func bytes(of k: MapKind) -> Int64 {
+        if kind == k { return bytes }
+        return children.reduce(0) { $0 + $1.bytes(of: k) }
+    }
+}
+
+/// A stable id from a string: 64-bit FNV-1a. Used by the adapter and the sample trees.
+public func mapID(_ s: String) -> MapID {
+    var h: UInt64 = 0xcbf2_9ce4_8422_2325
+    for b in s.utf8 {
+        h ^= UInt64(b)
+        h = h &* 0x100_0000_01b3
+    }
+    return h
+}

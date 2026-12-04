@@ -43,6 +43,14 @@ public struct FreeOutcome: Equatable, Sendable {
     public var expected: Int64
     /// What the volume gained, read before and after.
     public var gained: Int64?
+    /// The volume's free space before and after, as read by the engine.
+    public var freeBefore: Int64? = nil
+    public var freeAfter: Int64? = nil
+
+    public init(freedItems: Int, failed: [ItemOutcome], expected: Int64, gained: Int64?, freeBefore: Int64? = nil, freeAfter: Int64? = nil) {
+        self.freedItems = freedItems; self.failed = failed; self.expected = expected; self.gained = gained
+        self.freeBefore = freeBefore; self.freeAfter = freeAfter
+    }
 }
 
 @MainActor @Observable
@@ -70,6 +78,8 @@ public final class JunkModel {
     public var step: Step = .none
     public private(set) var held: [HeldClean] = []
     public private(set) var heldError: String?
+    /// Held cleans freed while the app ran, so the Map can take their items out of the places the scan saw.
+    public private(set) var freedThisSession: [HeldClean] = []
     /// Clean folders freed at launch because their 7 days were over.
     public private(set) var freedAtLaunch: [String] = []
 
@@ -319,6 +329,7 @@ public final class JunkModel {
     /// Frees the space of one held clean now. Only what its receipt lists.
     public func freeNow(_ folder: String) async {
         step = .freeing
+        let wasHeld = held.first { $0.folder == folder }
         let make = services.engine
         let result = await Task.detached { () -> Result<RemovalReport, Error> in
             Result {
@@ -330,9 +341,12 @@ public final class JunkModel {
         case .failure(let e): step = .failed("Nothing was freed. \(e)")
         case .success(let rep):
             let done = rep.items.filter { $0.status == .freed }
+            // Items that failed stay held; the next load of the held list shows them again.
+            if let h = wasHeld, !done.isEmpty { freedThisSession.append(h) }
             step = .freed(FreeOutcome(freedItems: done.count, failed: rep.items.filter { $0.status != .freed },
                                       expected: rep.items.filter { $0.status == .freed }.reduce(0) { $0 + $1.allocated },
-                                      gained: zip2(rep.availableBefore, rep.availableAfter).map { $1 - $0 }))
+                                      gained: zip2(rep.availableBefore, rep.availableAfter).map { $1 - $0 },
+                                      freeBefore: rep.availableBefore, freeAfter: rep.availableAfter))
         }
         await loadHeld()
     }

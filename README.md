@@ -14,6 +14,7 @@ Status: early development. There is no release yet.
 | Path | Holds |
 |---|---|
 | `docs/SPEC.md` | What the app does and the rules it keeps |
+| `docs/DESIGN.md` | How the app looks and moves: the visual of each tab, corners, motion, the frame budget |
 | `docs/RULES.md` | The format of the rules and the deny list |
 | `docs/PERFORMANCE.md` | How fast it scans and feels: method, numbers, what was tried |
 | `Sources/OortCleanCore/` | The core library: scanner, volume facts and Overview, rules, plan, removal and holding. No UI |
@@ -44,7 +45,7 @@ Every command takes `--json`. File names in JSON are in the fields the output's 
 
 ## The app
 
-The Overview and Junk tabs are built; Files and Apps are not yet. There is no release. The Xcode project is
+The Overview (with the Map) and Junk tabs are built; Files and Apps are not yet. There is no release. The Xcode project is
 generated and not committed:
 
 ```sh
@@ -55,6 +56,8 @@ xcodebuild -project OortClean.xcodeproj -scheme OortClean -configuration Release
 The app is signed ad hoc with the hardened runtime and no sandbox. Its bundle id, `com.oortclean.app`, is a
 placeholder. `swift run oortclean-shots <folder>` draws every screen to PNG with this Mac's data, file and folder
 names replaced by sample names; the steps of a clean are drawn from a clean inside a temporary folder it makes.
+It also draws filmstrips of the Map's animations from sample trees. `swift run -c release oortclean-shots --bench`
+prints the Map's frame times (see `docs/DESIGN.md`, Motion).
 
 ## Licence
 
