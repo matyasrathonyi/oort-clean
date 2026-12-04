@@ -370,10 +370,8 @@ struct AppPage: View {
             }
             HStack(spacing: Space.xs) {
                 QuietButton(title: "Back") { model.closePage() }.keyboardShortcut(.cancelAction)
-                if app.running {
-                    QuietButton(title: "Quit \(app.bundle.name)") { Task { await model.quit(app) } }
-                    QuietButton(title: "Look again") { Task { await model.scan() } }
-                }
+                // oort clean never quits an app: the person quits it, then looks again.
+                if app.running { QuietButton(title: "Look again") { Task { await model.scan() } } }
                 Spacer()
                 FilledButton(title: model.tickedFrees > 0 ? "Remove \(Format.bytes(model.tickedFrees))" : "Remove",
                              enabled: app.notRemovable == nil && !model.ticked.isEmpty) { model.askToRemoveApp() }

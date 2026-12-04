@@ -71,8 +71,6 @@ public struct Services: Sendable {
     public var appsReport: @Sendable () throws -> AppsReport = { throw CocoaError(.featureUnsupported) }
     /// The Apps tab's removal engine. With `create` false it returns nil when nothing was ever held.
     public var appsEngine: @Sendable (_ create: Bool) throws -> RemovalEngine? = { _ in nil }
-    /// Asks a running app to quit, by bundle identifier. Only ever on the person's press.
-    public var quitApp: @Sendable (String) -> Void = { _ in }
     /// Shows a path in the Finder. Only ever on the person's press.
     public var reveal: @Sendable (String) -> Void = { _ in }
 
@@ -210,12 +208,6 @@ public struct Services: Sendable {
         }
         s.reveal = { p in
             DispatchQueue.main.async { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: p)]) }
-        }
-        s.quitApp = { id in
-            DispatchQueue.main.async {
-                // A polite request, as the app's own Quit command. The app may ask to save first.
-                for a in NSRunningApplication.runningApplications(withBundleIdentifier: id) { a.terminate() }
-            }
         }
         return s
     }

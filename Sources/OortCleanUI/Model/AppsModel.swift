@@ -63,12 +63,19 @@ public final class AppsModel: CleanFlow {
 
     /// Sets a report directly. Used by `scan`, tests and the offscreen renderer.
     public func apply(_ r: AppsReport) {
+        let before = openApp
         report = r
         phase = .ready
+        message = nil
         let ids = Set(r.leftovers.flatMap { $0.parts.map(\.id) })
         leftoverTicked = leftoverTicked.intersection(ids)
         if let o = open, let a = r.apps.first(where: { $0.id == o }) {
-            ticked = ticked.intersection(Set(a.parts.filter(\.removable).map(\.id)))
+            // What the person chose stays chosen. A part that has just become removable (the app was quit) gets its
+            // default tick, as when the page opened.
+            let was = Set(before?.parts.filter(\.removable).map(\.id) ?? [])
+            let now = a.parts.filter(\.removable)
+            ticked = ticked.intersection(Set(now.map(\.id)))
+                .union(now.filter { $0.tickedByDefault && !was.contains($0.id) }.map(\.id))
         } else if open != nil, step == .none {
             open = nil
         }
@@ -137,12 +144,6 @@ public final class AppsModel: CleanFlow {
     public func toggleLeftover(_ p: AppPart) {
         guard p.removable else { return }
         if leftoverTicked.contains(p.id) { leftoverTicked.remove(p.id) } else { leftoverTicked.insert(p.id) }
-    }
-
-    /// Asks the open app to quit. Only on the person's press; then the list is read again.
-    public func quit(_ a: AppEntry) async {
-        services.quitApp(a.bundle.bundleId)
-        message = "Asked \(a.bundle.name) to quit. Press \"Look again\" when it has closed."
     }
 
     // MARK: removing

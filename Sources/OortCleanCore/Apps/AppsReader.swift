@@ -153,7 +153,9 @@ public struct AppsReader: Sendable {
             a.allIds.contains(where: r.ids.contains) || r.executables.contains { isSameOrUnder($0, a.path) }
         }
         var notRemovable: String? = nil
-        if rules.neverOffered(a.bundleId) {
+        if a.bundleId.lowercased().hasPrefix("com.oortclean.") {
+            notRemovable = "This is oort clean itself. To remove it, move it to the Trash in Finder."
+        } else if rules.neverOffered(a.bundleId) {
             notRemovable = "Made by Apple. oort clean leaves Apple's apps alone."
         } else if a.hasSystemExtension {
             notRemovable = "It has a system extension. Remove it in Finder: macOS turns the extension off and asks for your password."
@@ -166,7 +168,7 @@ public struct AppsReader: Sendable {
         } else if isRunning == nil {
             notRemovable = "oort clean cannot tell whether it is running, so it offers nothing."
         } else if isRunning == true {
-            notRemovable = "It is running. Quit it first."
+            notRemovable = "It is running. Quit it, then press Look again."
         }
         let offered = notRemovable == nil
         let bp = rules.bundlePlace
