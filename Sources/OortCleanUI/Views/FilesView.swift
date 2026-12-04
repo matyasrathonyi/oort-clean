@@ -12,56 +12,64 @@ struct FilesView: View {
     var model: FilesModel
     @Environment(\.live) private var live
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    static let mapHeight: CGFloat = 300 // off-scale: the Files Map's height
+    @State private var adding = false
+    static let mapHeight: CGFloat = 320 // off-scale: the Files Map's height in the simple state, so the page fits the window
+    static let detailMapHeight: CGFloat = 300 // off-scale: its height above the list
     static let listHeight: CGFloat = 330 // off-scale: the list's height; it scrolls inside
 
     private var anyChosen: Bool { model.folders.contains { $0.status != .notLooked } }
     private var paneActive: Bool { model.step != .none || model.offer != nil }
 
+    // Simple first, control on request (docs/DESIGN.md, section 7): by default the page is the headline, the
+    // folder chips, the Map and one row of actions. "Details" opens the list, the folders and Full Disk Access.
     var body: some View {
         Page(title: "Files") {
             if anyChosen && !paneActive {
-                QuietButton(title: "Read again", enabled: !model.scanning) { Task { await model.scan() } }
+                QuietButton(title: model.detail ? "Hide details" : "Details") { withAnimation(Motion.curve(Motion.glide)) { model.detail.toggle() } }
             }
         } content: {
             if !anyChosen {
                 chooser
             } else {
                 header
+                if !paneActive { chips }
+                if adding && !paneActive { folderGrid }
                 mapBlock
                 switch (model.offer, CleanPaneState(model.step)) {
                 case (let b?, _): OfferPane(model: model, bytes: b)
                 case (nil, .review(let plan)): CleanReview(model: model, plan: plan)
                 case (nil, .result(let step)): CleanResult(model: model, step: step, capacity: nil)
                 case (nil, .none):
-                    selectionBar
-                    list
-                    foldersBox
-                    if !model.held.isEmpty { heldBox }
+                    actions
+                    if model.detail {
+                        list
+                        foldersBox
+                        if !model.held.isEmpty { heldBox }
+                    }
                 }
             }
         }
         .task { await model.appear() }
         .animation(Motion.curve(Motion.glide), value: model.selection.isEmpty)
         .animation(Motion.curve(Motion.glide), value: paneActive)
+        .animation(Motion.curve(Motion.glide), value: model.detail)
     }
 
     // MARK: choosing
 
     private var chooser: some View {
         VStack(alignment: .leading, spacing: Space.m) {
-            Text("Your own files live in folders macOS protects. Choose what oort clean looks at. It reads nothing else, and for Desktop, Documents and Downloads macOS asks you first.")
+            Text("Choose which of your folders to look at. macOS asks first for Desktop, Documents and Downloads.")
                 .font(TypeStyle.sentence).foregroundStyle(Palette.text)
                 .fixedSize(horizontal: false, vertical: true)
             folderGrid
-            fullDiskLine
         }
     }
 
     private var folderGrid: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), spacing: Space.s)], alignment: .leading, spacing: Space.s) {
             ForEach(model.folders) { f in FolderTile(folder: f, model: model) }
-            Button { Task { await model.chooseOther() } } label: {
+            Button { Task { adding = false; await model.chooseOther() } } label: {
                 HStack(spacing: Space.xs) {
                     Image(systemName: "folder.badge.plus").font(.system(size: TypeStyle.bodySize + 2))
                         .foregroundStyle(Palette.press).frame(width: Size.icon)
@@ -86,33 +94,43 @@ struct FilesView: View {
         }
     }
 
+    /// The folders looked at, as quiet chips, and one to add another.
+    private var chips: some View {
+        let shown = model.folders.filter { $0.status != .notLooked }
+        return HStack(spacing: Space.xs) {
+            ForEach(shown) { f in Chip(title: f.name, detail: f.chipDetail) }
+            Chip(title: adding ? "Done" : "Add a folder", symbol: adding ? nil : "plus") { withAnimation(Motion.curve(Motion.glide)) { adding.toggle() } }
+            Spacer(minLength: 0)
+        }
+    }
+
     // MARK: header and Map
 
+    /// One headline figure, true and measured: what the files not opened in a year take, or all the folders hold.
     private var header: some View {
+        let old = model.oldBytes
         let total = model.index.map { idx in idx.folderTotals().prefix(idx.roots.count).reduce(0, +) } ?? model.map.tree?.bytes ?? 0
-        let looked = model.folders.filter { f in
-            switch f.status { case .read, .reading: return true; default: return false }
-        }.count
+        let figure = old > 0 ? old : total
         return VStack(alignment: .leading, spacing: Space.xxs) {
             HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
-                Text(Format.bytes(total)).font(TypeStyle.figure)
-                    .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(total)))
-                    .animation(Motion.curve(Motion.roll), value: total)
-                Text("\(model.index == nil && model.scanning ? "so far, " : "")in \(Format.count(looked, "folder", "folders")) you chose").font(TypeStyle.amount).foregroundStyle(Palette.secondaryText)
+                Text(Format.bytes(figure)).font(Fonts.display(size: 28).monospacedDigit()) // off-scale: the page's headline figure
+                    .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(figure)))
+                    .animation(Motion.curve(Motion.roll), value: figure)
+                Text(old > 0 ? "in files you have not opened in \(model.oldAfter.title)" : model.index == nil && model.scanning ? "found so far" : "in the folders you chose")
+                    .font(TypeStyle.sentence).foregroundStyle(Palette.secondaryText)
             }
             if let at = model.savedAt {
                 Text("From the read of \(Format.when(at, now: model.services.now())). Updating.")
                     .font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
-            } else if model.scanning {
-                Text(model.streamed != nil ? "Reading. The largest files come first." : "Reading again.")
-                    .font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
+            } else if model.scanning && model.index == nil {
+                Text("Reading. The largest files come first.").font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
             }
         }
     }
 
     private var mapBlock: some View {
         VStack(alignment: .leading, spacing: Space.s) {
-            if !paneActive { FilesTrail(model: model) }
+            if !paneActive && model.map.trail.count > 1 { FilesTrail(model: model) }
             ZStack(alignment: .topLeading) {
                 if model.map.tree == nil {
                     RoundedRectangle(cornerRadius: Radius.small, style: .continuous).fill(Palette.box)
@@ -123,44 +141,46 @@ struct FilesView: View {
                 MapCanvas(model: model.map)
                 if let h = model.map.hover, !paneActive { HoverCard(hover: h) }
             }
-            .frame(height: paneActive ? MapSection.compactHeight : Self.mapHeight)
+            .frame(height: paneActive ? MapSection.compactHeight : model.detail ? Self.detailMapHeight : Self.mapHeight)
             .animation(Motion.curve(Motion.hover), value: model.map.hover)
         }
     }
 
-    // MARK: selection
+    // MARK: actions
 
-    @ViewBuilder private var selectionBar: some View {
+    /// One filled button and the offer beside it. With nothing selected the filled button opens the review of the
+    /// old files; with a selection it removes them, through the exact list first.
+    @ViewBuilder private var actions: some View {
         let n = model.selection.count
-        HStack(spacing: Space.s) {
+        HStack(spacing: Space.xs) {
             if n == 0 {
-                Text("Select files in the list or on the Map. Nothing is selected by default.")
-                    .font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
+                let focus = model.map.focusNode
+                let zoomed = focus.map { $0.id != FilesMap.rootID && !$0.children.isEmpty } ?? false
+                let offerBytes = zoomed ? focus!.bytes : (model.oldBytes > 0 ? model.oldBytes : model.map.tree?.bytes ?? 0)
                 Spacer(minLength: Space.m)
-                if let f = model.map.focusNode, f.id != FilesMap.rootID, model.offerEnabled, !f.children.isEmpty {
-                    // The offer on a Map block: the folder the Map is inside.
-                    QuietButton(title: OortOffer.title(f.bytes)) { model.showOffer(f.bytes) }
+                if model.offerEnabled && offerBytes > 0 {
+                    // The offer next to the person's own files: the folder the Map is inside, or the old files.
+                    QuietButton(title: OortOffer.title(offerBytes)) { model.showOffer(offerBytes) }
                         .onAppear { model.offerAppeared() }
                 }
-            } else {
-                VStack(alignment: .leading, spacing: Space.s) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text("\(Format.count(n, "file", "files")) selected, \(Format.bytes(model.selectedBytes))")
-                            .font(TypeStyle.emphasis).monospacedDigit()
-                        Text("Removing \(n == 1 ? "it" : "them") frees \(Format.bytes(model.selectedFrees)) on this disk. \(n == 1 ? "It is" : "They are") kept 7 days unless you free the space.")
-                            .font(TypeStyle.body).monospacedDigit().foregroundStyle(Palette.secondaryText)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    HStack(spacing: Space.xs) {
-                        QuietButton(title: "Clear") { model.selection = [] }
-                        Spacer(minLength: Space.m)
-                        if model.offerEnabled {
-                            QuietButton(title: OortOffer.title(model.selectedBytes)) { model.showOffer(model.selectedBytes) }
-                                .onAppear { model.offerAppeared() }
+                if !model.detail {
+                    FilledButton(title: model.oldBytes > 0 ? "Review \(Format.bytes(model.oldBytes))" : "Review files") {
+                        withAnimation(Motion.curve(Motion.glide)) {
+                            model.show = model.oldBytes > 0 ? .old : .largest
+                            model.detail = true
                         }
-                        FilledButton(title: "Remove \(Format.bytes(model.selectedFrees))") { model.askToRemove() }
                     }
                 }
+            } else {
+                Text("\(Format.count(n, "file", "files")), \(Format.bytes(model.selectedBytes))")
+                    .font(TypeStyle.emphasis).monospacedDigit()
+                QuietButton(title: "Clear") { model.selection = [] }
+                Spacer(minLength: Space.m)
+                if model.offerEnabled {
+                    QuietButton(title: OortOffer.title(model.selectedBytes)) { model.showOffer(model.selectedBytes) }
+                        .onAppear { model.offerAppeared() }
+                }
+                FilledButton(title: "Remove \(Format.bytes(model.selectedFrees))") { model.askToRemove() }
             }
         }
         .frame(minHeight: Size.row)
@@ -213,6 +233,11 @@ struct FilesView: View {
             SectionHeading(title: "Folders")
             folderGrid
             fullDiskLine
+            if !model.selection.isEmpty {
+                Text("Removing the selection frees \(Format.bytes(model.selectedFrees)) on this disk, read as each file's private size. Removed files are kept 7 days unless you free the space.")
+                    .font(TypeStyle.body).monospacedDigit().foregroundStyle(Palette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
@@ -297,6 +322,20 @@ struct FolderTile: View {
         case .notAllowed: "macOS did not allow it. Change it in Privacy and Security."
         case .cloud: "Kept by iCloud, not touched here."
         case .refused(let why): why
+        }
+    }
+}
+
+extension FilesModel.Folder {
+    /// What a chip says after the folder's name.
+    var chipDetail: String? {
+        switch status {
+        case .read(let b): Format.bytes(b)
+        case .reading: "Reading"
+        case .notAllowed: "Not allowed"
+        case .cloud: "In iCloud"
+        case .refused: "Not looked at"
+        case .notLooked: nil
         }
     }
 }

@@ -25,9 +25,12 @@ struct FilesTable: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(model: model) }
 
-    func makeNSView(context: Context) -> NSScrollView {
+    func makeNSView(context: Context) -> NSScrollView { Self.make(context.coordinator) }
+
+    /// The table in its scroll view. Also used by the benchmark.
+    static func make(_ coordinator: Coordinator) -> NSScrollView {
         let table = FilesTableView()
-        table.coordinator = context.coordinator
+        table.coordinator = coordinator
         table.style = .plain
         table.rowHeight = FilesCell.height
         table.intercellSpacing = NSSize(width: 0, height: 0)
@@ -45,13 +48,13 @@ struct FilesTable: NSViewRepresentable {
             table.addTableColumn(c)
         }
         table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
-        table.dataSource = context.coordinator
-        table.delegate = context.coordinator
+        table.dataSource = coordinator
+        table.delegate = coordinator
         let menu = NSMenu()
-        menu.addItem(withTitle: "Quick Look", action: #selector(Coordinator.quickLook), keyEquivalent: " ").target = context.coordinator
-        menu.addItem(withTitle: "Show in Finder", action: #selector(Coordinator.showInFinder), keyEquivalent: "").target = context.coordinator
+        menu.addItem(withTitle: "Quick Look", action: #selector(Coordinator.quickLook), keyEquivalent: " ").target = coordinator
+        menu.addItem(withTitle: "Show in Finder", action: #selector(Coordinator.showInFinder), keyEquivalent: "").target = coordinator
         table.menu = menu
-        context.coordinator.table = table
+        coordinator.table = table
         let scroll = NSScrollView()
         scroll.documentView = table
         scroll.hasVerticalScroller = true
@@ -63,15 +66,18 @@ struct FilesTable: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         let c = context.coordinator
         c.model = model
+        c.update(Self.data(model), selection: model.selection)
+    }
+
+    @MainActor static func data(_ model: FilesModel) -> FilesTableData {
         let idx = model.index
         let opened = model.lastOpened
-        let data = FilesTableData(index: idx, rows: model.rows, version: model.rowsVersion, lastUsed: { i in
+        return FilesTableData(index: idx, rows: model.rows, version: model.rowsVersion, lastUsed: { i in
             guard let idx else { return .distantPast }
             let m = idx.files[i].modifiedDate
             if let o = opened[idx.path(file: i)], o > m { return o }
             return m
         }, home: model.home)
-        c.update(data, selection: model.selection)
     }
 
     @MainActor final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate, QLPreviewPanelDataSource {

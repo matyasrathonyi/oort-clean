@@ -42,6 +42,19 @@ public struct ChosenFolderStore: Sendable {
     }
 }
 
+/// Small yes-or-no choices remembered between launches.
+public struct FlagStore: Sendable {
+    public var load: @Sendable (String) -> Bool
+    public var save: @Sendable (String, Bool) -> Void
+    public static let preferences = FlagStore(load: { UserDefaults.standard.bool(forKey: $0) }, save: { UserDefaults.standard.set($1, forKey: $0) })
+    public static func memory() -> FlagStore {
+        final class Box: @unchecked Sendable { var v: [String: Bool] = [:]; let lock = NSLock() }
+        let b = Box()
+        return FlagStore(load: { k in b.lock.lock(); defer { b.lock.unlock() }; return b.v[k] ?? false },
+                         save: { k, v in b.lock.lock(); b.v[k] = v; b.lock.unlock() })
+    }
+}
+
 /// An offer counter in memory, for tests and the renders.
 public final class MemoryOfferCounter: OfferCounting, @unchecked Sendable {
     private let lock = NSLock()
@@ -102,6 +115,11 @@ public final class FilesModel: CleanFlow {
     /// The largest files of a first read that is still running.
     public private(set) var streamed: [(path: String, record: FileRecord)]?
     public var show: Show = .largest { didSet { rebuildRows() } }
+    /// The detail level the person chose: the list, the folders and Full Disk Access. Remembered between launches.
+    public var detail: Bool = false { didSet { services.flags.save(Self.detailKey, detail) } }
+    static let detailKey = "OortCleanFilesDetail"
+    /// What the files not used for `oldAfter` take: the page's headline figure.
+    public private(set) var oldBytes: Int64 = 0
     public var oldAfter: OldAfter = .year { didSet { rebuildRows() } }
     public var sortKey: SortKey = .size { didSet { rebuildRows() } }
     public var ascending = false { didSet { rebuildRows() } }
@@ -135,6 +153,7 @@ public final class FilesModel: CleanFlow {
         self.services = services
         map = MapModel(services: services)
         folders = Self.usual.map { Folder(path: services.home + "/" + $0, status: .notLooked) }
+        detail = services.flags.load(Self.detailKey)
         map.onPick = { [weak self] id in self?.pick(id) }
     }
 
@@ -265,6 +284,9 @@ public final class FilesModel: CleanFlow {
         map.set(r.tree, arrival: map.tree == nil ? .biggestFirst : .reflow)
     }
 
+    /// Shows a read directly. Used by the benchmark.
+    public func show(_ idx: FilesIndex) { install(idx, arrival: .instant) }
+
     /// Shows a first read as it streams in. Used by the renders; the app reaches it through `scan`.
     public func previewStreaming(_ largest: [(path: String, record: FileRecord)], roots: [String]) {
         generation += 1
@@ -321,9 +343,11 @@ public final class FilesModel: CleanFlow {
     }
 
     private func rebuildRows() {
-        guard let idx = index else { rows = []; rowsVersion += 1; return }
+        guard let idx = index else { rows = []; oldBytes = 0; rowsVersion += 1; return }
         var r = Array(idx.files.indices.map(Int32.init))
-        if show == .old { r = r.filter { isOld(Int($0)) } }
+        let old = r.filter { isOld(Int($0)) }
+        oldBytes = old.reduce(0) { $0 + idx.files[Int($1)].allocated }
+        if show == .old { r = old }
         switch sortKey {
         case .size: r.sort { idx.files[Int($0)].allocated > idx.files[Int($1)].allocated }
         case .lastUsed:

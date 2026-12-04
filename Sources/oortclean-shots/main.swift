@@ -23,6 +23,11 @@ if args.first == "--bench" {
     print(MapBench.table(MapBench.run(sizes: sizes.isEmpty ? [200, 2_000, 20_000] : sizes)))
     exit(0)
 }
+if args.first == "--files-bench" {
+    // Synthetic read of 100,000 files; reads nothing from the disk.
+    print(await MainActor.run { FilesBench.run() })
+    exit(0)
+}
 if args.first == "--launch" || args.first == "--launch-prepare", args.count > 1 {
     // Launch to the first Map frame without a window: the saved Overview and Map are read from a store in the
     // folder given (made by `--launch-prepare` with a read-only scan of this Mac), turned into the tree, laid out,
@@ -262,7 +267,11 @@ if args.contains("--files-only") {
         m.files.previewStreaming(largest, roots: [rh + "/Movies", rh + "/Documents"])
         render(window(m), "files-scanning-\(sfx)", dark: dark, height: 1500, top: 900)
         for f in ["Movies", "Documents", "Downloads"] { await m.files.choose(rh + "/" + f) }
-        render(window(m), "files-map-list-\(sfx)", dark: dark, height: 1500, top: 1100)
+        render(window(m), "files-simple-\(sfx)", dark: dark, height: 660)
+        m.files.show = .old
+        m.files.detail = true
+        render(window(m), "files-details-\(sfx)", dark: dark, height: 1500, top: 1100)
+        m.files.show = .largest
         let idx = m.files.index!
         let pick = ["Trip to the coast.mov", "Projects 2019.zip", "Short cut v2.mov"].compactMap { n in idx.files.firstIndex { $0.name == n }.map(Int32.init) }
         m.files.selection = Set(pick)

@@ -256,3 +256,31 @@ extension View {
     /// Draws the view as it will be drawn off screen: no scroll views and no system material.
     public func drawnOffscreen() -> some View { environment(\.live, false) }
 }
+
+/// A quiet chip: a name with an optional figure, and an optional press. A pill (the pill exception of the corner
+/// rule). Made for the simple state of a page, where a folder or a filter is one chip, not a row of a list.
+struct Chip: View {
+    var title: String
+    var detail: String? = nil
+    var symbol: String? = nil
+    var action: (() -> Void)? = nil
+    @State private var hover = false
+
+    var body: some View {
+        let label = HStack(spacing: Space.xxs) {
+            if let symbol { Image(systemName: symbol).font(.system(size: TypeStyle.bodySize - 1, weight: .semibold)) }
+            Text(title).font(TypeStyle.medium)
+            if let detail { Text(detail).font(TypeStyle.amount).foregroundStyle(Palette.secondaryText) }
+        }
+        .foregroundStyle(action == nil ? Palette.text : Palette.press)
+        .padding(.horizontal, Space.s)
+        .frame(height: Size.control)
+        .background(Capsule().fill(Palette.box))
+        .opacity(hover ? 0.85 : 1)
+        if let action {
+            Button(action: action) { label }.buttonStyle(PressStyle()).onHover { hover = $0 }
+        } else {
+            label
+        }
+    }
+}

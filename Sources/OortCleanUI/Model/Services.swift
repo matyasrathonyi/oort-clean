@@ -41,6 +41,8 @@ public struct Services: Sendable {
     /// ever held.
     public var filesEngine: @Sendable (_ chosen: [String], _ create: Bool) throws -> RemovalEngine? = { _, _ in nil }
     public var chosenFolders: ChosenFolderStore = .memory()
+    /// Small choices remembered between launches, such as the detail level of a page.
+    public var flags: FlagStore = .memory()
     public var denyList: DenyList?
     /// True when iCloud keeps a folder (Desktop and Documents in iCloud Drive, for example). Reads one attribute.
     public var isCloudFolder: @Sendable (String) -> Bool = { _ in false }
@@ -153,6 +155,7 @@ public struct Services: Sendable {
                                                                           liveState: ProcessSnapshot.take()))
         }
         s.chosenFolders = .preferences
+        s.flags = .preferences
         s.denyList = deny
         s.isCloudFolder = { p in
             let v = try? URL(fileURLWithPath: p).resourceValues(forKeys: [.isUbiquitousItemKey])
