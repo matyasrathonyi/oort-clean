@@ -106,6 +106,13 @@ public struct Services: Sendable {
     /// Shows a path in the Finder. Only ever on the person's press.
     public var reveal: @Sendable (String) -> Void = { _ in }
 
+    // Tune up (TuneUpModel.swift).
+    /// Runs a Tune up task. Nil: nothing runs, and a press says so. Only `TuneUpModel.press`, from a button in the
+    /// window, calls it.
+    public var tuneUp: (any TuneUpRunning)? = nil
+    /// Tune up's words (maintenance.json). Loaded when Tune up opens, never at launch. A throw offers nothing.
+    public var maintenance: @Sendable () throws -> MaintenanceList = { try MaintenanceLoader.loadBundled() }
+
     /// The person's keep and skip lists (SPEC section 3, rule 11), changed only in Settings.
     public var personalLists: PersonalListsStore = .memory()
     /// The menu bar part's login item (MenuAgentControl.swift). Touched only from Settings' switch.
@@ -328,6 +335,9 @@ public struct Services: Sendable {
             return try RemovalEngine(withLists(AppsRemoval.environment(home: home, rules: rules, appRules: appRules, denyList: deny,
                                                                       liveState: ProcessSnapshot.take(), holding: holding)))
         }
+        // Tune up's tools act on the whole Mac, not on a folder: only for the real home folder, never from a test, a
+        // render or the Dev build's dummy mode.
+        s.tuneUp = RealHomeGuard.isTestProcess || RealHomeGuard.mode != .off || home != userHome ? nil : TuneUpRunner()
         s.reveal = { p in
             DispatchQueue.main.async { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: p)]) }
         }

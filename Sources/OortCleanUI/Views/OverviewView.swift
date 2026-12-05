@@ -25,12 +25,16 @@ struct OverviewView: View {
             if app.systemData.isOpen && !CleanPaneState(app.junk.step(on: .overview)).isActive {
                 SystemDataView(app: app)
                     .transition(.opacity)
+            } else if app.tuneUp.isOpen && !CleanPaneState(app.junk.step(on: .overview)).isActive {
+                TuneUpView(app: app)
+                    .transition(.opacity)
             } else {
                 overviewStage
                     .transition(.opacity)
             }
         }
         .animation(Motion.reveal(reduceMotion: reduceMotion), value: app.systemData.isOpen)
+        .animation(Motion.reveal(reduceMotion: reduceMotion), value: app.tuneUp.isOpen)
     }
 
     @ViewBuilder private var overviewStage: some View {
@@ -62,6 +66,10 @@ struct OverviewView: View {
                 } else if model.detail, case .ready(let o) = model.phase {
                     scroll {
                         VStack(alignment: .leading, spacing: Space.xl) {
+                            // Small things macOS can do, each on a press (SPEC section 2, Overview). A row first in
+                            // Details, not another control in the button row, which has no room for it at the least
+                            // size.
+                            TuneUpEntryRow(app: app)
                             MapDetails(app: app)
                             volumeBox(o)
                             ForEach(o.bands, id: \.kind) { b in bandSection(b, o) }
@@ -84,6 +92,7 @@ struct OverviewView: View {
                             withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { app.systemData.open() }
                         }
                     }
+
                 }
             }
         } filled: {

@@ -22,7 +22,7 @@ Written 2026-12-04. This is the product's contract. A change to a rule here is a
 
 Order of building: Overview and Junk first, then Files, then Apps.
 
-Not in the app: malware scan, privacy items, "speed up" tasks, login items, an app updater, cloud or email cleanup,
+Not in the app: malware scan, privacy items, "speed up" tasks (Tune up below is not one: it promises no speed), login items, an app updater, cloud or email cleanup,
 language-file removal, thinning of app binaries.
 
 A menu bar part, off by default (the owner chose "a small login item", 2026-12-05; it replaces "no menu bar monitor"
@@ -52,6 +52,24 @@ memory with its pressure, CPU, battery and network, reads only, and hands every 
 - Four bands: named with no permission; named with Full Disk Access; named only with an administrator's approval;
   "macOS reports this and no app can see inside".
 - Each named part says where it can be dealt with, or that it cannot.
+
+- Tune up (built 2026-12-05; the owner chose to add the tasks that need an administrator too). A row at the top of
+  Details opens it as a state of the Overview's pane: a short list, each task its title, one true sentence and one
+  quiet button, in three boxes: what runs as the person (restart the Finder, restart the Dock, reset Quick Look,
+  clear the person's font caches, verify the startup disk, read only), what asks for an administrator's password
+  (flush the DNS cache, empty the disk cache with `purge`, rebuild the Spotlight index of the data volume with `mdutil -E /System/Volumes/Data`), and what
+  opens macOS's own place (Disk Utility for First Aid, Spotlight settings, Login Items). Which tasks need a password
+  was checked in a macOS 27.2 guest: `diskutil verifyVolume` does not, also for a standard user. Nothing is read or
+  run until a person presses a button in the window; the command-line tool, the MCP server, an `oortclean://` link and
+  the menu bar part have no way to start a task (`TuneUpHasNoOtherWayIn`). One task runs at a time; a task goes on
+  when the person leaves the page, and its row then says how it ended, as a state of the row. Cancel in the password
+  dialog puts the row back at rest. The words are data (`maintenance.json`, `docs/RULES.md`); the commands are code.
+  macOS 27.2's dialog for these, seen in a guest on 2026-12-05, reads "Allow administrator access for a script
+  started by "oort clean"?", says the script may access and modify the person's data, and says Apple could not
+  verify it is free of malware; the prompt sentence the script gives is not shown. Whether that wording is
+  acceptable is the owner's call (not decided).
+  Not built, on purpose: Launch Services rebuild, icon caches, periodic scripts, Bluetooth or audio reset, freeing
+  purgeable space, thinning Time Machine snapshots, Speed up Mail, anything that repairs permissions.
 
 ### System Data by cause
 
@@ -257,7 +275,10 @@ leaves its profile. Close by: before testers (suggested).
    ignores a project folder runs the developer tools' git with every place a repository could name a program
    switched off, no system or global configuration, and a 10 second limit; any doubt leaves the folder not offered
    (`GitIgnoreCheck`, decided 2026-12-05 after a review found `git check-ignore` ran a repository's
-   `core.fsmonitor`). A folder only the person's own global ignore file ignores is still not offered, and says so
+   `core.fsmonitor`). One narrow exception to "no shell" (2026-12-05, Tune up): the three administrator tasks run
+   `/usr/bin/osascript` (itself with no shell, through `ProcessCommandRunner`), whose `do shell script ... with
+   administrator privileges` runs `/bin/sh -c` as root with one constant line per task: absolute tools, each under
+   `env -i`, no value joined in. Only in `Elevation.swift`; the lines are tested word for word (`ElevationTests`). A folder only the person's own global ignore file ignores is still not offered, and says so
    (2026-12-05).
 4. Never remove inside iCloud Drive, `~/Library/Mobile Documents`, `~/Library/CloudStorage` or any File Provider
    folder. Never read the contents of a cloud-only file. Never cause a download.
@@ -308,7 +329,9 @@ leaves its profile. Close by: before testers (suggested).
    helper tool, no job submitted to launchd, nothing installed in `/Library`. No login item and no menu bar item by
    default. An administrator's approval is asked per action, through macOS's own dialog, only where macOS requires
    it, and only in one source file, `Sources/OortCleanCore/TuneUp/Elevation.swift` (named in `scripts/budgets.tsv`;
-   not written yet), which runs fixed commands and builds none from a value. `scripts/budgets.sh` and `swift test`
+   written 2026-12-05 for Tune up), which runs fixed commands and builds none from a value. The password is asked by
+   macOS's own dialog every time; the app never sees or keeps it, and the right ends with the osascript process
+   that asked for it (the `system.privilege.admin` rule is not shared between processes). `scripts/budgets.sh` and `swift test`
    fail when elevation appears in any other file, and when that file names launchd, a `/Library` startup folder, or
    string interpolation. Changed 2026-12-05 from "no elevation at all", for a Tune up module. The menu bar part (`docs/MENU-BAR.md`) is
    registered as a login item only when the person turns on "Show in the menu bar", from Settings only, and

@@ -58,7 +58,7 @@ forbid-source	SMJobBless	a privileged helper tool
 forbid-source	SMJobSubmit	a launchd job submitted by the app
 forbid-source	daemon(plistName	SMAppService.daemon, a launch daemon
 forbid-source	sfltool	asks for an administrator's password
-# Elevation: an administrator's approval, per action, only in this one file (a future Tune up module).
+# Elevation: an administrator's approval, per action, only in this one file (Tune up's three administrator tasks).
 elevation-file	Sources/OortCleanCore/TuneUp/Elevation.swift
 forbid-elevation	AuthorizationCreate	an administrator's rights
 forbid-elevation	AuthorizationCopyRights	an administrator's rights

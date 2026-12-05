@@ -272,6 +272,20 @@ another store or an app installed elsewhere is not listed:
 Leftovers are never ticked by default. Their parts are found in the places marked `forLeftovers`, by the same exact
 names and container records.
 
+## `maintenance.json`
+
+Added 2026-12-05. Tune up's words (SPEC section 2, Overview): one entry per task, by `id`. The keys are `id`,
+`title`, `sentence`, `button` and, for a task that runs, `done` (what its row says after a clean run). Nothing else:
+the file names no command, tool, argument, path or kind. What a task runs and whether it asks for an administrator
+come from code, the closed enum `TuneUpTask` (`Sources/OortCleanCore/TuneUp/TuneUp.swift`) and, for the three
+administrator tasks, `Elevation.swift`. `MaintenanceLoader` refuses the whole file, and Tune up then offers nothing,
+when it does not parse, has another schema version or an unknown key, names an unknown task, leaves a task out or
+names one twice, has an empty text or a line break, says "optimise", "boost", "speed up" or another speed word, or
+when a button's ellipsis does not match whether the task asks for a password.
+
+The wording rule (the lead, 2026-12-05): each task's sentence says what it really does and when it helps. No speed
+promise. Presence is fine where the benefit is mostly felt; a false claim is not.
+
 ## A person's own lists
 
 SPEC section 3, rule 11. Not data in this repository: each person's own, in the app's preferences (the domain
@@ -294,6 +308,6 @@ written and as resolved, so a symlink does not hide it.
 
 ## Changing a rule
 
-Change `rulesVersion` or `listVersion` (the app rules have their own `rulesVersion`). Say in the pull request why the items rebuild, what was checked, and what
+Change `rulesVersion` or `listVersion` (`maintenance.json` has its own `listVersion`) (the app rules have their own `rulesVersion`). Say in the pull request why the items rebuild, what was checked, and what
 breaks if the rule is wrong. A change to what is ticked by default is a change to SPEC section 2 and is named in the
 pull request title.

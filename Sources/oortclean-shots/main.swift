@@ -110,6 +110,12 @@ if args.contains("--window-pass") {
     await windowPass()
     exit(0)
 }
+if args.contains("--tune-up-only") {
+    // Dummy Macs only: nothing on this Mac is read or run. The Overview's Details with the Tune up control, Tune up at
+    // rest, and Tune up after runs (done, failed, running), light and dark, at 800x520, 960x640 and 1440x900.
+    await tuneUpPass()
+    exit(0)
+}
 if args.contains("--browsers-only") {
     // Dummy Macs only: nothing on this Mac is read. Junk with the browser cache groups of rules.json added to a
     // typical dummy Mac, light and dark, simple and with Review; then the same with Chrome running.
@@ -1362,6 +1368,30 @@ func resolved(_ p: String) -> String {
         }
     }
     sheet(cells, columns: 3, "sheet-files-selection", k: 0.5)
+}
+
+@MainActor func tuneUpPass() async {
+    let sizes: [(CGFloat, CGFloat)] = [(800, 520), (960, 640), (1440, 900)]
+    for name in ["overview details", "tune up", "tune up after runs"] {
+        guard let st = StageStates.all.first(where: { $0.name == name }) else { continue }
+        let slug = name.replacingOccurrences(of: " ", with: "-")
+        var cells: [(CGImage, String)] = []
+        for dark in [false, true] {
+            for (w, h) in sizes {
+                let m = await st.model()
+                let view = AppRoot(model: m).drawnOffscreen().environment(\.appIcons, SampleAppIcons.source)
+                    .environment(\.colorScheme, dark ? .dark : .light).frame(width: w, height: h)
+                let r = ImageRenderer(content: view)
+                r.scale = 1
+                r.proposedSize = ProposedViewSize(width: w, height: h)
+                guard let cg = r.cgImage else { print("could not draw \(slug)"); continue }
+                let tag = "\(Int(w))x\(Int(h))-\(dark ? "dark" : "light")"
+                writePNG(cg, "\(slug)-\(tag)")
+                cells.append((cg, tag))
+            }
+        }
+        sheet(cells, columns: sizes.count, "sheet-\(slug)")
+    }
 }
 
 @MainActor func settingsPass() async {

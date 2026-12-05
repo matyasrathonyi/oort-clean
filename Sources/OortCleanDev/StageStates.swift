@@ -46,6 +46,13 @@ public struct StageState: Sendable, CustomStringConvertible {
         StageState(name: "overview") { m in await m.junk.scan(); await m.refreshMap() },
         StageState(name: "overview details") { m in await m.junk.scan(); await m.refreshMap(); m.overview.detail = true },
         StageState(name: "system data") { m in await m.refreshMap(); m.systemData.open() },
+        StageState(name: "tune up") { m in await m.refreshMap(); m.overview.detail = true; m.tuneUp.open() },
+        StageState(name: "tune up after runs") { m in
+            await m.refreshMap(); m.overview.detail = true; m.tuneUp.open()
+            m.tuneUp.show(.restartFinder, .done("The Finder started again."))
+            m.tuneUp.show(.emptyDiskCache, .failed("Unable to purge disk buffers: Operation not permitted"))
+            m.tuneUp.show(.verifyDisk, .running)
+        },
         StageState(name: "overview review") { m in await junkReady(m); m.junk.askToClean() },
         StageState(name: "overview after a clean") { m in await junkReady(m); m.junk.askToClean(); await m.junk.confirmClean() },
         StageState(name: "overview zoomed after a clean") { m in
