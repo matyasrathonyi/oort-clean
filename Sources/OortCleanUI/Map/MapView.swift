@@ -3,9 +3,11 @@
 
 // The Map on screen: one view whose blocks are Core Animation layers (`MapLayers`), moved by `MapAnimator` on a
 // display link that runs only while something moves. Layouts and label images are made off the main thread.
-// Pointer, touch, keyboard and VoiceOver reach every block. A press gives the pressed top block by 3 % for at least
-// `PressTiming.minimumVisible`, whatever the input; a finger that rests on a block shows its card (docs/DESIGN.md
-// section 4, "Touch").
+// Pointer, touch, keyboard and VoiceOver reach every block. A press acts on the block the person can read and aim at:
+// the deepest block under the point that carries its own label (`MapHit`). It gives that block by 3 % for at least
+// `PressTiming.minimumVisible`, whatever the input, and the zoom into it starts when the press-in has shown
+// (`PressTiming.actionDelay`). Hover shows the card of the same block. A finger that rests on a block shows its card
+// (docs/DESIGN.md section 4, "Touch").
 
 import AppKit
 import os
@@ -74,7 +76,9 @@ public final class MapNSView: NSView {
     var dark = false
     var onZoom: (MapID) -> Void = { _ in }
     var onHover: (MapHover?) -> Void = { _ in }
-    var onPick: (MapID) -> Void = { _ in }
+    /// A block with nothing inside was pressed. Returns whether the page did something with it (Files picks the
+    /// file; the Overview opens System Data for the remainder).
+    var onPick: (MapID) -> Bool = { _ in false }
 
     let animator = MapAnimator()
     let layers = MapLayers()
@@ -89,9 +93,15 @@ public final class MapNSView: NSView {
     private var keyRing = false
     private var laidOutSize: CGSize = .zero
     private let stats = FrameStats()
-    /// The press: the pressed top block gives while it lasts. Drawn from the clock on the display link.
+    /// The press: the pressed block gives while it lasts. Drawn from the clock on the display link.
     let pressFeedback = PressFeedback()
-    private(set) var pressedTop: MapID?
+    /// The block the press acts on and is drawn on (`MapHit.target`), with everything inside it.
+    private(set) var pressedBlock: MapID?
+    /// The zoom or pick of a short press, waiting for its press-in to show. Runs once; a newer press runs it first.
+    private(set) var pendingPress: Task<Void, Never>?
+    private var pendingAct: PlacedBlock?
+    private var pendingDue = 0.0
+    private var pendingID = 0
     private var touchObserver: TouchObserver?
     private var touchStart: CGPoint?
     private(set) var peekTask: Task<Void, Never>?
@@ -205,11 +215,16 @@ public final class MapNSView: NSView {
 
     private var scale: CGFloat { window?.backingScaleFactor ?? 2 }
 
-    /// The blocks as drawn: the animator's, with the pressed top block given by its press. Nothing resizes with
-    /// Reduce Motion, so there the press is not drawn; what follows it (the zoom's fade) is.
+    /// The blocks as drawn: the animator's, with the pressed block given by its press. Nothing resizes with Reduce
+    /// Motion, so there the press is not drawn; what follows it (the zoom's fade) is.
     func drawnBlocks() -> [LiveBlock] {
-        guard let top = pressedTop, pressFeedback.isActive, !animator.reduceMotion else { return animator.blocks }
-        return MapPress.apply(animator.blocks, top: top, amount: pressFeedback.amount(at: pressFeedback.clock()))
+        guard let id = pressedBlock, pressFeedback.isActive, !animator.reduceMotion else { return animator.blocks }
+        return MapPress.apply(animator.blocks, pressed: id, amount: pressFeedback.amount(at: pressFeedback.clock()))
+    }
+
+    /// The block a press or the pointer at `p` means (`MapHit.target`): the deepest one drawn with its own label.
+    func target(at p: CGPoint) -> LiveBlock? {
+        MapHit.target(animator.blocks, at: p, labelled: { [labels] in labels[$0] != nil })
     }
 
     private var pressMoving: Bool {
@@ -290,6 +305,7 @@ public final class MapNSView: NSView {
         let moving = animator.step(CGFloat(dt / Self.slowMotion / Motion.slowdown))
         let pressing = pressMoving
         if pressing { pressFeedback.countFrame() }
+        runPressIfDue()
         // Blocks that finished leaving are gone from the animator; their layers go too.
         sync(reorder: animator.blocks.count != syncedCount, atRest: !moving && !pressing)
         let t1 = monotonic()
@@ -320,7 +336,7 @@ public final class MapNSView: NSView {
     func pointerMoved(to p: CGPoint) {
         // While a finger rests on a block its card stays, whatever the emulated pointer does.
         guard !peeked else { return }
-        setHover(animator.hit(p), at: p)
+        setHover(target(at: p), at: p)
     }
 
     private func setHover(_ b: LiveBlock?, at p: CGPoint) {
@@ -345,17 +361,18 @@ public final class MapNSView: NSView {
         pointerUp(at: convert(event.locationInWindow, from: nil))
     }
 
-    /// Contact: the top block under the point gives. A tap on a touchscreen arrives as a mouse down and up in one
-    /// go at the lift; the press still shows, for at least `PressTiming.minimumVisible`.
+    /// Contact: the block under the point that a press acts on gives. A tap on a touchscreen arrives as a mouse
+    /// down and up in one go at the lift; the press still shows, for at least `PressTiming.minimumVisible`.
     func pointerDown(at p: CGPoint, source: PressSource) {
-        guard !pressFeedback.holding, let b = animator.hit(p) else { return }
-        pressedTop = b.block.top
+        guard !pressFeedback.holding, let b = target(at: p) else { return }
+        runPendingPress()
+        pressedBlock = b.block.id
         pressFeedback.down(source: source)
         startLink()
     }
 
-    /// The lift: the press comes back, and the block is pressed at once (nothing waits for the press to show),
-    /// unless a finger rested on it to see its card.
+    /// The lift: the press comes back and the block is pressed, when its press-in has shown (at once for a press
+    /// held that long), unless a finger rested on it to see its card.
     func pointerUp(at p: CGPoint) {
         pressFeedback.up()
         InputLog.shared.watch(pressFeedback)
@@ -365,13 +382,13 @@ public final class MapNSView: NSView {
             InputLog.shared.followed("Nothing: the finger rested on the block to see its card")
             return
         }
-        guard let b = animator.hit(p) else { return }
+        guard let b = target(at: p) else { return }
         guard dedup.allow(.click, at: pressFeedback.clock()) else {
             InputLog.shared.followed("Nothing more: the touch lift of this tap already zoomed")
             return
         }
-        InputLog.shared.setReplay { [weak self] in self?.replayPress(b.block.top) }
-        press(b.block)
+        InputLog.shared.setReplay { [weak self] in self?.replayPress(b.block.id) }
+        pressAfterPressIn(b.block)
     }
 
     // MARK: touch
@@ -383,7 +400,7 @@ public final class MapNSView: NSView {
         peekTask?.cancel()
         peekTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(Int(PressTiming.peek * 1000)))
-            guard !Task.isCancelled, let self, let s = self.touchStart, let b = self.animator.hit(s) else { return }
+            guard !Task.isCancelled, let self, let s = self.touchStart, let b = self.target(at: s) else { return }
             self.peeked = true
             self.setHover(b, at: s)
         }
@@ -406,9 +423,9 @@ public final class MapNSView: NSView {
         pressFeedback.up()
         startLink()
         // A lift that was neither a scroll nor a rest zooms, unless the emulated click of this tap already did.
-        if tapped, let p, let b = animator.hit(p), dedup.allow(.touchLift, at: pressFeedback.clock()) {
-            InputLog.shared.setReplay { [weak self] in self?.replayPress(b.block.top) }
-            press(b.block)
+        if tapped, let p, let b = target(at: p), dedup.allow(.touchLift, at: pressFeedback.clock()) {
+            InputLog.shared.setReplay { [weak self] in self?.replayPress(b.block.id) }
+            pressAfterPressIn(b.block)
         }
         guard peeked else { return }
         peeked = false
@@ -421,17 +438,53 @@ public final class MapNSView: NSView {
         }
     }
 
-    /// A press with no contact before it (the keyboard, VoiceOver, the Dev build's replay): drawn whole at once.
-    private func pressWhole(_ top: MapID, source: PressSource) {
-        pressedTop = top
+    /// A press with no contact before it (the keyboard, VoiceOver, the Dev build's replay): drawn whole, and what it
+    /// does follows when the press-in has shown, as for a tap.
+    private func pressWhole(_ b: PlacedBlock, source: PressSource) {
+        runPendingPress()
+        pressedBlock = b.id
         pressFeedback.zeroLength(source: source)
         InputLog.shared.watch(pressFeedback)
         startLink()
+        pressAfterPressIn(b)
     }
 
-    func replayPress(_ top: MapID) {
-        guard let b = animator.layout?.blocks.first(where: { $0.id == top }) else { return }
-        pressWhole(top, source: .replay)
+    func replayPress(_ id: MapID) {
+        guard let b = animator.layout?.blocks.first(where: { $0.id == id }) else { return }
+        pressWhole(b, source: .replay)
+    }
+
+    /// Acts on a pressed block once its press-in has shown (`PressTiming.actionDelay` after contact): at once for a
+    /// press held that long, a moment later for a tap. Runs once; skipped if the block left the Map meanwhile.
+    private func pressAfterPressIn(_ b: PlacedBlock) {
+        runPendingPress()
+        let wait = pressFeedback.curve.map { PressTiming.actionWait(downAt: $0.downAt, at: pressFeedback.clock()) } ?? 0
+        guard wait > 0.001 else { press(b); return }
+        pendingID += 1
+        let id = pendingID
+        pendingAct = b
+        pendingDue = pressFeedback.clock() + wait
+        pendingPress = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(Int((wait * 1000).rounded(.up))))
+            guard let self, self.pendingID == id else { return }
+            self.runPendingPress()
+        }
+    }
+
+    /// Runs the waiting press if its time has come by the press's clock: each frame of the display link asks, so
+    /// the zoom starts on the first frame after the press-in.
+    func runPressIfDue() {
+        guard pendingAct != nil, pressFeedback.clock() >= pendingDue - 0.0005 else { return }
+        runPendingPress()
+    }
+
+    /// Runs the waiting press now, if there is one. Once only.
+    func runPendingPress() {
+        guard let b = pendingAct else { return }
+        pendingAct = nil
+        pendingID += 1
+        // The block left the Map while the press-in showed (a new scan, a clean): nothing to go into.
+        guard animator.blocks.contains(where: { $0.block.id == b.id && !$0.leaving }) else { return }
         press(b)
     }
 
@@ -445,14 +498,13 @@ public final class MapNSView: NSView {
     }
 
     private func press(_ b: PlacedBlock) {
-        // A press goes into the block one level under the focus that holds the pressed one.
-        guard let top = animator.layout?.blocks.first(where: { $0.id == b.top }) else { return }
-        InputLog.shared.actionRan(true, via: "the Map")
+        InputLog.shared.actionRan(true, via: "the Map", frames: pressFeedback.frames)
         InputLog.shared.followed(animator.reduceMotion ? "The Map fades to the new picture (Reduce Motion); counting its frames"
                                                        : "The Map zooms on its springs; counting its frames")
-        // A block with nothing inside (a file in the Files Map) is picked instead of entered.
-        guard top.hasChildren else { onPick(top.id); return }
-        onZoom(top.id)
+        switch MapHit.action(for: b, focus: focus, pick: onPick) {
+        case .zoom(let id): onZoom(id)
+        case .picked, .nothing: break
+        }
     }
 
     func zoomOut() {
@@ -479,7 +531,7 @@ public final class MapNSView: NSView {
                                  point: CGPoint(x: b.rect.midX, y: b.rect.midY)))
             }
         case 36, 49, 76: // return, space, enter
-            if let b = tops.first(where: { $0.id == keyFocus }) { pressWhole(b.top, source: .unseen); press(b) }
+            if let b = tops.first(where: { $0.id == keyFocus }) { pressWhole(b, source: .unseen) }
         case 53, 51: // escape, delete
             zoomOut()
         default:
@@ -534,7 +586,7 @@ public final class MapNSView: NSView {
         setAccessibilityChildren(tops)
     }
 
-    fileprivate func pressFromAccessibility(_ b: PlacedBlock) { pressWhole(b.top, source: .unseen); press(b) }
+    fileprivate func pressFromAccessibility(_ b: PlacedBlock) { pressWhole(b, source: .unseen) }
 }
 
 /// One block for VoiceOver: its name and size, and a press that goes inside it.
@@ -651,14 +703,19 @@ func monotonic() -> Double {
     return Double(t.tv_sec) + Double(t.tv_nsec) / 1e9
 }
 
-/// The press on the Map: the pressed top block and every block inside it give together, around its middle.
+/// The press on the Map: the pressed block and every block inside it give together, around its middle.
 public enum MapPress {
-    public static func apply(_ blocks: [LiveBlock], top: MapID, amount: Double) -> [LiveBlock] {
-        guard amount > 0.0005, let t = blocks.first(where: { $0.block.id == top && !$0.leaving }) else { return blocks }
+    public static func apply(_ blocks: [LiveBlock], pressed: MapID, amount: Double) -> [LiveBlock] {
+        guard amount > 0.0005, let t = blocks.first(where: { $0.block.id == pressed && !$0.leaving }) else { return blocks }
         let s = PressCurve.scale(amount)
         let c = CGPoint(x: t.rect.midX, y: t.rect.midY)
+        // Blocks are drawn level by level, so a parent comes before its children: one pass finds everything inside.
+        var inside: Set<MapID> = [pressed]
+        for b in blocks where !b.leaving && b.block.id != pressed && inside.contains(b.block.parent) && b.block.level > t.block.level {
+            inside.insert(b.block.id)
+        }
         return blocks.map { b in
-            guard !b.leaving, b.block.id == top || b.block.top == top else { return b }
+            guard !b.leaving, inside.contains(b.block.id) else { return b }
             var b = b
             let r = b.rect
             b.x.value = c.x + (r.minX - c.x) * s
@@ -711,7 +768,7 @@ struct MapRepresentable: NSViewRepresentable {
         let v = MapNSView(frame: .zero)
         v.onZoom = { id in model.zoom(to: id) }
         v.onHover = { h in model.hover = h }
-        v.onPick = { id in model.onPick?(id) }
+        v.onPick = { id in model.onPick?(id) ?? false }
         return v
     }
 

@@ -125,6 +125,7 @@ struct SidebarRow: View {
             .frame(height: Size.sidebarRow)
             .contentShape(Rectangle())
         }
+        .environment(\.pressFilmID, "tab-\(t.rawValue)")
         .accessibilityLabel(t == .junk && model.junk.total > 0 ? "Junk, \(Format.bytes(model.junk.total)) can go" : t.title)
         .accessibilityAddTraits(model.tab == t ? .isSelected : [])
     }

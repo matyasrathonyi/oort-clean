@@ -146,8 +146,64 @@ if args.contains("--press-films-only") {
         writePressFilm(PressFilm.pileBlock(dark: dark), "film-press-pile-block-\(sfx)")
         writePressFilm(PressFilm.sidebarRow(m, dark: dark), "film-press-sidebar-row-\(sfx)")
         writePressFilm(PressFilm.mapBlock(dark: dark), "film-press-map-block-\(sfx)")
+        // A zero-length press followed by what its action starts, as the app now plays it: the press-in first, the
+        // action at `PressTiming.actionDelay`, then the transition while the press comes back.
+        writePressFilm(PressFilm.mapBlockThenZoom(dark: dark), "film-tap-then-zoom-map-block-\(sfx)")
+        await tapThenFollowFilms(dark: dark)
     }
     exit(0)
+}
+
+/// Whole-window films of a tap on a sidebar row, a pile block and an Apps tile, each followed by what it opens. The
+/// press is drawn on the one control tapped (`PressStill.target`); the action runs at `PressTiming.actionDelay`.
+@MainActor func tapThenFollowFilms(dark: Bool) async {
+    let sfx = dark ? "dark" : "light"
+    let delay = Int(PressTiming.actionDelay * 1000)
+    func still(_ ms: Int, _ target: String) -> PressStill { PressStill.zeroLength(t: Double(ms) / 1000, target: target) }
+    func shot(_ v: AnyView, _ s: PressStill) -> CGImage? {
+        frame(AnyView(v.environment(\.pressStill, s).environment(\.appIcons, SampleAppIcons.source)))
+    }
+    func label(_ ms: Int, _ after: String) -> String { ms < delay ? "\(ms) ms press-in" : ms == delay ? "\(ms) ms \(after) starts" : "\(ms) ms \(after)" }
+    // The sidebar's Junk row, then the tab change.
+    if let m = try? await dummyApp(.typical256) {
+        m.tab = .overview
+        let target = "tab-\(Tab.junk.rawValue)"
+        var frames: [(CGImage?, String)] = []
+        for ms in PressFilm.followTimes {
+            if ms >= delay { m.tab = .junk }
+            let v = ms < delay ? StageFilm.window(m, dark: dark) : StageFilm.window(m, t: Double(ms - delay) / 1000, tabFrom: .overview, dark: dark)
+            frames.append((shot(v, still(ms, target)), label(ms, "tab change")))
+        }
+        strip(frames, "film-tap-then-tab-change-\(sfx)", dark: dark)
+    }
+    // The largest pile block, then its rule's review under the pile.
+    if let m = try? await dummyApp(.typical256), let g = m.junk.report?.groups.filter({ !$0.items.isEmpty })
+        .max(by: { m.junk.foundBytes($0) < m.junk.foundBytes($1) }) {
+        m.junk.detail = false
+        let target = "pile-\(g.ruleId)"
+        var frames: [(CGImage?, String)] = []
+        for ms in PressFilm.followTimes {
+            if ms >= delay { m.junk.openRule = g.ruleId }
+            let v = ms < delay ? StageFilm.window(m, dark: dark) : StageFilm.window(m, junkFrom: .pile, t: Double(ms - delay) / 1000, dark: dark)
+            frames.append((shot(v, still(ms, target)), label(ms, "the rule opens")))
+        }
+        strip(frames, "film-tap-then-rule-pile-block-\(sfx)", dark: dark)
+    }
+    // The first Apps tile, then the app's page. The page comes in with SwiftUI's reveal (a 240 ms glide), which an
+    // offscreen renderer cannot stop midway: the frames after the action show the page as it rests.
+    if let m = try? await dummyApp(.typical256) {
+        m.tab = .apps
+        await m.apps.appear()
+        if let a = m.apps.apps.first {
+            let target = "app-\(a.bundle.path)"
+            var frames: [(CGImage?, String)] = []
+            for ms in PressFilm.followTimes where ms <= delay + 40 {
+                if ms >= delay, m.apps.openApp == nil { await m.apps.openPage(a) }
+                frames.append((shot(StageFilm.window(m, dark: dark), still(ms, target)), label(ms, "the page")))
+            }
+            strip(frames, "film-tap-then-page-apps-tile-\(sfx)", dark: dark)
+        }
+    }
 }
 
 func writePressFilm(_ cg: CGImage, _ name: String) {

@@ -19,11 +19,27 @@ import Testing
         let dev = DevSettings(launch: DevLaunch(arguments: ["oortclean-dev", "--dummy"]))
         #expect(dev.mode == .dummy)
         let f = PressFeedback()
+        final class Clock: @unchecked Sendable { var t = 0.0 }
+        let c = Clock()
+        f.clock = { c.t }
         var runs = 0
+        func frames(until done: () -> Bool) {
+            var n = 0
+            while !done() && n < 240 { c.t += 1.0 / 120; f.countFrame(); f.runIfDue(); n += 1 }
+        }
         PressAction.run(f, { runs += 1 })
+        frames { runs == 1 }
         #expect(runs == 1)
+        c.t += 1
         dev.replayLastPress()
+        // The replayed tap shows its press-in first, frames drawn as the control's timeline would, then the action.
+        #expect(runs == 1)
+        frames { runs == 2 }
         #expect(runs == 2)
-        #expect(dev.input.action == "yes (replay)")
+        #expect(dev.input.action.hasPrefix("yes (replay, after"))
+        #expect(f.framesBeforeAction >= 10)
+        // "Action ran" names the frames of press-in drawn before it.
+        #expect(dev.input.action.contains("\(f.framesBeforeAction) frames of press-in"))
+        f.cancelPending()
     }
 }

@@ -78,11 +78,15 @@ struct AppsView: View {
                         CleanReviewList(parts: parts)
                     } else {
                         if let m = parts.meter(capacity: capacity) {
+                            // Under the tile the meter is the picture: it takes the rest of the room unless a list
+                            // shares it.
                             DiskPicture(capacity: m.capacity, before: m.before, given: max(0, m.after - m.before), bands: bands, progress: parts.rolled, after: m.after)
-                                .stageBand(DiskPicture.compactHeight, least: DiskPicture.leastHeight)
+                                .stageBand(parts.listBelow(showList: showList, capacity: capacity) ? DiskPicture.compactHeight : nil,
+                                           least: DiskPicture.leastHeight)
                         }
-                        // Without the volume's figures there is no meter; the list of what went is the picture then.
-                if (showList || (parts.isFreed && parts.meter(capacity: capacityForMeter) == nil)) && !parts.rows.isEmpty { CleanList(rows: parts.rows) }
+                        // Without a meter (the space is not freed yet, or the volume's figures are missing) the tile has
+                        // folded away, so the list of what went is the picture; the stage is never left empty.
+                        if (showList || parts.meter(capacity: capacityForMeter) == nil) && !parts.rows.isEmpty { CleanList(rows: parts.rows) }
                     }
                 }
             } else {
@@ -313,6 +317,7 @@ struct AppTile: View {
                 tile.contentShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
             }
             .focusEffectDisabled().onHover { hover = $0 }
+            .environment(\.pressFilmID, "app-\(app.bundle.path)")
         } else {
             tile
         }

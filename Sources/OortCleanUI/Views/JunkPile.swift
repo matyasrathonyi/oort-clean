@@ -251,6 +251,7 @@ struct PileBlockView: View {
             }
             .focusEffectDisabled()
             .onHover { hover = $0 }
+            .environment(\.pressFilmID, "pile-\(opens)")
             .help("\(content.title), \(content.figure). Press to review.")
         } else {
             block

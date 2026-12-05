@@ -199,7 +199,11 @@ public final class FilesModel: CleanFlow {
         map = MapModel(services: services)
         folders = Self.usual.map { Folder(path: services.home + "/" + $0, status: .notLooked) }
         detail = services.flags.load(Self.detailKey)
-        map.onPick = { [weak self] id in self?.pick(id) }
+        map.onPick = { [weak self] id in
+            guard let self, self.mapFiles[id] != nil else { return false }
+            self.pick(id)
+            return true
+        }
     }
 
     // MARK: start

@@ -47,6 +47,7 @@ public struct StageState: Sendable, CustomStringConvertible {
         StageState(name: "overview details") { m in await m.junk.scan(); await m.refreshMap(); m.overview.detail = true },
         StageState(name: "system data") { m in await m.refreshMap(); m.systemData.open() },
         StageState(name: "overview review") { m in await junkReady(m); m.junk.askToClean() },
+        StageState(name: "overview after a clean") { m in await junkReady(m); m.junk.askToClean(); await m.junk.confirmClean() },
         StageState(name: "junk reading") { m in m.tab = .junk },
         StageState(name: "junk pile") { m in m.tab = .junk; await junkReady(m) },
         StageState(name: "junk review list") { m in m.tab = .junk; await junkReady(m); m.junk.detail = true },

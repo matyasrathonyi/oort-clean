@@ -50,9 +50,9 @@ final class URLBox: @unchecked Sendable {
     @Test func theHatchedBlockOpensItAndBackCloses() throws {
         let (m, _) = try app(.systemSnapshots)
         #expect(!m.systemData.isOpen)
-        m.map.onPick?(mapID("something else"))
+        _ = m.map.onPick?(mapID("something else"))
         #expect(!m.systemData.isOpen)
-        m.map.onPick?(MapAdapter.remainderID)
+        _ = m.map.onPick?(MapAdapter.remainderID)
         #expect(m.systemData.isOpen && m.systemData.selected == nil)
         m.systemData.press("cachesAndLogs")
         #expect(m.systemData.selected == "cachesAndLogs")

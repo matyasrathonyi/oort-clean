@@ -27,9 +27,16 @@ Every tab draws its picture on the same stage (section 8).
   left without a name. A folder that is nearly all one folder is drawn as one block named for both.
 - Labels only where they fit whole: the name (truncated with an ellipsis) and the size with tabular digits. Below
   42 pt of height only the size shows; below 24 pt, nothing. A label is never clipped.
-- Press a block to go inside the block one level under the current one that holds it. The trail above the Map, the
-  Escape key, a swipe right and the mouse's back button go back. Arrow keys move between blocks, Return goes in.
-- Hover shows a card with the name, the size, the kind and where to deal with it.
+- What I pressed is what responds (the owner, 2026-12-05, replaces "go inside the block one level under the current
+  one"). A press acts on the deepest block under the point that is drawn with its own label, the block the person
+  can read and aim at; a block too small for a label belongs to its nearest labelled ancestor, and a press within 6
+  points of a labelled block's edge (`MapHit.slop`) still means that block. The Map zooms so that block becomes the
+  root, and the press is drawn on it, with everything inside it. A block with nothing inside is offered to the page
+  (Files picks the file, the Overview opens System Data for the remainder); otherwise the Map goes into the folder that
+  holds it. The trail above the Map shows the way down; its first step goes home, "Back" goes up one level, as do the
+  Escape key, a swipe right and the mouse's back button. Arrow keys move between top blocks, Return goes in.
+- Hover shows a card with the name, the size, the kind and where to deal with it, for the same block a press would
+  act on (`MapHit.target`).
 - What can go stays visible at any scale (decided 2026-12-04, without lying about size). An orange block is drawn to
   scale when it is big enough to draw. When it is too small or too deep for the Map to draw (1.24 GB on a 2 TB disk,
   for example), the smallest drawn block that holds it carries the orange mark: an 8 pt square with continuous
@@ -175,10 +182,17 @@ and SwiftUI gestures given `inputKinds: .directTouch`, see the touch itself from
   then showed its press but its action no longer ran, most likely because those gestures took the touch so the
   emulated click never reached the button (not confirmed on hardware). They are now a Dev-only experiment, off by
   default (docs/DEV.md, "Touch gestures").
-- The press is drawn from the clock when the action runs, since a tap arrives as a mouse down and up at once; it
-  shows for at least 120 ms (`PressTiming.minimumVisible`), longer than the press-in, so it is always drawn whole.
-  The same holds for a short click or a trackpad's tap to click. A click longer than 120 ms is drawn exactly as
-  before.
+- The press is drawn from the clock, since a tap arrives as a mouse down and up at once; it shows for at least 120
+  ms (`PressTiming.minimumVisible`), longer than the press-in, so it is always drawn whole.
+- The press-in shows before the action (PR 35). Before, a tap's action ran in the same turn as its press began, and
+  the action changed the page at once (a tab change, a review, the Map's zoom, a tile replaced by its page), so the
+  press was drawn on a view already gone or behind a page being built: on the owner's touchscreen no press showed.
+  Now a press shorter than 90 ms (`PressTiming.actionDelay`: a tap, a quick click, the keyboard, VoiceOver) runs its
+  action when its press-in has shown, on the first frame after 90 ms from contact; the release then plays into what
+  follows. A press held 90 ms or longer runs its action at the lift, with no added wait. The action runs once; a newer
+  press of the same control runs a waiting one first; a control that goes away never runs it. The Map does the same
+  with its own display link. Nothing wraps an action in a transaction without animation, and the Dev build's
+  animation speed and Reduce Motion are off unless chosen, so what follows a tap moves as after a click.
 - Hover has no touch equivalent by default: a finger cannot show the Map's card or an app's card. With the Dev
   experiment on, a finger that rests 0.5 s on a block (`PressTiming.peek`) shows what hover shows and its lift does
   not press; a small control is pressed by a finger over 44 by 44 points (`Size.touchTarget`); the lift of a touch
@@ -189,7 +203,10 @@ and SwiftUI gestures given `inputKinds: .directTouch`, see the touch itself from
   experiment off (the path before PR 31, which the owner saw work), and anything the experiment does. The Dev
   window's "Last input" says for each tap whether an action ran.
 - Films of a zero-length press: `docs/shots/film-press-button-light.png`, `-pile-block-`, `-sidebar-row-` and
-  `-map-block-`, drawn by `oortclean-shots <folder> --press-films-only`.
+  `-map-block-`, drawn by `oortclean-shots <folder> --press-films-only`. The same command draws a tap followed by
+  what it starts: `film-tap-then-zoom-map-block-`, `film-tap-then-tab-change-`, `film-tap-then-rule-pile-block-` and
+  `film-tap-then-page-apps-tile-` (light ones in `docs/shots/`). The app page arrives with SwiftUI's reveal, which an
+  offscreen renderer cannot stop midway, so that film shows the page at rest after the action.
 
 ### The frame budget and how to measure it
 
@@ -386,7 +403,11 @@ not: no gradient, glass, 3D object or glow. The stage is `Design/Stage.swift`.
   their content had grown to most of the screen, most likely the frame that kept opening the window that large (not confirmed on the owner's Mac). A saved frame
   larger than the screen it opens on is not used; the window opens at the default instead.
 - Every stage lays out inside whatever size the window has: the header and the anchored button row always show; the
-  middle takes what is left. A band with a height of its own (the Map above a list, the pile as a strip, the meter)
+  middle takes what is left. The picture fills it (PR 35, the owner, 2026-12-05): its bottom edge sits the same gap
+  (24 pt) above the button row as its top sits under the headline, at every size. Only a list that shares the middle
+  (the exact list, the list of what went, the offer, duplicates) gives the picture above it a band of its own; a meter
+  keeps its own band and the Map takes the rest, and nothing holds height for what is not shown. `WindowSizeTests`
+  checks the gap for every state at every size. A band with a height of its own (the Map above a list, the pile as a strip, the meter)
   gives way down to a least height in a short window (`stageBand`); a list keeps at least two rows and scrolls inside
   itself (`StageScroll`). The filled button always shows its whole name. The app's page and the leftovers keep their
   own layout, with their buttons anchored at the bottom too (`Page`'s footer); Duplicates and the oort offer use the

@@ -48,8 +48,11 @@ struct FilesView: View {
                         chips
                         KindLegend(model: model)
                     }
+                    // A list under the Map (the offer, duplicates, the exact list, what went) takes room from it; a
+                    // meter keeps its own band and the Map takes the rest.
                     mapBlock
-                        .stageBand(paneActive ? (model.offer != nil || model.dupes != nil || parts.plan != nil ? MapSection.reviewHeight : MapSection.compactHeight)
+                        .stageBand(paneActive ? (model.offer != nil || model.dupes != nil || parts.plan != nil ? MapSection.reviewHeight
+                                                 : parts.listBelow(showList: showList, capacity: capacity) ? MapSection.compactHeight : nil)
                                    : model.detail ? Self.detailMapHeight : nil, least: MapSection.leastHeight)
                     if let b = model.offer {
                         StageScroll(content: OfferPane(model: model, bytes: b))
@@ -473,8 +476,10 @@ struct FilesTrail: View {
                 .keyboardShortcut(.escape, modifiers: [])
                 .disabled(t.count < 2)
                 .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
-            Text(t.count > 1 ? "Esc goes back. Press a file to select it." : "Press a folder to go inside, a file to select it")
+            Text(t.count > 1 ? "Press a file to select it." : "Press a folder to go inside, a file to select it")
                 .font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
+            // The way back, one level per press (Escape too); the trail's first step goes home.
+            if t.count > 1 { TrailButton(title: "Back") { model.map.zoomOut() } }
         }
         .frame(height: Size.textRow)
         .animation(Motion.curve(Motion.fade), value: t.map(\.id))
