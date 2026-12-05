@@ -3,7 +3,11 @@
 A free Mac cleaner. It shows where your disk went in true numbers, removes only what rebuilds by itself unless you
 say otherwise, and lets you undo.
 
-Status: early development. There is no release yet.
+Status: early development. There is no release yet. A signed build can be made on a Mac (`docs/RELEASE.md`); it is
+not notarised or published.
+
+Not sandboxed: the app reads the disk and moves what its rules name, so it runs outside the App Sandbox, with the
+hardened runtime and no entitlements.
 
 - Free, with no paywall, account or trial.
 - macOS only, native Swift.
@@ -17,6 +21,7 @@ Status: early development. There is no release yet.
 | `docs/DESIGN.md` | How the app looks and moves: the visual of each tab, corners, motion, the frame budget |
 | `docs/RULES.md` | The format of the rules, the deny list and the app rules, and what the Apps tab offers |
 | `docs/PERFORMANCE.md` | How fast it scans and feels: method, numbers, what was tried |
+| `docs/RELEASE.md` | Building and signing a release on a Mac, and the steps not done yet |
 | `docs/DEV.md` | The Dev build: dummy mode, scenarios, the dev window, `scripts/dev-app.sh` |
 | `Sources/OortCleanCore/` | The core library: scanner, volume facts and Overview, rules, plan, removal and holding. No UI |
 | `Sources/OortCleanCore/Resources/` | `rules.json`, `deny-list.json` and `app-rules.json`, the data the cleaner follows |
