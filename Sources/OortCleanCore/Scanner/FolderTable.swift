@@ -34,10 +34,18 @@ struct SharedEntry: Sendable, Equatable {
     enum Kind: UInt8 { case link = 0, clone = 1, large = 2 }
     var dir: Int32
     var kind: Kind
+    /// A hard link's link count as the scan read it (`st_nlink`), at most 65,535; 0 when not known (a clone, or
+    /// an index saved before it was kept). It fits in the padding after `kind`, so the record stays 40 bytes.
+    var links: UInt16 = 0
     var key: UInt64
     var allocated: Int64
     var logical: Int64
     var privateBytes: Int64
+
+    init(dir: Int32, kind: Kind, links: UInt16 = 0, key: UInt64, allocated: Int64, logical: Int64, privateBytes: Int64) {
+        self.dir = dir; self.kind = kind; self.links = links; self.key = key
+        self.allocated = allocated; self.logical = logical; self.privateBytes = privateBytes
+    }
 }
 
 /// A large file that may share blocks with other files (`ScanOptions.sharedFileThreshold`). Rare, so it keeps

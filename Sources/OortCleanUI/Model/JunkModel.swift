@@ -142,6 +142,8 @@ public final class JunkModel {
     public private(set) var report: JunkReport?
     /// What removing each item gives back, by path, read for the items a person may remove.
     public private(set) var privateBytes: [String: Int64] = [:]
+    /// Items with hard-linked files whose other names stay outside them (`PrivateSize.Reading`), by path.
+    public private(set) var heldByOtherNames: [String: Int64] = [:]
     public var ticked: Set<String> = []
     public var tickedCommands: Set<String> = []
     public var expanded: Set<String> = []
@@ -194,8 +196,8 @@ public final class JunkModel {
     public func scan() async {
         if phase == .scanning { return }
         phase = .scanning
-        let read = services.junkReport, sizes = services.privateSizes
-        let result = await Task.detached(priority: .userInitiated) { () -> Result<(JunkReport, [String: Int64?]), Error> in
+        let read = services.junkReport, sizes = services.freesReadings
+        let result = await Task.detached(priority: .userInitiated) { () -> Result<(JunkReport, [String: PrivateSize.Reading?]), Error> in
             Result {
                 let r = try read()
                 // The private size is read only for items a person may remove (SPEC section 4).
@@ -204,14 +206,17 @@ public final class JunkModel {
             }
         }.value
         switch result {
-        case .success(let (r, sizes)): apply(r, privateSizes: sizes); OverviewModel.returnFreedMemory()
+        case .success(let (r, sizes)):
+            apply(r, privateSizes: sizes.mapValues { $0?.frees }, heldByOtherNames: sizes.compactMapValues { $0?.heldByOtherNames })
+            OverviewModel.returnFreedMemory()
         case .failure(let e): phase = .failed("\(e)")
         }
     }
 
     /// Sets a report directly, with what is ticked by default. Used by `scan`, tests and the offscreen renderer.
-    public func apply(_ r: JunkReport, privateSizes: [String: Int64?]) {
+    public func apply(_ r: JunkReport, privateSizes: [String: Int64?], heldByOtherNames: [String: Int64] = [:]) {
         baseReport = r
+        self.heldByOtherNames = heldByOtherNames.filter { $0.value > 0 }
         // Ticked as the person's defaults in Settings tick it (`Prefs.junkTicks`).
         let r = r.withDefaultTicks(services.prefs.get(Prefs.junkTicks))
         report = r
@@ -259,10 +264,13 @@ public final class JunkModel {
     /// Why an item cannot be ticked, or why it is not ticked by default. Nil when nothing holds it back.
     public func reason(_ i: JunkItem) -> String? {
         if let b = i.blockers.first { return Self.text(b) }
-        if frees(i) <= 0 { return "Frees no space" }
+        if frees(i) <= 0 { return heldByOtherNames[i.path] != nil ? Self.otherNameStays : "Frees no space" }
         if let c = i.cautions.first { return Self.text(c) }
         return nil
     }
+
+    /// Why removing a hard-linked file frees nothing (SPEC section 4).
+    public static let otherNameStays = "Another name for this file stays, so removing this one frees no space."
 
     static func text(_ f: Finding) -> String {
         switch f.code {

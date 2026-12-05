@@ -28,6 +28,9 @@ public struct Services: Sendable {
     public var junkReport: @Sendable () throws -> JunkReport
     /// The private size of each path: what removing it gives back. Read-only.
     public var privateSizes: @Sendable ([String]) -> [String: Int64?]
+    /// `privateSizes` with the bytes that another name of a hard-linked file keeps (`PrivateSize.Reading`). By
+    /// default made from `privateSizes`, with none kept.
+    public var freesReadings: @Sendable ([String]) -> [String: PrivateSize.Reading?]
     /// The removal engine. With `create` false it returns nil when nothing was ever held, and makes no folder.
     public var engine: @Sendable (_ create: Bool) throws -> (any CleanEngine)?
     public var now: @Sendable () -> Date
@@ -132,6 +135,7 @@ public struct Services: Sendable {
     public init(home: String, rules: RuleSet, overview: @escaping @Sendable () throws -> Overview,
                 junkReport: @escaping @Sendable () throws -> JunkReport,
                 privateSizes: @escaping @Sendable ([String]) -> [String: Int64?],
+                freesReadings: (@Sendable ([String]) -> [String: PrivateSize.Reading?])? = nil,
                 engine: @escaping @Sendable (Bool) throws -> (any CleanEngine)?,
                 now: @escaping @Sendable () -> Date = { Date() },
                 openSettings: @escaping @Sendable (URL) -> Void,
@@ -139,6 +143,7 @@ public struct Services: Sendable {
                 freeSpace: @escaping @Sendable () -> Int64? = { nil },
                 session: (@Sendable () -> any OverviewSource)? = nil) {
         self.home = home; self.rules = rules; self.overview = overview; self.junkReport = junkReport; self.privateSizes = privateSizes
+        self.freesReadings = freesReadings ?? { paths in privateSizes(paths).mapValues { $0.map { PrivateSize.Reading(frees: $0) } } }
         self.engine = engine; self.now = now; self.openSettings = openSettings
         self.overviewWithFolders = overviewWithFolders; self.freeSpace = freeSpace; self.session = session
     }
@@ -220,6 +225,7 @@ public struct Services: Sendable {
                 return m.report()
             },
             privateSizes: { PrivateSize.read(paths: $0) },
+            freesReadings: { PrivateSize.readings(paths: $0) },
             engine: { create -> (any CleanEngine)? in
                 let holding = EngineConfiguration.holdingFolder(home: home)
                 if create {

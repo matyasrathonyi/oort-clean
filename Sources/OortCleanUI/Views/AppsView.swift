@@ -505,7 +505,7 @@ struct AppPage: View {
                 VStack(alignment: .leading, spacing: Space.xxs) {
                     ForEach(app.parts) { p in
                         PartRow(part: p, ticked: model.ticked.contains(p.id), frees: model.frees(p), home: model.home,
-                                reveal: { model.services.reveal($0) }, appRefusal: app.notRemovable) { model.toggle(p) }
+                                freesNote: model.otherNameNote(p), reveal: { model.services.reveal($0) }, appRefusal: app.notRemovable) { model.toggle(p) }
                     }
                 }
                 .tickList(ids: { app.parts.map(\.id) }, isTicked: { model.ticked.contains($0) },
@@ -549,6 +549,8 @@ struct PartRow: View {
     var ticked: Bool
     var frees: Int64
     var home: String
+    /// Why the part frees nothing, when another name of its file stays elsewhere.
+    var freesNote: String? = nil
     /// Shows the part in the Finder: from the context menu, and as a quiet button for a folder that only shares the
     /// app's name.
     var reveal: ((String) -> Void)? = nil
@@ -569,7 +571,7 @@ struct PartRow: View {
         let place = Format.path(part.path, home: home)
         let why = part.note ?? part.because
         TickRow(id: part.id, state: ticked ? .on : .off, refusal: refusal,
-                label: [title, why, place, size].joined(separator: ", "), path: part.path,
+                label: ([title, why] + (freesNote.map { [$0] } ?? []) + [place, size]).joined(separator: ", "), path: part.path,
                 reveal: reveal.map { r in { r(part.path) } }, revealButton: part.evidence == .nameHint,
                 alignment: .top, toggle: toggle) {
             HStack(alignment: .top, spacing: Space.xs) {
@@ -578,6 +580,10 @@ struct PartRow: View {
                     Text(why).font(TypeStyle.body)
                         .foregroundStyle(part.sharedWith.isEmpty && part.evidence != .nameHint ? Palette.secondaryText : Palette.text)
                         .fixedSize(horizontal: false, vertical: true)
+                    if let freesNote {
+                        Text(freesNote).font(TypeStyle.body).foregroundStyle(Palette.text)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     Text(place).font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
                         .lineLimit(1).truncationMode(.head)
                 }
@@ -617,7 +623,7 @@ struct LeftoversPane: View {
                             VStack(alignment: .leading, spacing: Space.xxs) {
                                 ForEach(l.parts) { p in
                                     PartRow(part: p, ticked: model.leftoverTicked.contains(p.id), frees: model.frees(p), home: model.home,
-                                            reveal: { model.services.reveal($0) }) { model.toggleLeftover(p) }
+                                            freesNote: model.otherNameNote(p), reveal: { model.services.reveal($0) }) { model.toggleLeftover(p) }
                                 }
                             }
                         }

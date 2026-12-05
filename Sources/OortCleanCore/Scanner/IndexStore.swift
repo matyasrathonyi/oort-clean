@@ -167,11 +167,12 @@ public struct IndexStore: Sendable {
             append(&chunk, e.entryErrors); append(&chunk, e.purgeableAllocated); append(&chunk, e.privateBytes)
             flush(false)
         }
-        // Same record for both kinds; links and clones have no inode, time or name.
+        // Same record for both kinds; links and clones have no inode, time or name. A link's count takes the
+        // inode's place (0 in files written before it was kept, which reads as "not known").
         for e in s.shared {
             append(&chunk, e.dir); append(&chunk, UInt32(e.kind.rawValue)); append(&chunk, e.key); append(&chunk, e.allocated)
             append(&chunk, e.logical); append(&chunk, e.privateBytes)
-            append(&chunk, UInt64(0)); append(&chunk, Int64(0)); append(&chunk, UInt32(0))
+            append(&chunk, UInt64(e.links)); append(&chunk, Int64(0)); append(&chunk, UInt32(0))
             flush(false)
         }
         for e in s.large {
@@ -222,7 +223,8 @@ public struct IndexStore: Sendable {
                     large.append(LargeFile(dir: dir, key: key, allocated: a, logical: l, privateBytes: pb, fileId: fid, mtime: mt,
                                            name: Array(nb), fresh: false))
                 } else {
-                    shared.append(SharedEntry(dir: dir, kind: kind, key: key, allocated: a, logical: l, privateBytes: pb))
+                    shared.append(SharedEntry(dir: dir, kind: kind, links: kind == .link ? UInt16(clamping: fid) : 0, key: key,
+                                              allocated: a, logical: l, privateBytes: pb))
                 }
             }
             guard q.at == payload.count else { return nil }

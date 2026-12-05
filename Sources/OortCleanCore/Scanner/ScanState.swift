@@ -171,7 +171,7 @@ public struct ScanState: Sendable {
 
     func totals() -> (ScanTotals, perDirShared: [Int64]) {
         var t = ScanTotals()
-        if privateSizes { t.privateBytes = 0 }
+        if privateSizes { t.privateBytes = 0; t.privateHeldByOtherNames = 0 }
         let n = parent.count
         t.folders = n
         var errorFolders = 0
@@ -210,11 +210,13 @@ public struct ScanState: Sendable {
         while g < order.count {
             let first = shared[Int(order[g])]
             var s = Shared(allocated: first.allocated, logical: first.logical, privateBytes: first.privateBytes, dir: first.dir, entries: 0)
+            var links = 0
             var e = g
             while e < order.count {
                 let x = shared[Int(order[e])]
                 if x.kind != first.kind || x.key != first.key { break }
                 if x.dir != s.dir { s.dir = firstByPath(s.dir, x.dir) }; s.privateBytes = min(s.privateBytes, x.privateBytes); s.entries += 1
+                links = max(links, Int(x.links))
                 if x.kind == .clone {
                     t.allocatedClonesSeparately += x.allocated; t.logical += x.logical
                     if privateSizes { t.privateBytes! += x.privateBytes }
@@ -224,7 +226,13 @@ public struct ScanState: Sendable {
             if first.kind == .link {
                 t.hardLinkEntries += s.entries; t.hardLinkInodes += 1
                 t.allocated += s.allocated; t.allocatedClonesSeparately += s.allocated; t.logical += s.logical
-                if privateSizes { t.privateBytes! += s.privateBytes }
+                // Removing what was scanned frees a hard-linked file only when every one of its names is in it:
+                // as many entries as its link count. A name outside keeps the blocks, so it frees nothing. An
+                // unknown count (0) frees nothing either: the figure stays a lower bound.
+                if privateSizes {
+                    if links > 0 && s.entries >= links { t.privateBytes! += s.privateBytes }
+                    else { t.privateHeldByOtherNames! += s.allocated }
+                }
             } else {
                 t.cloneEntries += s.entries; t.cloneGroups += 1
                 t.allocated += s.allocated

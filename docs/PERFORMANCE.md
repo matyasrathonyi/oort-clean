@@ -285,7 +285,32 @@ Not measured: a volume with a snapshot newer than its files (Time Machine local 
 costs one more `stat`. The snapshot list itself was read and checked against `diskutil apfs listSnapshots` on the
 sealed system volume.
 
-## Design
+## The "frees" figure for hard-linked files (measured 2026-12-05)
+
+Removing one of two names of a file frees nothing, but the figure counted the file's size: the APFS private size of
+a hard-linked file reads as if it had one name. Now a hard-linked file counts only when the item holds as many of
+its names as its link count (SPEC section 4). The link count rides in the padding of the scan's 40-byte record of a
+hard link, so the record and the saved index keep their size.
+
+A throwaway macOS 27.2 guest, Release build, cache folders made after the guest's only local snapshot:
+
+| Item | Allocated | Frees before (ca892b3) | Frees after | Disk's own reading |
+|---|---|---|---|---|
+| A cache whose 1 GB file has a second name in another folder | 1.01 GB | 1.01 GB | Zero KB, "Another name for this file stays, so removing this one frees no space." | removed by hand: -664 KB |
+| A cache holding both names of a 500 MB file | 506 MB | 506 MB | 506 MB, cleaned by the app | the app's done state: "The disk gained 506 MB"; `df` 484 MB, read about 30 s earlier and later |
+
+Cost, `Benchmarks/speed/h2h.py`, 7 interleaved rounds, the M1 Max server, release builds, warm. Tree: 80,000 small
+files in a store, each with names in three projects' `node_modules` (320,000 entries). Load 5.8 to 8.1 from other
+builders. Median (range):
+
+| Command | Before (ca892b3) | After |
+|---|---|---|
+| `scan tree --top 3` | 0.190 s (0.190 to 0.210), 1.05 s kernel, 21.6 MB | 0.190 s (0.190 to 0.210), 1.06 s, 22.1 MB |
+| `scan tree --private --top 3` | 1.210 s (1.090 to 1.250), 8.60 s, 24.6 MB | 1.180 s (1.090 to 1.270), 8.39 s, 24.7 MB |
+| `scan /Applications --top 3` | 0.430 s (0.420 to 0.660), 2.95 s, 8.0 MB | 0.420 s (0.420 to 0.440), 2.92 s, 8.3 MB |
+
+The figure for one project's `node_modules` went from 327.7 MB to Zero KB: the store keeps every file.
+
 
 - `Scanner` keeps per folder what the folder holds directly, with hard links, clones and large shared files as
   separate records. Totals are worked out from those, so they come out the same as before (checked equal, field by
