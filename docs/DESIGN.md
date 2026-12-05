@@ -144,7 +144,10 @@ white. Folders alternate 16 % and 30 % toward white with depth (30 % and 55 % in
   and speed. The timeline runs only while something moves.
 - A tab change moves the new stage 12 pt up into place while it fades in over 240 ms on the ease-out curve; the old
   stage fades out in half that time. The sidebar's selection is one block that slides between rows on the spring.
-- Hover lifts a pile block by 1.5 % and an app tile by 3 % (150 ms); a press gives by 3 % (100 ms).
+- Hover lifts a pile block by 1.5 % and an app tile by 3 % (150 ms); a press gives by 3 % (100 ms) and comes back
+  on the same curve, at least `PressTiming.minimumVisible` (120 ms) after contact. The Map's pressed top block gives
+  the same way, with every block inside it, around its middle. A press is drawn from a timeline (`PressCurve`), so a
+  press of zero length still draws whole.
 - Apps: a removal shows the app's tile above the exact list; when the items move, the tile folds to its centre and
   fades on a spring with no bounce (280 ms), and the result is a state of the pane. Tiles that come or go when the
   list is read again grow from or shrink to their centre. With Reduce Motion they fade.
@@ -154,6 +157,38 @@ white. Folders alternate 16 % and 30 % toward white with depth (30 % and 55 % in
 - Reduce Motion: nothing moves or resizes; a tab change and the stage's blocks only fade. The old picture fades out
   over the new one in 200 ms. Figures change in
   place with a fade, and still end on the exact number.
+
+### Touch
+
+On macOS 27 a finger on the screen reaches the app in two ways. AppKit emulates the mouse for any view that takes
+mouse events: a tap arrives as a mouse down and a mouse up a fraction of a millisecond apart, both at the lift, with
+the pointer moved there and back around it (so a hover turns on and off at once); a touch that moves at once scrolls;
+a rest of 0.325 s then a move drags; a rest of 0.725 s is a right click; a pinch is a magnify. Gesture recognizers,
+and SwiftUI gestures given `inputKinds: .directTouch`, see the touch itself from contact. Event monitors and
+`sendEvent` never see the touch. The sources, and what is not confirmed, are in the pull request that added this part.
+
+- A touch is a press like any other: the same press, the same motion after it. Nothing that follows a press (a
+  zoom, a tab change, a pile or clean scene, a review opening) depends on hover or on the input.
+- The press starts at contact where the app can see contact (a touch gesture on each control, a touch observer on the
+  Map) and otherwise when the action runs; it shows for at least 120 ms (`PressTiming.minimumVisible`), longer than
+  the press-in, so it is always drawn whole. The same holds for a short click or a trackpad's tap to click. A click
+  longer than 120 ms is drawn exactly as before.
+- Hover has no touch equivalent of its own. A finger that rests 0.5 s on a block (`PressTiming.peek`) shows what hover
+  shows for as long as it stays: the Map's card, an app tile's lift and card, a pile or System Data block's lift. The
+  lift after a rest does not press. A tap presses at once, as a click does. Chosen over a first tap that shows the
+  card because a tap then does what a click does everywhere, with no second step, and 0.5 s sits under AppKit's right
+  click.
+- A finger presses a control over at least 44 by 44 points (`Size.touchTarget`) without the control drawing larger:
+  buttons, chips, segments and the trail grow up to 8 points past each edge; the sidebar rows grow into half the gap
+  between them, never into the next row. Blocks and tiles are large enough. The pointer hits only what is drawn.
+- Scrolling with a finger is the system's: a contact that moves more than 10 points (`PressTiming.slop`) is a scroll,
+  and its press comes back. A pinch on the Map does nothing; a two-finger move scrolls the page.
+- Reduce Motion: a control's press is drawn as before; the Map's press is not drawn, since nothing on it resizes.
+- Not confirmed on a touchscreen (built and tested without one): that SwiftUI's touch gestures leave the buttons'
+  own touch handling and scrolling as they were, and that the Map's touch observer sees contact. The Dev build can
+  turn the touch gestures off and shows what each input delivered (docs/DEV.md).
+- Films of a zero-length press: `docs/shots/film-press-button-light.png`, `-pile-block-`, `-sidebar-row-` and
+  `-map-block-`, drawn by `oortclean-shots <folder> --press-films-only`.
 
 ### The frame budget and how to measure it
 

@@ -6,7 +6,7 @@
 // names before drawing. The steps of a clean are drawn from a real clean inside a temporary folder this tool makes
 // and removes; nothing outside it is moved.
 //
-// usage: oortclean-shots <output folder> [--scale N] [--map-only]
+// usage: oortclean-shots <output folder> [--scale N] [--map-only] [--press-films-only] [--clean-films-only]
 //        oortclean-shots --bench [sizes...]     frame times of the Map's animations, as a Markdown table
 
 import AppKit
@@ -100,6 +100,32 @@ if args.contains("--window-pass") {
     await windowPass()
     exit(0)
 }
+if args.contains("--press-films-only") {
+    // A zero-length press, as a tap on a touchscreen gives, on a button, a pile block, a sidebar row and a Map
+    // block. Dummy Macs and sample trees only: nothing on this Mac is read.
+    let disk = DummyDisk(DummyScenario.make(.typical256), clock: DummyClock(.instant))
+    let s = disk.services()
+    let (o, f) = try s.overviewWithFolders?() ?? (try s.overview(), nil)
+    let m = AppModel(overview: OverviewModel(services: s, overview: o, folders: f), junk: JunkModel(services: s), tab: .junk)
+    await m.junk.scan()
+    for dark in [false, true] {
+        let sfx = dark ? "dark" : "light"
+        writePressFilm(PressFilm.buttons(dark: dark), "film-press-button-\(sfx)")
+        writePressFilm(PressFilm.pileBlock(dark: dark), "film-press-pile-block-\(sfx)")
+        writePressFilm(PressFilm.sidebarRow(m, dark: dark), "film-press-sidebar-row-\(sfx)")
+        writePressFilm(PressFilm.mapBlock(dark: dark), "film-press-map-block-\(sfx)")
+    }
+    exit(0)
+}
+
+func writePressFilm(_ cg: CGImage, _ name: String) {
+    let rep = NSBitmapImageRep(cgImage: cg)
+    guard let png = rep.representation(using: .png, properties: [:]) else { return }
+    let path = outDir + "/" + name + ".png"
+    try? png.write(to: URL(fileURLWithPath: path))
+    print("\(path): \(cg.width)x\(cg.height), \(png.count / 1024) KB")
+}
+
 if args.contains("--clean-films-only") {
     // Dummy Macs only: nothing on this Mac is read.
     for dark in [false, true] { await cleanFilms(dark: dark) }

@@ -23,6 +23,7 @@ struct SystemDataView: View {
             if let report {
                 SystemDataPicture(blocks: SystemDataModel.blocks(report), selected: model.selected) { id in
                     withAnimation(Motion.curve(Motion.fade)) { model.press(id) }
+                    InputLog.shared.followed(String(format: "System Data: the explanation fades in over %.0f ms", Motion.fade * 1000))
                 }
             } else {
                 StageCalm(symbol: "internaldrive", line: "Reading the disk.")
@@ -115,11 +116,12 @@ struct SystemDataBlock: View {
     var dimmed: Bool
     var press: (String) -> Void
     @State private var hover = false
+    @State private var feedback = PressFeedback()
 
     var body: some View {
         let radius = min(PileBlockView.radius, min(size.width, size.height) / 2)
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        Button { press(block.id) } label: {
+        PressButton(feedback: feedback, target: .none, action: { press(block.id) }) {
             ZStack(alignment: .topLeading) {
                 shape.fill(SystemDataTone.tone(block.kind))
                 if block.kind == .unexplained { Hatch().clipShape(shape) }
@@ -127,12 +129,11 @@ struct SystemDataBlock: View {
             }
             .contentShape(shape)
         }
-        .buttonStyle(PressStyle())
         .focusEffectDisabled()
         .onHover { hover = $0 }
-        .scaleEffect(hover ? 1.015 : 1)
+        .scaleEffect(hover || feedback.peeking ? 1.015 : 1)
         .opacity(dimmed ? PileBlockView.dimmed : 1)
-        .animation(Motion.curve(Motion.hover), value: hover)
+        .animation(Motion.curve(Motion.hover), value: hover || feedback.peeking)
         .animation(Motion.curve(Motion.fade), value: dimmed)
         .accessibilityLabel("\(block.title), \(Format.bytes(block.bytes))")
         .help("\(block.title), \(Format.bytes(block.bytes)). Press to see what it is.")
@@ -186,7 +187,7 @@ struct SystemDataChip: View {
     var press: (String) -> Void
 
     var body: some View {
-        Button { press(block.id) } label: {
+        PressButton(action: { press(block.id) }) {
             // The same measures as Junk's chips, so the arrangement's widths hold.
             HStack(spacing: 6) {
                 Circle().fill(SystemDataTone.tone(block.kind)).frame(width: PileChip.swatch, height: PileChip.swatch)
@@ -199,7 +200,6 @@ struct SystemDataChip: View {
             .fixedSize()
             .contentShape(Capsule())
         }
-        .buttonStyle(PressStyle())
         .focusEffectDisabled()
         .opacity(dimmed ? PileBlockView.dimmed : 1)
         .accessibilityLabel("\(block.title), \(Format.bytes(block.bytes))")

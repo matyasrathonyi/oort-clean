@@ -179,12 +179,11 @@ struct TrailButton: View {
     @State private var hover = false
 
     var body: some View {
-        Button(action: action) {
+        PressButton(action: action) {
             Text(title).font(TypeStyle.medium).foregroundStyle(Palette.press).lineLimit(1)
                 .opacity(hover ? 0.8 : 1)
                 .animation(Motion.curve(Motion.hover), value: hover)
         }
-        .buttonStyle(PressStyle())
         .onHover { hover = $0 }
     }
 }

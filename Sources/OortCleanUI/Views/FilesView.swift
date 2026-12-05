@@ -123,7 +123,7 @@ struct FilesView: View {
     private var folderGrid: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), spacing: Space.s)], alignment: .leading, spacing: Space.s) {
             ForEach(model.folders) { f in FolderTile(folder: f, model: model) }
-            Button { Task { await model.chooseOther() } } label: {
+            PressButton(action: { Task { await model.chooseOther() } }) {
                 HStack(spacing: Space.xs) {
                     Image(systemName: "folder.badge.plus").font(.system(size: TypeStyle.bodySize + 2))
                         .foregroundStyle(Palette.press).frame(width: Size.icon)
@@ -135,7 +135,6 @@ struct FilesView: View {
                 .background(Palette.box, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
                 .contentShape(Rectangle())
             }
-            .buttonStyle(PressStyle())
         }
     }
 
@@ -358,7 +357,7 @@ struct FolderTile: View {
     var model: FilesModel
 
     var body: some View {
-        Button { if folder.status == .notLooked || folder.status == .askAgain { Task { await model.press(folder.path) } } } label: {
+        PressButton(action: { if folder.status == .notLooked || folder.status == .askAgain { Task { await model.press(folder.path) } } }) {
             HStack(spacing: Space.xs) {
                 Image(systemName: symbol).font(.system(size: TypeStyle.bodySize + 2))
                     .foregroundStyle(folder.status == .notLooked ? Palette.press : Palette.graphite).frame(width: Size.icon)
@@ -375,7 +374,6 @@ struct FolderTile: View {
             .background(Palette.box, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
             .contentShape(Rectangle())
         }
-        .buttonStyle(PressStyle())
         .contextMenu {
             if folder.status != .notLooked { Button("Stop looking at \(folder.name)") { Task { await model.forget(folder.path) } } }
         }
@@ -440,7 +438,7 @@ struct Segments<T: Hashable>: View {
 
     private func segment(_ value: T, _ title: String) -> some View {
         let on = value == selected
-        return Button { withAnimation(Motion.curve(Motion.glide)) { choose(value) } } label: {
+        return PressButton(action: { withAnimation(Motion.curve(Motion.glide)) { choose(value) } }) {
             Text(title).font(TypeStyle.medium).monospacedDigit()
                 .foregroundStyle(Palette.text)
                 .padding(.horizontal, Space.s)
@@ -448,7 +446,6 @@ struct Segments<T: Hashable>: View {
                 .background { if on { Capsule().fill(Palette.quietFillBox).matchedGeometryEffect(id: "on", in: ns) } }
                 .contentShape(Capsule())
         }
-        .buttonStyle(PressStyle())
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
@@ -568,9 +565,9 @@ struct KindLegend: View {
         HStack(spacing: Space.xxs) {
             ForEach(kinds, id: \.self) { k in
                 let on = model.kindFilter == k
-                Button {
+                PressButton(action: {
                     withAnimation(Motion.curve(Motion.glide)) { model.kindFilter = on ? nil : k }
-                } label: {
+                }) {
                     HStack(spacing: Space.xxs) {
                         ZStack {
                             RoundedRectangle(cornerRadius: 4, style: .continuous) // off-scale: the swatch's corner
@@ -588,7 +585,6 @@ struct KindLegend: View {
                     .background(Capsule().fill(Palette.sidebarSelected).opacity(on ? 1 : 0))
                     .contentShape(Capsule())
                 }
-                .buttonStyle(PressStyle())
                 .accessibilityLabel(Self.name(k))
                 .accessibilityAddTraits(on ? .isSelected : [])
             }

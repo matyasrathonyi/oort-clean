@@ -24,6 +24,8 @@ public struct DevRootView: View {
                 // In the title bar, right of the traffic lights: always in view, never over a control.
                 modeMark.padding(.leading, 84).padding(.top, 15)
             }
+            // Records every touch and click the window receives, for the dev window's "Last input" line.
+            .background(TouchProbe())
             .overlay(alignment: .bottomLeading) {
                 // In the sidebar's empty foot, so the marks never cover a control of the page.
                 marks.frame(width: Size.pane - 2 * Space.xs, alignment: .leading).padding(.leading, Space.xs * 2).padding(.bottom, Space.s)
@@ -133,7 +135,12 @@ public struct DevPanel: View {
                 HStack {
                     Button("Reset dummy disk") { dev.reset() }.disabled(dev.mode != .dummy)
                     Button("Re-run last animation") { Task { await dev.rerunLastAnimation() } }
+                    Button("Replay last press as a tap") { dev.replayLastPress() }
+                        .disabled(dev.mode != .dummy || dev.input.replay == nil)
+                        .help("Plays the last press again with zero length, as a tap on a touchscreen arrives: the same press and the same action.")
                 }
+                LastInputView(log: dev.input)
+                Toggle("Touch gestures (macOS 27)", isOn: $dev.touchGestures)
                 HStack {
                     ForEach(DevJump.allCases) { j in
                         Button(j.title) { Task { await dev.jump(j) } }
@@ -144,6 +151,25 @@ public struct DevPanel: View {
         }
         .formStyle(.grouped)
         .frame(width: 600)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// What the app last saw of an input and what it drew, read-only: to read out when a press looks wrong.
+struct LastInputView: View {
+    var log: InputLog
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Last input").font(.caption.weight(.semibold))
+            Text("Event: \(log.event)")
+            Text("Touch: \(log.touch)")
+            Text("Press: \(log.press)")
+            Text("Then: \(log.then)")
+        }
+        .font(.caption.monospacedDigit())
+        .foregroundStyle(.secondary)
+        .textSelection(.enabled)
         .fixedSize(horizontal: false, vertical: true)
     }
 }

@@ -108,6 +108,9 @@ public enum Radius {
 /// Sizes of single things (pt). Not gaps.
 public enum Size {
     public static let control: CGFloat = 28
+    /// The least a finger can aim at on a touchscreen. A control smaller than this is pressed by touch over a
+    /// larger area than it draws (`TouchTarget`), never drawn larger.
+    public static let touchTarget: CGFloat = 44
     public static let row: CGFloat = 36
     public static let textRow: CGFloat = 28
     public static let sidebarRow: CGFloat = 32
@@ -158,8 +161,10 @@ public enum Motion {
     public static var glide: Double { 0.240 * slowdown }
     /// A figure rolling its digits to a new value.
     public static var roll: Double { 0.280 * slowdown }
-    /// A control's press: it gives by 3 % and comes back.
-    public static var press: Double { 0.100 * slowdown }
+    /// A control's press: it gives by 3 % and comes back. At least `PressTiming.minimumVisible` passes between the
+    /// two, whatever the input (docs/DESIGN.md section 4, "Touch").
+    public static let pressSeconds: Double = 0.100
+    public static var press: Double { pressSeconds * slowdown }
     public static let pressScale: CGFloat = 0.97
     /// cubic-bezier(.16, 1, .3, 1).
     public static func curve(_ duration: Double) -> Animation {

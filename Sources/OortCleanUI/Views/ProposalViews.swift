@@ -18,7 +18,7 @@ struct ProposalLine: View {
         let shown = app.proposals.waiting.filter { !open.contains($0.id) }
         if let p = shown.first {
             VStack(alignment: .leading, spacing: Space.xxs) {
-                Button { Task { await app.review(p) } } label: {
+                PressButton(action: { Task { await app.review(p) } }) {
                     HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
                         Image(systemName: "sparkles").font(.system(size: TypeStyle.bodySize)).foregroundStyle(Palette.secondaryText)
                             .frame(width: Size.icon)
@@ -29,7 +29,6 @@ struct ProposalLine: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(PressStyle())
                 .accessibilityHint("Opens its review. Nothing is removed until you press the button there.")
                 HStack(spacing: Space.xs) {
                     Spacer().frame(width: Size.icon)
