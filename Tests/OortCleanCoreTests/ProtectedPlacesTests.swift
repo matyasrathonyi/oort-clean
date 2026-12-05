@@ -107,6 +107,14 @@ func protectedHome(_ t: TempDir) -> String {
                     "Library/Photos", "Library/Caches/com.apple.Music", "Library/Caches/com.apple.TV"] {
             #expect(ProtectedPlaces.isProtected("/Users/x/" + rel, home: "/Users/x"), "\(rel)")
         }
+        // Another spelling of the same folder is the same folder: case, and the Data volume's own name.
+        #expect(ProtectedPlaces.isProtected("/Users/x/desktop/a", home: "/Users/x"))
+        #expect(ProtectedPlaces.isProtected("/users/X/DOCUMENTS", home: "/Users/x"))
+        #expect(ProtectedPlaces.isProtected("/System/Volumes/Data/Users/x/Desktop/a", home: "/Users/x"))
+        #expect(ProtectedPlaces.isProtected("/Users/x/Downloads/a", home: "/System/Volumes/Data/Users/x"))
+        #expect(!ProtectedPlaces.isProtected("/System/Volumes/Data/Users/x/Library/Caches/com.example.app", home: "/Users/x"))
+        #expect(CloudPlaces.containsCloudComponent("/Users/x/library/mobile documents/a"))
+        #expect(CloudPlaces.containsCloudComponent("/Users/x/Library/cloudstorage/a"))
         #expect(!ProtectedPlaces.isProtected("/Users/x/Library/Caches/com.example.app", home: "/Users/x"))
     }
 

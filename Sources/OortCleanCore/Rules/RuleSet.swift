@@ -258,7 +258,9 @@ public enum CloudPlaces {
     public static func containsCloudComponent(_ absolutePath: String) -> Bool {
         let c = absolutePath.split(separator: "/")
         guard c.count >= 2 else { return false }
-        for i in 0..<(c.count - 1) where c[i] == "Library" && (c[i + 1] == "Mobile Documents" || c[i + 1] == "CloudStorage") {
+        // Without regard to case: a Mac's disk by default takes `library/mobile documents` for the same folder.
+        for i in 0..<(c.count - 1) where c[i].lowercased() == "library"
+            && (c[i + 1].lowercased() == "mobile documents" || c[i + 1].lowercased() == "cloudstorage") {
             return true
         }
         return false

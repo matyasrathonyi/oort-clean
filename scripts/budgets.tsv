@@ -95,6 +95,9 @@ forbid-elevation	NSSelectorFromString	finds code by a name built at run time
 forbid-elevation	performSelector	calls code by a name, which may be built at run time
 forbid-elevation	objc_lookUpClass	finds code by a name built at run time
 forbid-elevation	objc_getClass	finds code by a name built at run time
+forbid-elevation	objc_getRequiredClass	finds code by a name built at run time
+forbid-elevation	objc_getMetaClass	finds code by a name built at run time
+forbid-elevation	classNamed	finds code by a name built at run time
 forbid-source	dlsym	finds a function by a name built at run time
 allow-source	dlsym	Sources/OortCleanCore/Scanner/VolumeSnapshots.swift
 # The elevation file's types and its entry: named in code only by Tune up. Its script lines are private to it.
