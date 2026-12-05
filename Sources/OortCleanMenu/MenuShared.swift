@@ -48,6 +48,11 @@ public enum MenuKeys {
     public static let menuBar = "OortCleanMenuBar"
     public static let freeSpaceInBar = "OortCleanMenuBarFreeSpace"
     public static let showOortOffer = "OortCleanShowOortOffer"
+    public static let lowDiskReminder = "OortCleanLowDiskReminder"
+    public static let lowDiskGB = "OortCleanLowDiskGB"
+    /// The threshold's choices in GB, and its default. The one definition the app's `Prefs` uses too.
+    public static let lowDiskChoices = [5, 10, 20, 50]
+    public static let lowDiskDefaultGB = 10
 }
 
 /// Which app the menu bar part belongs to: the released app or the Dev build, read from the app bundle it sits in

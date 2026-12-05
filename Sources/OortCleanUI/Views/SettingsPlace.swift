@@ -501,8 +501,8 @@ struct AppearanceSection: View {
 
 // MARK: Menu bar
 
-/// Off by default (SPEC section 3, rule 9): nothing starts at login and nothing shows in the menu bar until the person
-/// turns it on here (docs/MENU-BAR.md).
+/// Off by default (SPEC section 3, rule 9): nothing starts at login, nothing shows in the menu bar and nothing asks
+/// for notifications until the person turns a switch on here (docs/MENU-BAR.md).
 struct MenuBarSection: View {
     var model: SettingsModel
 
@@ -514,6 +514,12 @@ struct MenuBarSection: View {
             SettingsSwitch(id: "menu-bar-free", title: "Show the free space beside the icon",
                            help: "Checked once a minute.", on: model.menuBarFreeSpace,
                            refusal: model.menuBar ? nil : "Turn on Show in the menu bar first.", set: model.setMenuBarFreeSpace)
+            SettingsSwitch(id: "low-disk", title: "Remind me when the disk is nearly full",
+                           help: "One notification when free space falls below this, and none again until it is back. It opens Junk; nothing is cleaned until you press Clean. macOS asks once whether oort clean Menu may notify you.",
+                           on: model.lowDiskReminder, set: model.setLowDiskReminder)
+            SettingsFactRow(title: "Nearly full means", value: "Less free space than this.") {
+                Segments(options: Prefs.lowDiskChoices.map { ($0, "\($0) GB") }, selected: model.lowDiskGB, choose: model.setLowDiskGB)
+            }
             if let p = model.menuBarProblem {
                 SettingsFactRow(title: "Menu bar", value: p.text) {
                     if let fix = p.fix {

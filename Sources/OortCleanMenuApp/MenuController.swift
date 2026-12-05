@@ -31,6 +31,8 @@ final class MenuController: NSObject, NSMenuDelegate {
     private var pressure = MemoryPressure.read()
     private var pressureSource: DispatchSourceMemoryPressure?
     private var noticeToken: NSObjectProtocol?
+    /// The low-disk reminder, only while its switch is on (Reminder.swift).
+    private var reminder: Reminder?
 
     private let diskItem = ReadingRow.item("Free space")
     private let memoryItem = ReadingRow.item("Memory")
@@ -67,14 +69,45 @@ final class MenuController: NSObject, NSMenuDelegate {
     }
 
     private var showsItem: Bool { measuring || owner.flag(MenuKeys.menuBar, default: false) }
-    private var figureInBar: Bool { measuring ? !iconOnly : owner.flag(MenuKeys.freeSpaceInBar, default: false) }
+    private var figureInBar: Bool {
+        showsItem && (measuring ? !iconOnly : owner.flag(MenuKeys.freeSpaceInBar, default: false))
+    }
+    private var reminds: Bool { !measuring && owner.flag(MenuKeys.lowDiskReminder, default: false) }
+    private var thresholdGB: Int {
+        let v = (owner.pref(MenuKeys.lowDiskGB) as? NSNumber)?.intValue ?? MenuKeys.lowDiskDefaultGB
+        return MenuKeys.lowDiskChoices.contains(v) ? v : MenuKeys.lowDiskDefaultGB
+    }
 
-    /// Follows the switches in the app's Settings. With "Show in the menu bar" off there is nothing to do: quit.
+    /// Follows the switches in the app's Settings. With "Show in the menu bar" and the reminder both off there is
+    /// nothing to do: quit. The reminder alone shows nothing in the bar.
     func apply() {
-        guard showsItem else { NSApp.terminate(nil); return }
-        if item == nil { makeItem() }
+        guard showsItem || reminds else { NSApp.terminate(nil); return }
+        if showsItem {
+            if item == nil { makeItem() }
+        } else if let i = item {
+            NSStatusBar.system.removeStatusItem(i)
+            item = nil
+            bar = BarText()
+        }
+        if reminds {
+            if reminder == nil {
+                reminder = Reminder(open: { [weak self] in self?.open($0) },
+                                    recheck: { [weak self] in self.map { $0.remind(DiskReader.read($0.home)) } })
+            }
+            // macOS asks for notifications here, after the person turned the reminder on, and only once.
+            reminder?.askOnce()
+        } else {
+            reminder = nil
+        }
         reschedule()
-        updateBar(DiskReader.read(home))
+        let disk = DiskReader.read(home)
+        updateBar(disk)
+        remind(disk)
+    }
+
+    private func remind(_ disk: DiskSpace?) {
+        guard let disk, let reminder else { return }
+        reminder.check(free: disk.free, thresholdGB: thresholdGB)
     }
 
     private func makeItem() {
@@ -120,7 +153,7 @@ final class MenuController: NSObject, NSMenuDelegate {
     // MARK: the schedule
 
     private func reschedule() {
-        let p = Poll.plan(menuOpen: menuOpen, figureInBar: figureInBar)
+        let p = Poll.plan(menuOpen: menuOpen, figureInBar: figureInBar, reminder: reminds)
         guard p != plan else { return }
         plan = p
         timer?.invalidate()
@@ -134,12 +167,19 @@ final class MenuController: NSObject, NSMenuDelegate {
     }
 
     private func tick() {
-        if plan?.readsAll == true { readAll() } else { updateBar(DiskReader.read(home)) }
+        if plan?.readsAll == true {
+            readAll()
+        } else {
+            let disk = DiskReader.read(home)
+            updateBar(disk)
+            remind(disk)
+        }
     }
 
     private func readAll() {
         let disk = DiskReader.read(home)
         updateBar(disk)
+        remind(disk)
         fill(MenuLines.make(disk: disk, memory: MemoryReader.read(), pressure: pressure, cpu: cpu.sample(),
                             heat: ProcessInfo.processInfo.thermalState, battery: Battery.read(), network: net.sample()))
     }
@@ -199,7 +239,7 @@ final class MenuController: NSObject, NSMenuDelegate {
     @objc private func openSettings() { open("settings") }
     @objc private func quit() { NSApp.terminate(nil) }
 
-    private func open(_ place: String) {
+    func open(_ place: String) {
         let url = owner.link(place)
         if let app = owner.appURL {
             NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())

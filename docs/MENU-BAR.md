@@ -41,11 +41,32 @@ The bar shows an icon only. "Show the free space beside the icon", a second swit
 ("118 GB": whole GB from 10 GB, one decimal below). It is read once a minute and the text is set only when it
 changes: setting a status item's title costs about 50 times what the readings cost, even when the text is the same.
 
+## The low-disk reminder
+
+"Remind me when the disk is nearly full" (off by default) runs the same menu bar part, with its icon only if "Show in
+the menu bar" is on too. The menu bar part is registered while either switch is on and unregistered when both are
+off.
+
+- It compares the free space (the same `statfs` figure) with the threshold, 10 GB unless the person picks 5, 20 or
+  50 GB in Settings. It checks at every reading it makes anyway (once a minute with the figure in the bar, every
+  second with the menu open) and at least once an hour.
+- One notification per fall: "Your disk is nearly full" and "8.2 GB free. Open Junk in oort clean to see what can
+  go.", with one button, "Open Junk". Then none again until the free space is back 2 GB above the threshold and
+  falls again. Whether this fall was told is kept in the menu bar part's own preferences
+  (`com.oortdrive.clean.menu`, `LowDiskTold`), so a log out and in does not tell again.
+- The button and a press on the notification open the app at Junk. Nothing is cleaned until the person presses
+  Clean there (SPEC section 5). A notification is never an offer of oort.
+- macOS asks whether "oort clean Menu" may send notifications once, when the reminder is turned on, and never
+  before. `UNUserNotificationCenter` is named only in `Sources/OortCleanMenuApp/Reminder.swift`, which the menu bar
+  part makes only while the switch is on (`scripts/budgets.tsv`, `allow-source`). The app's own binary still links
+  no notification framework.
+
 ## Polling
 
 - Menu closed, icon only: no timer at all. The process sleeps until the menu opens, a switch changes or memory
   pressure changes.
 - Menu closed, free space in the bar: one `statfs` a minute (10 s timer tolerance), nothing else.
+- Menu closed, icon only or no icon, with the reminder on: one `statfs` an hour (5 min tolerance).
 - Menu open: every reading once a second, on a timer in the common run loop modes so it goes on while the menu tracks.
   CPU and network start again from the moment the menu opens, so a figure is never an average over the time it was
   closed.

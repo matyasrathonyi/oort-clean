@@ -89,6 +89,7 @@ forbid-source	NSAppleScript	Automation prompt
 forbid-source	OSAScript	Automation prompt
 forbid-source	AEDeterminePermissionToAutomateTarget	Automation prompt
 forbid-source	UNUserNotificationCenter	notification prompt
+allow-source	UNUserNotificationCenter	Sources/OortCleanMenuApp/Reminder.swift
 forbid-source	AXIsProcessTrustedWithOptions	Accessibility prompt
 forbid-source	CGRequestScreenCaptureAccess	Screen Recording prompt
 forbid-source	CGRequestListenEventAccess	Input Monitoring prompt
@@ -177,6 +178,9 @@ allow-in	app	_OBJC_CLASS_$_SMAppService
 allow-in	app	ServiceManagement
 allow-in	app	SMAppService
 # The menu bar part links AppKit, Foundation and its own module: no view framework, no scan engine, no rules.
+# The low-disk reminder in the menu bar part posts notifications, asked for only after its switch is turned on.
+allow-in	agent	_OBJC_CLASS_$_UNUserNotificationCenter
+allow-in	agent	UserNotifications
 forbid-agent	SwiftUI
 forbid-agent	OortCleanCore
 forbid-agent	OortCleanUI
