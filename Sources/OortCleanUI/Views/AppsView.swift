@@ -473,9 +473,12 @@ struct AppPage: View {
                 VStack(alignment: .leading, spacing: Space.xxs) {
                     ForEach(app.parts) { p in
                         PartRow(part: p, ticked: model.ticked.contains(p.id), frees: model.frees(p), home: model.home,
-                                reveal: { model.services.reveal($0) }) { model.toggle(p) }
+                                reveal: { model.services.reveal($0) }, appRefusal: app.notRemovable) { model.toggle(p) }
                     }
                 }
+                .tickList(ids: { app.parts.map(\.id) }, isTicked: { model.ticked.contains($0) },
+                          canTick: { id in app.parts.first { $0.id == id }?.removable == true },
+                          toggle: { id in if let p = app.parts.first(where: { $0.id == id }) { model.toggle(p) } })
             }
         }
     }
@@ -508,34 +511,48 @@ struct AppPageButtons: View {
     }
 }
 
-/// One part of an app: its tick, what it is, why it belongs, where it is, and its size.
+/// One part of an app: its tick, what it is, why it belongs, where it is, and its size. The whole row ticks it.
 struct PartRow: View {
     var part: AppPart
     var ticked: Bool
     var frees: Int64
     var home: String
-    /// Shows a folder in the Finder, on the person's press: for a folder that only shares the app's name.
+    /// Shows the part in the Finder: from the context menu, and as a quiet button for a folder that only shares the
+    /// app's name.
     var reveal: ((String) -> Void)? = nil
+    /// Why nothing of this app can be removed, when the app itself is protected.
+    var appRefusal: String? = nil
     var toggle: () -> Void
 
+    var title: String { part.evidence == .appBundle ? Format.name(part.path) : part.title }
+
+    /// Why the part cannot be ticked. Nil when it can.
+    var refusal: String? {
+        guard !part.removable else { return nil }
+        return part.note ?? appRefusal ?? "oort clean does not remove this part"
+    }
+
     var body: some View {
-        HStack(alignment: .top, spacing: Space.xs) {
-            CheckBox(state: ticked ? .on : .off, enabled: part.removable, action: toggle)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(part.evidence == .appBundle ? Format.name(part.path) : part.title).font(TypeStyle.medium).foregroundStyle(Palette.text)
-                Text(part.note ?? part.because).font(TypeStyle.body)
-                    .foregroundStyle(part.sharedWith.isEmpty && part.evidence != .nameHint ? Palette.secondaryText : Palette.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(Format.path(part.path, home: home)).font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
-                    .lineLimit(1).truncationMode(.middle)
+        let size = Format.bytes(ticked ? frees : part.allocated)
+        let place = Format.path(part.path, home: home)
+        let why = part.note ?? part.because
+        TickRow(id: part.id, state: ticked ? .on : .off, refusal: refusal,
+                label: [title, why, place, size].joined(separator: ", "), path: part.path,
+                reveal: reveal.map { r in { r(part.path) } }, revealButton: part.evidence == .nameHint,
+                alignment: .top, toggle: toggle) {
+            HStack(alignment: .top, spacing: Space.xs) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(title).font(TypeStyle.medium).foregroundStyle(Palette.text)
+                    Text(why).font(TypeStyle.body)
+                        .foregroundStyle(part.sharedWith.isEmpty && part.evidence != .nameHint ? Palette.secondaryText : Palette.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(place).font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
+                        .lineLimit(1).truncationMode(.head)
+                }
+                Spacer(minLength: Space.m)
+                Text(size).font(TypeStyle.amount).foregroundStyle(Palette.text)
             }
-            Spacer(minLength: Space.m)
-            if part.evidence == .nameHint, let reveal {
-                QuietButton(title: "Show in Finder") { reveal(part.path) }
-            }
-            Text(Format.bytes(ticked ? frees : part.allocated)).font(TypeStyle.amount).foregroundStyle(Palette.text)
         }
-        .padding(.vertical, Space.xxs)
     }
 }
 
@@ -558,19 +575,26 @@ struct LeftoversPane: View {
                     Text("Containers were not looked at: that needs Full Disk Access.").font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
                 }
             }
-            ForEach(model.leftovers) { l in
-                VStack(alignment: .leading, spacing: Space.xs) {
-                    SectionHeading(title: l.bundleId) { Text(Format.bytes(l.allocated)).font(TypeStyle.amount).foregroundStyle(Palette.secondaryText) }
-                    Text(l.why).font(TypeStyle.body).foregroundStyle(Palette.secondaryText).fixedSize(horizontal: false, vertical: true)
-                    Box {
-                        VStack(alignment: .leading, spacing: Space.xxs) {
-                            ForEach(l.parts) { p in
-                                PartRow(part: p, ticked: model.leftoverTicked.contains(p.id), frees: model.frees(p), home: model.home) { model.toggleLeftover(p) }
+            // One list, so the arrows and Command-A reach every leftover.
+            VStack(alignment: .leading, spacing: Space.l) {
+                ForEach(model.leftovers) { l in
+                    VStack(alignment: .leading, spacing: Space.xs) {
+                        SectionHeading(title: l.bundleId) { Text(Format.bytes(l.allocated)).font(TypeStyle.amount).foregroundStyle(Palette.secondaryText) }
+                        Text(l.why).font(TypeStyle.body).foregroundStyle(Palette.secondaryText).fixedSize(horizontal: false, vertical: true)
+                        Box {
+                            VStack(alignment: .leading, spacing: Space.xxs) {
+                                ForEach(l.parts) { p in
+                                    PartRow(part: p, ticked: model.leftoverTicked.contains(p.id), frees: model.frees(p), home: model.home,
+                                            reveal: { model.services.reveal($0) }) { model.toggleLeftover(p) }
+                                }
                             }
                         }
                     }
                 }
             }
+            .tickList(ids: { model.leftovers.flatMap(\.parts).map(\.id) }, isTicked: { model.leftoverTicked.contains($0) },
+                      canTick: { id in model.leftovers.flatMap(\.parts).first { $0.id == id }?.removable == true },
+                      toggle: { id in if let p = model.leftovers.flatMap(\.parts).first(where: { $0.id == id }) { model.toggleLeftover(p) } })
         }
     }
 }

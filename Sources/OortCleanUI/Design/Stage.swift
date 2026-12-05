@@ -147,9 +147,15 @@ struct Stage<Picture: View, Quiet: View, Filled: View>: View {
     /// The header, the anchored button row, the middle's room, and what the middle's content took of it.
     public enum Part: Sendable { case header, buttons, picture, pictureContent }
     public private(set) var frames: [Part: CGRect] = [:]
+    /// Every tick row drawn, by its id: its frame, and whether it can be ticked (TickRow.swift).
+    public private(set) var rows: [String: (frame: CGRect, enabled: Bool)] = [:]
+    /// Every tick row's press target, by the row's id: the area a click reaches.
+    public private(set) var targets: [String: CGRect] = [:]
     public init() {}
     func record(_ p: Part, _ r: CGRect) { frames[p] = r }
-    public func reset() { frames = [:] }
+    func recordRow(_ id: String, _ r: CGRect, enabled: Bool) { rows[id] = (r, enabled) }
+    func recordTarget(_ id: String, _ r: CGRect) { targets[id] = r }
+    public func reset() { frames = [:]; rows = [:]; targets = [:] }
 }
 
 extension EnvironmentValues {

@@ -52,6 +52,9 @@ struct DuplicatesPane: View {
         }
         // The groups take the room the stage leaves and scroll inside it.
         StageScroll(content: rows)
+            .tickList(ids: { r.groups.flatMap { g in g.copies.map(\.path).filter { $0 != state.keeps(g) } } },
+                      isTicked: { state.ticked.contains($0) }, canTick: { _ in true },
+                      toggle: { model.toggleDuplicate($0) })
     }
 
     private func group(_ g: DuplicateGroup) -> some View {
@@ -67,26 +70,23 @@ struct DuplicatesPane: View {
             .frame(height: Size.textRow)
             ForEach(g.copies, id: \.path) { c in
                 let kept = c.path == keep
-                ItemRow(title: Format.name(c.path), detail: Format.folder(c.path, home: model.home)) {
-                    if kept {
-                        Color.clear.frame(width: Size.icon, height: Size.icon)
-                    } else {
-                        CheckBox(state: state.ticked.contains(c.path) ? .on : .off) { model.toggleDuplicate(c.path) }
-                    }
-                } trailing: {
-                    if kept {
-                        Text("Keeps").font(TypeStyle.medium).foregroundStyle(Palette.secondaryText)
-                    } else {
-                        Text(c.sharesSpace ? (c.frees < 1 << 20 ? "Frees almost nothing" : "Frees \(Format.bytes(c.frees))") : Format.bytes(c.frees))
-                            .font(TypeStyle.amount).foregroundStyle(c.sharesSpace ? Palette.secondaryText : Palette.text)
+                let place = Format.folder(c.path, home: model.home)
+                let frees = c.sharesSpace ? (c.frees < 1 << 20 ? "Frees almost nothing" : "Frees \(Format.bytes(c.frees))") : Format.bytes(c.frees)
+                TickRow(id: c.path, state: state.ticked.contains(c.path) ? .on : .off,
+                        refusal: kept ? "This copy stays. To keep another, use Keep This Copy Instead on it." : nil,
+                        mark: !kept,
+                        label: kept ? "\(Format.name(c.path)), \(place), keeps" : "\(Format.name(c.path)), \(place), frees \(Format.bytes(c.frees))",
+                        path: c.path, reveal: { model.services.reveal(c.path) },
+                        more: kept ? [] : [RowChoice(title: "Keep This Copy Instead") { model.keepInstead(c.path) }],
+                        toggle: { model.toggleDuplicate(c.path) }) {
+                    ItemRow(title: Format.name(c.path), detail: place) { EmptyView() } trailing: {
+                        if kept {
+                            Text("Keeps").font(TypeStyle.medium).foregroundStyle(Palette.secondaryText)
+                        } else {
+                            Text(frees).font(TypeStyle.amount).foregroundStyle(c.sharesSpace ? Palette.secondaryText : Palette.text)
+                        }
                     }
                 }
-                .contextMenu {
-                    if !kept { Button("Keep this copy instead") { model.keepInstead(c.path) } }
-                    Button("Show in Finder") { model.services.reveal(c.path) }
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel(kept ? "\(Format.name(c.path)), keeps" : "\(Format.name(c.path)), frees \(Format.bytes(c.frees))")
             }
         }
     }

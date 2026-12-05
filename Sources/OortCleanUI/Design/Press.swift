@@ -315,7 +315,15 @@ public final class PressFeedback {
     func countFrame() { frames += 1 }
 }
 
+/// How a control shows its press: it gives (a button, a block), or its plate darkens (a row, whose text must not
+/// move).
+enum PressLook: Sendable { case scale, fill }
+
 extension EnvironmentValues {
+    /// How the controls inside show their press.
+    @Entry var pressLook: PressLook = .scale
+    /// How far the control around this view is pressed in, 0 at rest to 1, for a look that draws its own press.
+    @Entry var pressAmount: Double = 0
     /// A fixed moment of a press, for the offscreen films: the press, and the time to draw it at. Nil in the app.
     @Entry public var pressStill: PressStill? = nil
     /// The name a control answers to in a film whose press is meant for one control only (`PressStill.target`).
@@ -353,21 +361,29 @@ private struct PressedLabel<Label: View>: View {
     var feedback: PressFeedback
     @Environment(\.pressStill) private var still
     @Environment(\.pressFilmID) private var filmID
+    @Environment(\.pressLook) private var look
 
     var body: some View {
         Group {
             if let still {
                 let mine = still.target == nil || still.target == filmID
-                label.scaleEffect(mine ? PressCurve.scale(still.curve.amount(at: still.t)) : 1)
+                drawn(mine ? still.curve.amount(at: still.t) : 0)
             } else {
                 TimelineView(.animation(paused: !feedback.isActive)) { _ in
-                    label.scaleEffect(PressCurve.scale(drawnAmount()))
+                    drawn(drawnAmount())
                 }
             }
         }
         .onChange(of: isPressed) { _, pressed in
             if pressed { feedback.down(source: .pointer) } else { feedback.up() }
         }
+    }
+
+    /// A control gives by `Motion.pressScale`; a row (`PressLook.fill`) keeps its size and darkens its plate, which
+    /// reads `pressAmount`.
+    private func drawn(_ amount: Double) -> some View {
+        label.scaleEffect(look == .scale ? PressCurve.scale(amount) : 1)
+            .environment(\.pressAmount, amount)
     }
 
     private func drawnAmount() -> Double {

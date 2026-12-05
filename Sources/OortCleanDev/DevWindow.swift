@@ -21,8 +21,11 @@ public struct DevRootView: View {
         let root = AppRoot(model: model)
             .environment(\.appIcons, dev.mode == .dummy ? SampleAppIcons.source : .workspace)
             .overlay(alignment: .topLeading) {
-                // In the title bar, right of the traffic lights: always in view, never over a control.
-                modeMark.padding(.leading, 84).padding(.top, 15)
+                // In the sidebar panel's top strip, right of the traffic lights and centred on their row: always in
+                // view, never over a control or a button.
+                modeMark.frame(height: TrafficLights.side)
+                    .padding(.leading, TrafficLights.afterButtons)
+                    .padding(.top, TrafficLights.rowMiddle - TrafficLights.side / 2)
             }
             // With the touch experiment on only: records every touch the window receives, for the dev window's "Last
             // input" line. Off, nothing of ours sits in a touch's path (clicks are recorded by an event monitor).

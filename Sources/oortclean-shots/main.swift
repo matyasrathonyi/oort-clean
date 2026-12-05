@@ -100,6 +100,12 @@ if args.contains("--window-pass") {
     await windowPass()
     exit(0)
 }
+if args.contains("--rows-only") {
+    // Dummy Macs only. Every list with ticks, light and dark, with the first tickable row hovered, the second focused
+    // by the keyboard and the third pressed: the renderer cannot hover, focus or press, so those are drawn as stills.
+    await rowsPass()
+    exit(0)
+}
 if args.contains("--dev-panel-only") {
     // The Dev window's panel, hosted in a window that is never shown: Dummy and Real, light and dark, at its default
     // size and at the height a 1280 by 800 screen leaves it. Nothing is loaded or scanned.
@@ -1188,6 +1194,35 @@ func resolved(_ p: String) -> String {
         }
     }
     sheet(cells, columns: 3, "sheet-files-selection", k: 0.5)
+}
+
+@MainActor func rowsPass() async {
+    var cells: [(CGImage, String)] = []
+    for st in StageStates.tickLists {
+        let slug = st.name.replacingOccurrences(of: " ", with: "-").replacingOccurrences(of: ",", with: "")
+        for dark in [false, true] {
+            let m = await st.model()
+            // The rows as drawn, top to bottom, from a first pass with a probe.
+            let probe = StageProbe()
+            let (w, h) = (Size.window.width, Size.window.height)
+            func draw(_ still: RowStill?) -> CGImage? {
+                let view = AppRoot(model: m).drawnOffscreen().environment(\.appIcons, SampleAppIcons.source)
+                    .environment(\.stageProbe, probe).environment(\.rowStill, still)
+                    .environment(\.colorScheme, dark ? .dark : .light).frame(width: w, height: h)
+                let r = ImageRenderer(content: view)
+                r.scale = 1
+                r.proposedSize = ProposedViewSize(width: w, height: h)
+                return r.cgImage
+            }
+            _ = draw(nil)
+            let ids = probe.rows.filter(\.value.enabled).sorted { $0.value.frame.minY < $1.value.frame.minY }.map(\.key)
+            let still = RowStill(hover: ids.first, focus: ids.dropFirst().first, pressed: ids.dropFirst(2).first, amount: 1)
+            guard let cg = draw(still) else { print("could not draw \(slug)"); continue }
+            writePNG(cg, "rows-\(slug)-\(dark ? "dark" : "light")")
+            cells.append((cg, "\(st.name)\(dark ? ", dark" : "")"))
+        }
+    }
+    sheet(cells, columns: 2, "sheet-rows", k: 0.6)
 }
 
 /// Images of any sizes in a grid, each scaled by `k`, with a caption under each.
