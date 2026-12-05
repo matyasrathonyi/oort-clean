@@ -225,6 +225,10 @@ Built 2026-12-04.
   very plist; a job with the same label from anywhere else keeps running and stays turned on, and a removed app's
   plist is then removed as a file only. A job that is not loaded is not stopped; "Turn on" and "Turn off" still set
   launchd's list for it. An answer that cannot be read changes nothing. Decided 2026-12-05 after a hostile review.
+  Checked in a macOS 27.2 guest the same day, with the control code itself: a leftover sharing its label with another
+  user agent, and one sharing it with a `/Library/LaunchAgents` agent, were stopped and removed while both other jobs
+  kept running with the same process and stayed off the turned-off list; an own agent turned off and on; a true
+  leftover was stopped. Not checked: a dataless file on the way (no test makes one).
 - launchctl runs as rule 3 says, as `/bin/launchctl` with a fixed list of arguments in this user's session domain
   (`gui/<uid>`), never another domain. The one part that is not fixed is the label, which is read again from the
   plist at the moment of the action: a regular file directly in `~/Library/LaunchAgents`, owned by this user, whose
