@@ -9,16 +9,27 @@
 #
 #   limit <name> <number>           a ceiling the release build must stay under or at
 #   mark <name>                     a launch mark allowed before the first Map frame (category "launch")
-#   forbid-source <word> <why>      never in Sources/, App/ or project.yml, as a whole word
+#   forbid-source <word> <why>      never in Sources/, App/ or project.yml, as a whole word; a trailing * matches any
+#                                   word that starts with it (the same for forbid-elevation, confine, forbid-in-elevation)
 #   allow-source <word> <file>      the one file where a forbidden word may appear
-#   elevation-file <file>           the one source file that may ask for an administrator's approval (SPEC section 3,
-#                                   rule 9). It runs fixed commands: no string interpolation in it. It may not exist yet.
+#   elevation-file <file> <sha256>  the one source file that may ask for an administrator's approval (SPEC section 3,
+#                                   rule 9), and the SHA-256 of its text. Any change to that file fails until this sum
+#                                   is changed too, so a change to what runs as root is always a change to this line,
+#                                   for a reviewer to read. Get the sum with: shasum -a 256 <file>
+#   elevation-lines <n>             how many `do shell script` lines the elevation file holds, each a private constant
 #   forbid-elevation <word> <why>   asks for an administrator's approval: only in the elevation file, never elsewhere
-#   forbid-in-elevation <word> <why>  never in the elevation file: what would install a persistent privileged part
+#   confine <word> <folder> <why>   named in code (comments and literals taken out) only inside that folder
+#   forbid-in-elevation <word> <why>  never in the elevation file: what would put a privileged part in place
+#   forbid-in-elevation-code <text> <why>  never in the elevation file's code, read with its comments and string
+#                                   literals taken out: what joins strings, reads a value or finds code by a name
+#   allow-elevation <entry>         a forbid-symbol, forbid-framework or forbid-string entry tagged "elevation" that
+#                                   the app binary may hold, because the elevation file uses it. Every other
+#                                   "elevation" entry stays forbidden, and the menu bar part may hold none of them
 #   forbid-symbol <symbol> [elevation]   never imported by the release binary (nm -u)
 #   forbid-framework <name> [elevation]  never linked by the release binary (otool -L)
 #   forbid-string <text> [elevation]     never in the release binary's strings
-#                                   "elevation": allowed once the elevation file exists, since only it can bring it in
+#                                   "elevation": allowed in the app binary only when an allow-elevation line names it
+#                                   and the elevation file exists
 #   forbid-plist-key <key>          never in the app's Info.plist; a trailing * matches any end
 #   allow-url <url>                 the only URLs the Swift sources and the binary may name (SPEC section 7)
 #   allow-in <app|agent> <entry>    a forbid-symbol, forbid-framework or forbid-string entry that binary may have
@@ -59,34 +70,107 @@ forbid-source	SMJobSubmit	a launchd job submitted by the app
 forbid-source	daemon(plistName	SMAppService.daemon, a launch daemon
 forbid-source	sfltool	asks for an administrator's password
 # Elevation: an administrator's approval, per action, only in this one file (Tune up's three administrator tasks).
-elevation-file	Sources/OortCleanCore/TuneUp/Elevation.swift
-forbid-elevation	AuthorizationCreate	an administrator's rights
-forbid-elevation	AuthorizationCopyRights	an administrator's rights
-forbid-elevation	AuthorizationExecuteWithPrivileges	a program run as root
-forbid-elevation	SFAuthorization	an administrator's rights
-forbid-elevation	with administrator privileges	osascript's password dialog
+# The SHA-256 pins the file: change it only after reading what changed in what runs as root.
+elevation-file	Sources/OortCleanCore/TuneUp/Elevation.swift	47e7ed23a29d455dec9ce234e7a8761d5d6df996defa7db133f24ef5ef857b8d
+elevation-lines	3
+# Outside the elevation file, in every source: each way to an administrator's dialog or to code found by name.
+forbid-elevation	NSAppleScript	runs AppleScript in the app, and with it the administrator dialog
+forbid-elevation	OSAScript	runs AppleScript in the app
+forbid-elevation	OSALanguage*	runs AppleScript in the app
+forbid-elevation	NSUserAppleScriptTask	runs AppleScript
 forbid-elevation	osascript	a script runner, and the administrator dialog
+forbid-elevation	osacompile	compiles a script, and with it the administrator dialog
+forbid-elevation	administrator privileges	AppleScript's administrator dialog, in any spelling
+forbid-elevation	badm	AppleScript's administrator dialog, by its raw code
+forbid-elevation	Authorization*	an administrator's rights (the Authorization Services family)
+forbid-elevation	SFAuthorization*	an administrator's rights
+forbid-elevation	kAuthorization*	an administrator's rights
+forbid-elevation	execute-with-privileges	security's way to run a program as root
+forbid-elevation	authopen	opens a file as root after the dialog
+forbid-elevation	security_authtrampoline	runs a program as root
 forbid-elevation	sudo	a program run as root
-# What the elevated commands may never do: install something that stays privileged.
+forbid-elevation	dlopen	loads code by a name built at run time
+forbid-elevation	NSClassFromString	finds code by a name built at run time
+forbid-elevation	NSSelectorFromString	finds code by a name built at run time
+forbid-elevation	performSelector	calls code by a name, which may be built at run time
+forbid-elevation	objc_lookUpClass	finds code by a name built at run time
+forbid-elevation	objc_getClass	finds code by a name built at run time
+forbid-source	dlsym	finds a function by a name built at run time
+allow-source	dlsym	Sources/OortCleanCore/Scanner/VolumeSnapshots.swift
+# The elevation file's types and its entry: named in code only by Tune up. Its script lines are private to it.
+confine	Elevation*	Sources/OortCleanCore/TuneUp/	the elevation file's types, only for Tune up
+confine	ElevatedTask	Sources/OortCleanCore/TuneUp/	the administrator tasks, only for Tune up
+# What the elevated commands may never do: put something in place that stays privileged. With the pin this is
+# belt and braces; it still fails before a reviewer reads the change.
 forbid-in-elevation	/Library/LaunchDaemons	installs a launch daemon
 forbid-in-elevation	/Library/LaunchAgents	installs a launch agent for every user
 forbid-in-elevation	/Library/PrivilegedHelperTools	installs a privileged helper tool
 forbid-in-elevation	/Library/StartupItems	installs a startup item
 forbid-in-elevation	/Library/Extensions	installs a kernel extension
+forbid-in-elevation	/Library/Preferences	writes a system-wide setting, a login hook among them
+forbid-in-elevation	/Library/Security	changes an authorization plug-in
+forbid-in-elevation	/etc	changes the system's configuration
 forbid-in-elevation	launchctl	loads or changes a launchd job
+forbid-in-elevation	launchd	a launchd job
+forbid-in-elevation	LoginHook	runs a script as root at every login
+forbid-in-elevation	LogoutHook	runs a script as root at every logout
+forbid-in-elevation	loginwindow	the login window's settings, its hooks among them
+forbid-in-elevation	defaults	writes a setting, a login hook among them
+forbid-in-elevation	crontab	a timed job
+forbid-in-elevation	periodic	a timed job
+forbid-in-elevation	sudoers	lets a program run as root later
 forbid-in-elevation	installer	installs a package
+forbid-in-elevation	install	copies a file into place, with an owner and a mode
 forbid-in-elevation	ditto	copies something into place
+forbid-in-elevation	/bin/cp	copies something into place
+forbid-in-elevation	/bin/mv	moves something into place
+forbid-in-elevation	/bin/ln	links something into place
+forbid-in-elevation	tee	writes a file
 forbid-in-elevation	chmod	could set a setuid bit
 forbid-in-elevation	chown	could hand a file to root
+forbid-in-elevation	chflags	could lock a file in place
+forbid-in-elevation	setuid	a program that runs as root later
+forbid-in-elevation	4755	a setuid mode
 forbid-in-elevation	SMAppService	registers a background item
+forbid-in-elevation	SMJobBless	a privileged helper tool
+forbid-in-elevation	SMJobSubmit	a launchd job
+forbid-in-elevation	kextload	loads a kernel extension
+forbid-in-elevation	systemextensionsctl	a system extension
+forbid-in-elevation	profiles	installs a configuration profile
+forbid-in-elevation	osascript	a second script runner
+forbid-in-elevation	sudo	a program run as root
+forbid-in-elevation	badm	AppleScript's administrator dialog, by its raw code
+forbid-in-elevation	Authorization*	another way to an administrator's rights
+# In the elevation file's code, with its comments and literals taken out: nothing joined, formatted, read from
+# outside, or found by a name. A tripwire for mistakes, not proof against deliberate evasion: review is that control.
+forbid-in-elevation-code	+	joins strings
+forbid-in-elevation-code	joined	joins strings
+forbid-in-elevation-code	append	joins strings
+forbid-in-elevation-code	format:	builds a string from values
+forbid-in-elevation-code	replacing	changes a string
+forbid-in-elevation-code	reduce	joins strings
+forbid-in-elevation-code	dlsym	finds a function by a name
+forbid-in-elevation-code	dlopen	loads code
+forbid-in-elevation-code	NSClassFromString	finds code by a name
+forbid-in-elevation-code	NSSelectorFromString	finds code by a name
+forbid-in-elevation-code	performSelector	calls code by a name
+forbid-in-elevation-code	CommandRunner	starts a tool
+forbid-in-elevation-code	posix_spawn	starts a tool
+forbid-in-elevation-code	Process	starts a tool, or reads the environment
+forbid-in-elevation-code	environment	reads the environment
+forbid-in-elevation-code	UserDefaults	reads a setting
+forbid-in-elevation-code	FileManager	reads a file
+forbid-in-elevation-code	contentsOf	reads a file
+forbid-in-elevation-code	URL	reads a file or a link
+forbid-in-elevation-code	Bundle	reads a resource
+forbid-in-elevation-code	getenv	reads the environment
+forbid-in-elevation-code	CommandLine	reads the arguments
 # A login item or a background item: only behind a switch the person turns on, in the file an allow-source names.
 forbid-source	SMAppService	a login item, launch agent or daemon
 allow-source	SMAppService	Sources/OortCleanUI/Model/MenuAgentControl.swift
 forbid-source	SMLoginItemSetEnabled	a login item
 forbid-source	LSSharedFileList	the old login items list
-# No new prompt at first launch.
-forbid-source	NSAppleScript	Automation prompt
-forbid-source	OSAScript	Automation prompt
+# No new prompt at first launch. (NSAppleScript and OSAScript are elevation words above.)
 forbid-source	AEDeterminePermissionToAutomateTarget	Automation prompt
 forbid-source	UNUserNotificationCenter	notification prompt
 allow-source	UNUserNotificationCenter	Sources/OortCleanMenuApp/Reminder.swift
@@ -119,9 +203,17 @@ forbid-symbol	_OBJC_CLASS_$_SMAppService
 forbid-symbol	_AuthorizationCreate	elevation
 forbid-symbol	_AuthorizationCopyRights	elevation
 forbid-symbol	_AuthorizationExecuteWithPrivileges	elevation
+forbid-symbol	_AuthorizationExecuteWithPrivilegesExternalForm	elevation
+forbid-symbol	_dlopen	elevation
+forbid-symbol	_NSClassFromString	elevation
+forbid-symbol	_NSSelectorFromString	elevation
+forbid-symbol	_OBJC_CLASS_$_OSAScript	elevation
+forbid-symbol	_OBJC_CLASS_$_OSALanguageInstance	elevation
 forbid-symbol	_LSSharedFileListCreate
-forbid-symbol	_OBJC_CLASS_$_NSAppleScript
-forbid-symbol	_OBJC_CLASS_$_NSUserAppleScriptTask
+forbid-symbol	_OBJC_CLASS_$_NSAppleScript	elevation
+forbid-symbol	_NSAppleScriptErrorNumber	elevation
+forbid-symbol	_NSAppleScriptErrorMessage	elevation
+forbid-symbol	_OBJC_CLASS_$_NSUserAppleScriptTask	elevation
 forbid-symbol	_AEDeterminePermissionToAutomateTarget
 forbid-symbol	_OBJC_CLASS_$_UNUserNotificationCenter
 forbid-symbol	_AXIsProcessTrustedWithOptions
@@ -145,6 +237,8 @@ forbid-symbol	_nw_connection_create
 
 forbid-framework	ServiceManagement
 forbid-framework	SecurityFoundation	elevation
+forbid-framework	OSAKit	elevation
+forbid-framework	Carbon	elevation
 forbid-framework	UserNotifications
 forbid-framework	Network
 forbid-framework	WebKit
@@ -155,19 +249,33 @@ forbid-framework	EventKit
 forbid-framework	Photos
 
 forbid-string	with administrator privileges	elevation
+forbid-string	do shell script	elevation
 forbid-string	osascript	elevation
+forbid-string	osacompile	elevation
 forbid-string	/usr/bin/sudo	elevation
+forbid-string	execute-with-privileges	elevation
+forbid-string	authopen	elevation
+forbid-string	security_authtrampoline	elevation
+forbid-string	LoginHook	elevation
 forbid-string	sfltool
 forbid-string	SMJobBless
 forbid-string	SMAppService
 forbid-string	NSURLSession
-forbid-string	NSAppleScript
+forbid-string	NSAppleScript	elevation
 
 forbid-plist-key	SMPrivilegedExecutables
 forbid-plist-key	SMAuthorizedClients
 forbid-plist-key	NS*UsageDescription
 forbid-plist-key	LSBackgroundOnly
 forbid-plist-key	LSUIElement
+
+# The elevation file runs three constant AppleScript lines with NSAppleScript, in the app's own process (Tune up), so
+# the app binary holds these. Nothing else tagged "elevation" may be in it, and none of it in the menu bar part.
+allow-elevation	_OBJC_CLASS_$_NSAppleScript
+allow-elevation	_NSAppleScriptErrorNumber
+allow-elevation	_NSAppleScriptErrorMessage
+allow-elevation	with administrator privileges
+allow-elevation	do shell script
 
 allow-url	https://oortdrive.com/?from=oortclean
 # The source, opened in the browser from Settings, About.

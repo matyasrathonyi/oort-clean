@@ -23,8 +23,8 @@ public struct CommandResult: Sendable, Equatable {
 /// - `tmutil listlocalsnapshots`: the Overview's local snapshots. Fixed arguments.
 /// - An owner's command a Junk rule names, with the rule's fixed arguments, only for this user's real home folder.
 /// - Tune up's tools (`TuneUpTask.commands`), each on a person's press: `killall Finder` or `Dock`, `qlmanage -r`,
-///   `atsutil databases -removeUser`, `diskutil verifyVolume`; and macOS's script runner for its three administrator
-///   tasks, with constant scripts only (`Sources/OortCleanCore/TuneUp/Elevation.swift`).
+///   `atsutil databases -removeUser`, `diskutil verifyVolume`. Its three administrator tasks start no tool here: they
+///   ask inside the app, with constant scripts only (`Sources/OortCleanCore/TuneUp/Elevation.swift`).
 public protocol CommandRunner: Sendable {
     /// `executable` is an absolute path. `arguments` are passed as they are, with no shell.
     func run(executable: String, arguments: [String], environment: [String: String]) throws -> CommandResult

@@ -64,10 +64,16 @@ memory with its pressure, CPU, battery and network, reads only, and hands every 
   the menu bar part have no way to start a task (`TuneUpHasNoOtherWayIn`). One task runs at a time; a task goes on
   when the person leaves the page, and its row then says how it ended, as a state of the row. Cancel in the password
   dialog puts the row back at rest. The words are data (`maintenance.json`, `docs/RULES.md`); the commands are code.
-  macOS 27.2's dialog for these, seen in a guest on 2026-12-05, reads "Allow administrator access for a script
-  started by "oort clean"?", says the script may access and modify the person's data, and says Apple could not
-  verify it is free of malware; the prompt sentence the script gives is not shown. Whether that wording is
-  acceptable is the owner's call (not decided).
+  The three ask from inside the app (NSAppleScript in the app's own process, since 2026-12-05; before, a separate
+  `osascript`). macOS 27.2's dialog, seen in a guest on 2026-12-05 with an ad-hoc signed build, reads "Allow
+  administrator access for "oort clean"?", says "oort clean" may access and modify the person's data, and says Apple
+  could not verify the app is free of malware (a notarised build is not checked yet); the prompt sentence the script
+  gives is not shown. Whether that wording is acceptable is the owner's call (not decided). macOS names the caller
+  in that dialog by its process name only and does not show the command, so any program named "oort clean" gets the
+  same dialog; oort clean asks only right after a press in its window. The window stays live while the dialog waits
+  (seen in a guest) and while the task runs, which is on a thread of its own, off the main one. The dialog has no time limit: it ends when the person answers or the app ends. Quitting
+  the app with the dialog up closes the dialog, and so does the app being killed (`kill -9`, the crash case); both
+  seen in a guest on macOS 27.2, 2026-12-05.
   Not built, on purpose: Launch Services rebuild, icon caches, periodic scripts, Bluetooth or audio reset, freeing
   purgeable space, thinning Time Machine snapshots, Speed up Mail, anything that repairs permissions.
 
@@ -301,10 +307,11 @@ leaves its profile. Close by: before testers (suggested).
    ignores a project folder runs the developer tools' git with every place a repository could name a program
    switched off, no system or global configuration, and a 10 second limit; any doubt leaves the folder not offered
    (`GitIgnoreCheck`, decided 2026-12-05 after a review found `git check-ignore` ran a repository's
-   `core.fsmonitor`). One narrow exception to "no shell" (2026-12-05, Tune up): the three administrator tasks run
-   `/usr/bin/osascript` (itself with no shell, through `ProcessCommandRunner`), whose `do shell script ... with
-   administrator privileges` runs `/bin/sh -c` as root with one constant line per task: absolute tools, each under
-   `env -i`, no value joined in. Only in `Elevation.swift`; the lines are tested word for word (`ElevationTests`). A folder only the person's own global ignore file ignores is still not offered, and says so
+   `core.fsmonitor`). One narrow exception to "no shell" (2026-12-05, Tune up): the three administrator tasks each run one constant
+   AppleScript line with NSAppleScript inside the app, on a thread of their own, one at a time; its `do shell script
+   ... with administrator privileges` runs `/bin/sh -c` as root with one constant line per task: absolute tools,
+   each under `env -i`, no value joined in. Only in `Elevation.swift`, whose SHA-256 is pinned in
+   `scripts/budgets.tsv`; the lines are tested word for word (`ElevationTests`). A folder only the person's own global ignore file ignores is still not offered, and says so
    (2026-12-05).
 4. Never remove inside iCloud Drive, `~/Library/Mobile Documents`, `~/Library/CloudStorage` or any File Provider
    folder. Never read the contents of a cloud-only file. Never cause a download.
@@ -356,10 +363,18 @@ leaves its profile. Close by: before testers (suggested).
    default. An administrator's approval is asked per action, through macOS's own dialog, only where macOS requires
    it, and only in one source file, `Sources/OortCleanCore/TuneUp/Elevation.swift` (named in `scripts/budgets.tsv`;
    written 2026-12-05 for Tune up), which runs fixed commands and builds none from a value. The password is asked by
-   macOS's own dialog every time; the app never sees or keeps it, and the right ends with the osascript process
-   that asked for it (the `system.privilege.admin` rule is not shared between processes). `scripts/budgets.sh` and `swift test`
-   fail when elevation appears in any other file, and when that file names launchd, a `/Library` startup folder, or
-   string interpolation. Changed 2026-12-05 from "no elevation at all", for a Tune up module. The menu bar part (`docs/MENU-BAR.md`) is
+   macOS's own dialog at every press; the app never sees or keeps it (the `system.privilege.admin` rule is not
+   shared between processes, and a second press in the same process asked again in a guest on 2026-12-05).
+   `scripts/budgets.sh` and `swift test` fail when that file differs from the SHA-256 pinned in
+   `scripts/budgets.tsv`, so any change to what runs as root is a change to a budget line a reviewer must read; when
+   any other source names a way to an administrator's dialog (NSAppleScript, osascript, the admin clause in any
+   spelling, Authorization Services, `security execute-with-privileges`, `authopen`, `sudo`) or finds code by a name
+   (`dlopen`, `NSClassFromString`, `dlsym` outside the snapshot reader); when a source outside Tune up's folder names
+   the elevation file's types; and when that file holds more than its three fixed lines, a backslash, joined or
+   formatted strings, or anything that puts a privileged part in place. The app binary may hold only what that file
+   uses, the menu bar part none of it. This gate is a tripwire for mistakes and a forcing function for review, not
+   proof against deliberate evasion. Changed 2026-12-05 from "no elevation at all", for a Tune up module; the pin
+   and the in-app ask the same day, after two hostile reviews. The menu bar part (`docs/MENU-BAR.md`) is
    registered as a login item only when the person turns on "Show in the menu bar", from Settings only, and
    unregistered when it is turned off; it never cleans.
 10. Dry run is the default everywhere outside the app's own Clean button.
@@ -554,6 +569,15 @@ Observed in a test guest on macOS 27.2, 2026-12-04, with the released build (`do
   confirmed, hence the offer.
 - A folder refused folder by folder can still be chosen in Files through the open panel; whether macOS then lets the
   app read it is not confirmed.
+- Tune up's administrator dialog (2026-12-05): it has no time limit and stays up until the person answers or the
+  app ends. Quitting or killing the app closes it (seen in a guest), so a crash leaves nothing to approve. Two copies
+  of the app (`open -n`, or the Dev build beside the release) can each raise one, because "one task at a time" holds
+  per process. Who it affects: a person who leaves the dialog up, or runs two copies. Close by: after release
+  (suggested).
+- The administrator dialog's own words come from macOS: it names the app only by its process name and never shows
+  the command, and with an ad-hoc signature it says Apple could not verify the app. Not checked with the notarised
+  build. Who it affects: everyone who presses one of the three tasks. Close by: before testers (suggested), with a
+  notarised build in a guest.
 
 ## 9. Settings
 

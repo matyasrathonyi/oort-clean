@@ -188,9 +188,16 @@ public protocol TuneUpRunning: Sendable {
     func run(_ t: TuneUpTask) -> TuneUpOutcome
 }
 
+/// Answers every ask with a refusal and shows nothing: the asker of a test process.
+struct NeverAsks: ElevationAsking {
+    func ask(_ t: ElevatedTask) -> ElevationAnswer { ElevationAnswer(errorNumber: -1, message: "A test never asks macOS for an administrator.") }
+}
+
 /// The live runner. One task at a time in this process: a second start while one runs is refused, not queued.
 public struct TuneUpRunner: TuneUpRunning {
     public var runner: CommandRunner
+    /// Asks macOS for the administrator tasks. In a test process it never asks, whatever a test forgets to pass.
+    var asker: any ElevationAsking = RealHomeGuard.isTestProcess ? NeverAsks() : Elevation.live
     /// The plain tools' whole environment. Nothing of oort clean's own passes.
     static let environment = ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin"]
 
@@ -213,7 +220,7 @@ public struct TuneUpRunner: TuneUpRunning {
         guard Self.begin() else { return .failed("Another task is running. Try again when it ends.") }
         defer { Self.end() }
         if let e = t.elevated {
-            switch Elevation.run(e, runner: runner) {
+            switch Elevation.run(e, asker: asker) {
             case .done: return .done(nil)
             case .cancelled: return .cancelled
             case .failed(let why): return .failed(why)
