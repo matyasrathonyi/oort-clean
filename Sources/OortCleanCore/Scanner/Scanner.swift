@@ -81,6 +81,9 @@ public struct ScanTotals: Codable, Sendable, Equatable {
     /// Read with `privateBytes`: bytes local snapshots hold that removing what was scanned gives back once macOS
     /// removes those snapshots (`PrivateSize.heldBySnapshots`). Not in `privateBytes`. Nil when not read.
     public var privateHeldBySnapshots: Int64?
+    /// Read with `privateBytes`: bytes a snapshot another app made holds, which removing what was scanned does not give
+    /// back until that snapshot is removed (`PrivateSize.held`). Nil when not read.
+    public var privateHeldByOtherSnapshots: Int64?
     public var hardLinkEntries = 0, hardLinkInodes = 0
     public var cloneEntries = 0, cloneGroups = 0
     public var cloudOnlyFiles = 0
@@ -355,6 +358,7 @@ public struct Scanner: Sendable {
             let r = PrivateSize.reading(path)
             t.privateBytes = r?.frees ?? 0
             t.privateHeldBySnapshots = r?.heldBySnapshots ?? 0
+            t.privateHeldByOtherSnapshots = r?.heldByOtherSnapshots ?? 0
             t.privateHeldByOtherNames = st.st_nlink > 1 && st.st_mode & S_IFMT == S_IFREG ? alloc : 0
         }
     }
@@ -542,8 +546,9 @@ final class Worker {
                                 let f = PrivateSize.frees(privateBytes: priv, allocated: alloc, links: nlink,
                                                           mayShare: mayShare, born: born, snapshots: snaps)
                                 r.extra.privateBytes += f
-                                r.extra.heldBySnapshots += PrivateSize.heldBySnapshots(
-                                    frees: f, allocated: alloc, links: nlink, mayShare: mayShare, born: born, snapshots: snaps)
+                                let h = PrivateSize.held(frees: f, allocated: alloc, links: nlink, mayShare: mayShare, born: born, snapshots: snaps)
+                                r.extra.heldBySnapshots += h.later
+                                r.extra.heldByOtherSnapshots += h.byOtherApp
                             } else {
                                 r.extra.privateBytes += priv
                             }

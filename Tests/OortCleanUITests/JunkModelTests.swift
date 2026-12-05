@@ -397,6 +397,8 @@ func services(_ t: TempHome, live: FakeLive = FakeLive(), now: Date = Date()) th
             }
             return out
         }
+        let box = GainBox()
+        s.engine = GainEngine.wrap(s.engine, gainOf: { _ in box.gain })
         let m = JunkModel(services: s)
         await m.scan()
         let g = try #require(m.report?.groups.first { $0.ruleId == "user-caches" })
@@ -422,6 +424,8 @@ func services(_ t: TempHome, live: FakeLive = FakeLive(), now: Date = Date()) th
         m.cancel()
         // The done state: the measured gain is the figure; the held part is named as later, never as gained.
         let later = m.totalLater, now = m.totalNow
+        // The disk gains what freed at once; the held part stays held (a fixed gain: the real one is the host's).
+        box.gain = now
         await m.clean()
         guard case .freed(let o) = m.step else { Issue.record("not freed: \(m.step)"); return }
         #expect(o.later == later)
@@ -443,4 +447,146 @@ func services(_ t: TempHome, live: FakeLive = FakeLive(), now: Date = Date()) th
         #expect(o.later == 0)
         #expect(CleanParts(flow: m, step: m.step, progress: 1).sentence?.contains("snapshot") == false)
     }
+
+    /// Three caches: one a Time Machine snapshot holds whole, one another app's snapshot holds whole, one another app's
+    /// snapshot holds half of. The readings stand for the snapshots (a test cannot make one); `seen` is what the
+    /// readings saw, `now` what a read at clean time sees, `gain` the disk's measured gain.
+    func snapshotHome(seen: SnapshotState, now: SnapshotState, gain: @escaping @Sendable (Int64) -> Int64?) throws -> (TempHome, JunkModel) {
+        let t = TempHome()
+        t.write("Library/Caches/com.example.tm/a.bin", bytes: 300_000)
+        t.write("Library/Caches/com.example.app/b.bin", bytes: 200_000)
+        t.write("Library/Caches/com.example.half/c.bin", bytes: 200_000)
+        var s = try services(t)
+        s.freesReadings = { paths in
+            var out = PrivateSize.readings(paths: paths)
+            for (p, r) in out {
+                guard let r else { continue }
+                if p.hasSuffix("com.example.tm") { out[p] = .some(PrivateSize.Reading(frees: 0, heldBySnapshots: r.frees, snapshots: seen)) }
+                if p.hasSuffix("com.example.app") { out[p] = .some(PrivateSize.Reading(frees: 0, heldByOtherSnapshots: r.frees, snapshots: seen)) }
+                if p.hasSuffix("com.example.half") {
+                    out[p] = .some(PrivateSize.Reading(frees: r.frees / 2, heldByOtherSnapshots: r.frees - r.frees / 2, snapshots: seen))
+                }
+            }
+            return out
+        }
+        s.snapshots = { _ in now }
+        s.engine = GainEngine.wrap(s.engine, gainOf: gain)
+        return (t, JunkModel(services: s))
+    }
+
+    func item(_ m: JunkModel, _ name: String) throws -> JunkItem {
+        try #require(m.report?.groups.first { $0.ruleId == "user-caches" }?.items.first { Format.name($0.path) == name })
+    }
+
+    /// Re-check problem 1: only Time Machine's snapshots make a "later" figure and its sentence. An item another app's
+    /// snapshot holds says so in one sentence, has no later figure, and is not ticked by default; the review then has
+    /// no Time Machine sentence.
+    @Test func anotherAppsSnapshotIsNamedAndNotTickedOrPromisedAsLater() async throws {
+        let seen = SnapshotState.listed(SnapshotTimes(timeMachine: 2_000_000_000, otherApp: 2_000_000_000))
+        let (t, m) = try snapshotHome(seen: seen, now: seen, gain: { $0 })
+        _ = t
+        await m.scan()
+        let tm = try item(m, "com.example.tm"), app = try item(m, "com.example.app"), half = try item(m, "com.example.half")
+        #expect(m.isTicked(tm) && m.later(tm) > 0)
+        #expect(!m.isTicked(app) && !m.isTicked(half))
+        #expect(m.later(app) == 0 && m.later(half) == 0 && m.upTo(half) == m.frees(half))
+        #expect(m.reason(app) == "Frees nothing while another app's snapshot holds it.")
+        #expect(m.reason(half) == "Frees only \(Format.bytes(m.frees(half))) while another app's snapshot holds the rest.")
+        #expect(m.reason(app)?.contains("macOS") == false && m.reason(half)?.contains("Time Machine") == false)
+        // Fully held: ticking it would change no figure, so it cannot be ticked; half held: the person may tick it.
+        #expect(!m.canTick(app) && m.canTick(half))
+        // Only the item another app's snapshot holds is ticked: no split line, no Time Machine sentence in the review.
+        m.toggle(tm); m.toggle(half)
+        #expect(m.totalLater == 0 && m.totalSplitLine == nil)
+        m.askToClean()
+        let parts = CleanParts(flow: m, step: m.step, progress: 1)
+        #expect(parts.sentence?.contains(JunkModel.snapshotWhen) == false)
+        #expect(parts.rows.first { $0.0 == "com.example.half" }?.1 == m.reason(half))
+        m.cancel()
+    }
+
+    /// Re-check problem 2: the snapshot was deleted between the scan and the press. The measured gain has its space, so
+    /// the done state promises nothing more; and even when the read at clean time misses it, "gained" plus "later"
+    /// never add up to more than the removed items took.
+    @Test func aSnapshotGoneBeforeThePressIsNotPromisedAgain() async throws {
+        let seen = SnapshotState.timeMachine(2_000_000_000)
+        // The snapshot went: the read at clean time finds none, and the whole item came back.
+        let (t1, gone) = try snapshotHome(seen: seen, now: .none, gain: { $0 })
+        _ = t1
+        await gone.scan()
+        let tm = try item(gone, "com.example.tm")
+        #expect(gone.later(tm) > 0)
+        await gone.clean()
+        guard case .freed(let o1) = gone.step else { Issue.record("not freed: \(gone.step)"); return }
+        #expect(o1.later == 0)
+        #expect(CleanParts(flow: gone, step: gone.step, progress: 1).sentence?.contains("Up to") == false)
+        // The read at clean time still lists it, but the disk gained everything the item took: nothing is left to come.
+        let (t2, still) = try snapshotHome(seen: seen, now: seen, gain: { $0 })
+        _ = t2
+        await still.scan()
+        await still.clean()
+        guard case .freed(let o2) = still.step else { Issue.record("not freed: \(still.step)"); return }
+        #expect(o2.freedItems > 0 && o2.later == 0)
+        // Still held, and the disk gained only what freed at once: the later line stays.
+        let (t3, held) = try snapshotHome(seen: seen, now: .timeMachine(2_000_003_600), gain: { _ in 0 })
+        _ = t3
+        await held.scan()
+        let later = held.totalLater
+        await held.clean()
+        guard case .freed(let o3) = held.step else { Issue.record("not freed: \(held.step)"); return }
+        #expect(later > 0 && o3.later == later)
+        #expect(try #require(CleanParts(flow: held, step: held.step, progress: 1).sentence).hasSuffix(JunkModel.laterLine(later)))
+    }
+
+    /// Re-check problem 3: the done list's row says what the review's row said, in the same words, past tense: the same
+    /// figure (now plus later), and the same line.
+    @Test func theDoneListSaysWhatTheReviewSaid() async throws {
+        let seen = SnapshotState.timeMachine(2_000_000_000)
+        let (t, m) = try snapshotHome(seen: seen, now: seen, gain: { _ in 0 })
+        _ = t
+        await m.scan()
+        m.toggle(try item(m, "com.example.half"))
+        m.askToClean()
+        let review = CleanParts(flow: m, step: m.step, progress: 1).rows
+        await m.confirmClean()
+        guard case .freed = m.step else { Issue.record("not freed: \(m.step)"); return }
+        let done = CleanParts(flow: m, step: m.step, progress: 1).rows
+        #expect(review.count == 2 && done.count == 2)
+        for r in review {
+            let d = try #require(done.first { $0.0 == r.0 })
+            #expect(d.2 == r.2, "\(r.0): review \(r.2), done \(d.2)")
+            #expect(d.1 == r.1.replacingOccurrences(of: "Frees", with: "Freed"), "\(r.0): \(d.1)")
+        }
+        let tm = try #require(done.first { $0.0 == "com.example.tm" })
+        #expect(tm.2 > 0 && tm.1.hasPrefix("Freed nothing now, up to \(Format.bytes(tm.2)) once macOS removes its snapshots."))
+        let half = try #require(done.first { $0.0 == "com.example.half" })
+        #expect(half.1.hasPrefix("Freed only ") && half.1.hasSuffix(" while another app's snapshot holds the rest."))
+    }
 }
+
+/// An engine that reports a fixed measured gain instead of the host volume's, which other work on the host moves.
+/// `gainOf` takes what the freed items took. Nil: the engine's own reading.
+final class GainEngine: CleanEngine, @unchecked Sendable {
+    let inner: any CleanEngine
+    let gainOf: (@Sendable (Int64) -> Int64?)?
+    init(_ inner: any CleanEngine, gainOf: (@Sendable (Int64) -> Int64?)?) { self.inner = inner; self.gainOf = gainOf }
+
+    static func wrap(_ make: @escaping @Sendable (Bool) throws -> (any CleanEngine)?,
+                     gainOf: (@Sendable (Int64) -> Int64?)?) -> @Sendable (Bool) throws -> (any CleanEngine)? {
+        { create in try make(create).map { GainEngine($0, gainOf: gainOf) } }
+    }
+
+    func run(_ plan: CleanPlan, mode: RemovalMode) -> RemovalReport { inner.run(plan, mode: mode) }
+    func cleanFolders() -> [String] { inner.cleanFolders() }
+    func receipt(cleanFolder: String) throws -> Receipt { try inner.receipt(cleanFolder: cleanFolder) }
+    func putBack(cleanFolder: String, only: Set<String>?, mode: RemovalMode) -> RemovalReport { inner.putBack(cleanFolder: cleanFolder, only: only, mode: mode) }
+    func freeNow(cleanFolder: String, mode: RemovalMode) -> RemovalReport { inner.freeNow(cleanFolder: cleanFolder, mode: mode) }
+    func runAndFree(_ plan: CleanPlan) -> RemovalReport {
+        var rep = inner.runAndFree(plan)
+        let took = rep.items.filter { $0.status == .freed }.reduce(Int64(0)) { $0 + $1.allocated }
+        if let g = gainOf?(took) { rep.availableBefore = 1 << 40; rep.availableAfter = (1 << 40) + g }
+        return rep
+    }
+}
+
+final class GainBox: @unchecked Sendable { var gain: Int64? }

@@ -113,6 +113,8 @@ struct FolderRow: Encodable {
     let path: String; let allocated: Int64; let files: Int32; let privateBytes: Int64?
     /// What removing it gives back once macOS removes the local snapshots that hold it, beyond `privateBytes`.
     var heldBySnapshots: Int64? = nil
+    /// What a snapshot another app made holds of it: it comes back only when that snapshot is removed.
+    var heldByOtherSnapshots: Int64? = nil
     let notRead: Bool
 }
 struct ScanOutput: Encodable {
@@ -162,6 +164,7 @@ case "scan":
             let r = wantPrivate ? (priv[p] ?? nil) : nil
             return FolderRow(path: p, allocated: idx.totalAllocated[id], files: idx.totalFiles[id],
                              privateBytes: r?.frees, heldBySnapshots: r.flatMap { $0.heldBySnapshots > 0 ? $0.heldBySnapshots : nil },
+                             heldByOtherSnapshots: r.flatMap { $0.heldByOtherSnapshots > 0 ? $0.heldByOtherSnapshots : nil },
                              notRead: idx.wasNotRead(id))
         }
     }
@@ -175,7 +178,8 @@ case "scan":
     print("  not entered: \(t.mountPointsSkipped) mount points, \(t.cloudOnlyFoldersSkipped) cloud-only folders, \(t.firmlinksSkipped) firmlinks")
     print("  refused (needs access): \(t.refused) folders. errors: \(t.errors)")
     for row in rows {
-        let later = row.heldBySnapshots.map { ", up to \(bytes($0 + (row.privateBytes ?? 0))) once macOS removes its snapshots" } ?? ""
+        let later = row.heldBySnapshots.map { ", up to \(bytes($0 + (row.privateBytes ?? 0))) once macOS removes its snapshots" }
+            ?? row.heldByOtherSnapshots.map { "; a snapshot another app made holds \(bytes($0)) more until that snapshot is removed" } ?? ""
         let priv = row.privateBytes.map { ", frees about \(bytes($0))" + later } ?? ""
         print("  \(bytes(row.allocated).padding(toLength: 10, withPad: " ", startingAt: 0)) \(row.path)\(priv)\(row.notRead ? " (not read)" : "")")
     }
@@ -262,7 +266,7 @@ case "junk", "plan":
     } else {
         let plan = CleanPlan.fromReport(report, rules: rules, readPrivateSizes: wantPrivate).keeping(lists, rules: rules)
         if json { emit(plan); break }
-        print("Plan \(plan.id): \(plan.items.count) items, \(bytes(plan.allocated)) allocated, frees about \(bytes(plan.privateBytes))\(plan.heldBySnapshots > 0 ? ", up to \(bytes((plan.privateBytes ?? 0) + plan.heldBySnapshots)) once macOS removes its snapshots" : "") (dry run only; oortclean cannot remove)")
+        print("Plan \(plan.id): \(plan.items.count) items, \(bytes(plan.allocated)) allocated, \(plan.figuresLine(bytes)) (dry run only; oortclean cannot remove)")
         for i in plan.items { print("    \(bytes(i.allocated).padding(toLength: 10, withPad: " ", startingAt: 0)) [\(i.ruleId)] \(i.path)") }
         for c in plan.commands { print("    [\(c.ruleId)] would run \(c.executable) \(c.arguments.joined(separator: " "))") }
     }

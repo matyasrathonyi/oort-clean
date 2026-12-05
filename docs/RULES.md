@@ -197,6 +197,16 @@ test page and quit): each keeps `History` and `History-journal` in `Default` und
 no `Visited Links` file exists beside it; no `History Provider Cache` file was there either. After a clean quit the
 journal was empty (0 bytes), so it frees nothing and stays; a journal that holds data goes only with its database.
 
+History and its journal are one unit when they are removed and when they are put back (2026-12-05, from a re-check
+that showed with real SQLite that an old journal put beside a new History is rolled into it). Put back takes both or
+neither, also when only one of them is asked for, and never puts a journal back while a database is at its place:
+when the browser has made a new History since, both stay held and the app says "The browser history stays in Recently
+removed, because the browser has made a new one since." When History moved but its journal could not be taken (it
+changed, or is in use) and is still there, History goes back beside it, so neither is removed. One half state is
+left: History held and its journal gone from the clean, when History cannot go back because a new one has its name;
+SQLite then deletes the old journal next to the new, empty database instead of applying it (seen in the same
+re-check).
+
 macOS guards some of these folders. In the guest, Chrome's, Edge's and Brave's data folders carried macOS's
 `com.apple.macl` mark and oort clean, without Full Disk Access, could not list them: their history groups found
 nothing and showed nothing, with no prompt and no notice (the guest's notification list held none for oort clean).

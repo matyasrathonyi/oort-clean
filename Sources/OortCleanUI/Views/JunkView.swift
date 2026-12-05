@@ -22,6 +22,7 @@ struct JunkView: View {
     @State private var openHeld: Set<String> = []
     @State private var progress = 1.0
     @State private var showList = false
+    @Environment(\.stillShowList) private var stillShowList
     static let tileBar: CGFloat = 200 // off-scale: a tile's bar at the largest group's size
 
     var body: some View {
@@ -157,7 +158,7 @@ struct JunkView: View {
             scroll { recentlyRemoved }
         default:
             // Without the volume's figures there is no meter; the list of what went is the picture then.
-            if (showList || (phase == .freed && meter(parts) == nil)) && !parts.rows.isEmpty { CleanList(rows: parts.rows).transition(.opacity) }
+            if (showList || stillShowList || (phase == .freed && meter(parts) == nil)) && !parts.rows.isEmpty { CleanList(rows: parts.rows).transition(.opacity) }
         }
     }
 
@@ -320,7 +321,7 @@ struct JunkView: View {
                         refusal: model.canTick(i) ? nil : (reason ?? "This item cannot be ticked"),
                         label: [model.title(i), reason, place, size].compactMap { $0 }.joined(separator: ", "),
                         path: i.path, reveal: { model.services.reveal(i.path) }, toggle: { model.toggle(i) }) {
-                    ItemRow(title: model.title(i), detail: reason ?? place, detailTone: Palette.secondaryText) {
+                    ItemRow(title: model.title(i), detail: reason ?? place, detailTone: Palette.secondaryText, detailIsSentence: reason != nil) {
                         EmptyView()
                     } trailing: {
                         Text(size).font(TypeStyle.amount)

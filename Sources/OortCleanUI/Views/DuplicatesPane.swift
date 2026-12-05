@@ -72,8 +72,9 @@ struct DuplicatesPane: View {
                 let kept = c.path == keep
                 let place = Format.folder(c.path, home: model.home)
                 let frees = c.sharesSpace ? (c.frees < 1 << 20 ? "Frees almost nothing" : "Frees \(Format.bytes(c.frees))") : Format.bytes(c.upTo)
-                // A copy a local snapshot holds: both figures on its line, instead of its folder.
-                let held = !kept && (c.heldBySnapshots ?? 0) > 0 ? JunkModel.snapshotLine(now: c.frees, upTo: c.upTo) : nil
+                // A copy a snapshot holds: its line says what it frees and which snapshot holds the rest, instead of its folder.
+                let held = kept ? nil : JunkModel.heldLine(now: c.frees, later: c.heldBySnapshots ?? 0,
+                                                           heldByOtherSnapshots: c.heldByOtherSnapshots ?? 0, past: false)
                 TickRow(id: c.path, state: state.ticked.contains(c.path) ? .on : .off,
                         refusal: kept ? "This copy stays. To keep another, use Keep This Copy Instead on it." : nil,
                         mark: !kept,
@@ -81,7 +82,7 @@ struct DuplicatesPane: View {
                         path: c.path, reveal: { model.services.reveal(c.path) },
                         more: kept ? [] : [RowChoice(title: "Keep This Copy Instead") { model.keepInstead(c.path) }],
                         toggle: { model.toggleDuplicate(c.path) }) {
-                    ItemRow(title: Format.name(c.path), detail: held ?? place) { EmptyView() } trailing: {
+                    ItemRow(title: Format.name(c.path), detail: held ?? place, detailIsSentence: held != nil) { EmptyView() } trailing: {
                         if kept {
                             Text("Keeps").font(TypeStyle.medium).foregroundStyle(Palette.secondaryText)
                         } else {

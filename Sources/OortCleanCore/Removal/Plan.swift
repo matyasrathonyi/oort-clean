@@ -14,6 +14,11 @@ public struct PlanItem: Codable, Sendable, Equatable {
     /// Bytes a local snapshot holds, which removing the item gives back once macOS removes that snapshot, beyond
     /// `privateBytes` (`PrivateSize.Reading.heldBySnapshots`). Nil or 0: none known.
     public var heldBySnapshots: Int64?
+    /// Bytes a snapshot another app made holds, which removing the item does not give back until that snapshot is
+    /// removed (`PrivateSize.Reading.heldByOtherSnapshots`). Never counted in a figure. Nil or 0: none known.
+    public var heldByOtherSnapshots: Int64?
+    /// The volume's snapshots when `heldBySnapshots` was read (`PrivateSize.Reading.snapshots`). Nil: not known.
+    public var snapshotsSeen: SnapshotState?
     /// Apps and tools that must be closed, copied from the rule.
     public var mustBeClosed: [CloseRequirement]
     /// The app that owns a cache folder, when its name says so. In the Apps tab: the app the item belongs to.
@@ -27,10 +32,20 @@ public struct PlanItem: Codable, Sendable, Equatable {
 
     public init(ruleId: String, path: String, identity: ItemIdentity, allocated: Int64, privateBytes: Int64? = nil,
                 mustBeClosed: [CloseRequirement] = [], ownerBundleId: String? = nil, evidenceId: String? = nil,
-                keeps: KeptCopy? = nil, heldBySnapshots: Int64? = nil) {
+                keeps: KeptCopy? = nil, heldBySnapshots: Int64? = nil, heldByOtherSnapshots: Int64? = nil, snapshotsSeen: SnapshotState? = nil) {
         self.ruleId = ruleId; self.path = path; self.identity = identity; self.allocated = allocated
         self.privateBytes = privateBytes; self.heldBySnapshots = heldBySnapshots; self.mustBeClosed = mustBeClosed; self.ownerBundleId = ownerBundleId
         self.evidenceId = evidenceId; self.keeps = keeps
+        self.heldByOtherSnapshots = heldByOtherSnapshots; self.snapshotsSeen = snapshotsSeen
+    }
+
+    /// Takes a reading's figures: what the item frees, what it frees once macOS removes its snapshots, what another
+    /// app's snapshot holds, and the snapshots the reading saw.
+    public mutating func take(_ r: PrivateSize.Reading?) {
+        privateBytes = r?.frees
+        heldBySnapshots = r.flatMap { $0.heldBySnapshots > 0 ? $0.heldBySnapshots : nil }
+        heldByOtherSnapshots = r.flatMap { $0.heldByOtherSnapshots > 0 ? $0.heldByOtherSnapshots : nil }
+        snapshotsSeen = r?.snapshots
     }
 }
 
@@ -95,6 +110,33 @@ public struct CleanPlan: Codable, Sendable, Equatable {
         Dictionary(items.compactMap { i in i.heldBySnapshots.flatMap { $0 > 0 ? (i.path, $0) : nil } }, uniquingKeysWith: { a, _ in a })
     }
 
+    /// The command-line tool's line for a plan's figures: what it frees at once, and, when a snapshot holds part, the
+    /// plan's own "up to" figure (`upTo`, the figure the app shows). `bytes` formats a figure; nil: not known.
+    public func figuresLine(_ bytes: (Int64?) -> String) -> String {
+        var s = "frees about \(bytes(privateBytes))"
+        if heldBySnapshots > 0 { s += ", up to \(bytes(upTo)) once macOS removes its snapshots" }
+        let other = heldByOtherSnapshotsByPath.values.reduce(0, +)
+        if other > 0 { s += "; a snapshot another app made holds \(bytes(other)) more until that snapshot is removed" }
+        return s
+    }
+
+    /// `PlanItem.heldByOtherSnapshots` by path, for the items that have some.
+    public var heldByOtherSnapshotsByPath: [String: Int64] {
+        Dictionary(items.compactMap { i in i.heldByOtherSnapshots.flatMap { $0 > 0 ? (i.path, $0) : nil } }, uniquingKeysWith: { a, _ in a })
+    }
+
+    /// `heldBySnapshotsByPath` at clean time: only the items whose snapshots, read again now (`now`, for a path), still
+    /// hold what the reading counted as later (`SnapshotState.keepsLater`). A snapshot that went between the reading
+    /// and the clean gave its space back into the measured gain, so it is not promised again.
+    public func laterStill(now: (String) -> SnapshotState) -> [String: Int64] {
+        var out: [String: Int64] = [:]
+        for i in items {
+            guard let h = i.heldBySnapshots, h > 0, now(i.path).keepsLater(seen: i.snapshotsSeen ?? .unknown) else { continue }
+            out[i.path] = out[i.path] ?? h
+        }
+        return out
+    }
+
     /// The plan without anything on the person's keep or skip list, inside an entry or holding one, and without an
     /// owner's command whose folder overlaps one (SPEC section 3, rule 11). The engine checks the same again.
     public func keeping(_ lists: PersonalLists, rules: RuleSet? = nil) -> CleanPlan {
@@ -124,11 +166,7 @@ public struct CleanPlan: Codable, Sendable, Equatable {
         }
         if readPrivateSizes {
             let sizes = PrivateSize.readings(paths: items.map(\.path))
-            for i in items.indices {
-                let r = sizes[items[i].path] ?? nil
-                items[i].privateBytes = r?.frees
-                items[i].heldBySnapshots = r.map { $0.heldBySnapshots > 0 ? $0.heldBySnapshots : nil } ?? nil
-            }
+            for i in items.indices { items[i].take(sizes[items[i].path] ?? nil) }
         }
         return CleanPlan(rulesVersion: report.rulesVersion, denyListVersion: report.denyListVersion, home: report.home,
                          items: items, commands: commands)

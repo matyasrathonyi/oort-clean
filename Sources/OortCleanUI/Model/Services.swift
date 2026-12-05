@@ -31,6 +31,9 @@ public struct Services: Sendable {
     /// `privateSizes` with the bytes that another name of a hard-linked file keeps (`PrivateSize.Reading`). By
     /// default made from `privateSizes`, with none kept.
     public var freesReadings: @Sendable ([String]) -> [String: PrivateSize.Reading?]
+    /// The snapshots of the volume that holds a path, read again (not from a list older than a second). A clean
+    /// checks with it that what a reading counted as later still is (`CleanPlan.laterStill`).
+    public var snapshots: @Sendable (String) -> SnapshotState = { _ in .unknown }
     /// The removal engine. With `create` false it returns nil when nothing was ever held, and makes no folder.
     public var engine: @Sendable (_ create: Bool) throws -> (any CleanEngine)?
     public var now: @Sendable () -> Date
@@ -257,6 +260,7 @@ public struct Services: Sendable {
                 return s
             })
         s.fullDiskAccess = { ProtectedPlaces.fullDiskAccessGranted() }
+        s.snapshots = { PrivateSize.snapshots(forPath: $0, maxAge: 1) }
         s.access = access
         s.filesStorePath = FilesIndex.storePath(home: supportHome)
         s.filesEngine = { chosen, create -> (any CleanEngine)? in

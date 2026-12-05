@@ -254,6 +254,9 @@ struct ItemRow<Leading: View, Trailing: View>: View {
     var title: String
     var detail: String?
     var detailTone: Tone = Palette.secondaryText
+    /// The detail is a sentence (why, or what a snapshot holds), not a place: cut short at its end, so its start
+    /// stays whole. A place is cut in its middle, so both ends of the path stay.
+    var detailIsSentence = false
     @ViewBuilder var leading: Leading
     @ViewBuilder var trailing: Trailing
 
@@ -263,7 +266,8 @@ struct ItemRow<Leading: View, Trailing: View>: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(title).font(TypeStyle.body).foregroundStyle(Palette.text).lineLimit(1).truncationMode(.middle)
                 if let detail {
-                    Text(detail).font(TypeStyle.body).foregroundStyle(detailTone).lineLimit(1).truncationMode(.middle)
+                    Text(detail).font(TypeStyle.body).foregroundStyle(detailTone).lineLimit(1)
+                        .truncationMode(detailIsSentence ? .tail : .middle)
                 }
             }
             Spacer(minLength: Space.m)

@@ -171,7 +171,7 @@ public struct ScanState: Sendable {
 
     func totals() -> (ScanTotals, perDirShared: [Int64]) {
         var t = ScanTotals()
-        if privateSizes { t.privateBytes = 0; t.privateHeldByOtherNames = 0; t.privateHeldBySnapshots = 0 }
+        if privateSizes { t.privateBytes = 0; t.privateHeldByOtherNames = 0; t.privateHeldBySnapshots = 0; t.privateHeldByOtherSnapshots = 0 }
         let n = parent.count
         t.folders = n
         var errorFolders = 0
@@ -191,7 +191,10 @@ public struct ScanState: Sendable {
         for e in extras.values {
             t.other += Int(e.other); t.cloudOnlyFiles += Int(e.cloudOnlyFiles); t.errors += Int(e.entryErrors)
             t.purgeableFiles += Int(e.purgeableFiles); t.purgeableAllocated += e.purgeableAllocated
-            if privateSizes { t.privateBytes! += e.privateBytes; t.privateHeldBySnapshots! += e.heldBySnapshots }
+            if privateSizes {
+                t.privateBytes! += e.privateBytes; t.privateHeldBySnapshots! += e.heldBySnapshots
+                t.privateHeldByOtherSnapshots! += e.heldByOtherSnapshots
+            }
         }
         t.errors += errorFolders
         // Hard links once per inode, pure clones once per clone id, large files that may share blocks by their

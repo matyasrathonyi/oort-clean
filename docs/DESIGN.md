@@ -432,7 +432,9 @@ When a local snapshot holds part of what is ticked (SPEC section 4, 2026-12-05),
 to" total, and its one sentence gains a second: "5.43 GB comes back at once, up to 7.02 GB more once macOS removes its
 snapshots." (renders of every such state: `oortclean-shots <folder> --snapshots-only`). Each held row says
 both figures on its line; the review adds once when macOS removes a snapshot; the done state's figure is the disk's
-measured gain, and its sentence names the rest as later.
+measured gain, and its sentence names the rest as later. A row of the review that a snapshot holds says it on its
+second line instead of its folder, and the done list says the same in the past tense, with the same figure. A row a
+snapshot another app made holds says so instead, with no "later" figure (SPEC section 4).
 
 Files, by default (25 words in the sample render `docs/shots/files-simple-light.png`): the tab's name, the headline
 figure and its line, the legend of kinds, the Map, "Details" and "Keep these in oort instead" (quiet) and "Review"

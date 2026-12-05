@@ -1844,21 +1844,24 @@ func resolved(_ p: String) -> String {
 }
 
 /// A dummy Mac where a local snapshot holds part of Junk: every item of the largest ticked rule is held whole, and
-/// one item of the next is held in part. The readings stand for a snapshot; nothing on this Mac is read.
-@MainActor func snapshotApp() async throws -> AppModel {
+/// one item of the next is held in part. With `other`, a snapshot another app made holds that one item instead, and
+/// one more item of that rule whole. The readings stand for a snapshot; nothing on this Mac is read.
+@MainActor func snapshotApp(other: Bool = false) async throws -> AppModel {
     let m = try await dummyApp(.typical256)
     guard let r = m.junk.baseReport else { return m }
     let ticked = r.groups.filter { g in g.items.contains { $0.ticked } }.sorted { m.junk.foundBytes($0) > m.junk.foundBytes($1) }
     var sizes: [String: Int64?] = m.junk.privateBytes.mapValues { Optional($0) }
-    var held: [String: Int64] = [:]
+    var held: [String: Int64] = [:], byOther: [String: Int64] = [:]
     for (k, g) in ticked.prefix(2).enumerated() {
         for (j, i) in g.items.enumerated() {
             let f = m.junk.frees(i)
             if k == 0 { sizes[i.path] = 0; held[i.path] = f }
+            else if j == 0 && other { sizes[i.path] = f / 3; byOther[i.path] = f - f / 3 }
             else if j == 0 { sizes[i.path] = f / 3; held[i.path] = f - f / 3 }
+            else if j == 1 && other { sizes[i.path] = 0; byOther[i.path] = f }
         }
     }
-    m.junk.apply(r, privateSizes: sizes, heldBySnapshots: held)
+    m.junk.apply(r, privateSizes: sizes, heldBySnapshots: held, heldByOtherSnapshots: byOther)
     m.junk.tickedCommands = []
     await m.refreshMap()
     return m
@@ -1884,10 +1887,13 @@ func resolved(_ p: String) -> String {
 @MainActor func snapshotsPass() async {
     let sizes: [(CGFloat, CGFloat)] = [(800, 520), (960, 640), (1440, 900)]
     var cells: [(CGImage, String)] = []
-    for state in ["junk", "review", "rule", "list", "done", "overview", "system-data"] {
+    // "other-...": a snapshot another app made holds two items of the second rule (SPEC section 4); "done-list": the
+    // done state with "See what was removed" open.
+    for state in ["junk", "review", "rule", "list", "done", "done-list", "overview", "system-data", "other-rule", "other-list", "other-done-list"] {
         for dark in [false, true] {
             for (w, h) in sizes {
-                guard let m = try? await (state == "system-data" ? snapshotSystemDataApp() : snapshotApp()) else { print("no dummy Mac"); return }
+                let other = state.hasPrefix("other-")
+                guard let m = try? await (state == "system-data" ? snapshotSystemDataApp() : snapshotApp(other: other)) else { print("no dummy Mac"); return }
                 m.junk.detail = false
                 m.overview.detail = false
                 switch state {
@@ -1895,13 +1901,23 @@ func resolved(_ p: String) -> String {
                 case "rule":
                     let held = m.junk.report?.groups.first { g in g.items.contains { m.junk.later($0) > 0 } }
                     m.junk.openRule = held?.ruleId
+                case "other-rule":
+                    let held = m.junk.report?.groups.first { g in g.items.contains { m.junk.heldByOtherSnapshots[$0.path] != nil } }
+                    m.junk.openRule = held?.ruleId
                 case "list": m.junk.askToClean()
-                case "done":
+                case "other-list":
+                    // The person ticks the items another app's snapshot holds, which are not ticked by default.
+                    for g in m.junk.report?.groups ?? [] { for i in g.items where m.junk.heldByOtherSnapshots[i.path] != nil && m.junk.canTick(i) && !m.junk.isTicked(i) { m.junk.toggle(i) } }
+                    m.junk.askToClean()
+                case "done", "done-list", "other-done-list":
+                    if other { for g in m.junk.report?.groups ?? [] { for i in g.items where m.junk.heldByOtherSnapshots[i.path] != nil && m.junk.canTick(i) && !m.junk.isTicked(i) { m.junk.toggle(i) } } }
                     await m.junk.clean()
                     // The dummy disk gives back what it removes; a real disk gains nothing for what a snapshot
-                    // holds. The render shows the real case: the disk gained what the list freed at once.
+                    // holds. The render shows the real case: the disk gained what the list freed at once, so what
+                    // the snapshots hold is still to come.
                     if case .freed(var o) = m.junk.step {
                         o.gained = o.expected
+                        o.later = o.removed.reduce(0) { $0 + $1.later }
                         if let b = o.freeBefore { o.freeAfter = b + o.expected }
                         m.junk.step = .freed(o)
                     }
@@ -1914,7 +1930,7 @@ func resolved(_ p: String) -> String {
                 }
                 let view = AppRoot(model: m).drawnOffscreen().environment(\.appIcons, SampleAppIcons.source)
                     .environment(\.colorScheme, dark ? .dark : .light).frame(width: w, height: h)
-                let rr = ImageRenderer(content: view)
+                let rr = ImageRenderer(content: state.hasSuffix("done-list") ? AnyView(view.showingCleanList()) : AnyView(view))
                 rr.scale = 1
                 rr.proposedSize = ProposedViewSize(width: w, height: h)
                 guard let cg = rr.cgImage else { print("could not draw \(state)"); continue }

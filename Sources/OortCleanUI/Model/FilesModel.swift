@@ -175,6 +175,10 @@ public final class FilesModel: CleanFlow {
     /// What removing each selected file gives back once macOS removes the local snapshots that hold it, beyond its
     /// private size, by path.
     public private(set) var heldBySnapshots: [String: Int64] = [:]
+    /// What a snapshot another app made holds of each selected file, by path (`PrivateSize.Reading.heldByOtherSnapshots`).
+    public private(set) var heldByOtherSnapshots: [String: Int64] = [:]
+    /// The volume's snapshots as each file's reading saw them, by path, checked again at clean time.
+    public private(set) var snapshotsSeen: [String: SnapshotState] = [:]
     /// When Spotlight last saw a file opened, for the files that look old by their last change.
     public private(set) var lastOpened: [String: Date] = [:]
     public var step: JunkModel.Step = .none
@@ -565,6 +569,8 @@ public final class FilesModel: CleanFlow {
                 guard let v else { continue }
                 privateBytes[p] = v.frees
                 if v.heldBySnapshots > 0 { heldBySnapshots[p] = v.heldBySnapshots }
+                if v.heldByOtherSnapshots > 0 { heldByOtherSnapshots[p] = v.heldByOtherSnapshots }
+                snapshotsSeen[p] = v.snapshots
             }
         }
     }
@@ -618,7 +624,8 @@ public final class FilesModel: CleanFlow {
             let p = idx.path(file: Int(i))
             let f = idx.files[Int(i)]
             items.append(PlanItem(ruleId: HeldClean.ownFilesRule, path: p, identity: f.identity, allocated: f.allocated,
-                                  privateBytes: privateBytes[p], heldBySnapshots: heldBySnapshots[p]))
+                                  privateBytes: privateBytes[p], heldBySnapshots: heldBySnapshots[p],
+                                  heldByOtherSnapshots: heldByOtherSnapshots[p], snapshotsSeen: snapshotsSeen[p]))
         }
         items.sort { $0.allocated > $1.allocated }
         offer = nil
@@ -635,21 +642,22 @@ public final class FilesModel: CleanFlow {
         let frees = !services.keepsRemoved
         freesAtOnce = frees
         step = .cleaning
-        let make = services.filesEngine, roots = readPaths
-        let result = await Task.detached(priority: .userInitiated) { () -> Result<RemovalReport, Error> in
+        let make = services.filesEngine, roots = readPaths, snapshots = services.snapshots
+        let result = await Task.detached(priority: .userInitiated) { () -> Result<(RemovalReport, [String: Int64]), Error> in
             Result {
                 guard let e = try make(roots, true) else { throw CocoaError(.fileNoSuchFile) }
-                return frees ? e.runAndFree(plan) : e.run(plan, mode: .remove)
+                let rep = frees ? e.runAndFree(plan) : e.run(plan, mode: .remove)
+                // Read again after the gain was measured (`JunkModel.run`).
+                return (rep, plan.laterStill(now: snapshots))
             }
         }.value
         switch result {
         case .failure(let e): step = .failed("Nothing was removed. \(e)")
-        case .success(let rep):
+        case .success(let (rep, later)):
             let shown = Dictionary(plan.items.map { ($0.path, $0.privateBytes ?? $0.allocated) }, uniquingKeysWith: { a, _ in a })
-            let later = plan.heldBySnapshotsByPath
             let moved = rep.items.filter { $0.status == .moved }
             if frees {
-                step = .freed(FreeOutcome(freedAtOnce: rep, shown: shown, later: later))
+                step = .freed(FreeOutcome(freedAtOnce: rep, shown: shown, later: later, heldByOther: plan.heldByOtherSnapshotsByPath))
             } else {
                 step = .cleaned(CleanOutcome(moved: moved, notMoved: rep.items.filter { $0.status != .moved }, commands: [],
                                              movedBytes: moved.reduce(0) { $0 + (shown[$1.path] ?? $1.allocated) + (later[$1.path] ?? 0) },

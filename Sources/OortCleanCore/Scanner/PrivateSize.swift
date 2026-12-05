@@ -13,7 +13,8 @@ public enum PrivateSize {
     public static func read(_ path: String) -> Int64? { reading(path)?.frees }
 
     /// `read`, with what the file gives back once macOS removes the snapshots that hold its blocks
-    /// (`heldBySnapshots`). Nil when it cannot be read.
+    /// (`heldBySnapshots`), or what a snapshot another app made holds (`heldByOtherSnapshots`). Nil when it cannot be
+    /// read.
     public static func reading(_ path: String) -> Reading? {
         var al = attrlist()
         al.bitmapcount = UInt16(ATTR_BIT_MAP_COUNT)
@@ -50,8 +51,22 @@ public enum PrivateSize {
         let mayShare = ext & UInt64(EF_MAY_SHARE_BLOCKS) != 0
         let snaps = VolumeSnapshots.state(forPath: path)
         let f = frees(privateBytes: priv, allocated: alloc, links: links, mayShare: mayShare, born: r.born, snapshots: snaps)
-        return Reading(frees: f, heldBySnapshots: heldBySnapshots(frees: f, allocated: alloc, links: links, mayShare: mayShare,
-                                                                  born: r.born, snapshots: snaps))
+        let h = held(frees: f, allocated: alloc, links: links, mayShare: mayShare, born: r.born, snapshots: snaps)
+        return Reading(frees: f, heldBySnapshots: h.later, heldByOtherSnapshots: h.byOtherApp, snapshots: snaps)
+    }
+
+    /// The snapshots of the volume that holds `path`, or held it: when `path` is gone (after a clean), its nearest
+    /// folder that is still there. `maxAge`: how old a cached list may be, in seconds; 0 reads it again.
+    public static func snapshots(forPath path: String, maxAge: Double = 10) -> SnapshotState {
+        var p = path
+        while !p.isEmpty {
+            var st = stat()
+            if lstat(p, &st) == 0 { return VolumeSnapshots.state(forPath: p, maxAge: maxAge) }
+            let up = (p as NSString).deletingLastPathComponent
+            if up == p { break }
+            p = up
+        }
+        return .unknown
     }
 
     /// Private size of `name` inside the open folder `dirFd`, without following a symlink. Nil when it cannot be
@@ -82,25 +97,34 @@ public enum PrivateSize {
         guard allocated > priv, links <= 1, !mayShare else { return priv }
         switch snapshots {
         case .none: return allocated
-        case .newest(let t):
-            // A second of margin, so a file made in the same second as a snapshot counts as held by it.
-            if let b = born(), b > t + 1 { return allocated }
+        case .listed(let times):
+            // Any snapshot holds what it saw, whoever made it. A second of margin, so a file made in the same second
+            // as a snapshot counts as held by it.
+            if let t = times.newest, let b = born(), b > t + 1 { return allocated }
             return priv
         case .unknown: return priv
         }
     }
 
-    /// What removing one file gives back once macOS removes the snapshots that hold its blocks, beyond `frees`.
-    /// Counted only on evidence (SPEC section 4): the volume has a snapshot taken after the file was made, the file
-    /// frees less than it takes, it has one name, and APFS does not flag it as able to share blocks with another
-    /// file (a clone's shared part stays with the clone, snapshot or not). Otherwise 0: when the snapshots cannot be
-    /// listed, only what is known is said.
-    static func heldBySnapshots(frees: Int64, allocated: Int64, links: UInt32, mayShare: Bool, born: @autoclosure () -> Double?,
-                                snapshots: SnapshotState) -> Int64 {
-        guard allocated > max(0, frees), links <= 1, !mayShare, case .newest(let t) = snapshots else { return 0 }
-        // The same second of margin as `frees`: a file made in the second of a snapshot counts as held by it.
-        guard let b = born(), b <= t + 1 else { return 0 }
-        return allocated - max(0, frees)
+    /// What a snapshot holds of one file, beyond `frees`, split by who removes the snapshot. Counted only on evidence
+    /// (SPEC section 4): the volume has a snapshot taken after the file was made, the file frees less than it takes,
+    /// it has one name, and APFS does not flag it as able to share blocks with another file (a clone's shared part
+    /// stays with the clone, snapshot or not). A snapshot taken at or after the file was made (with a second of
+    /// margin) holds it.
+    /// - `later`: only Time Machine's snapshots hold it, which macOS removes by itself: it comes back once they go.
+    /// - `byOtherApp`: a snapshot another app made holds it (whatever Time Machine's do): nothing comes back until
+    ///   that snapshot is removed, which may never happen by itself.
+    /// - Neither: one of macOS's other snapshots (an update's) holds it and when it goes is not known, the file was
+    ///   made after every snapshot, or the snapshots cannot be listed. Only what is known is said: `frees`.
+    static func held(frees: Int64, allocated: Int64, links: UInt32, mayShare: Bool, born: @autoclosure () -> Double?,
+                     snapshots: SnapshotState) -> (later: Int64, byOtherApp: Int64) {
+        guard allocated > max(0, frees), links <= 1, !mayShare, case .listed(let times) = snapshots, let b = born() else { return (0, 0) }
+        let holds = { (t: Double?) in t.map { b <= $0 + 1 } ?? false }
+        let rest = allocated - max(0, frees)
+        if holds(times.otherApp) { return (0, rest) }
+        if holds(times.macOSOther) { return (0, 0) }
+        if holds(times.timeMachine) { return (rest, 0) }
+        return (0, 0)
     }
 
     /// What removing one item gives back, and why part of it gives nothing back.
@@ -110,11 +134,23 @@ public enum PrivateSize {
         /// Allocated bytes of hard-linked files in the item that keep another name outside it. Removing the item
         /// frees none of them, and `frees` counts them as 0.
         public var heldByOtherNames: Int64
-        /// Bytes a local snapshot holds, which removing the item gives back once macOS removes that snapshot, beyond
-        /// `frees` (`heldBySnapshots`). Not counted in `frees`: "frees" is what the disk gets back at once.
+        /// Bytes Time Machine's local snapshots hold, which removing the item gives back once macOS removes them,
+        /// beyond `frees` (`held`). Not counted in `frees`: "frees" is what the disk gets back at once. 0 when a
+        /// snapshot another app made holds any of the item: then nothing is promised as later.
         public var heldBySnapshots: Int64
-        public init(frees: Int64, heldByOtherNames: Int64 = 0, heldBySnapshots: Int64 = 0) {
-            self.frees = frees; self.heldByOtherNames = heldByOtherNames; self.heldBySnapshots = heldBySnapshots
+        /// Bytes a snapshot another app made holds (`held`): removing the item frees none of them until that snapshot
+        /// is removed. Never counted in a figure.
+        public var heldByOtherSnapshots: Int64
+        /// The volume's snapshots as this reading saw them, so a clean can check that what was counted as later still is
+        /// (`SnapshotState.keepsLater`).
+        public var snapshots: SnapshotState
+        public init(frees: Int64, heldByOtherNames: Int64 = 0, heldBySnapshots: Int64 = 0, heldByOtherSnapshots: Int64 = 0,
+                    snapshots: SnapshotState = .unknown) {
+            self.frees = frees; self.heldByOtherNames = heldByOtherNames
+            self.heldByOtherSnapshots = max(0, heldByOtherSnapshots)
+            // An item part of which another app's snapshot holds gets no "later" figure: its own sentence says it.
+            self.heldBySnapshots = self.heldByOtherSnapshots > 0 ? 0 : heldBySnapshots
+            self.snapshots = snapshots
         }
         /// What the item gives back once macOS removes its snapshots: `frees` plus `heldBySnapshots`.
         public var upTo: Int64 { frees + heldBySnapshots }
@@ -139,8 +175,10 @@ public enum PrivateSize {
             guard let st = lstatItem(p) else { out[p] = .some(nil); continue }
             if st.st_mode & S_IFMT == S_IFDIR {
                 let t = scanner.scan(p).totals
+                let snaps = VolumeSnapshots.state(forPath: p)
                 out[p] = .some(t.privateBytes.map {
-                    Reading(frees: $0, heldByOtherNames: t.privateHeldByOtherNames ?? 0, heldBySnapshots: t.privateHeldBySnapshots ?? 0)
+                    Reading(frees: $0, heldByOtherNames: t.privateHeldByOtherNames ?? 0, heldBySnapshots: t.privateHeldBySnapshots ?? 0,
+                            heldByOtherSnapshots: t.privateHeldByOtherSnapshots ?? 0, snapshots: snaps)
                 })
             } else {
                 let held = st.st_mode & S_IFMT == S_IFREG && st.st_nlink > 1 ? Int64(st.st_blocks) * 512 : 0

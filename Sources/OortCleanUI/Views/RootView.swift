@@ -127,9 +127,13 @@ public final class AppModel {
     /// A link brought the app forward (`AppLink`): a tab, Settings, or Junk ready to clean. It only chooses what is
     /// shown. It never cleans, frees, puts back or ticks anything; for Junk ready it unticks the person's own data
     /// (browser history), so the press it prepares takes only what rebuilds by itself. A running clean is untouched.
+    /// Every link first closes what the person left open where Return acts, on every tab (`closeConfirms`): a link any
+    /// web page can open never leaves the window one key press away from a clean. The tab a link shows opens at its
+    /// top layer, as a press on its row does (`select`).
     public func arrive(_ target: LinkTarget) {
+        closeConfirms()
         switch target {
-        case .place(.tab(let t)): closeSettings(); tab = t
+        case .place(.tab(let t)): select(t)
         case .place(.settings): openSettings()
         case .junkReady:
             guard !junk.isWorking else { closeSettings(); tab = .junk; return }
@@ -142,6 +146,18 @@ public final class AppModel {
     /// "Never Touch This" from a row's menu: the path joins the keep list in Settings, and every tab follows at once
     /// (SPEC section 3, rule 11).
     public func neverTouch(_ path: String) { settings.lists.addKeep(path) }
+
+    /// Closes every state on every tab whose filled button takes Return and acts: the exact list before a clean
+    /// (Junk's, shown on Junk or the Overview; Files', and its duplicates'; Apps'), and the page of an item that runs in
+    /// the background (its button turns it off at once). Nothing else of a tab changes, and a running clean or
+    /// freeing is never touched.
+    func closeConfirms() {
+        func review(_ s: JunkModel.Step) -> Bool { if case .confirming = s { return true }; return false }
+        if review(junk.step) { junk.cancel() }
+        if review(files.step) { files.cancel() }
+        if review(apps.step) { apps.cancel() }
+        if !apps.backgroundActing { apps.backgroundItemOpen = nil }
+    }
 
     /// Puts a tab back at its top layer: the whole Map, no Details, no System Data, no rule, review, duplicates,
     /// offer, app page or leftovers. A clean's result stays until it is answered, ticks stay as they are, and while a

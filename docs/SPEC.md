@@ -430,6 +430,22 @@ leaves its profile. Close by: before testers (suggested).
   under it says how much comes at once and how much later. The review says once when macOS removes a snapshot. The
   done state shows the disk's measured gain and one sentence with the held amount as later, never as gained.
   oort clean never deletes or thins a snapshot, and never points to a command that does.
+- Who removes the snapshot decides what is said (2026-12-05, fixes a re-check finding). Snapshots are told apart by
+  name. Only Time Machine's local snapshots (`com.apple.TimeMachine.*`, also what `tmutil localsnapshot` makes) count
+  as "later": macOS removes them by itself. A snapshot another app made (any name outside `com.apple.`, for example a
+  backup app's) can stay for weeks: an item it holds gets no "later" figure and no Time Machine sentence, its line says
+  "Frees nothing while another app's snapshot holds it." (or "Frees only 120 MB while another app's snapshot holds
+  the rest."), and it is not ticked by default.
+  macOS's update snapshots (`com.apple.os.update-*`) and any other `com.apple.` name: Apple does not document that
+  macOS removes them from the Data volume by itself, and some stay, so they count as unknown: only what frees now is
+  said. A file is held by every snapshot taken at or after it was made (a second of margin); it comes back later only
+  when all of those are Time Machine's (`PrivateSize.held`). An item another app's snapshot holds any part of gets no
+  later figure at all.
+- The "later" figure is checked again at clean time (`CleanPlan.laterStill`): the snapshots are read again after the
+  gain was measured, and an item's "later" stays only while Time Machine's newest snapshot of the reading, or a newer
+  one, is listed and no other snapshot was taken since. What the done state names as later is never more than the
+  removed items took minus the measured gain. The done list's rows ("See what was removed") show the review rows'
+  figure and line, in the past tense ("Freed nothing now, up to 300 MB once macOS removes its snapshots.").
 - The figure next to "frees" is what removing the item gives back, read only for items a person may remove. It is
   the APFS private size, plus what that size leaves out: a resource fork, and the storage of a file kept with
   transparent compression (most files in apps; their private size reads 0). That part counts only when the file

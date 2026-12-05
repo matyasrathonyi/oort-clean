@@ -74,8 +74,20 @@ public struct CleanOutcome: Equatable, Sendable {
 /// What freeing the space did.
 public struct RemovedItem: Equatable, Sendable {
     public var path: String
+    /// What the review said it frees at once.
     public var bytes: Int64
-    public init(path: String, bytes: Int64) { self.path = path; self.bytes = bytes }
+    /// What the review said it frees once macOS removes the snapshots that hold it, when they still held it at
+    /// clean time (`CleanPlan.laterStill`).
+    public var later: Int64
+    /// What the review said a snapshot another app made holds of it.
+    public var heldByOtherSnapshots: Int64
+    public init(path: String, bytes: Int64, later: Int64 = 0, heldByOtherSnapshots: Int64 = 0) {
+        self.path = path; self.bytes = bytes; self.later = later; self.heldByOtherSnapshots = heldByOtherSnapshots
+    }
+    /// The row's figure: the same as the review row's, what it frees at once plus later.
+    public var upTo: Int64 { bytes + max(0, later) }
+    /// The row's line, in the review row's words, past tense. Nil: no snapshot holds it, and the row names its folder.
+    public var line: String? { JunkModel.heldLine(now: bytes, later: later, heldByOtherSnapshots: heldByOtherSnapshots, past: true) }
 }
 
 public struct FreeOutcome: Equatable, Sendable {
@@ -97,7 +109,8 @@ public struct FreeOutcome: Equatable, Sendable {
     /// A clean that freed at once: the tools' own cleanups.
     public var commands: [CommandOutcome] = []
     /// What the deleted items give back once macOS removes the local snapshots that hold them: never part of
-    /// `gained` or `expected`, and never shown as gained.
+    /// `gained` or `expected`, and never shown as gained. Never more than the deleted items took minus the measured
+    /// gain, so "gained" and "later" never add up to more than the items took.
     public var later: Int64 = 0
 
     public init(freedItems: Int, failed: [ItemOutcome], expected: Int64, gained: Int64?, freeBefore: Int64? = nil, freeAfter: Int64? = nil,
@@ -107,15 +120,22 @@ public struct FreeOutcome: Equatable, Sendable {
     }
 
     /// What a clean that freed its space at once did (`CleanEngine.runAndFree`). `shown` is the figure the person
-    /// was shown for each item. Items that stay held (neither deleted nor put back) are in `failed`, as after a free.
-    public init(freedAtOnce rep: RemovalReport, shown: [String: Int64], later: [String: Int64] = [:]) {
+    /// was shown for each item; `later`, what still comes back once macOS removes the snapshots that hold it, read at
+    /// clean time (`CleanPlan.laterStill`); `heldByOther`, what another app's snapshot holds. Items that stay held
+    /// (neither deleted nor put back) are in `failed`, as after a free.
+    public init(freedAtOnce rep: RemovalReport, shown: [String: Int64], later: [String: Int64] = [:], heldByOther: [String: Int64] = [:]) {
         let freed = rep.items.filter { $0.status == .freed }
-        self.init(freedItems: freed.count, failed: rep.items.filter { $0.status == .moved },
-                  expected: freed.reduce(0) { $0 + (shown[$1.path] ?? $1.allocated) },
-                  gained: zip2(rep.availableBefore, rep.availableAfter).map { $1 - $0 },
+        let gained = zip2(rep.availableBefore, rep.availableAfter).map { $1 - $0 }
+        let expected = freed.reduce(0) { $0 + (shown[$1.path] ?? $1.allocated) }
+        self.init(freedItems: freed.count, failed: rep.items.filter { $0.status == .moved }, expected: expected, gained: gained,
                   freeBefore: rep.availableBefore, freeAfter: rep.availableAfter,
-                  removed: freed.map { RemovedItem(path: $0.path, bytes: shown[$0.path] ?? $0.allocated) })
-        self.later = freed.reduce(0) { $0 + max(0, later[$1.path] ?? 0) }
+                  removed: freed.map { RemovedItem(path: $0.path, bytes: shown[$0.path] ?? $0.allocated, later: max(0, later[$0.path] ?? 0),
+                                                   heldByOtherSnapshots: max(0, heldByOther[$0.path] ?? 0)) })
+        // The space a snapshot gave back between the reading and the press is in the measured gain already: what is
+        // named as later is at most what the deleted items took beyond it.
+        let took = freed.reduce(Int64(0)) { $0 + $1.allocated }
+        let room = max(0, took - max(gained ?? expected, expected))
+        self.later = min(freed.reduce(0) { $0 + max(0, later[$1.path] ?? 0) }, room)
         putBack = rep.items.filter { $0.status == .putBack }
         notRemoved = rep.items.filter { $0.status == .skipped || $0.status == .failed }
         commands = rep.commands
@@ -151,6 +171,11 @@ public final class JunkModel {
     /// Bytes a local snapshot holds, which removing each item gives back once macOS removes that snapshot, beyond
     /// what it frees at once (`PrivateSize.Reading.heldBySnapshots`), by path.
     public private(set) var heldBySnapshots: [String: Int64] = [:]
+    /// Bytes a snapshot another app made holds of each item, which removing it does not give back until that snapshot
+    /// is removed (`PrivateSize.Reading.heldByOtherSnapshots`), by path. Such an item is not ticked by default.
+    public private(set) var heldByOtherSnapshots: [String: Int64] = [:]
+    /// The volume's snapshots as each item's reading saw them, by path, checked again at clean time.
+    public private(set) var snapshotsSeen: [String: SnapshotState] = [:]
     public var ticked: Set<String> = []
     public var tickedCommands: Set<String> = []
     public var expanded: Set<String> = []
@@ -219,7 +244,9 @@ public final class JunkModel {
         switch result {
         case .success(let (r, sizes)):
             apply(r, privateSizes: sizes.mapValues { $0?.frees }, heldByOtherNames: sizes.compactMapValues { $0?.heldByOtherNames },
-                  heldBySnapshots: sizes.compactMapValues { $0?.heldBySnapshots })
+                  heldBySnapshots: sizes.compactMapValues { $0?.heldBySnapshots },
+                  heldByOtherSnapshots: sizes.compactMapValues { $0?.heldByOtherSnapshots },
+                  snapshotsSeen: sizes.compactMapValues { $0?.snapshots })
             OverviewModel.returnFreedMemory()
         case .failure(let e): phase = .failed("\(e)")
         }
@@ -227,10 +254,14 @@ public final class JunkModel {
 
     /// Sets a report directly, with what is ticked by default. Used by `scan`, tests and the offscreen renderer.
     public func apply(_ r: JunkReport, privateSizes: [String: Int64?], heldByOtherNames: [String: Int64] = [:],
-                      heldBySnapshots: [String: Int64] = [:]) {
+                      heldBySnapshots: [String: Int64] = [:], heldByOtherSnapshots: [String: Int64] = [:],
+                      snapshotsSeen: [String: SnapshotState] = [:]) {
         baseReport = r
         self.heldByOtherNames = heldByOtherNames.filter { $0.value > 0 }
-        self.heldBySnapshots = heldBySnapshots.filter { $0.value > 0 }
+        self.heldByOtherSnapshots = heldByOtherSnapshots.filter { $0.value > 0 }
+        // An item another app's snapshot holds has no "later" figure (`PrivateSize.Reading`).
+        self.heldBySnapshots = heldBySnapshots.filter { $0.value > 0 && self.heldByOtherSnapshots[$0.key] == nil }
+        self.snapshotsSeen = snapshotsSeen
         // Ticked as the person's defaults in Settings tick it (`Prefs.junkTicks`).
         let r = r.withDefaultTicks(services.prefs.get(Prefs.junkTicks))
         report = r
@@ -238,8 +269,9 @@ public final class JunkModel {
         // An item that frees nothing, now or once macOS removes its snapshots (an empty cache folder, or one whose
         // blocks another file shares), is never ticked: ticking it changes no figure, and the group's box would show a
         // partial tick next to "Zero KB chosen". An item a local snapshot holds is ticked like any other (the owner,
-        // 2026-12-05): its space comes back once macOS removes the snapshot.
-        ticked = Set(r.groups.flatMap { $0.items.filter { $0.ticked && canTick($0) }.map(Self.key) })
+        // 2026-12-05): its space comes back once macOS removes the snapshot. An item a snapshot another app made holds
+        // is not ticked: that snapshot may stay for weeks, so its space may never come back by itself.
+        ticked = Set(r.groups.flatMap { $0.items.filter { tickedByDefault($0) }.map(Self.key) })
         tickedCommands = Set(r.groups.compactMap { $0.command?.ticked == true ? $0.ruleId : nil })
         phase = .ready
     }
@@ -283,13 +315,19 @@ public final class JunkModel {
 
     public func isTicked(_ i: JunkItem) -> Bool { ticked.contains(Self.key(i)) }
 
+    /// Ticked when a scan ends: what the rules and the person's defaults tick, that frees something, and that no
+    /// snapshot another app made holds.
+    func tickedByDefault(_ i: JunkItem) -> Bool { i.ticked && canTick(i) && heldByOtherSnapshots[i.path] == nil }
+
     public func canTick(_ i: JunkItem) -> Bool { i.blockers.isEmpty && upTo(i) > 0 }
 
     /// Why an item cannot be ticked, or why it is not ticked by default, or, for an item a local snapshot holds,
     /// when its space comes back. Nil when there is nothing to say.
     public func reason(_ i: JunkItem) -> String? {
         if let b = i.blockers.first { return Self.text(b) }
-        if upTo(i) <= 0 { return heldByOtherNames[i.path] != nil ? Self.otherNameStays : "Frees no space" }
+        if upTo(i) <= 0 && heldByOtherNames[i.path] != nil { return Self.otherNameStays }
+        if heldByOtherSnapshots[i.path] != nil { return Self.otherSnapshotLine(now: frees(i)) }
+        if upTo(i) <= 0 { return "Frees no space" }
         if let c = i.cautions.first { return Self.text(c) }
         if later(i) > 0 { return Self.snapshotLine(now: frees(i), upTo: upTo(i)) }
         return nil
@@ -297,9 +335,27 @@ public final class JunkModel {
 
     /// An item's line when a local snapshot holds part or all of its space (SPEC section 4): both true figures, and no
     /// promise of when.
-    public static func snapshotLine(now: Int64, upTo: Int64) -> String {
-        now > 0 ? "Frees \(Format.bytes(now)) now, up to \(Format.bytes(upTo)) once macOS removes its snapshots."
-            : "Frees nothing now, up to \(Format.bytes(upTo)) once macOS removes its snapshots."
+    nonisolated public static func snapshotLine(now: Int64, upTo: Int64, past: Bool = false) -> String {
+        let v = past ? "Freed" : "Frees"
+        return now > 0 ? "\(v) \(Format.bytes(now)) now, up to \(Format.bytes(upTo)) once macOS removes its snapshots."
+            : "\(v) nothing now, up to \(Format.bytes(upTo)) once macOS removes its snapshots."
+    }
+
+    /// An item's line when a snapshot another app made holds part or all of it (SPEC section 4): what it frees now,
+    /// and that the rest comes back only when that snapshot is removed. No "later" figure and no promise of when:
+    /// macOS does not remove another app's snapshot. oort clean never offers to remove it.
+    nonisolated public static func otherSnapshotLine(now: Int64, past: Bool = false) -> String {
+        let v = past ? "Freed" : "Frees"
+        return now > 0 ? "\(v) only \(Format.bytes(now)) while another app's snapshot holds the rest."
+            : "\(v) nothing while another app's snapshot holds it."
+    }
+
+    /// The line of a row in a clean's list, the review's and the done state's in the same words (`past` for the
+    /// done state): a snapshot holds it, by kind. Nil when none does.
+    nonisolated public static func heldLine(now: Int64, later: Int64, heldByOtherSnapshots: Int64, past: Bool) -> String? {
+        if heldByOtherSnapshots > 0 { return otherSnapshotLine(now: now, past: past) }
+        if later > 0 { return snapshotLine(now: now, upTo: now + later, past: past) }
+        return nil
     }
 
     /// One line under a total when local snapshots hold part of it: how much comes back at once and how much later.
@@ -318,6 +374,10 @@ public final class JunkModel {
     /// Said once, in the review, when a snapshot holds part of what is ticked: when macOS removes a snapshot. From
     /// Apple's "About Time Machine local snapshots" (docs/SYSTEM-DATA.md).
     public static let snapshotWhen = "Time Machine keeps a local snapshot up to 24 hours, and macOS removes snapshots sooner when space is needed."
+
+    /// Put back refused for browser history: the browser made a new history since, and an old journal must never meet
+    /// a new database, so neither half goes back.
+    public static let historyNotPutBack = "The browser history stays in Recently removed, because the browser has made a new one since."
 
     /// Why removing a hard-linked file frees nothing (SPEC section 4).
     public static let otherNameStays = "Another name for this file stays, so removing this one frees no space."
@@ -479,8 +539,11 @@ public final class JunkModel {
         }
         var p = services.keeping(CleanPlan.fromReport(r, rules: services.rules))
         for i in p.items.indices {
-            p.items[i].privateBytes = privateBytes[p.items[i].path]
-            p.items[i].heldBySnapshots = heldBySnapshots[p.items[i].path]
+            let path = p.items[i].path
+            p.items[i].privateBytes = privateBytes[path]
+            p.items[i].heldBySnapshots = heldBySnapshots[path]
+            p.items[i].heldByOtherSnapshots = heldByOtherSnapshots[path]
+            p.items[i].snapshotsSeen = snapshotsSeen[path]
         }
         return p
     }
@@ -563,25 +626,27 @@ public final class JunkModel {
         freesAtOnce = frees
         freeingBytes = bytes(of: plan)
         step = .cleaning
-        let make = services.engine
-        let result = await Task.detached(priority: .userInitiated) { () -> Result<RemovalReport, Error> in
+        let make = services.engine, snapshots = services.snapshots
+        let result = await Task.detached(priority: .userInitiated) { () -> Result<(RemovalReport, [String: Int64]), Error> in
             Result {
                 guard let e = try make(true) else { throw CocoaError(.fileNoSuchFile) }
-                return frees ? e.runAndFree(plan) : e.run(plan, mode: .remove)
+                let rep = frees ? e.runAndFree(plan) : e.run(plan, mode: .remove)
+                // The snapshots are read again now, after the gain was measured: what a snapshot gave back since the
+                // reading is in the gain, and is not promised as later.
+                return (rep, plan.laterStill(now: snapshots))
             }
         }.value
         switch result {
         case .failure(let e):
             step = .failed("Nothing was removed. \(e)")
-        case .success(let rep):
+        case .success(let (rep, later)):
             let shown = Dictionary(plan.items.map { ($0.path, $0.privateBytes ?? $0.allocated) }, uniquingKeysWith: { a, _ in a })
-            let later = plan.heldBySnapshotsByPath
             let moved = rep.items.filter { $0.status == .moved }
             // What left is no longer where the scan saw it: the Junk total and the sidebar drop by exactly that
             // figure now, not at the next scan. Put back rescans.
             dropMoved(Set(rep.gone.map(\.path)), ranCommands: Set(rep.commands.filter { $0.status == .ran }.map(\.ruleId)))
             if frees {
-                step = .freed(FreeOutcome(freedAtOnce: rep, shown: shown, later: later))
+                step = .freed(FreeOutcome(freedAtOnce: rep, shown: shown, later: later, heldByOther: plan.heldByOtherSnapshotsByPath))
                 await loadHeld()
                 return
             }
@@ -601,7 +666,10 @@ public final class JunkModel {
         for gi in r.groups.indices { r.groups[gi].items.removeAll { paths.contains($0.path) } }
         report = r
         ticked = ticked.filter { k in !paths.contains(String(k.split(separator: "\u{0}", maxSplits: 1).last ?? "")) }
-        for p in paths { privateBytes.removeValue(forKey: p); heldBySnapshots.removeValue(forKey: p) }
+        for p in paths {
+            privateBytes.removeValue(forKey: p); heldBySnapshots.removeValue(forKey: p)
+            heldByOtherSnapshots.removeValue(forKey: p); snapshotsSeen.removeValue(forKey: p)
+        }
     }
 
     // MARK: held cleans
@@ -630,10 +698,14 @@ public final class JunkModel {
             (try? make(false))?.putBack(cleanFolder: folder, only: only, mode: .remove)
         }.value
         // Nothing fails silently: what was not put back is said in the stage, as a failed step with its reason.
-        let notBack = rep?.items.filter { $0.status != .putBack }.count ?? 1
-        if notBack > 0 {
-            step = .failed(rep == nil ? "Nothing was put back: the items could not be read. They stay in Recently removed."
-                : "\(Format.count(notBack, "item was", "items were")) not put back. A put-back never overwrites, and the item stays held.")
+        let notBack = rep?.items.filter { $0.status != .putBack } ?? []
+        if rep == nil {
+            step = .failed("Nothing was put back: the items could not be read. They stay in Recently removed.")
+        } else if notBack.contains(where: { $0.reasons.contains { $0.code == "newDatabaseThere" } }) {
+            // Browser history and its journal go back together or not at all (`RemovalEngine.putBackHeld`).
+            step = .failed(Self.historyNotPutBack)
+        } else if !notBack.isEmpty {
+            step = .failed("\(Format.count(notBack.count, "item was", "items were")) not put back. A put-back never overwrites, and the item stays held.")
         }
         await loadHeld()
         if phase == .ready { await scan() }

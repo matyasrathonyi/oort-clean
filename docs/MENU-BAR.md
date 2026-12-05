@@ -67,7 +67,9 @@ off.
   today, so there is no team to check, and it would add a listener. So the link only brings the window forward, as
   every other link. What a forged `junk-ready` link can do: bring the window forward at Junk with history unticked
   and the sentence shown. It gives the Clean button no keyboard focus, so no key press that follows a link starts a
-  clean (decided 2026-12-05, replacing the focus PR 57 gave it).
+  clean (decided 2026-12-05, replacing the focus PR 57 gave it). Every link, this one and the tab links, first closes
+  any review, and an Apps background item's page, that the person left open on any tab, since their buttons take
+  Return (2026-12-05); a running clean is left alone.
 - macOS asks whether "oort clean Menu" may send notifications once, when the reminder is turned on, and never
   before. `UNUserNotificationCenter` is named only in `Sources/OortCleanMenuApp/Reminder.swift`, which the menu bar
   part makes only while the switch is on (`scripts/budgets.tsv`, `allow-source`). The app's own binary still links
