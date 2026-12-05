@@ -228,6 +228,7 @@ Evidence, strongest first:
 | `identifierName` | A file or folder named exactly with the app's identifier (or a bundle inside it), plus one of the place's suffixes. |
 | `identifierByHost` | `<identifier>.<this Mac's id>.plist` in `Preferences/ByHost`. |
 | `launchAgentNamesApp` | A launch agent plist whose `Label` or `AssociatedBundleIdentifiers` names the app, or whose program lies inside the app. |
+| `launchAgentProgramGone` | A plist in `Library/LaunchAgents` whose program path is gone and which no installed app names (a removed app's agent). At removal the engine reads it again: its label must be the one shown and its program still gone. Only that base is allowed. The app stops the agent before the move. |
 | `nameHint` | A folder whose name is the app's name. Only a hint: shown as "may belong to this app, look before you remove it", never ticked, never a leftover, and the engine refuses it. The file does not load if such a place is tickable. |
 
 Whatever a rule says, the Apps tab never offers anything in Documents, Desktop, Downloads, Movies, Music, Pictures,

@@ -17,6 +17,9 @@ public enum AppEvidence: String, Codable, Sendable, CaseIterable {
     case identifierByHost
     /// A launch agent whose plist names the app's identifier or a program inside the app.
     case launchAgentNamesApp
+    /// A launch agent of the person's own whose program is gone and which no installed app names: left by a
+    /// removed app. The engine reads the plist again and checks its label and that its program is still gone.
+    case launchAgentProgramGone
     /// A folder whose name is the app's name. Only a hint: shown as "may belong", never ticked, never removed.
     case nameHint
 }
@@ -188,6 +191,8 @@ public enum AppRuleLoader {
             case .nameHint:
                 // A name is never proof (SPEC section 3 rule 1).
                 guard !p.tickable, !p.forLeftovers else { throw bad("\(p.id): a name hint is never ticked and never a leftover") }
+            case .launchAgentProgramGone:
+                guard b == "Library/LaunchAgents", !p.forLeftovers else { throw bad("\(p.id): a removed app's agent is only in Library/LaunchAgents") }
             case .containerMetadata, .groupEntitlement:
                 guard p.needsFullDiskAccess else { throw bad("\(p.id): other apps' containers need Full Disk Access on macOS 27") }
             default: break

@@ -157,7 +157,7 @@ Built 2026-12-04.
 - Last used is Spotlight's `kMDItemLastUsedDate` for the app, read without a prompt. It is missing when Spotlight is
   off for the disk or never saw the app open.
 - No updater and no app permissions manager (section 2).
-- What runs in the background (built 2026-12-05, read only; actions come in a later pull request). A quiet "Runs in
+- What runs in the background (built 2026-12-05). A quiet "Runs in
   the background" control opens a state of the Apps pane, not a tab: one block per item, in three sections, what
   removed apps left first, then what belongs to an installed app (each block with the app's icon), then what is
   tied to no installed app. Pressing a block opens its page: how it runs, who signed it, the app it belongs to and
@@ -176,7 +176,28 @@ Built 2026-12-04.
 - Left by a removed app: one of the plists in the three folders whose program path is absolute and gone, which no
   installed app names and Launch Services knows nowhere else. A program on another volume, in a place macOS guards
   or in a cloud folder is not looked at, so it is never called gone. Those in `~/Library/LaunchAgents` also count in
-  "Review leftovers", shown, never ticked, and not removable in this version.
+  "Review leftovers", never ticked by default.
+- Each item's page has one action (added 2026-12-05). The person's own agents in `~/Library/LaunchAgents`: "Turn
+  off" (`launchctl bootout`, then `launchctl disable`, which "persists across boots" by launchctl(1)) and "Turn on"
+  (`launchctl enable`; it starts at the next login). An agent left by a removed app: "Remove", which shows the exact
+  list first, with "This cannot be undone." unless removed things are kept; the press stops it (`bootout`) and then
+  the Apps engine removes the plist with every check it has (identity, receipt, keep and deny lists, and the
+  evidence read again: the label is the one shown and the program is still gone, `launchAgentProgramGone`). If the
+  stop is refused, nothing is removed. Everything else (in `/Library`, inside an app, Apple's, on the leave-alone
+  list): "Open Login Items", which opens Login Items & Extensions in System Settings. No administrator's action.
+- launchctl runs as rule 3 says, as `/bin/launchctl` with a fixed list of arguments in this user's session domain
+  (`gui/<uid>`), never another domain. The one part that is not fixed is the label, which is read again from the
+  plist at the moment of the action: a regular file directly in `~/Library/LaunchAgents`, owned by this user, whose
+  label is the one shown and has only letters, digits, dots, hyphens and underscores; never a file's name
+  (`BackgroundControl.swift`). Whether an agent is turned off is read with `launchctl print-disabled` by the app only;
+  the command-line tool and the MCP server start no program and leave it unknown. Tests, renders and the Dev build's
+  dummy mode never run launchctl.
+- Checked in a macOS 27.2 guest (2026-12-05): an agent turned off stayed off after a clean shutdown and a new login,
+  and ran again after "Turn on" and a restart. After a forced power-off right after "Turn off" it came back: launchd
+  had not yet saved its list. A Mac that loses power at that moment shows it on again, and the person can turn it
+  off again.
+- App extensions (Finder, Safari, Quick Look and others) are not listed or changed here: System Settings manages
+  them. Whether `pluginkit` can turn one off without a prompt and for good was not checked.
 - Never offered for any action, and marked with the reason: Apple's items (an `com.apple` identifier, or a program
   Apple signed that is not a macOS tool), security software, VPNs and network filters, device management (the
   `backgroundLeaveAlone` list in `app-rules.json`, `docs/RULES.md`), oort clean's own, and anything of an app with a

@@ -245,7 +245,11 @@ struct BackgroundItemPage: View {
                 if let why = item.leaveAlone {
                     Text("oort clean leaves it alone. \(why)").font(TypeStyle.body).foregroundStyle(Palette.text).fixedSize(horizontal: false, vertical: true)
                 }
-                Text(Self.whatToDo(item)).font(TypeStyle.body).foregroundStyle(Palette.secondaryText).fixedSize(horizontal: false, vertical: true)
+                Text(Self.whatToDo(item, offer: model.offer(item))).font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let m = model.backgroundMessage {
+                    Text(m).font(TypeStyle.body).foregroundStyle(Palette.problem).fixedSize(horizontal: false, vertical: true)
+                }
             }
             Box {
                 VStack(alignment: .leading, spacing: Space.xs) {
@@ -255,10 +259,19 @@ struct BackgroundItemPage: View {
         }
     }
 
-    /// What the person can do about it, today, in one sentence.
-    static func whatToDo(_ i: BackgroundItem) -> String {
-        if i.insideApp { return "It runs only after the app turns it on. The app's own settings, or Login Items & Extensions in System Settings, turn it off." }
-        return "Login Items & Extensions in System Settings shows what is allowed to run in the background, and turns it off."
+    /// What its one button does, in one sentence.
+    static func whatToDo(_ i: BackgroundItem, offer: BackgroundOffer) -> String {
+        switch offer {
+        case .turnOff: return "Turn off stops it now and keeps it from starting at login. You can turn it on again here."
+        case .turnOn: return "It is turned off. Turn on lets it start again at your next login."
+        case .remove: return "Remove stops it and removes its plist. You see the exact list first."
+        case .openLoginItems:
+            if i.insideApp { return "It runs only after the app turns it on. The app's own settings, or Login Items & Extensions in System Settings, turn it off." }
+            if i.leaveAlone == nil && (i.kind == .everyUserAgent || i.kind == .daemon) {
+                return "It is installed for every user, so changing it needs an administrator. oort clean leaves that to Login Items & Extensions in System Settings."
+            }
+            return "Login Items & Extensions in System Settings shows what is allowed to run in the background, and turns it off."
+        }
     }
 
     static func facts(_ i: BackgroundItem, home: String) -> [(String, String)] {
@@ -312,14 +325,24 @@ struct FactRow: View {
     }
 }
 
-/// An item page's buttons, anchored at the bottom of the page.
+/// An item page's buttons, anchored at the bottom of the page: Back, Show in Finder, and its one action.
 struct BackgroundItemButtons: View {
     var model: AppsModel
     var item: BackgroundItem
+
+    static func title(_ o: BackgroundOffer) -> String {
+        switch o {
+        case .turnOff: "Turn off"
+        case .turnOn: "Turn on"
+        case .remove: "Remove"
+        case .openLoginItems: "Open Login Items"
+        }
+    }
 
     var body: some View {
         QuietButton(title: "Back") { model.backgroundItemOpen = nil }
         QuietButton(title: "Show in Finder") { model.services.reveal(item.path) }
         Spacer()
+        FilledButton(title: Self.title(model.offer(item)), enabled: !model.backgroundActing) { Task { await model.act(item) } }
     }
 }

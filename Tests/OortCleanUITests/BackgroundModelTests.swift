@@ -12,9 +12,23 @@ import Testing
 
 final class Reads: @unchecked Sendable { var n = 0 }
 
+/// launchd as a test sees it: a set of turned-off labels and a log of what was asked. Nothing starts.
+final class FakeControl: BackgroundControlling, @unchecked Sendable {
+    var off: Set<String> = []
+    var log: [String] = []
+    var refuse = false
+    func disabledLabels() -> Set<String>? { off }
+    func turnOff(path: String, label: String) throws { log.append("off \(label)"); off.insert(label) }
+    func turnOn(path: String, label: String) throws { log.append("on \(label)"); off.remove(label) }
+    func stop(path: String, label: String) throws {
+        log.append("stop \(label)")
+        if refuse { throw BackgroundControlError.failed("exit 5") }
+    }
+}
+
 @MainActor @Suite struct BackgroundModelTests {
 
-    func setUp() throws -> (TempHome, Services, Reads) {
+    func setUp(control: FakeControl? = nil) throws -> (TempHome, Services, Reads) {
         let t = TempHome()
         t.fakeApp("Editor", id: "com.example.editor")
         let system = t.root + "/system"
@@ -36,8 +50,10 @@ final class Reads: @unchecked Sendable { var n = 0 }
             var r = BackgroundReader(home: home, rules: rules, apps: apps)
             r.systemRoot = system
             r.signer = { _ in nil }
+            r.disabledLabels = control?.disabledLabels()
             return r.read()
         }
+        s.backgroundControl = control
         return (t, s, reads)
     }
 
@@ -83,5 +99,62 @@ final class Reads: @unchecked Sendable { var n = 0 }
         await m.openPage(editor)
         #expect(reads.n == 1)
         #expect(m.backgroundLine(editor) == "Starts at login")
+    }
+
+    @Test func turnOffThenOnAsksLaunchdAndReadsAgain() async throws {
+        let c = FakeControl()
+        // An agent of the person's own that no app names.
+        let (t, s, _) = try setUp(control: c)
+        let tool = t.write("bin/tool")
+        try PropertyListSerialization.data(fromPropertyList: ["Label": "com.example.mine", "Program": tool, "RunAtLoad": true], format: .xml, options: 0)
+            .write(to: URL(fileURLWithPath: t.home + "/Library/LaunchAgents/com.example.mine.plist"))
+        let m = AppsModel(services: s)
+        await m.appear()
+        await m.openBackground()
+        var mine = try #require(m.backgroundItems.first { $0.label == "com.example.mine" })
+        #expect(m.offer(mine) == .turnOff)
+        await m.act(mine)
+        mine = try #require(m.backgroundItems.first { $0.label == "com.example.mine" })
+        #expect(mine.turnedOff == true && mine.how == "Turned off")
+        #expect(m.offer(mine) == .turnOn)
+        await m.act(mine)
+        #expect(c.log == ["off com.example.mine", "on com.example.mine"])
+        // Without a control, or for anything not the person's own, only Login Items.
+        let loose = try #require(m.backgroundItems.first { $0.label == "com.example.loose" })
+        #expect(m.offer(loose) == .openLoginItems)
+    }
+
+    @Test func removingALeftoverAgentShowsTheListStopsItThenRemoves() async throws {
+        let c = FakeControl()
+        let (t, s, _) = try setUp(control: c)
+        let m = AppsModel(services: s)
+        await m.appear()
+        await m.openBackground()
+        let agent = try #require(m.backgroundItems.first { $0.label == "net.removed.updater" })
+        #expect(m.offer(agent) == .remove)
+        await m.act(agent)
+        guard case .confirming(let plan) = m.step else { Issue.record("no review"); return }
+        #expect(plan.items.map(\.path) == [agent.path])
+        #expect(m.reviewSentence(plan).contains("This cannot be undone."))
+        #expect(c.log.isEmpty)
+        await m.confirmClean()
+        #expect(c.log == ["stop net.removed.updater"])
+        #expect(!FileManager.default.fileExists(atPath: agent.path))
+        _ = t
+    }
+
+    @Test func whenLaunchdRefusesTheStopNothingIsRemoved() async throws {
+        let c = FakeControl()
+        c.refuse = true
+        let (t, s, _) = try setUp(control: c)
+        let m = AppsModel(services: s)
+        await m.appear()
+        await m.openBackground()
+        let agent = try #require(m.backgroundItems.first { $0.label == "net.removed.updater" })
+        await m.act(agent)
+        await m.confirmClean()
+        guard case .failed = m.step else { Issue.record("not refused"); return }
+        #expect(FileManager.default.fileExists(atPath: agent.path))
+        _ = t
     }
 }

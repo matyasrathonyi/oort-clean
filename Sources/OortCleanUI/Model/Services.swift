@@ -100,6 +100,9 @@ public struct Services: Sendable {
     /// What starts at login or runs in the background, for the apps the Apps tab read (`BackgroundReader`). Read only
     /// when the person opens it or an app's page; nothing at launch.
     public var backgroundReport: @Sendable (_ apps: [AppBundle]) -> BackgroundReport = { _ in BackgroundReport(rulesVersion: nil, items: [], seconds: 0) }
+    /// Turns the person's own launch agents off and on, and stops a removed app's agent before it is removed. Nil:
+    /// nothing is offered but Login Items in System Settings.
+    public var backgroundControl: (any BackgroundControlling)? = nil
     /// Shows a path in the Finder. Only ever on the person's press.
     public var reveal: @Sendable (String) -> Void = { _ in }
 
@@ -138,6 +141,9 @@ public struct Services: Sendable {
 
     /// The Files and Folders pane of System Settings, where a refused folder can be allowed later.
     public static let filesAndFoldersURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders")!
+
+    /// Login Items & Extensions in System Settings.
+    public static let loginItemsURL = URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension")!
 
     /// This user's real home folder, from the user database.
     public static var userHome: String {
@@ -303,7 +309,15 @@ public struct Services: Sendable {
             r.personal = try personal.load()
             return r.read()
         }
-        s.backgroundReport = { apps in BackgroundReader.live(home: home, rules: appRules, apps: apps).read() }
+        // launchctl acts on this user's session, not on a folder: only for the real home folder, never from a test, a
+        // render or the Dev build's dummy mode.
+        let control = BackgroundControl(home: home, runner: RealHomeGuard.isTestProcess || RealHomeGuard.mode != .off ? RefusingCommandRunner() : ownerCommandRunner(home: home))
+        s.backgroundControl = control
+        s.backgroundReport = { apps in
+            var r = BackgroundReader.live(home: home, rules: appRules, apps: apps)
+            r.disabledLabels = control.disabledLabels()
+            return r.read()
+        }
         s.appsEngine = { create -> (any CleanEngine)? in
             let holding = EngineConfiguration.holdingFolder(home: home)
             if create {
