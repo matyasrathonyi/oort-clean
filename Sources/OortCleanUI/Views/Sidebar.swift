@@ -85,16 +85,34 @@ struct Sidebar: View {
     }
 
     private func row(_ t: Tab) -> some View {
-        Button { withAnimation(Motion.curve(Motion.glide)) { model.tab = t } } label: {
+        SidebarRow(tab: t, model: model) {
+            withAnimation(Motion.curve(Motion.glide)) { model.tab = t }
+            InputLog.shared.followed(reduceMotion ? String(format: "Tab change: the pages fade, %.0f ms (Reduce Motion)", Motion.fade * 1000)
+                                     : String(format: "Tab change: the selection slides on the spring, the page rises over %.0f ms", Motion.glide * 1000))
+        }
+    }
+}
+
+/// One tab's row: its squircle, its name, and for Junk what can go. Pressed by a finger over the whole row and half
+/// the gap to the next.
+struct SidebarRow: View {
+    var tab: Tab
+    var model: AppModel
+    var action: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let t = tab
+        PressButton(target: .rows(gap: Space.xxs), action: action) {
             HStack(spacing: Space.xs) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: Self.glyphRadius, style: .continuous).fill(MapTones.swatch(t.category))
+                    RoundedRectangle(cornerRadius: Sidebar.glyphRadius, style: .continuous).fill(MapTones.swatch(t.category))
                     Image(systemName: t.symbol)
                         .font(.system(size: TypeStyle.bodySize - 1, weight: .semibold))
                         .foregroundStyle(Tone(Category.label(on: Category.fill(t.category, step: 0, dark: false)),
                                               Category.label(on: Category.fill(t.category, step: 0, dark: true))))
                 }
-                .frame(width: Self.glyphBlock, height: Self.glyphBlock)
+                .frame(width: Sidebar.glyphBlock, height: Sidebar.glyphBlock)
                 Text(t.title).font(TypeStyle.medium).foregroundStyle(Palette.text)
                 Spacer(minLength: 0)
                 if t == .junk, model.junk.phase == .ready, model.junk.total > 0 {
@@ -109,7 +127,6 @@ struct Sidebar: View {
             .frame(height: Size.sidebarRow)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
         .accessibilityLabel(t == .junk && model.junk.total > 0 ? "Junk, \(Format.bytes(model.junk.total)) can go" : t.title)
         .accessibilityAddTraits(model.tab == t ? .isSelected : [])
     }

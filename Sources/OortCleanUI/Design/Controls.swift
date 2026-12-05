@@ -53,7 +53,7 @@ struct QuietButton: View {
     @State private var hover = false
 
     var body: some View {
-        Button(action: action) {
+        PressButton(action: action) {
             Text(title)
                 .font(TypeStyle.body)
                 .foregroundStyle(enabled ? Palette.text : Palette.disabledText)
@@ -67,7 +67,6 @@ struct QuietButton: View {
                 .animation(Motion.curve(Motion.hover), value: hover)
                 .contentShape(Capsule())
         }
-        .buttonStyle(PressStyle())
         .focusEffectDisabled()
         .disabled(!enabled)
         .onHover { hover = $0 }
@@ -82,7 +81,7 @@ struct FilledButton: View {
     @State private var hover = false
 
     var body: some View {
-        Button(action: action) {
+        PressButton(action: action) {
             Text(title)
                 .font(TypeStyle.emphasis)
                 .monospacedDigit()
@@ -94,7 +93,6 @@ struct FilledButton: View {
                 .animation(Motion.curve(Motion.hover), value: hover)
                 .contentShape(Capsule())
         }
-        .buttonStyle(PressStyle())
         .focusEffectDisabled()
         .disabled(!enabled)
         .onHover { hover = $0 }
@@ -267,15 +265,6 @@ struct ItemRow<Leading: View, Trailing: View>: View {
     }
 }
 
-/// Every control gives a little under the pointer while pressed, and comes back on release.
-struct PressStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? Motion.pressScale : 1)
-            .animation(Motion.curve(Motion.press), value: configuration.isPressed)
-    }
-}
-
 extension View {
     /// Draws the view as it will be drawn off screen: no scroll views and no system material.
     public func drawnOffscreen() -> some View { environment(\.live, false) }
@@ -302,7 +291,7 @@ struct Chip: View {
         .background(Capsule().fill(Palette.box))
         .opacity(hover ? 0.85 : 1)
         if let action {
-            Button(action: action) { label }.buttonStyle(PressStyle()).onHover { hover = $0 }
+            PressButton(action: action) { label }.onHover { hover = $0 }
         } else {
             label
         }

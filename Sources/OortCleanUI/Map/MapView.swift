@@ -3,7 +3,9 @@
 
 // The Map on screen: one view whose blocks are Core Animation layers (`MapLayers`), moved by `MapAnimator` on a
 // display link that runs only while something moves. Layouts and label images are made off the main thread.
-// Pointer, keyboard and VoiceOver reach every block.
+// Pointer, touch, keyboard and VoiceOver reach every block. A press gives the pressed top block by 3 % for at least
+// `PressTiming.minimumVisible`, whatever the input; a finger that rests on a block shows its card (docs/DESIGN.md
+// section 4, "Touch").
 
 import AppKit
 import os
@@ -74,6 +76,15 @@ public final class MapNSView: NSView {
     private var keyRing = false
     private var laidOutSize: CGSize = .zero
     private let stats = FrameStats()
+    /// The press: the pressed top block gives while it lasts. Drawn from the clock on the display link.
+    let pressFeedback = PressFeedback()
+    private(set) var pressedTop: MapID?
+    private var touchObserver: TouchObserver?
+    private var touchStart: CGPoint?
+    private(set) var peekTask: Task<Void, Never>?
+    /// A finger rested on a block and its card shows; the lift does not press.
+    private(set) var peeked = false
+    private var peekTakesClick = false
     /// For filming the Map's motion: `defaults write com.oortdrive.clean OortCleanSlowMotion -float 10` plays it ten
     /// times slower. Not shown anywhere in the app.
     static let slowMotion = max(1, UserDefaults.standard.double(forKey: "OortCleanSlowMotion"))
@@ -108,6 +119,20 @@ public final class MapNSView: NSView {
         setAccessibilityRole(.group)
         setAccessibilityLabel("Disk map")
         Self.prewarm()
+        installTouchObserver()
+    }
+
+    /// Direct touches on macOS 27 and later: the press starts at contact, and a finger that rests shows the card.
+    /// The observer never recognises a gesture, so AppKit's mouse emulation of a tap (which brings `mouseUp` and
+    /// the zoom) and of a drag (a scroll of the page) go on as before.
+    private func installTouchObserver() {
+        guard #available(macOS 27.0, *), TouchInput.gestures else { return }
+        let o = TouchObserver()
+        o.onBegan = { [weak self] p in self?.touchBegan(at: p) }
+        o.onMoved = { [weak self] p in self?.touchMoved(to: p) }
+        o.onEnded = { [weak self] _, cancelled in self?.touchEnded(cancelled: cancelled) }
+        addGestureRecognizer(o)
+        touchObserver = o
     }
 
     /// The first transition after launch dropped frames in the guest while fonts, the text engine and the display
@@ -164,8 +189,20 @@ public final class MapNSView: NSView {
 
     private var scale: CGFloat { window?.backingScaleFactor ?? 2 }
 
+    /// The blocks as drawn: the animator's, with the pressed top block given by its press. Nothing resizes with
+    /// Reduce Motion, so there the press is not drawn; what follows it (the zoom's fade) is.
+    func drawnBlocks() -> [LiveBlock] {
+        guard let top = pressedTop, pressFeedback.isActive, !animator.reduceMotion else { return animator.blocks }
+        return MapPress.apply(animator.blocks, top: top, amount: pressFeedback.amount(at: pressFeedback.clock()))
+    }
+
+    private var pressMoving: Bool {
+        guard let c = pressFeedback.curve else { return false }
+        return c.moving(at: pressFeedback.clock())
+    }
+
     private func sync(reorder: Bool, atRest: Bool = false) {
-        layers.sync(animator.blocks, labels: labels, dark: dark, scale: scale, hovered: hovered,
+        layers.sync(drawnBlocks(), labels: labels, dark: dark, scale: scale, hovered: hovered,
                     keyFocus: keyRing ? keyFocus : nil, reorder: reorder, atRest: atRest)
         syncedCount = animator.blocks.count
     }
@@ -235,17 +272,17 @@ public final class MapNSView: NSView {
         lastTimestamp = now
         let t0 = monotonic()
         let moving = animator.step(CGFloat(dt / Self.slowMotion / Motion.slowdown))
+        let pressing = pressMoving
+        if pressing { pressFeedback.countFrame() }
         // Blocks that finished leaving are gone from the animator; their layers go too.
-        sync(reorder: animator.blocks.count != syncedCount, atRest: !moving)
+        sync(reorder: animator.blocks.count != syncedCount, atRest: !moving && !pressing)
         let t1 = monotonic()
         // Send the frame to the render server now, so its cost is counted in this frame's main-thread time.
         CATransaction.flush()
         let t2 = monotonic()
         stats.frame(interval: dt, mainMs: (t2 - t0) * 1000, flushMs: (t2 - t1) * 1000)
-        if !moving {
-            l.isPaused = true
-            stats.end()
-        }
+        if !moving { stats.end() }
+        if !moving && !pressing { l.isPaused = true }
     }
 
     // MARK: pointer
@@ -259,10 +296,16 @@ public final class MapNSView: NSView {
 
     public override func mouseMoved(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
-        setHover(animator.hit(p), at: p)
+        pointerMoved(to: p)
     }
 
-    public override func mouseExited(with event: NSEvent) { setHover(nil, at: .zero) }
+    public override func mouseExited(with event: NSEvent) { if !peeked { setHover(nil, at: .zero) } }
+
+    func pointerMoved(to p: CGPoint) {
+        // While a finger rests on a block its card stays, whatever the emulated pointer does.
+        guard !peeked else { return }
+        setHover(animator.hit(p), at: p)
+    }
 
     private func setHover(_ b: LiveBlock?, at p: CGPoint) {
         let id = b?.block.id
@@ -274,15 +317,96 @@ public final class MapNSView: NSView {
     }
 
     public override func mouseDown(with event: NSEvent) {
+        InputLog.shared.mouse(event, at: "the Map")
         // A click puts the keyboard on the Map, so arrow keys and Return work after it.
         window?.makeFirstResponder(self)
+        pointerDown(at: convert(event.locationInWindow, from: nil), source: .pointer)
     }
 
     public override func mouseUp(with event: NSEvent) {
+        InputLog.shared.mouse(event, at: "the Map")
         keyRing = false
-        let p = convert(event.locationInWindow, from: nil)
+        pointerUp(at: convert(event.locationInWindow, from: nil))
+    }
+
+    /// Contact: the top block under the point gives. A tap on a touchscreen arrives as a mouse down and up in one
+    /// go at the lift; the press still shows, for at least `PressTiming.minimumVisible`.
+    func pointerDown(at p: CGPoint, source: PressSource) {
+        guard !pressFeedback.holding, let b = animator.hit(p) else { return }
+        pressedTop = b.block.top
+        pressFeedback.down(source: source)
+        startLink()
+    }
+
+    /// The lift: the press comes back, and the block is pressed at once (nothing waits for the press to show),
+    /// unless a finger rested on it to see its card.
+    func pointerUp(at p: CGPoint) {
+        pressFeedback.up()
+        InputLog.shared.watch(pressFeedback)
+        startLink()
+        if peeked || peekTakesClick {
+            peekTakesClick = false
+            InputLog.shared.followed("Nothing: the finger rested on the block to see its card")
+            return
+        }
         guard let b = animator.hit(p) else { return }
+        InputLog.shared.setReplay { [weak self] in self?.replayPress(b.block.top) }
         press(b.block)
+    }
+
+    // MARK: touch
+
+    func touchBegan(at p: CGPoint) {
+        InputLog.shared.touch("down", place: "the Map")
+        touchStart = p
+        pointerDown(at: p, source: .touch)
+        peekTask?.cancel()
+        peekTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(Int(PressTiming.peek * 1000)))
+            guard !Task.isCancelled, let self, let s = self.touchStart, let b = self.animator.hit(s) else { return }
+            self.peeked = true
+            self.setHover(b, at: s)
+        }
+    }
+
+    func touchMoved(to p: CGPoint) {
+        guard let s = touchStart, hypot(p.x - s.x, p.y - s.y) > PressTiming.slop else { return }
+        // A scroll, not a press: the press comes back and no card shows.
+        touchStart = nil
+        peekTask?.cancel()
+        pressFeedback.up()
+        startLink()
+    }
+
+    func touchEnded(cancelled: Bool) {
+        InputLog.shared.touch(cancelled ? "cancelled" : "lift", place: "the Map")
+        touchStart = nil
+        peekTask?.cancel()
+        pressFeedback.up()
+        startLink()
+        guard peeked else { return }
+        peeked = false
+        setHover(nil, at: .zero)
+        // The click AppKit emulates for this lift may come just after it.
+        peekTakesClick = true
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(Int(PressTiming.sameClick * 4 * 1000)))
+            self?.peekTakesClick = false
+        }
+    }
+
+    /// A press with no contact before it (the keyboard, VoiceOver, the Dev build's replay): drawn whole at once.
+    private func pressWhole(_ top: MapID, source: PressSource) {
+        pressedTop = top
+        pressFeedback.zeroLength(source: source)
+        InputLog.shared.watch(pressFeedback)
+        startLink()
+    }
+
+    func replayPress(_ top: MapID) {
+        guard let b = animator.layout?.blocks.first(where: { $0.id == top }) else { return }
+        pressWhole(top, source: .replay)
+        press(b)
     }
 
     public override func otherMouseUp(with event: NSEvent) {
@@ -297,6 +421,8 @@ public final class MapNSView: NSView {
     private func press(_ b: PlacedBlock) {
         // A press goes into the block one level under the focus that holds the pressed one.
         guard let top = animator.layout?.blocks.first(where: { $0.id == b.top }) else { return }
+        InputLog.shared.followed(animator.reduceMotion ? "The Map fades to the new picture (Reduce Motion); counting its frames"
+                                                       : "The Map zooms on its springs; counting its frames")
         // A block with nothing inside (a file in the Files Map) is picked instead of entered.
         guard top.hasChildren else { onPick(top.id); return }
         onZoom(top.id)
@@ -326,7 +452,7 @@ public final class MapNSView: NSView {
                                  point: CGPoint(x: b.rect.midX, y: b.rect.midY)))
             }
         case 36, 49, 76: // return, space, enter
-            if let b = tops.first(where: { $0.id == keyFocus }) { press(b) }
+            if let b = tops.first(where: { $0.id == keyFocus }) { pressWhole(b.top, source: .unseen); press(b) }
         case 53, 51: // escape, delete
             zoomOut()
         default:
@@ -381,7 +507,7 @@ public final class MapNSView: NSView {
         setAccessibilityChildren(tops)
     }
 
-    fileprivate func pressFromAccessibility(_ b: PlacedBlock) { press(b) }
+    fileprivate func pressFromAccessibility(_ b: PlacedBlock) { pressWhole(b.top, source: .unseen); press(b) }
 }
 
 /// One block for VoiceOver: its name and size, and a press that goes inside it.
@@ -456,6 +582,7 @@ final class FrameStats {
         active = false
         guard intervals.count > 1 else { return }
         let i = Array(intervals.dropFirst())
+        InputLog.shared.followed(String(format: "The Map moved: %d frames over %.0f ms, %d blocks", intervals.count, intervals.reduce(0, +), blocks))
         if let report = MapFrameReport.onTransition {
             report(MapFrameReport(blocks: blocks, frames: intervals.count, intervalMedian: pct(i, 0.5), intervalP99: pct(i, 0.99),
                                   intervalMax: i.max() ?? 0, mainMedian: pct(mains, 0.5), mainP99: pct(mains, 0.99),
@@ -495,6 +622,25 @@ func monotonic() -> Double {
     var t = timespec()
     clock_gettime(CLOCK_MONOTONIC_RAW, &t)
     return Double(t.tv_sec) + Double(t.tv_nsec) / 1e9
+}
+
+/// The press on the Map: the pressed top block and every block inside it give together, around its middle.
+public enum MapPress {
+    public static func apply(_ blocks: [LiveBlock], top: MapID, amount: Double) -> [LiveBlock] {
+        guard amount > 0.0005, let t = blocks.first(where: { $0.block.id == top && !$0.leaving }) else { return blocks }
+        let s = PressCurve.scale(amount)
+        let c = CGPoint(x: t.rect.midX, y: t.rect.midY)
+        return blocks.map { b in
+            guard !b.leaving, b.block.id == top || b.block.top == top else { return b }
+            var b = b
+            let r = b.rect
+            b.x.value = c.x + (r.minX - c.x) * s
+            b.y.value = c.y + (r.minY - c.y) * s
+            b.w.value = r.width * s
+            b.h.value = r.height * s
+            return b
+        }
+    }
 }
 
 // MARK: SwiftUI

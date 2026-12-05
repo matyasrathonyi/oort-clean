@@ -95,7 +95,15 @@ It opens beside the main window at launch, and from the Dev menu (Command-Shift-
 - Appearance: system, light or dark for this app; Reduce Motion on or off for this app only; reset the detail level
   of every page.
 - State: reset the dummy disk; jump straight to the review, the keep-or-free question, the result, Recently removed
-  or the oort offer; re-run the last Map animation (the tree before the last change, then the tree now).
+  or the oort offer; re-run the last Map animation (the tree before the last change, then the tree now); replay the
+  last press as a tap (a press of zero length, as a touchscreen delivers it: the same press and the same action,
+  dummy mode only).
+- Last input, read-only: the event as the system delivered it (kind, subtype, ms between down and up, and where), the
+  touch if one was seen (contact to lift in ms), the press drawn (in, held and out in ms, frames, and whether no press
+  was seen before the action), and what followed (the Map's frames and ms, or the motion a tab change or a review
+  asked for). If a press looks wrong on a touchscreen, read these four lines out.
+- Touch gestures (macOS 27): on by default, as in the released app. Off draws the window again without the touch
+  gestures, to compare; the dummy disk starts again.
 
 ## Add dummy data for a new tab
 

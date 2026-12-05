@@ -59,6 +59,18 @@ public final class DevSettings {
     public private(set) var lastFrame: MapFrameReport?
     public var appearance: DevAppearance = .system { didSet { applyAppearance() } }
     public var reduceMotion: DevReduceMotion = .system
+    /// The touch gestures of macOS 27 (a press from contact, a peek, larger areas for a finger). On by default, as
+    /// in the released app; off draws the window again without them, to compare on a touchscreen.
+    public var touchGestures = true {
+        didSet {
+            guard touchGestures != oldValue else { return }
+            TouchInput.gestures = touchGestures
+            devLog.log("touch gestures \(self.touchGestures ? "on" : "off", privacy: .public)")
+            reload()
+        }
+    }
+    /// What the app last saw of an input and drew for it.
+    public let input = InputLog.shared
     /// The last thing dummy mode did instead of something real.
     public private(set) var notice: String?
     public private(set) var busy = false
@@ -71,6 +83,7 @@ public final class DevSettings {
     public init(launch: DevLaunch) {
         mode = launch.mode
         scenario = launch.scenario
+        InputLog.shared.recording = true
         devLog.log("launch mode \(launch.mode.rawValue, privacy: .public), scenario \(launch.scenario.rawValue, privacy: .public)")
     }
 
@@ -145,6 +158,14 @@ public final class DevSettings {
         guard mode == .dummy else { return }
         devLog.log("reset")
         reload()
+    }
+
+    /// Plays the last press again as a press of zero length, the way a tap on a touchscreen arrives: the same press
+    /// and the same action. Dummy mode only, so a replayed press can never act on real files.
+    public func replayLastPress() {
+        guard mode == .dummy, let r = InputLog.shared.replay else { return }
+        devLog.log("replay last press as zero length")
+        r()
     }
 
     public func resetDetailLevel() {

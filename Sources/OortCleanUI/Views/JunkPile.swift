@@ -225,6 +225,7 @@ struct PileBlockView: View {
     var labelAlpha: Double
     var press: ((String) -> Void)?
     @State private var hover = false
+    @State private var feedback = PressFeedback()
     static let radius: CGFloat = 14 // off-scale: a pile block's corner, continuous
     static let bigFigure: CGFloat = 26 // off-scale: the figure on a large block
     /// How quiet a block set aside is.
@@ -238,17 +239,16 @@ struct PileBlockView: View {
                 .opacity(labelAlpha)
         }
         .opacity(content.dimmed ? Self.dimmed : 1)
-        // Hover lifts a block a little; a press gives (PressStyle).
-        .scaleEffect(hover && press != nil && content.opens != nil ? 1.015 : 1)
-        .animation(Motion.curve(Motion.hover), value: hover)
+        // Hover, or a finger resting on it, lifts a block a little; a press gives (PressStyle).
+        .scaleEffect((hover || feedback.peeking) && press != nil && content.opens != nil ? 1.015 : 1)
+        .animation(Motion.curve(Motion.hover), value: hover || feedback.peeking)
         .animation(Motion.curve(Motion.fade), value: content.dimmed)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(content.title), \(content.figure)")
         if let press, let opens = content.opens {
-            Button { press(opens) } label: {
+            PressButton(feedback: feedback, target: .none, action: { press(opens) }) {
                 block.contentShape(RoundedRectangle(cornerRadius: min(Self.radius, minSide / 2), style: .continuous))
             }
-            .buttonStyle(PressStyle())
             .focusEffectDisabled()
             .onHover { hover = $0 }
             .help("\(content.title), \(content.figure). Press to review.")
@@ -326,8 +326,7 @@ struct PileChip: View {
         .fixedSize()
         .opacity(dimmed ? PileBlockView.dimmed : 1)
         if let press, !dimmed {
-            Button { press(more == nil ? item.id : PileChip.moreID) } label: { chip.contentShape(Capsule()) }
-                .buttonStyle(PressStyle())
+            PressButton(action: { press(more == nil ? item.id : PileChip.moreID) }) { chip.contentShape(Capsule()) }
                 .focusEffectDisabled()
                 .onHover { hover = $0 }
                 .help(more == nil ? "\(item.title), \(Format.bytes(item.bytes)). Press to review." : "Review every rule.")
@@ -464,6 +463,7 @@ struct JunkScene: View {
     }
 
     private func open(_ id: String) {
+        InputLog.shared.followed(String(format: "The review opens: a glide of %.0f ms", Motion.glide * 1000))
         if id == PileChip.moreID {
             withAnimation(Motion.curve(Motion.glide)) { model.detail = true }
         } else {

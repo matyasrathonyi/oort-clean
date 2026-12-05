@@ -258,6 +258,7 @@ struct AppTile: View {
     @Environment(\.appIcons) private var icons
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hover = false
+    @State private var feedback = PressFeedback()
 
     static let minSide: CGFloat = 64   // off-scale: the smallest tile still shows its icon whole
     static let maxSide: CGFloat = 168  // off-scale: the largest app's tile
@@ -278,6 +279,8 @@ struct AppTile: View {
     static let label = Tone(Category.label(on: fillHex.0), Category.label(on: fillHex.1))
 
     var body: some View {
+        // Hover, or a finger resting on the tile, lifts it and shows its card.
+        let lifted = hover || feedback.peeking
         let tile = ZStack {
             RoundedRectangle(cornerRadius: Self.radius, style: .continuous).fill(Self.fill)
             VStack(spacing: Space.xxs) {
@@ -297,17 +300,19 @@ struct AppTile: View {
         }
         .frame(width: side, height: side)
         // Hover lifts the tile a little and shows its card; a press gives (PressStyle).
-        .scaleEffect(hover && !reduceMotion ? 1.03 : 1)
-        .animation(Motion.curve(Motion.hover), value: hover)
+        .scaleEffect(lifted && !reduceMotion ? 1.03 : 1)
+        .animation(Motion.curve(Motion.hover), value: lifted)
         .overlay(alignment: .top) {
-            if hover && action != nil { card.offset(y: -Space.xs).alignmentGuide(.top) { d in d[.bottom] }.transition(.opacity) }
+            if lifted && action != nil { card.offset(y: -Space.xs).alignmentGuide(.top) { d in d[.bottom] }.transition(.opacity) }
         }
-        .zIndex(hover ? 1 : 0)
+        .zIndex(lifted ? 1 : 0)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(app.bundle.name), \(Format.bytes(app.trueSize))" + (lastUsed.map { ", last opened \(Format.day($0))" } ?? ""))
         if let action {
-            Button(action: action) { tile.contentShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous)) }
-                .buttonStyle(PressStyle()).focusEffectDisabled().onHover { hover = $0 }
+            PressButton(feedback: feedback, target: .none, action: action) {
+                tile.contentShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
+            }
+            .focusEffectDisabled().onHover { hover = $0 }
         } else {
             tile
         }
