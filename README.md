@@ -44,6 +44,7 @@ hardened runtime and no entitlements.
 ```sh
 swift build -c release
 .build/release/oortclean overview          # where the disk went, in four bands
+.build/release/oortclean system-data       # System Data by cause: what each part is, its size or "not measured"
 .build/release/oortclean scan /Applications
 .build/release/oortclean junk              # what the rules match
 .build/release/oortclean plan --json       # the exact list a clean would follow

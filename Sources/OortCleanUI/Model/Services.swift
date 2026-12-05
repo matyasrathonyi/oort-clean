@@ -172,9 +172,8 @@ public struct Services: Sendable {
             opts.enterLibraries = fda
             log.info("overview: full disk access \(fda, privacy: .public), \(opts.avoid.count, privacy: .public) places avoided, root \(root, privacy: .private)")
             let scan = Scanner(options: opts).scan(root)
-            let snaps = SnapshotList.read(mountPoint: volume.mountPoint == "/System/Volumes/Data" ? "/" : volume.mountPoint,
-                                          runner: ProcessCommandRunner(), home: home)
-            let o = OverviewBuilder.build(volume: volume, snapshots: snaps, scan: scan, home: home)
+            let o = OverviewReader.build(home: home, volume: volume, scan: scan, skipped: (try? personal.load())?.skip ?? [],
+                                         fullDiskAccess: fda)
             // The Map's folders, read while the index is in memory; the index is dropped after this.
             let folders = scan.index.map { MapFolders.read(index: $0, home: home, holdingFolder: EngineConfiguration.holdingFolder(home: home)) }
             return (o, folders)

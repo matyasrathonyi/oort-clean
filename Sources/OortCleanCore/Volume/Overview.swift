@@ -58,6 +58,8 @@ public struct Overview: Codable, Sendable {
     public var refusedFolders: Int
     public var scanSeconds: Double
     public var storageSettingsNote: String
+    /// System Data by cause (`SystemDataReport`). Nil in an Overview saved before it was built.
+    public var systemData: SystemDataReport?
 }
 
 /// Builds the Overview from facts that are read elsewhere, so the arithmetic can be tested with fixed numbers.
@@ -72,7 +74,8 @@ public enum OverviewBuilder {
         "private/var/db", "private/var/folders", ".Spotlight-V100", "private/var/log",
     ]
 
-    public static func build(volume: VolumeFacts, snapshots: SnapshotList, scan: ScanResult, home: String) -> Overview {
+    public static func build(volume: VolumeFacts, snapshots: SnapshotList, scan: ScanResult, home: String,
+                             systemData: SystemDataInputs? = nil) -> Overview {
         let used = volume.volumeUsed ?? volume.containerUsed
         let named = scan.totals.allocated
         let remainder = max(0, used - named)
@@ -174,7 +177,9 @@ public enum OverviewBuilder {
                             : "Not named by this scan. It holds the last three bands. Their split is not visible without more access, and part of it no app can see.",
                         namedExceedsUsed: named > used, bands: bands, scanRoot: root, refusedFolders: scan.totals.refused,
                         scanSeconds: scan.seconds,
-                        storageSettingsNote: "Storage settings computes System Data privately as what is left over. These numbers will not match it, and oort clean does not claim they do.")
+                        storageSettingsNote: "Storage settings computes System Data privately as what is left over. These numbers will not match it, and oort clean does not claim they do.",
+                        systemData: SystemDataBuilder.build(volume: volume, scan: scan, home: home,
+                                                            inputs: systemData ?? SystemDataInputs(snapshots: snapshots)))
     }
 
     static func subtreeHasRefusal(_ idx: FolderIndex, _ id: Int, _ children: ChildTable) -> Bool {

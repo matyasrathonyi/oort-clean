@@ -42,6 +42,39 @@ menu bar monitor, language-file removal, thinning of app binaries.
   "macOS reports this and no app can see inside".
 - Each named part says where it can be dealt with, or that it cannot.
 
+### System Data by cause
+
+Built 2026-12-05 (the owner chose it as the next feature; research found it the most asked-for thing in a Mac
+cleaner). Version one names causes and sizes and removes nothing new. How each cause is measured, with public
+sources: `docs/SYSTEM-DATA.md`.
+
+- The report (`SystemDataReport`, `Sources/OortCleanCore/SystemData/`) is made from the Overview's own scan, saved
+  with it, and opens no folder and starts no tool beyond `tmutil listlocalsnapshots` and `diskutil apfs
+  listSnapshots -plist`, both through the hardened runner (rule 3) with a 30 second limit. No snapshot is ever
+  deleted or thinned, and a test fails if any source file names a verb that does (`SystemDataTests`).
+- What it explains: the used space of the volume that holds the home folder, minus the person's files (the visible
+  folders of the home folder, its loose files, the Trash) and apps (`/Applications`, `~/Applications`, without the
+  macOS installers). The rest is split into causes, "other app and system files" (named, in no cause) and the
+  unexplained part. Your files + apps + the measured causes + other + unexplained = the volume's used space, to the
+  byte, unless the scan named more than the volume reports used, which is then said (`SystemDataReport.addsUp`).
+- Each cause has a plain name, its true size by the rules of section 4 (allocated bytes, hard links and clones once,
+  large files that share blocks by their private size), one sentence on what it is, whether macOS gives the space
+  back by itself, the one safe action (a System Settings pane, an app, or Junk or Apps where they already offer
+  it, or "nothing, this is normal"), where Storage settings may show it instead, the access that was missing, and
+  its source.
+- "Not measured" is a valid value and is never replaced by a guess. A cause whose places were not looked at says
+  which access would show them: Full Disk Access, an administrator, or the person's skip list. Local snapshots are
+  always counted and never sized: macOS gives no app their size, and their space is inside the unexplained part.
+- Purgeable space (important-usage minus available capacity) and swap in use are reported beside the figures and
+  never added to them: macOS already counts purgeable space as free, and swap is on macOS's own VM volume.
+- The keep and skip lists hold: no scan enters a skip folder, and a cause with one names it as kept out by the list.
+  No new prompt: every size comes from the scan, which enters a protected place only with the access it already
+  has (section 8).
+- `oortclean system-data [--json]` prints it, read only; names are in data fields (section 5).
+- Known limits: Storage settings computes its own figure privately, so the two differ, and the report says so. The
+  update and simulator runtime folders under `/System/Library/AssetsV2` are taken from names seen on macOS 27.2
+  and from user reports, not from Apple documentation. UTM's default folder is from a user report.
+
 ### Files
 
 - Nothing is read until the person chooses a folder: Desktop, Documents, Downloads, Movies, Pictures, Music, or any
@@ -209,7 +242,7 @@ another rule. The sessions, transcripts, memories, settings and credentials of a
 
 ## 5. Agents and the command line
 
-- A command-line tool, `oortclean`, with JSON output: overview, scan, the plan a clean would follow, the apps
+- A command-line tool, `oortclean`, with JSON output: overview, System Data by cause, scan, the plan a clean would follow, the apps
   with what belongs to each and the leftovers of removed apps, and the duplicates in given folders. It cannot remove
   anything. It honours the person's keep and skip lists (section 3, rule 11), lists them with
   `oortclean keep list`, and cannot change them.
