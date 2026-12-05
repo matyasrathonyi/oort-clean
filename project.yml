@@ -69,6 +69,13 @@ targets:
         DEAD_CODE_STRIPPING: YES
         CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
         SWIFT_STRICT_CONCURRENCY: complete
+      configs:
+        # The released binary without its symbol table: about half the size (10.9 MB to 4.8 MB measured
+        # 2026-12-05). The symbols stay in the dSYM beside the build, for reading a crash report.
+        Release: &stripRelease
+          DEPLOYMENT_POSTPROCESSING: YES
+          STRIP_INSTALLED_PRODUCT: YES
+          DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
 
   # The Dev build: dummy mode and the dev window (docs/DEV.md). Its own name, bundle id, preferences and
   # Application Support folder, so it never shares state with a released copy. Only this target links OortCleanDev.
@@ -158,6 +165,8 @@ targets:
         DEAD_CODE_STRIPPING: YES
         CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
         SWIFT_STRICT_CONCURRENCY: complete
+      configs:
+        Release: *stripRelease
 
   # The Dev build's menu bar part: the same code, the Dev app's id with .menu, so the two never share a login item.
   OortCleanMenuDev:
