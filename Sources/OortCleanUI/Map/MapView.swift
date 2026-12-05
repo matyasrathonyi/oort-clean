@@ -85,6 +85,9 @@ public final class MapNSView: NSView {
     /// A finger rested on a block and its card shows; the lift does not press.
     private(set) var peeked = false
     private var peekTakesClick = false
+    /// With the touch experiment on, a tap may reach the Map both as our touch lift and as AppKit's emulated click:
+    /// it zooms once, whichever comes first.
+    private var dedup = PressDedup()
     /// For filming the Map's motion: `defaults write com.oortdrive.clean OortCleanSlowMotion -float 10` plays it ten
     /// times slower. Not shown anywhere in the app.
     static let slowMotion = max(1, UserDefaults.standard.double(forKey: "OortCleanSlowMotion"))
@@ -122,15 +125,15 @@ public final class MapNSView: NSView {
         installTouchObserver()
     }
 
-    /// Direct touches on macOS 27 and later: the press starts at contact, and a finger that rests shows the card.
-    /// The observer never recognises a gesture, so AppKit's mouse emulation of a tap (which brings `mouseUp` and
-    /// the zoom) and of a drag (a scroll of the page) go on as before.
+    /// The Dev build's touch experiment only (`TouchInput.gestures`, off by default): direct touches on macOS 27
+    /// and later start the press at contact, a finger that rests shows the card, and the lift zooms, deduplicated
+    /// against AppKit's emulated click. Off, the Map has no recognizer and a tap arrives only as a click.
     private func installTouchObserver() {
         guard #available(macOS 27.0, *), TouchInput.gestures else { return }
         let o = TouchObserver()
         o.onBegan = { [weak self] p in self?.touchBegan(at: p) }
         o.onMoved = { [weak self] p in self?.touchMoved(to: p) }
-        o.onEnded = { [weak self] _, cancelled in self?.touchEnded(cancelled: cancelled) }
+        o.onEnded = { [weak self] p, cancelled in self?.touchEnded(cancelled: cancelled, at: p) }
         addGestureRecognizer(o)
         touchObserver = o
     }
@@ -350,6 +353,10 @@ public final class MapNSView: NSView {
             return
         }
         guard let b = animator.hit(p) else { return }
+        guard dedup.allow(.click, at: pressFeedback.clock()) else {
+            InputLog.shared.followed("Nothing more: the touch lift of this tap already zoomed")
+            return
+        }
         InputLog.shared.setReplay { [weak self] in self?.replayPress(b.block.top) }
         press(b.block)
     }
@@ -378,12 +385,18 @@ public final class MapNSView: NSView {
         startLink()
     }
 
-    func touchEnded(cancelled: Bool) {
+    func touchEnded(cancelled: Bool, at p: CGPoint? = nil) {
         InputLog.shared.touch(cancelled ? "cancelled" : "lift", place: "the Map")
+        let tapped = !cancelled && !peeked && touchStart != nil
         touchStart = nil
         peekTask?.cancel()
         pressFeedback.up()
         startLink()
+        // A lift that was neither a scroll nor a rest zooms, unless the emulated click of this tap already did.
+        if tapped, let p, let b = animator.hit(p), dedup.allow(.touchLift, at: pressFeedback.clock()) {
+            InputLog.shared.setReplay { [weak self] in self?.replayPress(b.block.top) }
+            press(b.block)
+        }
         guard peeked else { return }
         peeked = false
         setHover(nil, at: .zero)
@@ -421,6 +434,7 @@ public final class MapNSView: NSView {
     private func press(_ b: PlacedBlock) {
         // A press goes into the block one level under the focus that holds the pressed one.
         guard let top = animator.layout?.blocks.first(where: { $0.id == b.top }) else { return }
+        InputLog.shared.actionRan(true, via: "the Map")
         InputLog.shared.followed(animator.reduceMotion ? "The Map fades to the new picture (Reduce Motion); counting its frames"
                                                        : "The Map zooms on its springs; counting its frames")
         // A block with nothing inside (a file in the Files Map) is picked instead of entered.

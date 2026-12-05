@@ -99,11 +99,19 @@ It opens beside the main window at launch, and from the Dev menu (Command-Shift-
   last press as a tap (a press of zero length, as a touchscreen delivers it: the same press and the same action,
   dummy mode only).
 - Last input, read-only: the event as the system delivered it (kind, subtype, ms between down and up, and where), the
-  touch if one was seen (contact to lift in ms), the press drawn (in, held and out in ms, frames, and whether no press
-  was seen before the action), and what followed (the Map's frames and ms, or the motion a tab change or a review
-  asked for). If a press looks wrong on a touchscreen, read these four lines out.
-- Touch gestures (macOS 27): on by default, as in the released app. Off draws the window again without the touch
-  gestures, to compare; the dummy disk starts again.
+  touch if one was seen (contact to lift in ms, touch experiment only), the press drawn (in, held and out in ms,
+  frames, and whether no press was seen before the action), what followed (the Map's frames and ms, or the motion a
+  tab change or a review asked for), and "Action ran": yes, or no until a control's action runs after the last
+  click or touch. A tap that shows its press with "Action ran: no" is the failure PR 31 caused. If a press looks
+  wrong on a touchscreen, read these five lines out. Clicks are recorded by an event monitor, which never takes an
+  event from a control.
+- Touch gestures (experiment, unconfirmed): off by default, and the released app never has them. Off, a finger
+  reaches every control and the Map only through the click AppKit emulates, as before PR 31, and nothing of ours sits
+  in its path. On adds, on macOS 27: SwiftUI touch gestures on each control (a press from contact, a peek after a
+  0.5 s rest, larger areas for small controls), a touch observer on the Map and one on the window for "Last input".
+  The lift of a touch inside a control then runs its action too, and a tap that arrives by both paths runs it once
+  (`PressDedup`). Not confirmed on a touchscreen: whether these gestures stop the emulated click, and whether the
+  larger areas take clicks around small controls. Turning it on or off starts the dummy disk again.
 
 ## Add dummy data for a new tab
 

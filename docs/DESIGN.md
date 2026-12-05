@@ -169,24 +169,25 @@ and SwiftUI gestures given `inputKinds: .directTouch`, see the touch itself from
 
 - A touch is a press like any other: the same press, the same motion after it. Nothing that follows a press (a
   zoom, a tab change, a pile or clean scene, a review opening) depends on hover or on the input.
-- The press starts at contact where the app can see contact (a touch gesture on each control, a touch observer on the
-  Map) and otherwise when the action runs; it shows for at least 120 ms (`PressTiming.minimumVisible`), longer than
-  the press-in, so it is always drawn whole. The same holds for a short click or a trackpad's tap to click. A click
-  longer than 120 ms is drawn exactly as before.
-- Hover has no touch equivalent of its own. A finger that rests 0.5 s on a block (`PressTiming.peek`) shows what hover
-  shows for as long as it stays: the Map's card, an app tile's lift and card, a pile or System Data block's lift. The
-  lift after a rest does not press. A tap presses at once, as a click does. Chosen over a first tap that shows the
-  card because a tap then does what a click does everywhere, with no second step, and 0.5 s sits under AppKit's right
-  click.
-- A finger presses a control over at least 44 by 44 points (`Size.touchTarget`) without the control drawing larger:
-  buttons, chips, segments and the trail grow up to 8 points past each edge; the sidebar rows grow into half the gap
-  between them, never into the next row. Blocks and tiles are large enough. The pointer hits only what is drawn.
-- Scrolling with a finger is the system's: a contact that moves more than 10 points (`PressTiming.slop`) is a scroll,
-  and its press comes back. A pinch on the Map does nothing; a two-finger move scrolls the page.
+- A finger reaches a control or the Map only through the click AppKit emulates for it, exactly as before PR 31:
+  the Button's own action runs, and the Map's `mouseUp` zooms. Nothing of ours (a touch gesture, a recognizer, a
+  larger hit area) sits in a touch's path. PR 31 put SwiftUI touch gestures on every control; on a touchscreen a tap
+  then showed its press but its action no longer ran, most likely because those gestures took the touch so the
+  emulated click never reached the button (not confirmed on hardware). They are now a Dev-only experiment, off by
+  default (docs/DEV.md, "Touch gestures").
+- The press is drawn from the clock when the action runs, since a tap arrives as a mouse down and up at once; it
+  shows for at least 120 ms (`PressTiming.minimumVisible`), longer than the press-in, so it is always drawn whole.
+  The same holds for a short click or a trackpad's tap to click. A click longer than 120 ms is drawn exactly as
+  before.
+- Hover has no touch equivalent by default: a finger cannot show the Map's card or an app's card. With the Dev
+  experiment on, a finger that rests 0.5 s on a block (`PressTiming.peek`) shows what hover shows and its lift does
+  not press; a small control is pressed by a finger over 44 by 44 points (`Size.touchTarget`); the lift of a touch
+  runs the action too, once per tap whichever of the two paths arrives first (`PressDedup`).
+- Scrolling with a finger is the system's. A pinch on the Map does nothing; a two-finger move scrolls the page.
 - Reduce Motion: a control's press is drawn as before; the Map's press is not drawn, since nothing on it resizes.
-- Not confirmed on a touchscreen (built and tested without one): that SwiftUI's touch gestures leave the buttons'
-  own touch handling and scrolling as they were, and that the Map's touch observer sees contact. The Dev build can
-  turn the touch gestures off and shows what each input delivered (docs/DEV.md).
+- Not confirmed on a touchscreen (built and tested without one): that a tap runs every action again with the
+  experiment off (the path before PR 31, which the owner saw work), and anything the experiment does. The Dev
+  window's "Last input" says for each tap whether an action ran.
 - Films of a zero-length press: `docs/shots/film-press-button-light.png`, `-pile-block-`, `-sidebar-row-` and
   `-map-block-`, drawn by `oortclean-shots <folder> --press-films-only`.
 

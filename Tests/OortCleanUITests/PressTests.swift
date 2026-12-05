@@ -190,4 +190,144 @@ import Testing
         v.pointerUp(at: p)
         #expect(zoomed != nil)
     }
+
+    // MARK: a tap runs the action (the regression after PR 31)
+
+    @Test func byDefaultNothingOfOursSitsInATouchsPath() {
+        // The released app and the Dev build's default: no touch gesture on a control, no recognizer on the Map.
+        #expect(TouchInput.gestures == false)
+        #expect(!TouchContact.active)
+        let v = map()
+        #expect(v.gestureRecognizers.isEmpty)
+    }
+
+    /// Every kind of pressable control, as `PressButton` is configured for it: its own press or a shared one (a
+    /// tile or block that also peeks), and its touch target.
+    private static let kinds: [(name: String, shared: Bool, target: TouchTarget)] = [
+        ("quiet or filled button", false, .standard), ("chip", false, .standard), ("segment", false, .standard),
+        ("trail button", false, .standard), ("proposal line", false, .standard), ("folder tile", false, .standard),
+        ("sidebar row", false, .rows(gap: Space.xxs)), ("app tile", true, .none), ("pile block", true, .none),
+        ("pile chip", false, .standard), ("System Data block", true, .none), ("System Data chip", false, .standard),
+    ]
+
+    @Test func aZeroLengthClickRunsEveryControlsActionOnceAndDrawsAPress() {
+        for k in Self.kinds {
+            // A tap as AppKit emulates it: mouse down and up in the same run loop turn. SwiftUI may report the
+            // button's pressed state on and off, or coalesce it away; either way the action runs once.
+            for statesSeen in [true, false] {
+                let f = PressFeedback()
+                f.clock = { 50 }
+                var runs = 0
+                if statesSeen { f.down(source: .pointer); f.up() }
+                let ran = PressAction.run(f, { runs += 1 }, from: .click)
+                #expect(ran, "\(k.name)")
+                #expect(runs == 1, "\(k.name)")
+                #expect((f.curve?.amount(at: 50.06) ?? 0) > 0.6, "\(k.name): the press is drawn")
+                #expect(f.curve?.releaseAt == 50 + PressTiming.minimumVisible, "\(k.name)")
+            }
+        }
+    }
+
+    @Test func aMouseDoubleClickStillRunsTwice() {
+        let f = PressFeedback()
+        var runs = 0
+        #expect(PressAction.run(f, { runs += 1 }, from: .click))
+        #expect(PressAction.run(f, { runs += 1 }, from: .click))
+        #expect(runs == 2)
+    }
+
+    @Test func withTheExperimentOnATapRunsOnceWhicheverPathArrives() {
+        for order in [[FireSource.touchLift, .click], [.click, .touchLift], [.touchLift], [.click]] {
+            let f = PressFeedback()
+            var t = 10.0
+            f.clock = { t }
+            var runs = 0
+            f.down(source: .touch)
+            t = 10.05
+            f.up()
+            for s in order { PressAction.run(f, { runs += 1 }, from: s); t += 0.001 }
+            #expect(runs == 1, "\(order)")
+        }
+        // Two taps in a row: each runs once, though each arrives by both paths.
+        let f = PressFeedback()
+        var t = 0.0
+        f.clock = { t }
+        var runs = 0
+        for _ in 0..<2 {
+            f.down(source: .touch); t += 0.04; f.up()
+            PressAction.run(f, { runs += 1 }, from: .touchLift)
+            PressAction.run(f, { runs += 1 }, from: .click)
+            t += 0.15
+        }
+        #expect(runs == 2)
+    }
+
+    @Test func withTheExperimentOnAHoldThatPeekedDoesNotPressByEitherPath() {
+        for order in [[FireSource.touchLift, .click], [.click, .touchLift]] {
+            let f = PressFeedback()
+            var t = 0.0
+            f.clock = { t }
+            var runs = 0
+            f.down(source: .touch)
+            f.peek()
+            t = 0.8
+            f.up()
+            for s in order { PressAction.run(f, { runs += 1 }, from: s); t += 0.01 }
+            #expect(runs == 0, "\(order)")
+            // A tap after it presses as always.
+            t += 0.5
+            f.down(source: .touch); t += 0.04; f.up()
+            PressAction.run(f, { runs += 1 }, from: .click)
+            #expect(runs == 1, "\(order)")
+        }
+    }
+
+    @Test func theMapZoomsOnceOnAZeroLengthClick() throws {
+        let v = map()
+        var zooms = 0
+        v.onZoom = { _ in zooms += 1 }
+        let (p, _) = try #require(centre(of: v))
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            let e = try #require(NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: 1, windowNumber: 0,
+                                                    context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+            if type == .leftMouseDown { v.mouseDown(with: e) } else { v.mouseUp(with: e) }
+        }
+        #expect(zooms == 1)
+        #expect(v.pressFeedback.isActive)
+    }
+
+    @Test func withTheExperimentOnTheMapZoomsOnceForATouchThenItsClick() throws {
+        for clickFirst in [false, true] {
+            let v = map()
+            var t = 100.0
+            v.pressFeedback.clock = { t }
+            var zooms = 0
+            v.onZoom = { _ in zooms += 1 }
+            let (p, _) = try #require(centre(of: v))
+            v.touchBegan(at: p)
+            t += 0.05
+            if clickFirst { v.pointerDown(at: p, source: .pointer); v.pointerUp(at: p) }
+            v.touchEnded(cancelled: false, at: p)
+            if !clickFirst { v.pointerDown(at: p, source: .pointer); v.pointerUp(at: p) }
+            v.peekTask?.cancel()
+            #expect(zooms == 1, "click first: \(clickFirst)")
+        }
+    }
+
+    @Test func replayingTheLastPressRunsItsAction() {
+        let log = InputLog.shared
+        let was = log.recording
+        log.recording = true
+        defer { log.recording = was }
+        let f = PressFeedback()
+        var runs = 0
+        PressAction.run(f, { runs += 1 })
+        #expect(log.action.hasPrefix("yes"))
+        let replay = log.replay
+        #expect(replay != nil)
+        replay?()
+        #expect(runs == 2)
+        #expect(log.action == "yes (replay)")
+        #expect(f.isActive)
+    }
 }

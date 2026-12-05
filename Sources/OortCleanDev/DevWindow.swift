@@ -24,8 +24,9 @@ public struct DevRootView: View {
                 // In the title bar, right of the traffic lights: always in view, never over a control.
                 modeMark.padding(.leading, 84).padding(.top, 15)
             }
-            // Records every touch and click the window receives, for the dev window's "Last input" line.
-            .background(TouchProbe())
+            // With the touch experiment on only: records every touch the window receives, for the dev window's "Last
+            // input" line. Off, nothing of ours sits in a touch's path (clicks are recorded by an event monitor).
+            .background { if dev.touchGestures { TouchProbe() } }
             .overlay(alignment: .bottomLeading) {
                 // In the sidebar's empty foot, so the marks never cover a control of the page.
                 marks.frame(width: Size.pane - 2 * Space.xs, alignment: .leading).padding(.leading, Space.xs * 2).padding(.bottom, Space.s)
@@ -140,7 +141,8 @@ public struct DevPanel: View {
                         .help("Plays the last press again with zero length, as a tap on a touchscreen arrives: the same press and the same action.")
                 }
                 LastInputView(log: dev.input)
-                Toggle("Touch gestures (macOS 27)", isOn: $dev.touchGestures)
+                Toggle("Touch gestures (experiment, unconfirmed)", isOn: $dev.touchGestures)
+                    .help("Off by default. On adds touch gestures that start a press at contact and show a peek; the lift then runs the action too, once.")
                 HStack {
                     ForEach(DevJump.allCases) { j in
                         Button(j.title) { Task { await dev.jump(j) } }
@@ -166,6 +168,7 @@ struct LastInputView: View {
             Text("Touch: \(log.touch)")
             Text("Press: \(log.press)")
             Text("Then: \(log.then)")
+            Text("Action ran: \(log.action)")
         }
         .font(.caption.monospacedDigit())
         .foregroundStyle(.secondary)

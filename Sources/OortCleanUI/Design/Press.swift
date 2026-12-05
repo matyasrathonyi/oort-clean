@@ -25,6 +25,36 @@ public enum PressTiming {
     public static let sameClick: Double = 0.06
     /// How far a finger may move, in points, before a contact is a scroll and not a press.
     public static let slop: CGFloat = 10
+    /// With the Dev build's touch experiment on, one tap may run a control's action from two paths: the click AppKit
+    /// emulates and the app's own touch lift. The second of the two within this time is the same tap and is dropped.
+    public static let samePress: Double = 0.35
+}
+
+/// Which path asked a control's action to run.
+public enum FireSource: Sendable {
+    /// The control's own action: a mouse or trackpad click, AppKit's emulated click for a touch, the keyboard,
+    /// VoiceOver. The only path in the released app.
+    case click
+    /// The lift of a touch inside the control, seen by the Dev build's touch experiment.
+    case touchLift
+}
+
+/// Lets one tap run an action once when it arrives by both paths (`FireSource`), in either order. A run from one
+/// path leaves a mark; a run from the other path within `PressTiming.samePress` takes the mark and is dropped. Runs
+/// from the same path never drop each other, so a double click still runs twice and the released app, which only
+/// has `.click`, is never dropped.
+public struct PressDedup: Sendable {
+    private var mark: (source: FireSource, at: Double)?
+    public init() {}
+
+    public mutating func allow(_ source: FireSource, at t: Double) -> Bool {
+        if let m = mark, m.source != source, t - m.at < PressTiming.samePress {
+            mark = nil
+            return false
+        }
+        mark = (source, t)
+        return true
+    }
 }
 
 /// How far a control is pressed in (0 at rest, 1 fully given) over time: in on the press curve from contact, held
@@ -96,6 +126,9 @@ public final class PressFeedback {
     public private(set) var peeking = false
     @ObservationIgnored public private(set) var holding = false
     @ObservationIgnored private var lastUp = -Double.infinity
+    /// When a contact that showed the peek ended: a click or lift that belongs to it does not press.
+    @ObservationIgnored private var peekEnded = -Double.infinity
+    @ObservationIgnored private var dedup = PressDedup()
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private(set) var source: PressSource = .pointer
     @ObservationIgnored var frames = 0
@@ -137,7 +170,7 @@ public final class PressFeedback {
         lastUp = t
         c.releaseAt = PressCurve.releaseTime(down: c.downAt, up: t, slowdown: c.slowdown)
         curve = c
-        if peeking { endPeek(after: PressTiming.sameClick) }
+        if peeking { peekEnded = t; endPeek(after: PressTiming.sameClick) }
         scheduleRest()
         onChange?()
     }
@@ -148,11 +181,14 @@ public final class PressFeedback {
         peeking = true
     }
 
-    /// The control's action is about to run. Returns false when it must not: the contact was a peek. When no press
-    /// was seen for it (a tap that arrived as a mouse down and up in one go), a whole press is drawn now.
-    public func fire(at time: Double? = nil) -> Bool {
+    /// The control's action is about to run. Returns false when it must not: the contact was a peek, or the same tap
+    /// already ran it by the other path (`PressDedup`; only with the Dev build's touch experiment). When no press was
+    /// seen for it (a tap that arrived as a mouse down and up in one go), a whole press is drawn now.
+    public func fire(at time: Double? = nil, from source: FireSource = .click) -> Bool {
         let t = time ?? clock()
-        if peeking { peeking = false; return false }
+        if peeking { peeking = false; peekEnded = t; return false }
+        if t - peekEnded < PressTiming.samePress { return false }
+        guard dedup.allow(source, at: t) else { return false }
         if holding || t - lastUp < PressTiming.sameClick { return true }
         zeroLength(at: t, source: .unseen)
         return true
@@ -283,9 +319,11 @@ public struct TouchTarget: Equatable, Sendable {
 
 /// Switches for touch, read when a control is drawn.
 public enum TouchInput {
-    /// The touch gestures that start a press at contact, show a peek and widen small controls (macOS 27 and
-    /// later). On in both apps; the Dev build can turn them off, to compare on a touchscreen.
-    @MainActor public static var gestures = true
+    /// The touch experiment (macOS 27 and later): touch gestures that start a press at contact, show a peek and
+    /// widen small controls, and the Map's touch observer. Off by default and never on in the released app: with
+    /// it off a finger reaches every control exactly as a click does, through AppKit's emulated click, and nothing
+    /// of ours sits in its path. Only the Dev window's "Touch gestures" switch turns it on. Unconfirmed on hardware.
+    @MainActor public static var gestures = false
 }
 
 /// A button with the app's press: drawn from a timeline, at least `PressTiming.minimumVisible` long, started at
@@ -304,27 +342,38 @@ struct PressButton<Label: View>: View {
 
     var body: some View {
         let f = feedback ?? own
-        Button { PressAction.run(f, action) } label: { label }
+        Button { PressAction.run(f, action, from: .click) } label: { label }
             .buttonStyle(PressStyle(feedback: f))
             .modifier(TouchContact(feedback: f, target: target, action: action))
     }
 }
 
 enum PressAction {
-    /// Runs a press's action through its feedback: drawn whole when no press was seen, skipped after a peek.
-    @MainActor static func run(_ f: PressFeedback, _ action: @escaping () -> Void) {
-        let ran = f.fire()
-        InputLog.shared.pressed(f, ran: ran, replay: { f.zeroLength(); action() })
+    /// Runs a press's action through its feedback: drawn whole when no press was seen, skipped after a peek or when
+    /// the same tap already ran it by the other path. Returns whether the action ran.
+    @discardableResult
+    @MainActor static func run(_ f: PressFeedback, _ action: @escaping () -> Void, from source: FireSource = .click) -> Bool {
+        let ran = f.fire(from: source)
         if ran { action() }
+        InputLog.shared.pressed(f, ran: ran, replay: { f.zeroLength(); action(); InputLog.shared.actionRan(true, via: "replay") })
+        return ran
     }
 }
 
-/// A finger on a control, on macOS 27 and later: the press starts at contact, a finger that rests shows a peek,
-/// and a small control is pressed over a larger area. Pointer input never reaches these gestures.
+/// The Dev build's touch experiment, on macOS 27 and later: the press starts at contact, a finger that rests shows a
+/// peek, the lift of a touch inside the control runs its action (deduplicated against the emulated click, so a tap
+/// runs it once whichever path arrives), and a small control is pressed over a larger area. Off by default
+/// (`TouchInput.gestures`): then this adds nothing to the control.
 struct TouchContact: ViewModifier {
     var feedback: PressFeedback
     var target: TouchTarget
     var action: () -> Void
+
+    /// True only with the Dev build's touch experiment on. Off, the control is exactly the button.
+    @MainActor static var active: Bool {
+        if #available(macOS 27.0, *) { return TouchInput.gestures }
+        return false
+    }
 
     func body(content: Content) -> some View {
         if #available(macOS 27.0, *), TouchInput.gestures {
@@ -352,6 +401,11 @@ private struct DirectTouchContact: ViewModifier {
     func body(content: Content) -> some View {
         content
             .simultaneousGesture(rest($onControl))
+            // The lift inside the control runs the action too, in case the system's emulated click never reaches the
+            // button while these gestures take the touch. `PressDedup` drops whichever path comes second.
+            .simultaneousGesture(TapGesture(count: 1, inputKinds: .directTouch).onEnded {
+                PressAction.run(feedback, action, from: .touchLift)
+            })
             .background {
                 if target != .none {
                     // The larger area, behind the control: only a finger can press it, the pointer never does.
@@ -360,7 +414,7 @@ private struct DirectTouchContact: ViewModifier {
                         Color.clear
                             .frame(width: geo.size.width + 2 * o.width, height: geo.size.height + 2 * o.height)
                             .contentShape(Rectangle())
-                            .gesture(TapGesture(count: 1, inputKinds: .directTouch).onEnded { PressAction.run(feedback, action) })
+                            .gesture(TapGesture(count: 1, inputKinds: .directTouch).onEnded { PressAction.run(feedback, action, from: .touchLift) })
                             .simultaneousGesture(rest($onMargin))
                             .offset(x: -o.width, y: -o.height)
                     }
