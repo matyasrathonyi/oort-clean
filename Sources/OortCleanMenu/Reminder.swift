@@ -45,7 +45,7 @@ public enum ReminderText {
         "\(MenuFormat.bytes(free)) free. Open Junk in oort clean to see what can go."
     }
     public static let button = "Open Junk"
-    /// The second button: the app comes forward at Junk, ready, with the Clean button in focus. The person's press
+    /// The second button: the app comes forward at Junk, ready. The person's press
     /// there cleans; this button never does.
     public static let cleanButton = "Clean junk"
 }

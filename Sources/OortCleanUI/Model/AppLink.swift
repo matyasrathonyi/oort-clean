@@ -4,7 +4,7 @@
 // The app's URL: `oortclean://junk` (the Dev build: `oortclean-dev://junk`) brings the window forward at a tab, so
 // an agent can hand the person to the app (`hand_to_person` in docs/MCP.md). A link only chooses a tab, or Settings
 // (`oortclean://settings`, from the menu bar part's "Settings…"), or Junk ready to clean (`oortclean://junk-ready`,
-// from the low-disk reminder's "Clean junk": the Clean button takes focus and the person's own press cleans). It never
+// from the low-disk reminder's "Clean junk": the person's own press cleans). It never
 // ticks, reviews, cleans, frees or puts back anything, and it takes no path.
 
 import Foundation

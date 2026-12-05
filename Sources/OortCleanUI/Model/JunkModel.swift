@@ -160,7 +160,8 @@ public final class JunkModel {
     public var hovered: String?
     public var openRule: String?
     /// True after the low-disk reminder's "Clean junk" brought the app forward (`AppModel.arrive(.junkReady)`): the page
-    /// says the disk is nearly full and the Clean button takes focus. Over once a clean starts or the page is left.
+    /// says the disk is nearly full. The Clean button does not take keyboard focus: a link any page can open must not
+    /// leave one key press away from a clean. Over once a clean starts or the page is left.
     public var readyFromReminder = false
     public private(set) var held: [HeldClean] = []
     public private(set) var heldError: String?

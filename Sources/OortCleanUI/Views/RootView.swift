@@ -34,8 +34,8 @@ public enum Place: Hashable, Sendable {
 }
 
 /// Where a link (`AppLink`) brings the app: a place, or Junk at its top layer ready to clean, from the low-disk
-/// reminder's "Clean junk" (docs/MENU-BAR.md): only the ticked rules that rebuild by themselves stay ticked and the
-/// Clean button takes focus. No target cleans.
+/// reminder's "Clean junk" (docs/MENU-BAR.md): only the ticked rules that rebuild by themselves stay ticked.
+/// No target cleans, and none gives the Clean button keyboard focus.
 public enum LinkTarget: Hashable, Sendable {
     case place(Place)
     case junkReady

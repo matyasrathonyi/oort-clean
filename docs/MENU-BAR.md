@@ -56,8 +56,8 @@ off.
   (`com.oortdrive.clean.menu`, `LowDiskTold`), so a log out and in does not tell again.
 - "Open Junk" and a press on the notification open the app at Junk. "Clean junk" (added 2026-12-05) opens Junk ready
   (`oortclean://junk-ready`): its top layer, the sentence "Your disk is nearly full. Only what rebuilds by itself is
-  ticked. Press Clean to free it.", browser history unticked if the person had ticked it, and keyboard focus on the
-  Clean button. Nothing is cleaned until the person presses Clean in the window (SPEC section 5). A press never posts
+  ticked. Press Clean to free it.", and browser history unticked if the person had ticked it. The Clean button does
+  not take keyboard focus. Nothing is cleaned until the person presses Clean in the window (SPEC section 5). A press never posts
   another notification and never changes the fall that was told (`ReminderAction`), so there is still one
   notification per fall. A notification is never an offer of oort.
 - Why the press does not clean by itself (decided by the builder 2026-12-05, revertible): the press reaches the menu
@@ -66,9 +66,8 @@ off.
   sender's code signature on an XPC channel could narrow that to the menu bar part, but the builds are ad-hoc signed
   today, so there is no team to check, and it would add a listener. So the link only brings the window forward, as
   every other link. What a forged `junk-ready` link can do: bring the window forward at Junk with history unticked
-  and the Clean button focused. With macOS's keyboard navigation turned on, a Space press then presses Clean, as for
-  any focused button; the clean takes only the ticked rules that rebuild by themselves. Who it affects: a person with
-  keyboard navigation on. Close by: after release (suggested).
+  and the sentence shown. It gives the Clean button no keyboard focus, so no key press that follows a link starts a
+  clean (decided 2026-12-05, replacing the focus PR 57 gave it).
 - macOS asks whether "oort clean Menu" may send notifications once, when the reminder is turned on, and never
   before. `UNUserNotificationCenter` is named only in `Sources/OortCleanMenuApp/Reminder.swift`, which the menu bar
   part makes only while the switch is on (`scripts/budgets.tsv`, `allow-source`). The app's own binary still links
