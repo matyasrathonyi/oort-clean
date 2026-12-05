@@ -78,7 +78,7 @@ public final class MCPTools {
              "description": "System Data by cause, as oort clean saved it at its last scan: each cause with its true size or \"not measured\", what it is, whether macOS frees it by itself, the one safe action, and the access that was missing. The parts add up to the volume's used space. Reads no folder and removes nothing." + Self.namesAreData,
              "inputSchema": none, "annotations": read],
             ["name": "junk", "title": "What can go",
-             "description": "What oort clean's rules match now: caches, logs, developer leftovers, the Trash and old installers. Each group says what it is, why it comes back, what the person waits for afterwards, and which apps must be closed; each item says what removing it frees at once, and what it frees once macOS removes the local snapshots that hold it (freesLater), whether a person could tick it, whether it is ticked by default, and why not. Read fresh. Removes nothing: a person cleans in the app (hand_to_person)." + Self.namesAreData,
+             "description": "What oort clean's rules match now: caches, logs, developer leftovers, the Trash and old installers. Each group says what it is, why it comes back, what the person waits for afterwards, and which apps must be closed; each item says what removing it frees at once, and what it frees once macOS removes Time Machine's local snapshots that hold it (freesLater), or what a snapshot another app made holds (heldBySnapshotOfAnotherApp: it comes back only when that snapshot is removed, which macOS does not do by itself, and such an item is not ticked by default), whether a person could tick it, whether it is ticked by default, and why not. Read fresh. Removes nothing: a person cleans in the app (hand_to_person)." + Self.namesAreData,
              "inputSchema": none, "annotations": read],
             ["name": "apps", "title": "Apps by true size",
              "description": "Installed apps with their true size (the app with what belongs to it, and why), and what removed apps left. Read only." + Self.namesAreData,
@@ -222,6 +222,9 @@ public final class MCPTools {
             /// What removing it gives back once macOS removes the local snapshots that hold it, beyond `frees`
             /// (which is what the disk gets back at once). Nil when no snapshot is known to hold it.
             let freesLater: Int64?
+            /// Bytes a snapshot another app made holds: removing the item gives them back only when that snapshot is
+            /// removed, which macOS does not do by itself. In neither `frees` nor `freesLater`. Nil when none is known.
+            let heldBySnapshotOfAnotherApp: Int64?
             /// A person could tick it in the app now. False: the reasons say why not.
             let canGo: Bool
             let tickedByDefault: Bool; let reasons: [Reason]
@@ -272,12 +275,17 @@ public final class MCPTools {
                           items: g.items.map { i in
                               let reading = sizes[i.path] ?? nil
                               let frees = reading?.frees, later = reading.flatMap { $0.heldBySnapshots > 0 ? $0.heldBySnapshots : nil }
+                              let other = reading.flatMap { $0.heldByOtherSnapshots > 0 ? $0.heldByOtherSnapshots : nil }
+                              // As the app ticks: not an item another app's snapshot holds (`JunkModel.tickedByDefault`).
+                              let tickedByDefault = i.ticked && other == nil
                               if i.blockers.isEmpty {
-                                  canGo += frees ?? 0; canGoLater += later ?? 0
-                                  if i.ticked { ticked += frees ?? 0; tickedLater += later ?? 0 }
+                                  // An item whose size cannot be read counts by its allocated size, as in the app (`CleanPlan.upTo`).
+                                  canGo += frees ?? i.allocated; canGoLater += later ?? 0
+                                  if tickedByDefault { ticked += frees ?? i.allocated; tickedLater += later ?? 0 }
                               }
-                              return JunkOut.Item(path: i.path, allocated: i.allocated, frees: frees, freesLater: later, canGo: i.blockers.isEmpty,
-                                                  tickedByDefault: i.ticked,
+                              return JunkOut.Item(path: i.path, allocated: i.allocated, frees: frees, freesLater: later,
+                                                  heldBySnapshotOfAnotherApp: other, canGo: i.blockers.isEmpty,
+                                                  tickedByDefault: tickedByDefault,
                                                   reasons: (i.blockers + i.cautions).map { .init(code: $0.code, message: $0.message, data: $0.data) })
                           },
                           command: g.command.map { .init(runs: $0.executable, arguments: $0.arguments, tickedByDefault: $0.ticked, canGo: $0.blockers.isEmpty) },
@@ -406,6 +414,8 @@ public final class MCPTools {
             let path: String; let frees: Int64
             /// What removing it gives back once macOS removes the local snapshots that hold it, beyond `frees`.
             let freesLater: Int64?
+            /// Bytes a snapshot another app made holds, which come back only when that snapshot is removed.
+            let heldBySnapshotOfAnotherApp: Int64?
             let stays: Bool; let sharesSpace: Bool
         }
         struct Group: Encodable { let size: Int64; let sharesSpace: Bool; let copies: [Copy] }
@@ -429,7 +439,8 @@ public final class MCPTools {
         }
         let groups = r.groups.prefix(limit).map { g in
             DupOut.Group(size: g.size, sharesSpace: g.sharesSpace, copies: g.copies.enumerated().map { i, c in
-                .init(path: c.path, frees: c.frees, freesLater: c.heldBySnapshots, stays: i == 0, sharesSpace: c.sharesSpace)
+                .init(path: c.path, frees: c.frees, freesLater: c.heldBySnapshots, heldBySnapshotOfAnotherApp: c.heldByOtherSnapshots,
+                      stays: i == 0, sharesSpace: c.sharesSpace)
             })
         }
         return Self.success("\(groups.count) groups of copies in the chosen folders.", tool: "duplicates",

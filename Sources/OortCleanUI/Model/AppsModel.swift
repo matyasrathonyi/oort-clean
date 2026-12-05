@@ -49,6 +49,11 @@ public final class AppsModel: CleanFlow {
     /// What removing each part gives back once macOS removes the local snapshots that hold it, beyond what it frees
     /// at once (`PrivateSize.Reading.heldBySnapshots`), by path.
     public private(set) var heldBySnapshots: [String: Int64] = [:]
+    /// What a snapshot another app made holds of each part, by path (`PrivateSize.Reading.heldByOtherSnapshots`). Such
+    /// a part is not ticked by default.
+    public private(set) var heldByOtherSnapshots: [String: Int64] = [:]
+    /// The volume's snapshots as each part's reading saw them, by path, checked again at clean time.
+    public private(set) var snapshotsSeen: [String: SnapshotState] = [:]
     public private(set) var lastUsed: [String: Date] = [:]
     /// The app being removed, so its tile can fold away in the pane.
     public private(set) var removing: AppEntry?
@@ -147,6 +152,7 @@ public final class AppsModel: CleanFlow {
 
     /// The sentence under a part's figure: another name stays, or a local snapshot holds part of it (both figures).
     public func freesNote(_ p: AppPart) -> String? {
+        if heldByOtherSnapshots[p.path] != nil { return JunkModel.otherSnapshotLine(now: frees(p)) }
         if later(p) > 0 { return JunkModel.snapshotLine(now: frees(p), upTo: upTo(p)) }
         return otherNameNote(p)
     }
@@ -260,6 +266,8 @@ public final class AppsModel: CleanFlow {
         let read = services.freesReadings
         let got = await Task.detached { read(paths) }.value
         keep(got)
+        // A part a snapshot another app made holds is not ticked by default: its space may never come back by itself.
+        if open == a.id { ticked.subtract(a.parts.filter { heldByOtherSnapshots[$0.path] != nil }.map(\.id)) }
         // The page's line about what runs in the background: read once, then known for every page.
         if background == nil { await readBackground() }
     }
@@ -270,6 +278,8 @@ public final class AppsModel: CleanFlow {
             privateBytes[p] = v.frees
             if v.heldByOtherNames > 0 { heldByOtherNames[p] = v.heldByOtherNames } else { heldByOtherNames[p] = nil }
             if v.heldBySnapshots > 0 { heldBySnapshots[p] = v.heldBySnapshots } else { heldBySnapshots[p] = nil }
+            if v.heldByOtherSnapshots > 0 { heldByOtherSnapshots[p] = v.heldByOtherSnapshots } else { heldByOtherSnapshots[p] = nil }
+            snapshotsSeen[p] = v.snapshots
         }
     }
 
@@ -304,7 +314,10 @@ public final class AppsModel: CleanFlow {
     public func bytes(of plan: CleanPlan) -> Int64 { plan.upTo }
 
     func withSizes(_ items: [PlanItem]) -> [PlanItem] {
-        items.map { var i = $0; i.privateBytes = privateBytes[i.path]; i.heldBySnapshots = heldBySnapshots[i.path]; return i }
+        items.map {
+            var i = $0; i.privateBytes = privateBytes[i.path]; i.heldBySnapshots = heldBySnapshots[i.path]
+            i.heldByOtherSnapshots = heldByOtherSnapshots[i.path]; i.snapshotsSeen = snapshotsSeen[i.path]; return i
+        }
     }
 
     /// The exact list for the open app, before anything moves (SPEC rule 7).
@@ -351,21 +364,22 @@ public final class AppsModel: CleanFlow {
             let stopped = await Task.detached { Result { for a in agents { try control.stop(path: a.path, label: a.evidenceId ?? "") } } }.value
             if case .failure(let e) = stopped { step = .failed("Nothing was removed. \(e)"); return }
         }
-        let make = services.appsEngine
-        let result = await Task.detached(priority: .userInitiated) { () -> Result<RemovalReport, Error> in
+        let make = services.appsEngine, snapshots = services.snapshots
+        let result = await Task.detached(priority: .userInitiated) { () -> Result<(RemovalReport, [String: Int64]), Error> in
             Result {
                 guard let e = try make(true) else { throw CocoaError(.fileNoSuchFile) }
-                return frees ? e.runAndFree(plan) : e.run(plan, mode: .remove)
+                let rep = frees ? e.runAndFree(plan) : e.run(plan, mode: .remove)
+                // Read again after the gain was measured (`JunkModel.run`).
+                return (rep, plan.laterStill(now: snapshots))
             }
         }.value
         switch result {
         case .failure(let e): step = .failed("Nothing was removed. \(e)")
-        case .success(let rep):
+        case .success(let (rep, later)):
             let shown = Dictionary(plan.items.map { ($0.path, $0.privateBytes ?? $0.allocated) }, uniquingKeysWith: { a, _ in a })
-            let later = plan.heldBySnapshotsByPath
             let moved = rep.items.filter { $0.status == .moved }
             if frees {
-                step = .freed(FreeOutcome(freedAtOnce: rep, shown: shown, later: later))
+                step = .freed(FreeOutcome(freedAtOnce: rep, shown: shown, later: later, heldByOther: plan.heldByOtherSnapshotsByPath))
             } else {
                 step = .cleaned(CleanOutcome(moved: moved, notMoved: rep.items.filter { $0.status != .moved }, commands: [],
                                              movedBytes: moved.reduce(0) { $0 + (shown[$1.path] ?? $1.allocated) + (later[$1.path] ?? 0) },

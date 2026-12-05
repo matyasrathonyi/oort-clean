@@ -31,11 +31,17 @@ public struct DuplicateCopy: Codable, Sendable, Equatable {
     /// What removing this copy gives back once macOS removes the local snapshots that hold it, beyond `frees`
     /// (`PrivateSize.Reading.heldBySnapshots`). Nil or 0: none known.
     public var heldBySnapshots: Int64?
+    /// What a snapshot another app made holds of this copy (`PrivateSize.Reading.heldByOtherSnapshots`). Nil or 0: none
+    /// known.
+    public var heldByOtherSnapshots: Int64?
+    /// The volume's snapshots when the copy was read (`PrivateSize.Reading.snapshots`).
+    public var snapshotsSeen: SnapshotState?
 
     public init(path: String, identity: ItemIdentity, allocated: Int64, privateBytes: Int64?, created: Date, modified: Date,
-                sharesSpace: Bool, heldBySnapshots: Int64? = nil) {
+                sharesSpace: Bool, heldBySnapshots: Int64? = nil, heldByOtherSnapshots: Int64? = nil, snapshotsSeen: SnapshotState? = nil) {
         self.path = path; self.identity = identity; self.allocated = allocated; self.privateBytes = privateBytes
         self.created = created; self.modified = modified; self.sharesSpace = sharesSpace; self.heldBySnapshots = heldBySnapshots
+        self.heldByOtherSnapshots = heldByOtherSnapshots; self.snapshotsSeen = snapshotsSeen
     }
 
     /// What removing this copy gives back at once: the private size where it was read, else the allocated size.
@@ -213,11 +219,13 @@ public struct DuplicateFinder: Sendable {
                 if let st = lstatItem(c.path) {
                     created = Date(timeIntervalSince1970: Double(st.st_birthtimespec.tv_sec) + Double(st.st_birthtimespec.tv_nsec) / 1e9)
                 }
-                // A clone shares its space; a copy a local snapshot holds does not (its space comes back later).
-                let shares = r.map { $0.upTo < c.record.allocated / 2 } ?? false
+                // A clone shares its space; a copy a snapshot holds does not (its own line says which snapshot).
+                let shares = r.map { $0.upTo + $0.heldByOtherSnapshots < c.record.allocated / 2 } ?? false
                 return DuplicateCopy(path: c.path, identity: c.record.identity, allocated: c.record.allocated, privateBytes: priv,
                                      created: created, modified: c.record.modifiedDate, sharesSpace: shares,
-                                     heldBySnapshots: r.flatMap { $0.heldBySnapshots > 0 ? $0.heldBySnapshots : nil })
+                                     heldBySnapshots: r.flatMap { $0.heldBySnapshots > 0 ? $0.heldBySnapshots : nil },
+                                     heldByOtherSnapshots: r.flatMap { $0.heldByOtherSnapshots > 0 ? $0.heldByOtherSnapshots : nil },
+                                     snapshotsSeen: r?.snapshots)
             }
             let ordered = Self.keeperOrder(copies, home: home)
             let hex = key.dropFirst(8).prefix(12).map { String(format: "%02x", $0) }.joined()

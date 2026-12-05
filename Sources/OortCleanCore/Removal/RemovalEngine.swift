@@ -514,10 +514,11 @@ public final class RemovalEngine: @unchecked Sendable {
     func runPlanAndFree(_ plan: CleanPlan) -> RemovalReport {
         var rep = runPlan(plan, mode: .remove)
         guard let dir = rep.holdingFolder, let receipt = try? receipt(cleanFolder: dir) else { return rep }
-        // The receipt lists the moved items in the order they moved.
+        // The receipt lists the moved items in the order they moved. A database put back beside its journal during the
+        // run (`runPlan`) is in the receipt as put back, and not moved in the report.
         let movedAt = rep.items.indices.filter { rep.items[$0].status == .moved }
         var reportIndex: [String: Int] = [:]
-        for (k, e) in receipt.entries.enumerated() where k < movedAt.count { reportIndex[e.heldName] = movedAt[k] }
+        for (k, e) in receipt.entries.filter({ !$0.putBack }).enumerated() where k < movedAt.count { reportIndex[e.heldName] = movedAt[k] }
         let heldByPath = Dictionary(receipt.entries.map { ($0.originalPath, $0.heldName) }, uniquingKeysWith: { a, _ in a })
 
         let free = freeHeld(cleanFolder: dir, mode: .remove)
@@ -529,7 +530,7 @@ public final class RemovalEngine: @unchecked Sendable {
         }
         // A free refused whole (something unknown in the items folder, unreadable lists) names no entry.
         let whole = free.items.filter { heldByPath[$0.path] == nil }.flatMap(\.reasons)
-        let notFreed = Set(receipt.entries.map(\.heldName)).subtracting(freed)
+        let notFreed = Set(receipt.entries.filter { !$0.putBack }.map(\.heldName)).subtracting(freed)
         var back = Set<String>()
         if !notFreed.isEmpty {
             for o in putBackHeld(cleanFolder: dir, only: notFreed, mode: .remove).items where o.status == .putBack {
@@ -549,7 +550,7 @@ public final class RemovalEngine: @unchecked Sendable {
         }
         // Nothing stays held: the clean leaves no folder behind. Only its receipt and its empty items folder.
         let itemsDir = dir + "/" + Receipt.itemsFolder
-        if freed.union(back).count == receipt.entries.count,
+        if freed.union(back).count == receipt.entries.filter({ !$0.putBack }).count,
            ((try? FileManager.default.contentsOfDirectory(atPath: itemsDir)) ?? ["?"]).isEmpty {
             unlink(dir + "/" + Receipt.fileName)
             rmdir(itemsDir)
@@ -596,7 +597,18 @@ public final class RemovalEngine: @unchecked Sendable {
         let lists = Result { try env.personal.load() }
         // A database's journal comes after the database, so it can go once the database is gone (`ruleNames`).
         let journals = plan.items.filter { isJournal($0) }
+        // Databases of a rule that names files that moved, by place: their report line and held name.
+        var movedDatabases: [String: (line: Int, held: String)] = [:]
+        // Databases whose journal could not be taken and is still at its place: they go back beside it.
+        var journalStayed: [String] = []
         for item in plan.items.filter({ !isJournal($0) }) + journals {
+            defer {
+                if isJournal(item), report.items.last?.path == item.path, report.items.last?.status != .moved, mode == .remove {
+                    let j = resolvedPath(item.path) ?? item.path
+                    let db = String(j.dropLast(Self.journalSuffix.count))
+                    if movedDatabases[db] != nil, lstatItem(j) != nil { journalStayed.append(db) }
+                }
+            }
             var (checked, why) = check(item)
             if let k = item.keeps, let f = keptCopyCheck(item, keeps: k, planPaths: planPaths) { why.append(f) }
             if let c = checked, let f = journalLeftBehind(item, canonical: c.canonical, planPaths: planPaths) { why.append(f) }
@@ -634,9 +646,26 @@ public final class RemovalEngine: @unchecked Sendable {
                     continue
                 }
                 report.items.append(ItemOutcome(ruleId: item.ruleId, path: item.path, status: .moved, reasons: [], allocated: item.allocated))
+                if !isJournal(item), env.rules.rule(item.ruleId)?.target.kind == .filesMatching {
+                    movedDatabases[c.canonical] = (report.items.count - 1, heldName)
+                }
             case .failure(let f):
                 report.items.append(ItemOutcome(ruleId: item.ruleId, path: item.path, status: f.code == "changed" ? .skipped : .failed,
                                                 reasons: [f], allocated: item.allocated))
+            }
+        }
+        // A database and its journal go together or not at all: when the journal could not be taken (it changed, or
+        // is in use) and is still there, its database goes back beside it, as if neither had been in the clean. When
+        // the database cannot go back (a new one has its name), it stays held, and SQLite deletes the old journal
+        // next to the new database (an empty database never takes a journal).
+        if let dir = cleanDir {
+            for db in journalStayed {
+                guard let m = movedDatabases[db] else { continue }
+                let back = putBackHeld(cleanFolder: dir, only: [m.held], mode: .remove)
+                if back.items.contains(where: { $0.status == .putBack }) {
+                    report.items[m.line].status = .skipped
+                    report.items[m.line].reasons = [Self.journalStayedSoDatabaseStays]
+                }
             }
         }
         for cmd in plan.commands {
@@ -651,8 +680,14 @@ public final class RemovalEngine: @unchecked Sendable {
         return report
     }
 
+    static let journalStayedSoDatabaseStays = Finding("journalStayed",
+        "Its journal could not be taken, so the database was put back beside it. Neither was removed.")
+
     /// A database a `filesMatching` rule names goes only with its journal when the journal holds anything: a journal
-    /// with content may be one SQLite has not finished with, and a new database must never meet an old journal.
+    /// with content may be one SQLite has not finished with. A journal is never put back beside another database
+    /// (`putBackHeld`), and a database whose journal could not be taken goes back beside it (`runPlan`). One case is
+    /// left: the database is held and cannot go back because the browser made a new one; then SQLite deletes the
+    /// old journal next to the new, empty database instead of applying it.
     func journalLeftBehind(_ item: PlanItem, canonical: String, planPaths: Set<String>) -> Finding? {
         guard !isJournal(item), env.rules.rule(item.ruleId)?.target.kind == .filesMatching else { return nil }
         let j = canonical + Self.journalSuffix
@@ -850,63 +885,159 @@ public final class RemovalEngine: @unchecked Sendable {
             return report
         }
         let heldDir = dir + "/" + Receipt.itemsFolder
-        for i in r.entries.indices where !r.entries[i].putBack && (only?.contains(r.entries[i].heldName) ?? true) {
-            let e = r.entries[i]
-            var why: [Finding] = []
-            guard let comps = strictComponents(e.originalPath), !comps.isEmpty else {
-                report.items.append(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .failed,
-                                                reasons: [Finding("badPath", "The receipt holds a bad path.")], allocated: e.allocated))
-                continue
-            }
-            let leaf = comps.last!
-            let parent = "/" + comps.dropLast().joined(separator: "/")
-            if !roots.contains(where: { isSameOrUnder(e.originalPath, $0) && e.originalPath != $0 }) {
-                why.append(Finding("outsideAllowedRoots", "The original place is not inside an allowed folder.", data: [e.originalPath]))
-            }
-            if let p = lstatItem(parent) {
-                if resolvedPath(parent) != parent || p.st_dev != e.parentDevice || p.st_ino != e.parentInode {
-                    why.append(Finding("parentChanged", "The folder it came from was replaced.", data: [parent]))
+        for unit in putBackUnits(r, only: only) {
+            // A database and its journal are one unit (`putBackUnits`): both go back, or neither.
+            var why = unit.map { putBackCheck(r.entries[$0], heldDir: heldDir) }
+            for (k, i) in unit.enumerated() where isHeldJournal(r.entries[i]) {
+                // A journal is never put back while a database is at its place: SQLite would apply it to that
+                // database. Its own database coming back in the same unit is checked as that entry.
+                let db = String(r.entries[i].originalPath.dropLast(Self.journalSuffix.count))
+                if !unit.contains(where: { r.entries[$0].originalPath == db }), lstatItem(db) != nil {
+                    why[k].append(Self.newDatabaseThere)
                 }
-            } else {
-                why.append(Finding("parentMissing", "The folder it came from is gone.", data: [parent]))
             }
-            if lstatItem(e.originalPath) != nil {
-                why.append(Finding("destinationExists", "Something now has its name. It is never overwritten.", data: [e.originalPath]))
+            if unit.count > 1, why.contains(where: { !$0.isEmpty }) {
+                let named = why.contains { w in w.contains { $0.code == "destinationExists" || $0 == Self.newDatabaseThere } }
+                for k in why.indices {
+                    if named { why[k] = why[k].filter { $0.code != "destinationExists" } + [Self.newDatabaseThere] }
+                    else if why[k].isEmpty { why[k] = [Self.pairNotPutBack] }
+                }
             }
-            if let h = lstatItem(heldDir + "/" + e.heldName) {
-                if h.st_ino != e.identity.inode { why.append(Finding("heldChanged", "The held item is not the one that was moved.")) }
-            } else {
-                why.append(Finding("heldMissing", "The held item is gone."))
-            }
-            if !why.isEmpty {
-                report.items.append(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .skipped, reasons: why, allocated: e.allocated))
+            if why.contains(where: { !$0.isEmpty }) {
+                for (k, i) in unit.enumerated() {
+                    let e = r.entries[i]
+                    report.items.append(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .skipped,
+                                                    reasons: why[k].isEmpty ? [Self.pairNotPutBack] : why[k], allocated: e.allocated))
+                }
                 continue
             }
             if mode == .dryRun {
-                report.items.append(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .wouldPutBack, reasons: [], allocated: e.allocated))
+                for i in unit {
+                    let e = r.entries[i]
+                    report.items.append(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .wouldPutBack, reasons: [], allocated: e.allocated))
+                }
                 continue
             }
-            let pfd = open(parent, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
-            let hfd = open(heldDir, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
-            defer { if pfd >= 0 { close(pfd) }; if hfd >= 0 { close(hfd) } }
-            var pst = stat()
-            guard pfd >= 0, hfd >= 0, fstat(pfd, &pst) == 0, pst.st_ino == e.parentInode, pst.st_dev == e.parentDevice else {
-                report.items.append(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .skipped,
-                                                reasons: [Finding("parentChanged", "The folder it came from changed.")], allocated: e.allocated))
+            // The journal first, then its database: while the journal is back alone, a browser that makes a new, empty
+            // database deletes it (SQLite does not roll a journal into an empty database), and the database's move
+            // then finds its name taken. When the database cannot follow, the journal goes back into the holding
+            // folder, so neither is back.
+            let order = unit.sorted { isHeldJournal(r.entries[$0]) && !isHeldJournal(r.entries[$1]) }
+            var done: [Int] = []
+            var failure: Finding? = nil
+            for i in order {
+                if let f = putBackMove(r.entries[i], heldDir: heldDir) { failure = f; break }
+                done.append(i)
+            }
+            if let failure {
+                var undone = true
+                for i in done.reversed() where !putBackUndo(r.entries[i], heldDir: heldDir) { undone = false }
+                for i in unit {
+                    let e = r.entries[i]
+                    let back = done.contains(i) && !undone
+                    if back { r.entries[i].putBack = true }
+                    report.items.append(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: back ? .putBack : .skipped,
+                                                    reasons: back ? [] : [unit.count > 1 && failure.code == "destinationExists" ? Self.newDatabaseThere : failure],
+                                                    allocated: e.allocated))
+                }
                 continue
             }
-            // RENAME_EXCL makes "never overwrite" hold even if something appears after the check.
-            if renameatx_np(hfd, e.heldName, pfd, leaf, UInt32(RENAME_EXCL)) == 0 {
+            for i in unit {
+                let e = r.entries[i]
                 r.entries[i].putBack = true
                 report.items.append(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .putBack, reasons: [], allocated: e.allocated))
-            } else {
-                let code = errno == EEXIST ? "destinationExists" : "moveFailed"
-                report.items.append(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .skipped,
-                                                reasons: [Finding(code, "Not put back: \(errnoText(errno))")], allocated: e.allocated))
             }
         }
         if mode == .remove { try? writeReceipt(r, in: dir) }
         return report
+    }
+
+    static let newDatabaseThere = Finding("newDatabaseThere",
+        "The browser has made a new history since, so the old one and its journal stay held. Neither is put back beside it.")
+    static let pairNotPutBack = Finding("pairNotPutBack", "It goes back only with its database or journal, and that one cannot go back now.")
+
+    /// True for a held entry that is a database's journal of a rule that names files (`isJournal`).
+    func isHeldJournal(_ e: ReceiptEntry) -> Bool {
+        e.originalPath.hasSuffix(Self.journalSuffix) && env.rules.rule(e.ruleId)?.target.kind == .filesMatching
+    }
+
+    /// The entries to put back, in receipt order, as units: a database and its journal held in the same clean are one
+    /// unit, also when `only` names one of them; every other entry is a unit of its own.
+    func putBackUnits(_ r: Receipt, only: Set<String>?) -> [[Int]] {
+        let open = r.entries.indices.filter { !r.entries[$0].putBack }
+        var byPath: [String: Int] = [:]
+        for i in open { byPath[r.entries[i].originalPath] = i }
+        func partner(_ i: Int) -> Int? {
+            let e = r.entries[i]
+            let other = isHeldJournal(e) ? String(e.originalPath.dropLast(Self.journalSuffix.count)) : e.originalPath + Self.journalSuffix
+            guard let j = byPath[other], r.entries[j].ruleId == e.ruleId, isHeldJournal(e) || isHeldJournal(r.entries[j]) else { return nil }
+            return j
+        }
+        var seen = Set<Int>()
+        var units: [[Int]] = []
+        for i in open where !seen.contains(i) {
+            let p = partner(i)
+            let unit = p.map { [i, $0].sorted() } ?? [i]
+            guard unit.contains(where: { only?.contains(r.entries[$0].heldName) ?? true }) else { continue }
+            seen.formUnion(unit)
+            units.append(unit)
+        }
+        return units
+    }
+
+    /// Why one held entry cannot go back to its place now. Empty: it can.
+    func putBackCheck(_ e: ReceiptEntry, heldDir: String) -> [Finding] {
+        var why: [Finding] = []
+        guard let comps = strictComponents(e.originalPath), !comps.isEmpty else { return [Finding("badPath", "The receipt holds a bad path.")] }
+        let parent = "/" + comps.dropLast().joined(separator: "/")
+        if !roots.contains(where: { isSameOrUnder(e.originalPath, $0) && e.originalPath != $0 }) {
+            why.append(Finding("outsideAllowedRoots", "The original place is not inside an allowed folder.", data: [e.originalPath]))
+        }
+        if let p = lstatItem(parent) {
+            if resolvedPath(parent) != parent || p.st_dev != e.parentDevice || p.st_ino != e.parentInode {
+                why.append(Finding("parentChanged", "The folder it came from was replaced.", data: [parent]))
+            }
+        } else {
+            why.append(Finding("parentMissing", "The folder it came from is gone.", data: [parent]))
+        }
+        if lstatItem(e.originalPath) != nil {
+            why.append(Finding("destinationExists", "Something now has its name. It is never overwritten.", data: [e.originalPath]))
+        }
+        if let h = lstatItem(heldDir + "/" + e.heldName) {
+            if h.st_ino != e.identity.inode { why.append(Finding("heldChanged", "The held item is not the one that was moved.")) }
+        } else {
+            why.append(Finding("heldMissing", "The held item is gone."))
+        }
+        return why
+    }
+
+    /// Moves one checked entry back to its place. Never overwrites. Nil: moved.
+    func putBackMove(_ e: ReceiptEntry, heldDir: String) -> Finding? {
+        guard let comps = strictComponents(e.originalPath), let leaf = comps.last else { return Finding("badPath", "The receipt holds a bad path.") }
+        let parent = "/" + comps.dropLast().joined(separator: "/")
+        let pfd = open(parent, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
+        let hfd = open(heldDir, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
+        defer { if pfd >= 0 { close(pfd) }; if hfd >= 0 { close(hfd) } }
+        var pst = stat()
+        guard pfd >= 0, hfd >= 0, fstat(pfd, &pst) == 0, pst.st_ino == e.parentInode, pst.st_dev == e.parentDevice else {
+            return Finding("parentChanged", "The folder it came from changed.")
+        }
+        // RENAME_EXCL makes "never overwrite" hold even if something appears after the check.
+        if renameatx_np(hfd, e.heldName, pfd, leaf, UInt32(RENAME_EXCL)) == 0 { return nil }
+        return Finding(errno == EEXIST ? "destinationExists" : "moveFailed", "Not put back: \(errnoText(errno))")
+    }
+
+    /// Moves an entry just put back into the holding folder again, when the other half of its unit could not follow.
+    /// Only the same file (its inode). True: held again.
+    func putBackUndo(_ e: ReceiptEntry, heldDir: String) -> Bool {
+        guard let comps = strictComponents(e.originalPath), let leaf = comps.last else { return false }
+        let parent = "/" + comps.dropLast().joined(separator: "/")
+        let pfd = open(parent, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
+        let hfd = open(heldDir, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
+        defer { if pfd >= 0 { close(pfd) }; if hfd >= 0 { close(hfd) } }
+        var st = stat()
+        guard pfd >= 0, hfd >= 0, fstatat(pfd, leaf, &st, AT_SYMLINK_NOFOLLOW) == 0, st.st_ino == e.identity.inode else { return false }
+        return renameatx_np(pfd, leaf, hfd, e.heldName, UInt32(RENAME_EXCL)) == 0
     }
 
     /// Deletes the held items of one clean for good. Never follows a symlink and never crosses a mount point.

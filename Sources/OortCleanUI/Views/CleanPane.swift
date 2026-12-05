@@ -15,6 +15,13 @@ import SwiftUI
 extension EnvironmentValues {
     /// A fixed moment of a pane's motion, from 0 to 1, for the offscreen renders. Nil in the app, where it animates.
     @Entry var stillProgress: Double?
+    /// The offscreen renders: the done state with its list open, as after "See what was removed". False in the app.
+    @Entry var stillShowList = false
+}
+
+extension View {
+    /// Draws a clean's done state with its list open, for the offscreen renders.
+    public func showingCleanList() -> some View { environment(\.stillShowList, true) }
 }
 
 /// What a pane of a clean needs from its model. Junk, Files and Apps run a clean through the same engine, so they
@@ -219,9 +226,14 @@ enum CleanPaneState: Equatable {
         switch step {
         case .confirming(let p):
             // Each row's figure adds up to the review's figure: what it frees at once and once macOS removes its snapshots.
-            return p.items.map { (Format.name($0.path), Format.folder($0.path, home: flow.home), ($0.privateBytes ?? $0.allocated) + max(0, $0.heldBySnapshots ?? 0)) }
+            // A row a snapshot holds says both on its line, instead of its folder; the done list says the same, past tense.
+            return p.items.map { i in
+                let now = i.privateBytes ?? i.allocated, later = max(0, i.heldBySnapshots ?? 0)
+                let line = JunkModel.heldLine(now: now, later: later, heldByOtherSnapshots: i.heldByOtherSnapshots ?? 0, past: false)
+                return (Format.name(i.path), line ?? Format.folder(i.path, home: flow.home), now + later)
+            }
         case .cleaned(let o): return o.moved.map { (Format.name($0.path), Format.folder($0.path, home: flow.home), $0.allocated) }
-        case .freed(let o): return o.removed.map { (Format.name($0.path), Format.folder($0.path, home: flow.home), $0.bytes) }
+        case .freed(let o): return o.removed.map { (Format.name($0.path), $0.line ?? Format.folder($0.path, home: flow.home), $0.upTo) }
         default: return []
         }
     }
@@ -298,7 +310,8 @@ struct CleanBox: View {
                         .frame(height: Size.textRow).accessibilityAddTraits(.isHeader)
                 }
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, r in
-                    ItemRow(title: r.0, detail: r.1) {
+                    // A place never ends in a full stop; a row's sentence (what a snapshot holds) always does.
+                    ItemRow(title: r.0, detail: r.1, detailIsSentence: r.1.hasSuffix(".")) {
                         if swatch { Swatch(kind: .canGo) }
                     } trailing: {
                         if r.2 >= 0 { Text(Format.bytes(r.2)).font(TypeStyle.amount) }

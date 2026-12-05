@@ -27,6 +27,8 @@ struct FolderExtra: Sendable, Equatable {
     var privateBytes: Int64 = 0
     /// Bytes local snapshots hold that removing the folder's files gives back once they go (`PrivateSize.heldBySnapshots`).
     var heldBySnapshots: Int64 = 0
+    /// Bytes a snapshot another app made holds of the folder's files (`PrivateSize.held`).
+    var heldByOtherSnapshots: Int64 = 0
     var isEmpty: Bool { self == FolderExtra() }
 }
 

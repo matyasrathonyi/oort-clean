@@ -8,6 +8,7 @@
 
 import Darwin
 import Foundation
+import SQLite3
 import Testing
 @testable import OortCleanCore
 
@@ -366,5 +367,138 @@ struct HistoryLayout: Sendable, CustomStringConvertible {
             do { _ = try load(bad) } catch is DenyLoadError { refused = true }
             #expect(refused, "loaded: \(bad)")
         }
+    }
+
+    // MARK: a database and its journal, with real SQLite (re-check problems 4 and 5)
+
+    /// Runs SQL on a database; fails the test on an error.
+    @discardableResult
+    static func sql(_ db: OpaquePointer?, _ q: String) -> Bool {
+        var err: UnsafeMutablePointer<CChar>? = nil
+        let rc = sqlite3_exec(db, q, nil, nil, &err)
+        if rc != SQLITE_OK { Issue.record("sqlite: \(err.map { String(cString: $0) } ?? "\(rc)") for \(q.prefix(60))"); sqlite3_free(err) }
+        return rc == SQLITE_OK
+    }
+
+    static func count(_ path: String, _ table: String) -> Int? {
+        var db: OpaquePointer? = nil
+        guard sqlite3_open_v2(path, &db, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK else { sqlite3_close(db); return nil }
+        defer { sqlite3_close(db) }
+        var st: OpaquePointer? = nil
+        guard sqlite3_prepare_v2(db, "select count(*) from \(table)", -1, &st, nil) == SQLITE_OK else { return nil }
+        defer { sqlite3_finalize(st) }
+        return sqlite3_step(st) == SQLITE_ROW ? Int(sqlite3_column_int64(st, 0)) : nil
+    }
+
+    static func integrityOK(_ path: String) -> Bool {
+        var db: OpaquePointer? = nil
+        guard sqlite3_open_v2(path, &db, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK else { sqlite3_close(db); return false }
+        defer { sqlite3_close(db) }
+        var st: OpaquePointer? = nil
+        guard sqlite3_prepare_v2(db, "pragma integrity_check", -1, &st, nil) == SQLITE_OK else { return false }
+        defer { sqlite3_finalize(st) }
+        return sqlite3_step(st) == SQLITE_ROW && String(cString: sqlite3_column_text(st, 0)) == "ok"
+    }
+
+    static func size(_ path: String) -> Int64 { lstatItem(path).map { Int64($0.st_size) } ?? -1 }
+
+    /// A browser that stopped in the middle of a write: History with 2,000 rows, and a hot journal of an update that
+    /// never finished (the files as a crash leaves them: copied while the transaction is open, its pages spilled).
+    static func crashedHistory(at path: String, scratch: String) {
+        var db: OpaquePointer? = nil
+        #expect(sqlite3_open(scratch, &db) == SQLITE_OK)
+        sql(db, "pragma journal_mode=delete; pragma cache_size=1; create table t(x);")
+        sql(db, "begin; with recursive n(i) as (select 1 union all select i + 1 from n where i < 2000) insert into t select randomblob(500) from n; commit;")
+        sql(db, "begin; update t set x = randomblob(500);")
+        #expect(size(scratch + "-journal") > 0)
+        try? FileManager.default.copyItem(atPath: scratch, toPath: path)
+        try? FileManager.default.copyItem(atPath: scratch + "-journal", toPath: path + "-journal")
+        sql(db, "rollback;")
+        sqlite3_close(db)
+    }
+
+    /// The browser makes a new History: one small table.
+    static func newHistory(at path: String) {
+        var db: OpaquePointer? = nil
+        #expect(sqlite3_open(path, &db) == SQLITE_OK)
+        sql(db, "pragma journal_mode=delete; create table fresh(x); insert into fresh values ('new');")
+        sqlite3_close(db)
+    }
+
+    func historyPair(_ t: TempDir) throws -> (home: String, db: String, journal: String, engine: RemovalEngine, plan: () -> CleanPlan) {
+        let b = Self.browsers[0]
+        let home = t.mkdirs("home")
+        let profile = t.mkdirs("home/\(b.data)/Default")
+        let db = profile + "/History", journal = db + "-journal"
+        Self.crashedHistory(at: db, scratch: t.mkdirs("scratch") + "/History")
+        let rules = try RuleLoader.loadBundled(), deny = try DenyList.loadBundled()
+        let e = try engine(t, home: home, rules: rules, deny: deny)
+        let plan = {
+            let items = [db, journal].map { p in PlanItem(ruleId: b.rule, path: p, identity: ItemIdentity(lstatItem(p)!), allocated: 0) }
+            return CleanPlan(rulesVersion: rules.rulesVersion, denyListVersion: deny.listVersion, home: home, items: items, commands: [])
+        }
+        return (home, db, journal, e, plan)
+    }
+
+    /// Re-check problem 4, the report's SQLite case: History and its hot journal are held, the browser makes a new
+    /// History, then a put-back of the journal (or of the whole clean) runs. Put back treats the pair as one: neither
+    /// goes back, so SQLite never applies the old journal to the new database, which keeps its size and its data.
+    @Test func putBackNeverPutsAnOldJournalBesideANewHistory() throws {
+        let t = TempDir()
+        let (_, db, journal, e, plan) = try historyPair(t)
+        let r = e.run(plan(), mode: .remove)
+        #expect(r.items.allSatisfy { $0.status == .moved }, "\(r.items.map { ($0.path, $0.reasons.map(\.code)) })")
+        let dir = try #require(r.holdingFolder)
+        Self.newHistory(at: db)
+        let fresh = Self.size(db)
+        let receipt = try e.receipt(cleanFolder: dir)
+        let journalHeld = try #require(receipt.entries.first { $0.originalPath.hasSuffix("-journal") }?.heldName)
+        // The journal alone, then the database alone, then the whole clean: each time the pair is refused, with the one reason.
+        for only in [Set([journalHeld]), Set(receipt.entries.map(\.heldName).filter { $0 != journalHeld }), nil] {
+            let back = e.putBack(cleanFolder: dir, only: only, mode: .remove)
+            #expect(back.items.count == 2 && back.items.allSatisfy { $0.status == .skipped }, "\(back.items.map { ($0.path, $0.status) })")
+            #expect(back.items.allSatisfy { $0.reasons.contains { $0.code == "newDatabaseThere" } })
+            #expect(lstatItem(journal) == nil)
+        }
+        // SQLite opens the new database as the browser made it: the old journal was never beside it.
+        #expect(Self.count(db, "fresh") == 1 && Self.integrityOK(db))
+        #expect(Self.size(db) == fresh, "the new History grew from \(fresh) to \(Self.size(db)) bytes")
+        #expect(try e.receipt(cleanFolder: dir).entries.allSatisfy { !$0.putBack })
+    }
+
+    /// The pair goes back together when its place is free, and SQLite then finishes with its own journal: the
+    /// database opens whole, as it was before the write that never finished.
+    @Test func putBackReturnsHistoryWithItsOwnJournal() throws {
+        let t = TempDir()
+        let (_, db, journal, e, plan) = try historyPair(t)
+        let r = e.run(plan(), mode: .remove)
+        let dir = try #require(r.holdingFolder)
+        let receipt = try e.receipt(cleanFolder: dir)
+        let dbHeld = try #require(receipt.entries.first { !$0.originalPath.hasSuffix("-journal") }?.heldName)
+        // Asked for the database only, both come back.
+        let back = e.putBack(cleanFolder: dir, only: [dbHeld], mode: .remove)
+        #expect(back.items.count == 2 && back.items.allSatisfy { $0.status == .putBack })
+        #expect(lstatItem(db) != nil && lstatItem(journal) != nil)
+        #expect(Self.count(db, "t") == 2000 && Self.integrityOK(db))
+    }
+
+    /// Re-check problem 5: History moved, then its journal could not be taken (it changed since the list). The pair
+    /// rule covers removal too: History goes back beside its journal, so neither is removed.
+    @Test func historyGoesBackWhenItsJournalCannotBeTaken() throws {
+        let t = TempDir()
+        let (_, db, journal, e, plan) = try historyPair(t)
+        let p = plan()
+        // The journal changes after the list was made.
+        let fh = try FileHandle(forWritingTo: URL(fileURLWithPath: journal))
+        try fh.seekToEnd(); try fh.write(contentsOf: Data(repeating: 1, count: 4096)); try fh.close()
+        for free in [false, true] {
+            let r = free ? e.runAndFree(p) : e.run(p, mode: .remove)
+            #expect(r.items.allSatisfy { $0.status == .skipped }, "\(r.items.map { ($0.path, $0.status, $0.reasons.map(\.code)) })")
+            #expect(r.items.first { $0.path == db }?.reasons.map(\.code) == ["journalStayed"])
+            #expect(lstatItem(db) != nil && lstatItem(journal) != nil)
+        }
+        // Nothing of it stays held.
+        let held = try #require(e.cleanFolders().compactMap { try? e.receipt(cleanFolder: $0) })
+        #expect(held.allSatisfy { $0.entries.allSatisfy(\.putBack) })
     }
 }

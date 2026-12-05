@@ -114,7 +114,8 @@ extension FilesModel {
             for c in g.copies where c.path != keep && d.ticked.contains(c.path) {
                 items.append(PlanItem(ruleId: HeldClean.ownFilesRule, path: c.path, identity: c.identity, allocated: c.allocated,
                                       privateBytes: c.privateBytes, keeps: KeptCopy(path: k.path, identity: k.identity),
-                                      heldBySnapshots: c.heldBySnapshots))
+                                      heldBySnapshots: c.heldBySnapshots, heldByOtherSnapshots: c.heldByOtherSnapshots,
+                                      snapshotsSeen: c.snapshotsSeen))
             }
         }
         guard !items.isEmpty else { return }

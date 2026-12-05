@@ -74,6 +74,73 @@ import Testing
         #expect(m.junk.step == .cleaning && m.junk.ticked == ticked && !m.junk.readyFromReminder)
     }
 
+    /// Every link target, as the app's handler gets it.
+    static let targets: [LinkTarget] = Tab.allCases.map { .place(.tab($0)) } + [.place(.settings), .junkReady]
+
+    /// The states whose filled button takes Return and acts: a review on Junk (from Junk or the Overview), on Files,
+    /// on Files' duplicates, on Apps, and an Apps background item's page.
+    enum Open: CaseIterable { case junkReview, overviewReview, filesReview, duplicatesReview, appsReview, backgroundItem }
+
+    func plan(_ m: AppModel) -> CleanPlan {
+        CleanPlan(rulesVersion: "", denyListVersion: "", home: m.junk.home, items: [], commands: [])
+    }
+
+    func open(_ o: Open, _ m: AppModel) async throws {
+        switch o {
+        case .junkReview: m.select(.junk); m.junk.askToClean(from: .junk)
+        case .overviewReview: m.select(.overview); m.junk.askToClean(from: .overview)
+        case .filesReview: m.select(.files); m.files.step = .confirming(plan(m))
+        case .duplicatesReview: m.select(.files); m.files.step = .confirming(plan(m))
+        case .appsReview: m.select(.apps); m.apps.step = .confirming(plan(m))
+        case .backgroundItem: m.select(.apps); m.apps.backgroundOpen = true; m.apps.backgroundItemOpen = "/Library/LaunchAgents/com.example.agent.plist"
+        }
+    }
+
+    func returnActs(_ m: AppModel) -> [String] {
+        var out: [String] = []
+        if case .confirming = m.junk.step { out.append("junk review") }
+        if case .confirming = m.files.step { out.append("files review") }
+        if case .confirming = m.apps.step { out.append("apps review") }
+        if m.apps.backgroundItemOpen != nil { out.append("background item") }
+        return out
+    }
+
+    /// Re-check problem 6: a link from another app or a web page brings the window forward, so no link may leave a
+    /// state where the person's next Return confirms. Every link target closes every such state, on the tab it shows
+    /// and on every other tab, as Junk ready does, and nothing is cleaned.
+    @Test func everyLinkClosesEveryConfirmOnEveryTab() async throws {
+        for target in Self.targets {
+            for o in Open.allCases {
+                let t = home()
+                let m = AppModel(services: try services(t))
+                await m.junk.scan()
+                try await open(o, m)
+                #expect(!returnActs(m).isEmpty, "\(o): not open")
+                m.arrive(target)
+                #expect(returnActs(m).isEmpty, "\(target) after \(o): \(returnActs(m)) still takes Return")
+                #expect(t.exists("Library/Caches/com.example.browser/cache.db"))
+                switch target {
+                case .place(let p): #expect(m.place == p, "\(target): at \(m.place)")
+                case .junkReady: #expect(m.place == .tab(.junk))
+                }
+            }
+        }
+    }
+
+    /// A running clean is never interrupted by a link, whatever the target.
+    @Test func noLinkInterruptsARunningClean() async throws {
+        for target in Self.targets {
+            let t = home()
+            let m = AppModel(services: try services(t))
+            await m.junk.scan()
+            m.junk.step = .cleaning
+            m.files.step = .cleaning
+            m.apps.step = .freeing
+            m.arrive(target)
+            #expect(m.junk.step == .cleaning && m.files.step == .cleaning && m.apps.step == .freeing, "\(target)")
+        }
+    }
+
     static let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 
     /// The app's link handler only chooses a place; no link path reaches a clean, a free or a put-back.
