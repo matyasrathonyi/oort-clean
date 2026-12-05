@@ -110,6 +110,12 @@ if args.contains("--window-pass") {
     await windowPass()
     exit(0)
 }
+if args.contains("--browsers-only") {
+    // Dummy Macs only: nothing on this Mac is read. Junk with the browser cache groups of rules.json added to a
+    // typical dummy Mac, light and dark, simple and with Review; then the same with Chrome running.
+    await browsersPass()
+    exit(0)
+}
 if args.contains("--settings-only") {
     // Dummy Macs only: nothing on this Mac is read. Settings at three sizes, light and dark, scrolled to each section.
     await settingsPass()
@@ -1617,4 +1623,66 @@ func resolved(_ p: String) -> String {
         MapFilm.caption(ctx, caption, at: CGPoint(x: x, y: yy + fh + 18), dark: dark)
     }
     writePNG(ctx.makeImage()!, "film-hover-three-blocks-\(dark ? "dark" : "light")")
+}
+
+// MARK: browser caches in Junk (docs/RULES.md, "Browser caches")
+
+@MainActor func browsersPass() async {
+    guard let m = try? await dummyApp(.typical256), var report = m.junk.report, let rules = try? RuleLoader.loadBundled() else {
+        print("no dummy Mac"); return
+    }
+    let home = report.home
+    // Sizes in GB per browser: a large Chrome cache, a middling Firefox one, and small ones that become chips.
+    let sizes: [(String, [(String, Double)])] = [
+        ("chrome-cache", [("Library/Caches/Google/Chrome/Default/Cache", 1.3), ("Library/Caches/Google/Chrome/Default/Code Cache", 0.31),
+                          ("Library/Caches/Google/Chrome/Profile 1/Cache", 0.22)]),
+        ("firefox-cache", [("Library/Caches/Firefox/Profiles/x.default-release/cache2", 0.64),
+                           ("Library/Caches/Firefox/Profiles/x.default-release/startupCache", 0.01)]),
+        ("edge-cache", [("Library/Caches/Microsoft Edge/Default/Cache", 0.18)]),
+        ("brave-cache", [("Library/Caches/BraveSoftware/Brave-Browser/Default/Cache", 0.07)]),
+        ("vivaldi-cache", [("Library/Caches/Vivaldi/Default/Cache", 0.03)]),
+        ("orion-cache", [("Library/Caches/com.kagi.kagimacOS/WebKit/NetworkCache", 0.012)]),
+    ]
+    func item(_ rule: String, _ rel: String, _ gb: Double, running: Bool) -> JunkItem {
+        let bytes = Int64(gb * 1_000_000_000)
+        let json = #"{"ruleId":"\#(rule)","path":"\#(home)/\#(rel)","identity":{"device":1,"inode":\#(abs(rel.hashValue % 100000)),"type":"directory","size":0,"mtimeNanos":0},"allocated":\#(bytes),"blockers":[],"cautions":[],"ticked":true}"#
+        var i = try! JSONDecoder().decode(JunkItem.self, from: Data(json.utf8))
+        if running {
+            i.ticked = false
+            i.blockers = [Finding("ownerRunning", "Quit Chrome to clean this.", data: ["com.google.Chrome"])]
+        }
+        return i
+    }
+    for chromeRunning in [false, true] {
+        var r = report
+        let at = r.groups.firstIndex { $0.ruleId == "user-caches" } ?? r.groups.count
+        var added: [JunkGroup] = []
+        for (id, list) in sizes {
+            guard let rule = rules.rule(id) else { continue }
+            let items = list.map { item(id, $0.0, $0.1, running: chromeRunning && id == "chrome-cache") }
+            let total = items.reduce(Int64(0)) { $0 + $1.allocated }
+            guard var g = r.groups.first else { continue }
+            g.ruleId = id; g.group = rule.group; g.title = rule.title; g.what = rule.what; g.whyItRebuilds = rule.whyItRebuilds
+            g.mustBeClosed = rule.mustBeClosed.map(\.name); g.tickedByDefault = rule.tickedByDefault; g.items = items
+            g.command = nil; g.allocated = total; g.tickedAllocated = items.filter(\.ticked).reduce(0) { $0 + $1.allocated }
+            g.refused = []; g.keptByYou = nil; g.notLookedAt = nil; g.afterwards = rule.afterwards
+            added.append(g)
+        }
+        // With Chrome open, the browser groups alone, so Chrome's rows are in view.
+        if chromeRunning { r.groups = added } else { r.groups.insert(contentsOf: added, at: at) }
+        m.junk.apply(r, privateSizes: [:])
+        m.junk.tickedCommands = []
+        let name = chromeRunning ? "junk-browsers-chrome-open" : "junk-browsers"
+        for dark in [false, true] {
+            let suffix = dark ? "dark" : "light"
+            m.junk.detail = false
+            m.junk.expanded = []
+            render(window(m), "\(name)-\(suffix)", dark: dark, height: 660)
+            m.junk.detail = true
+            m.junk.expanded = ["chrome-cache"]
+            render(window(m), "\(name)-review-\(suffix)", dark: dark, height: 660)
+        }
+    }
+    report = m.junk.report ?? report
+    print("browser groups: \(report.groups.filter { $0.ruleId.hasSuffix("-cache") && $0.group.hasSuffix(" cache") }.map(\.group))")
 }

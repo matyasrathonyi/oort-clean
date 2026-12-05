@@ -41,6 +41,7 @@ Targets. Every path is relative to the home folder, with no leading slash, no `.
 | `childrenOf` | Each direct child of `base`. |
 | `filesIn` | Each regular file directly in `base` whose extension is in `extensions`. |
 | `projectArtifacts` | Folders named in `artifacts` under `searchRoots`, at most `maxDepth` deep, each with one of its `markers` next to it. Age is the newest of the folder, its parent and the marker. |
+| `foldersMatching` | Folders under `base` that one of `patterns` names, each folder whole one item. A pattern is relative to `base`; each of its parts may use `fnmatch(3)` wildcards, except the last, which must be a plain name, so `*/Cache` takes every profile's `Cache` folder and never a profile. A wildcard never spans a slash and never matches a name starting with a dot. Only real folders on the base's volume are entered or taken, never a link. `moveToHolding` only. Added 2026-12-05 for browser caches. |
 | `chosenFiles` | Regular files inside the folders a person chose in the Files tab. Names no folder and takes no other target field; never ticked by default; `moveToHolding` only. Only the Files tab's engine accepts it, and Junk never lists it. |
 | `none` | No paths. For `ownerCommand` rules. `sizeFrom` names folders whose size is shown; the rule is listed only when one exists. |
 
@@ -105,6 +106,69 @@ Code's `User` and `Backups`, JetBrains settings, `.cargo/bin`, Cargo's credentia
 Gradle's `init.d` and `gradle.properties`, `.cocoapods`. `Library/Caches/ms-playwright` left the deny list: it is
 the `playwright-browsers` rule now, never ticked.
 
+## Browser caches (added 2026-12-05)
+
+The owner's rule: a clean must never sign anyone out of a site. So only each browser's HTTP cache and compiled code
+cache are cleaned, for every profile, and only while that browser is closed: with it open, the row says "Quit Chrome
+to clean this" and cannot be ticked. Nothing that keeps a person signed in or holds their data is touched: cookies,
+Local Storage, IndexedDB, Session Storage, Service Worker registrations and Cache Storage (sites keep offline data
+there, so they count as site data), File System, session and tab state, history and the downloads list, autofill,
+saved passwords and `Login Data`, extensions and their data, bookmarks, `Preferences`. Those places are on the deny
+list (below). When it was unclear whether a folder holds sign-in state, it was denied. `BrowserCachesTests` builds
+each browser's whole profile in a temporary home, cleans the whole of Junk's ticked list there and finds only the
+cache folders gone; it also plans each kept file, and each folder above it, directly and finds the engine refuses
+every one. One Junk group per browser, ticked by default. Afterwards: pages load a little slower the first time;
+nobody is signed out. History is not cleaned (a later step).
+
+| Rule | Folders (home) | Must be closed | Evidence |
+|---|---|---|---|
+| `chrome-cache` | `Library/Caches/Google/Chrome/*/Cache`, `*/Code Cache` | `com.google.Chrome` | Chromium's `user_data_dir.md` (on a Mac the cache folder is `Library/Caches` plus the profile's path under `Application Support`), `chrome_constants.h` (`Cache`), `storage_partition_impl.cc` (`Code Cache`) |
+| `edge-cache` | `Library/Caches/Microsoft Edge/*/Cache`, `*/Code Cache` | `com.microsoft.edgemac` | Microsoft's page naming `~/Library/Application Support/Microsoft Edge`, then Chromium's source |
+| `brave-cache` | `Library/Caches/BraveSoftware/Brave-Browser/*/Cache`, `*/Code Cache` | `com.brave.Browser` | brave-core's `build/config.gni` (`BraveSoftware/Brave-Browser`), then Chromium's source |
+| `vivaldi-cache` | `Library/Caches/Vivaldi/*/Cache`, `*/Code Cache` | `com.vivaldi.Vivaldi` | Vivaldi's help page naming `Library/Application Support/Vivaldi/Default`, then Chromium's source |
+| `arc-cache` | `Library/Caches/Arc/User Data/*/Cache`, `*/Code Cache` | `company.thebrowser.Browser` | Chromium's source, and the guest below |
+| `opera-cache` | `Library/Caches/com.operasoftware.Opera/*/Cache`, `*/Code Cache` | `com.operasoftware.Opera` | Chromium's source, and the guest below |
+| `firefox-cache` | `Library/Caches/Firefox/Profiles/*/cache2`, `*/startupCache` | `org.mozilla.firefox` | Mozilla's profile documentation (the local folder holds "caches that can safely be deleted"), `CacheFileIOManager.cpp` (`cache2`), `StartupCache.cpp` |
+| `zen-cache` | `Library/Caches/zen/Profiles/*/cache2`, `*/startupCache` | `app.zen-browser.zen` | Zen is built on Firefox: Mozilla's sources as above, and the guest below |
+| `orion-cache` | `Library/Caches/com.kagi.kagimacOS/WebKit/NetworkCache` | `com.kagi.kagimacOS` | Kagi's technical page (the app cache is `~/Library/Caches/com.kagi.kagimacOS`), WebKit's `WebsiteDataStoreCocoa.mm` (`NetworkCache`; `CacheStorage` beside it stays) |
+| `safari-cache` | `Library/Caches/com.apple.Safari/WebKitCache` | `com.apple.Safari` | WebKit's `WebsiteDataStoreCocoa.mm` (the network cache), and the guest below. Listed only with Full Disk Access |
+
+Seen in a macOS 27.2 test guest on 2026-12-05, each browser opened on a test page and quit: Chrome 158.0.8127.108,
+Edge 158.0.4370.61, Brave 158.1.100.62, Vivaldi 8.3.4191.52, Arc 1.176.1, Opera 141.0.6089.55, Firefox 161.0.1,
+Zen 1.25.1b, Orion 1.1.4 and Safari each made the folders above. Beside them, and not cleaned: `Storage/ext`
+(extensions, denied) of Chrome, Edge and Vivaldi, Opera's `System Cache`, Arc's `EaselImagesCache`, Orion's `HSTS`,
+`AlternativeServices`, `CacheStorage` and `fsCachedData`, and Firefox's and Zen's `safebrowsing`, `settings`,
+`thumbnails` and `remote-settings`. The bundle ids were read from each app's `Info.plist`; the names a running check
+looks for are each app's `CFBundleExecutable`.
+
+The real clean in that guest (the release build, every browser closed, Junk's default ticks): every folder above was
+gone afterwards and the folders beside them were still there; each browser's cookie and site storage files were
+untouched. Relaunched, Chrome and Firefox opened the test site still signed in: the persistent cookie, the Local
+Storage value and the IndexedDB value all came back. Brave and Zen too. Opera's cookie was still in its database.
+Edge, Vivaldi and Arc had not reached the test site before the clean (their first-run screens), so their sign-in
+was not tested. With Chrome open, each Chrome row said "Quit Chrome to clean this" and could not be ticked.
+
+Safari: `Library/Caches/com.apple.Safari` cannot be read without Full Disk Access, and reading it raised no prompt in
+the guest. Without access the rule finds nothing and reports nothing, so Junk shows no Safari group and nothing asks
+for access (seen in the guest above: no Safari group, no new prompt). With access, not tested.
+`Library/Caches/com.apple.*` stays denied; its entry has one exception, Safari's `WebKitCache` (below).
+
+Left out:
+
+| What | Why |
+|---|---|
+| GPU and shader caches of every browser | They live in the profile folder in `Library/Application Support`, beside cookies and site data, which is denied whole. |
+| Opera's `System Cache` | Not documented; left until a source names what it holds. |
+| Beta, Dev, Nightly and Canary channels | Their folder names differ; not looked at. |
+
+Denied from 2026-12-05 (`deny-list.json`): the data folders of Chrome, Edge, Brave, Vivaldi, Arc, Opera
+(`Library/Application Support/com.operasoftware.Opera`), Firefox, Zen and Orion in `Library/Application Support`,
+`Library/Safari`, `Library/Cookies/Cookies.binarycookies`, Orion's `Library/HTTPStorages` and `Library/WebKit`
+entries, Orion's `WebKit/CacheStorage`, and each Chromium browser's `*/Storage` in its cache folder (extensions'
+data). `Library/Caches/Google` left the deny list: `chrome-cache` names its cache folders, and a folder one rule
+names is no other rule's, so App caches no longer lists `Google`, `Firefox`, `Microsoft Edge`, `BraveSoftware`,
+`Vivaldi`, `Arc`, `zen`, `com.operasoftware.Opera` or Orion's folder.
+
 ## `deny-list.json`
 
 Top level: `schemaVersion` (1), `listVersion`, `entries`. Each entry has `pattern`, `scope` (`home`: relative to the
@@ -117,6 +181,11 @@ it; it still denies the folder itself and everything above it. Every other engin
 An entry may also have `apps: true`. Only `/Applications`, `Library/Containers` and `Library/Group Containers` may
 carry it; any other entry with it does not load. For the Apps tab's engine only, such an entry does not deny an item
 inside it; it still denies the folder itself and everything above it. Every other engine is denied there as before.
+
+An entry with `home` scope may also have `except`: plain paths (no wildcard), relative to the home folder, each
+strictly inside the pattern. A path that is one of them or lies inside one is not denied by that entry; the entry
+still denies everything else it covers and every folder above the exception. Only one is used:
+`Library/Caches/com.apple.Safari/WebKitCache` on `Library/Caches/com.apple.*`, for `safari-cache` (added 2026-12-05).
 
 A path is denied when it equals an entry, lies inside one, or holds one. So the home folder itself, and every folder
 above a denied place, is denied too. The list must hold `Library/Mobile Documents` and `Library/CloudStorage`, or it

@@ -132,6 +132,8 @@ public struct Matcher: Sendable {
             items = filesIn(r, &refused)
         case .projectArtifacts:
             items = projectArtifacts(r, &refused)
+        case .foldersMatching:
+            items = foldersMatching(r, &refused)
         case .none:
             command = ownerCommand(r)
         case .chosenFiles:
@@ -329,6 +331,52 @@ public struct Matcher: Sendable {
         return out
     }
 
+    /// The folders a `foldersMatching` rule names: each pattern is walked one part at a time, entering only real
+    /// folders on the same volume, never a symlink. Each match is one item, sized whole.
+    func foldersMatching(_ r: Rule, _ refused: inout [String]) -> [JunkItem] {
+        guard let base = r.target.base, let pats = r.target.patterns else { return [] }
+        let dir = homePath(base)
+        guard let bst = lstatItem(dir), bst.st_mode & S_IFMT == S_IFDIR else {
+            if isAvoided(dir) { refused.append(dir) }
+            return []
+        }
+        var found: [String] = []
+        // A folder macOS guards (Safari's cache, without Full Disk Access) is not a gap to report: the group stays
+        // empty and is not shown, so nothing points the person at Full Disk Access for a cache. Only a folder on the
+        // person's skip list is reported, as every rule reports it.
+        var unread: [String] = []
+        defer { refused += unread.filter { personal.isSkipped($0) } }
+        for p in pats {
+            var frontier = [dir]
+            for part in p.split(separator: "/").map(String.init) {
+                var next: [String] = []
+                for d in frontier {
+                    guard let names = listNames(d, &unread) else { continue }
+                    for n in names where fnmatch(part, n, FNM_PERIOD) == 0 {
+                        let path = d + "/" + n
+                        guard let st = lstatItem(path), st.st_mode & S_IFMT == S_IFDIR, st.st_dev == bst.st_dev,
+                              st.st_flags & (sfDataless | sfFirmlink) == 0 else { continue }
+                        next.append(path)
+                    }
+                }
+                frontier = next
+            }
+            for f in frontier where !found.contains(f) { found.append(f) }
+        }
+        let others = rules.pathsNamed(home: home, except: r.id)
+        let scanner = Scanner(options: scanOptions(keepIndex: false))
+        var out: [JunkItem] = []
+        for path in found.sorted() {
+            if others.contains(where: { isSameOrUnder($0, path) }) { continue }
+            guard let st = lstatItem(path) else { continue }
+            let scan = scanner.scan(path)
+            var item = makeItem(r, path: path, st: st, allocated: scan.totals.allocated)
+            if scan.totals.refused > 0 { item.cautions.append(Finding("partlyUnread", "Part of this folder could not be read, so its size is a lower bound.")) }
+            out.append(item)
+        }
+        return out
+    }
+
     func ownerCommand(_ r: Rule) -> JunkCommand? {
         let folders = (r.target.sizeFrom ?? []).map(homePath)
         let existing = folders.filter { !isAvoided($0) && lstatItem($0) != nil }
@@ -398,7 +446,9 @@ public struct Matcher: Sendable {
             blockers.append(Finding("liveStateUnknown", "Could not tell whether \(r.mustBeClosed.map(\.name).joined(separator: ", ")) is running."))
             return
         }
-        if !hits.isEmpty { blockers.append(Finding("ownerRunning", "Must be closed first.", data: hits)) }
+        // The rule's own names, so the row says "Quit Chrome to clean this", not a bundle id.
+        let names = r.mustBeClosed.map(\.name).joined(separator: " and ")
+        if !hits.isEmpty { blockers.append(Finding("ownerRunning", "Quit \(names) to clean this.", data: hits)) }
     }
 
     func checkOwner(name: String, _ item: inout JunkItem) {

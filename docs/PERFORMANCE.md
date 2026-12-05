@@ -477,7 +477,8 @@ forbidden API. Every pull request that adds a feature runs the script and states
 | Download (DMG) | 3,500,000 bytes | 2,898,798 bytes unsigned (made as `release-local.sh` makes it, from `main` at 4cf3284); the signed, notarised build 30 DMG: 2,667,034 bytes | the script, anywhere |
 | App on disk | 11,000,000 bytes | 9,712 KB (9,945,088 bytes), 11 files | the script, anywhere |
 | Executables in the bundle | 1 | 1 | the script, anywhere |
-| Privileged parts: a bundled daemon, a helper for `SMJobBless`, a system extension, `AuthorizationServices`, `osascript ... with administrator privileges`, `sudo` | 0 | 0 | the script (bundle, imports, strings) and the source test |
+| Persistent privileged parts: a bundled or registered daemon (`SMAppService.daemon`), a helper for `SMJobBless`, a job submitted to launchd, a system extension | 0 | 0 | the script (bundle, imports, strings) and the source test |
+| Elevation: `AuthorizationServices`, `osascript ... with administrator privileges`, `sudo` | only in the one `elevation-file` of `scripts/budgets.tsv`, with fixed commands, never naming launchd, a `/Library` startup folder, `chmod` or `chown` | 0 (the file does not exist yet) | the script and the source test; `--self-test` plants elevation in the file and elsewhere |
 | Login or background items | at most 1, and only behind a switch the person turns on (an `allow-source` line names the one file that may use `SMAppService`) | 0 | the script and the source test; `--self-test` plants one and must fail |
 | Entitlements | 0 | 0 | the script, anywhere |
 | New prompts at first launch: Info.plist usage keys, notification, Automation, Accessibility, screen, camera, location, contacts, calendars, photos | none | none | the script and the source test |

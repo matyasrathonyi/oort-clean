@@ -4,8 +4,9 @@
 import Foundation
 import Testing
 
-/// The source half of the budgets (`scripts/budgets.tsv`, `docs/PERFORMANCE.md` "Budgets"): no privileged part, no
-/// login item outside its switch, no new prompt, no network use. `scripts/budgets.sh` checks the built app; this
+/// The source half of the budgets (`scripts/budgets.tsv`, `docs/PERFORMANCE.md` "Budgets"): no persistent privileged
+/// part, elevation only in the one elevation file and with fixed commands, no login item outside its switch, no new
+/// prompt, no network use. `scripts/budgets.sh` checks the built app; this
 /// fails `swift test` as soon as a source names a forbidden API.
 @Suite struct BudgetsTests {
     static let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
@@ -17,6 +18,9 @@ import Testing
         var allowed: [String: String] = [:]
         var urls: Set<String> = []
         var marks: [String] = []
+        var elevationFiles: [String] = []
+        var elevation: [(word: String, why: String)] = []
+        var neverInElevation: [(word: String, why: String)] = []
     }
 
     static func load() throws -> Budgets {
@@ -30,6 +34,9 @@ import Testing
             case "allow-source": b.allowed[f[1]] = f[2]
             case "allow-url": b.urls.insert(f[1])
             case "mark": b.marks.append(f[1])
+            case "elevation-file": b.elevationFiles.append(f[1])
+            case "forbid-elevation": b.elevation.append((f[1], f.count > 2 ? f[2] : ""))
+            case "forbid-in-elevation": b.neverInElevation.append((f[1], f.count > 2 ? f[2] : ""))
             case "forbid-symbol", "forbid-framework", "forbid-string", "forbid-plist-key": break
             default: Issue.record("budgets.tsv: unknown entry \(f[0])")
             }
@@ -73,10 +80,20 @@ import Testing
     /// What `root` breaks: forbidden words outside their one allowed file, and URLs in Swift files not listed.
     static func violations(under root: URL, budgets b: Budgets) -> [String] {
         var out: [String] = []
+        if b.elevationFiles.count != 1 { out.append("budgets.tsv must name exactly one elevation-file") }
         let urlPattern = try! NSRegularExpression(pattern: #"https?://[A-Za-z0-9.-]+\.[A-Za-z]{2,}[^ "\\)]*"#)
         for (path, text) in sources(under: root) {
             for (word, why) in b.forbidden where containsWord(text, word) && b.allowed[word] != path {
                 out.append("\(path) names \(word) (\(why))")
+            }
+            // Elevation only in the elevation file; there, fixed commands and nothing that installs.
+            let isElevation = b.elevationFiles.first == path
+            for (word, why) in b.elevation where !isElevation && containsWord(text, word) {
+                out.append("\(path) names \(word) outside the elevation file (\(why))")
+            }
+            if isElevation {
+                for (word, why) in b.neverInElevation where containsWord(text, word) { out.append("\(path) names \(word) (\(why))") }
+                if text.contains("\\(") { out.append("\(path) builds a string from a value (string interpolation)") }
             }
             guard path.hasSuffix(".swift") else { continue }
             for m in urlPattern.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
@@ -129,5 +146,36 @@ import Testing
             #expect(found.contains { $0.contains(needle) }, "not found: \(needle)")
         }
         #expect(!found.contains { $0.hasPrefix("Sources/Planted/f.swift") }, "a word inside another word was flagged")
+    }
+
+    /// Elevation: allowed in the named file with fixed commands; refused anywhere else, and refused there when it
+    /// would install a persistent privileged part or build a command from a value. A launch daemon is refused anywhere.
+    @Test func elevationIsAllowedOnlyInItsFileAndNeverPersists() throws {
+        let b = try Self.load()
+        let elevation = try #require(b.elevationFiles.first)
+        #expect(b.elevationFiles == ["Sources/OortCleanCore/TuneUp/Elevation.swift"])
+        #expect(b.elevation.contains { $0.word == "with administrator privileges" } && b.elevation.contains { $0.word == "AuthorizationCreate" })
+        #expect(!b.forbidden.contains { $0.word == "osascript" || $0.word == "sudo" }, "an elevation word is also a plain forbid-source")
+        func violations(_ files: [String: String]) throws -> [String] {
+            let root = FileManager.default.temporaryDirectory.appendingPathComponent("oortclean-elevation-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: root) }
+            for (rel, text) in files {
+                let url = root.appendingPathComponent(rel)
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try text.write(to: url, atomically: true, encoding: .utf8)
+            }
+            return Self.violations(under: root, budgets: b)
+        }
+        let fixed = "let purge = \"do shell script \\\"/usr/sbin/purge\\\" with administrator privileges\"\nlet tool = \"/usr/bin/osascript\"\n"
+        #expect(try violations([elevation: fixed]).isEmpty)
+        let elsewhere = try violations(["Sources/OortCleanUI/Other.swift": fixed])
+        #expect(elsewhere.contains { $0.contains("names with administrator privileges outside the elevation file") })
+        #expect(elsewhere.contains { $0.contains("names osascript outside the elevation file") })
+        let installs = try violations([elevation: fixed + "let d = \"do shell script \\\"/bin/launchctl bootstrap system /Library/LaunchDaemons/x.plist\\\" with administrator privileges\"\n"])
+        #expect(installs.contains { $0.contains("names launchctl") } && installs.contains { $0.contains("names /Library/LaunchDaemons") })
+        let built = try violations([elevation: fixed + "func run(_ p: String) -> String { \"do shell script \\\"rm -rf \\(p)\\\" with administrator privileges\" }\n"])
+        #expect(built.contains { $0.contains("string interpolation") })
+        let daemon = try violations([elevation: "let s = SMAppService.daemon(plistName: \"x.plist\")\n"])
+        #expect(daemon.contains { $0.contains("names daemon(plistName") })
     }
 }

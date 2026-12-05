@@ -329,6 +329,19 @@ public final class RemovalEngine: @unchecked Sendable {
                 return Finding("noMarker", "The project file next to it is gone.", data: [canonical])
             }
             return nil
+        case .foldersMatching:
+            // A folder whole, under the rule's base, that one of its patterns names; never a link or a file.
+            guard let b = base, canonical != b, isSameOrUnder(canonical, b),
+                  r.target.matches(relative: String(canonical.dropFirst(b.count + 1))) else {
+                return Finding("notNamedByRule", "The rule does not name this path.", data: [canonical])
+            }
+            guard let st = lstatItem(canonical), st.st_mode & S_IFMT == S_IFDIR else {
+                return Finding("notNamedByRule", "The rule names folders only.", data: [canonical])
+            }
+            for o in env.rules.pathsNamed(home: home, except: r.id) where isSameOrUnder(resolvedPath(o) ?? o, canonical) {
+                return Finding("otherRule", "Another rule deals with this folder.", data: [canonical])
+            }
+            return nil
         case .none:
             return Finding("notNamedByRule", "This rule removes nothing by path.", data: [canonical])
         case .chosenFiles:

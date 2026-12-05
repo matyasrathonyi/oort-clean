@@ -73,14 +73,40 @@ check_sources() { # check_sources <root>: Sources/, App/ and project.yml under r
       n=$((n + 1))
     fi
   done < <(entries forbid-source)
+  # Elevation (SPEC section 3, rule 9): an administrator's approval only in the one elevation file, which runs fixed
+  # commands and never installs a persistent privileged part.
+  local elev
+  elev="$(entries elevation-file)"
+  if [ "$(printf '%s\n' "$elev" | grep -c .)" != 1 ]; then
+    fail "budgets.tsv must name exactly one elevation-file"; n=$((n + 1)); elev="(none)"
+  fi
+  while IFS=$'\t' read -r word why; do
+    hits="$(grep -r -n -w -F -e "$word" "${places[@]}" 2>/dev/null | grep -v -F "$root/$elev:" || true)"
+    if [ -n "$hits" ]; then
+      fail "source names \"$word\" outside $elev ($why):"
+      printf '%s\n' "$hits" | sed "s|^$root/|        |" | head -5
+      n=$((n + 1))
+    fi
+  done < <(entries forbid-elevation)
+  if [ -f "$root/$elev" ]; then
+    while IFS=$'\t' read -r word why; do
+      if grep -q -w -F -e "$word" "$root/$elev"; then fail "$elev names \"$word\" ($why)"; n=$((n + 1)); fi
+    done < <(entries forbid-in-elevation)
+    if grep -q -F -e '\(' "$root/$elev"; then
+      fail "$elev builds a string from a value (string interpolation); its commands must be fixed"; n=$((n + 1))
+    fi
+  fi
   # URLs in Swift sources: only the ones listed.
   urls="$(grep -r -h -o -E --include='*.swift' 'https?://[A-Za-z0-9.-]+\.[A-Za-z]{2,}[^ "\\)]*' "${places[@]}" 2>/dev/null | sort -u || true)"
   while IFS= read -r u; do
     [ -n "$u" ] || continue
     if ! entries allow-url | grep -q -x -F -e "$u"; then fail "source names a URL not in allow-url: $u"; n=$((n + 1)); fi
   done <<< "$urls"
-  [ "$n" -gt 0 ] || pass "sources: no forbidden API, no URL beyond allow-url"
+  [ "$n" -gt 0 ] || pass "sources: no forbidden API, no elevation outside $elev, no URL beyond allow-url"
 }
+
+# True when the elevation file exists, so the release binary may hold what only it brings in (an "elevation" entry).
+elevation_present() { local f; f="$(entries elevation-file | head -1)"; [ -n "$f" ] && [ -f "$f" ]; }
 
 check_bundle() { # check_bundle <app>
   local a="$1" bin info kb bytes execs n priv logins ents keys k pat sym fw s url
@@ -149,13 +175,16 @@ check_bundle() { # check_bundle <app>
   imports="$(nm -u "$bin" 2>/dev/null || true)"
   libs="$(otool -L "$bin" | tail -n +2)"
   strs="$(strings -a "$bin")"
-  while IFS=$'\t' read -r sym; do
+  while IFS=$'\t' read -r sym tag; do
+    [ "$tag" = elevation ] && elevation_present && continue
     if grep -q -x -F -e "$sym" <<< "$imports"; then fail "binary imports $sym"; n=$((n + 1)); fi
   done < <(entries forbid-symbol)
-  while IFS=$'\t' read -r fw; do
+  while IFS=$'\t' read -r fw tag; do
+    [ "$tag" = elevation ] && elevation_present && continue
     if grep -q -F -e "/$fw.framework/" <<< "$libs"; then fail "binary links $fw.framework"; n=$((n + 1)); fi
   done < <(entries forbid-framework)
-  while IFS=$'\t' read -r s; do
+  while IFS=$'\t' read -r s tag; do
+    [ "$tag" = elevation ] && elevation_present && continue
     if grep -q -F -e "$s" <<< "$strs"; then fail "binary contains the text \"$s\""; n=$((n + 1)); fi
   done < <(entries forbid-string)
   while IFS= read -r url; do
@@ -239,6 +268,12 @@ selftest() {
     if grep -q -e "$pat" <<< "$out"; then echo "ok    self-test: $what is caught"
     else echo "FAIL  self-test: $what is not caught"; selftest_fails=$((selftest_fails + 1)); fi
   }
+  allowed() { # allowed <description> <grep pattern> <command...>: the command must pass, printing the pattern
+    local what="$1" pat="$2"; shift 2
+    out="$("$@" 2>&1 || true)"
+    if grep -q -e "$pat" <<< "$out" && ! grep -q '^FAIL' <<< "$out"; then echo "ok    self-test: $what is allowed"
+    else echo "FAIL  self-test: $what is refused"; selftest_fails=$((selftest_fails + 1)); fi
+  }
   selftest_fails=0
   for planted in daemon login-item two-login-items prompt-key helper-tool; do
     rm -rf "$t/app.app"; ditto "$a" "$t/app.app"
@@ -266,7 +301,23 @@ selftest() {
   printf 'let s = "do shell script \\"x\\" with administrator privileges"\n' > "$t/src/Sources/X/c.swift"
   expect "SMJobBless in a source" 'source names "SMJobBless"' check_sources_only "$t/src"
   expect "an unlisted URL in a source" "URL not in allow-url: https://example.com/track" check_sources_only "$t/src"
-  expect "osascript's administrator dialog in a source" 'source names "with administrator privileges"' check_sources_only "$t/src"
+  expect "osascript's administrator dialog outside the elevation file" 'source names "with administrator privileges" outside' check_sources_only "$t/src"
+  printf 'let s = SMAppService.daemon(plistName: "com.example.planted.plist")\n' > "$t/src/Sources/X/d.swift"
+  expect "SMAppService.daemon in a source" 'source names "daemon(plistName"' check_sources_only "$t/src"
+  # The elevation file: elevation is allowed there, with fixed commands only and nothing that installs.
+  local elev
+  elev="$(entries elevation-file)"
+  mkdir -p "$t/ok/Sources/X" "$(dirname "$t/ok/$elev")"
+  printf 'let purge = "do shell script \\"/usr/sbin/purge\\" with administrator privileges"\nlet tool = "/usr/bin/osascript"\n' > "$t/ok/$elev"
+  allowed "a fixed elevated command in the elevation file" "sources: no forbidden API, no elevation outside" check_sources_only "$t/ok"
+  printf 'let other = "do shell script \\"/usr/sbin/purge\\" with administrator privileges"\n' > "$t/ok/Sources/X/a.swift"
+  expect "the same elevation in any other file" 'source names "with administrator privileges" outside' check_sources_only "$t/ok"
+  rm "$t/ok/Sources/X/a.swift"
+  printf 'let load = "do shell script \\"/bin/launchctl bootstrap system /Library/LaunchDaemons/x.plist\\" with administrator privileges"\n' >> "$t/ok/$elev"
+  expect "a launch daemon installed by the elevation file" 'names "/Library/LaunchDaemons"' check_sources_only "$t/ok"
+  expect "launchctl in the elevation file" 'names "launchctl"' check_sources_only "$t/ok"
+  printf 'func run(_ p: String) -> String { "do shell script \\"rm -rf \\(p)\\" with administrator privileges" }\n' >> "$t/ok/$elev"
+  expect "a command built from a value in the elevation file" "string interpolation" check_sources_only "$t/ok"
   # A DMG over the limit.
   mkfile -n "$(( $(limit dmg-bytes) + 1 ))" "$t/big.dmg"
   expect "a DMG over the limit" "over $(limit dmg-bytes)" check_dmg_only "$t/big.dmg"
