@@ -311,7 +311,7 @@ another rule. The sessions, transcripts, memories, settings and credentials of a
 | Memory while scanning | under 50 MB for the app (not met with the Map on screen; see the next row) |
 | Memory with the Map on screen | under 70 MB on an M1 Mac after a whole-volume scan (66 MB measured 2026-12-04); see `docs/PERFORMANCE.md` |
 | Launch to the first Map frame from the saved Map | under 300 ms from process start on an M1 Mac (270 ms measured 2026-12-04; about 160 ms pass before the app's own code runs, so 100 ms is out of reach for an AppKit and SwiftUI app) |
-| Download | under 10 MB |
+| Download | at most 3.5 MB, and the app at most 11 MB on disk (the owner approved these budgets 2026-12-05 with the plan for new features; they replace "under 10 MB"). Every budget and its check: `scripts/budgets.tsv`, `docs/PERFORMANCE.md` "Budgets" |
 
 The scanner reads directories in bulk with `getattrlistbulk` on one thread per core of the fastest kind, 4 to 8 (6 on an M5 Pro; see `docs/PERFORMANCE.md`).
 
