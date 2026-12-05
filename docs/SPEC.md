@@ -251,6 +251,13 @@ The scanner reads directories in bulk with `getattrlistbulk` on one thread per c
 
 - The offer of oort appears only next to a person's own files (the Files tab, and the own-files band in Overview),
   with a true size. Nothing in Junk or Apps. No pop-up, badge, notification or countdown.
+- As built (2026-12-05): the Overview shows one quiet line under the Map ("Your own files take the most room on this
+  disk." and "Keep these ... in oort instead") when the person's own files are the largest part of the disk, counted
+  below the Map's root as the disk picture's bands are (`OortOffer.ownFilesLine`). It is on the simple page, in the
+  place the access line takes, and the access line wins when both have something to say. Pressing it opens the
+  offer's pane in Files. Files shows "Keep these ... in oort instead" beside "Review", and for a selection. Neither
+  shows while a clean runs, while the first-launch choice is open, in a session that began with no saved Map (a
+  first launch), or with the Settings switch off. `docs/shots/overview-offer-light.png`, `overview-no-offer-light.png`.
 - The app counts three events with no identifier: the oort offer was shown, was pressed, led to a purchase. It says
   so in the app. It sends nothing else. As built (2026-12-04): the counts stay in the app's preferences on this Mac
   and are sent nowhere; Settings shows them. A purchase is not counted, because the app cannot see one.

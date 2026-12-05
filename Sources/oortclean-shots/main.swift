@@ -140,6 +140,27 @@ if args.contains("--access-only") {
     exit(0)
 }
 
+// MARK: the Overview's line offering oort (SPEC section 7), in dummy mode: a Mac filled by its own files shows it, a
+// developer's Mac does not. Touches no file.
+
+if args.contains("--offer-only") {
+    for dark in [false, true] {
+        let sfx = dark ? "dark" : "light"
+        for (k, name) in [(DummyScenario.Kind.ownFiles, "overview-offer"), (.developer, "overview-no-offer")] {
+            let disk = DummyDisk(DummyScenario.make(k), clock: DummyClock(.instant))
+            let s = disk.services()
+            let (o, f) = try s.overviewWithFolders!()
+            let m = AppModel(overview: OverviewModel(services: s, overview: o, folders: f), junk: JunkModel(services: s), tab: .overview)
+            m.overview.detail = false
+            await m.junk.scan()
+            await m.refreshMap()
+            print("\(name): line \(m.ownFilesOffer.map { Format.bytes($0) } ?? "none")")
+            render(window(m), "\(name)-\(sfx)", dark: dark, height: 660)
+        }
+    }
+    exit(0)
+}
+
 // MARK: an agent's proposal, in dummy mode: the line in the sidebar and the review it opens. Touches no file.
 
 if args.contains("--proposals-only") {

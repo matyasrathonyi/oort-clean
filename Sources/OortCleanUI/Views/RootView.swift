@@ -51,6 +51,8 @@ public final class AppModel {
         wireProposals()
         let map = map
         overview.onSavedTree = { t in if map.tree == nil { map.set(t, arrival: .instant) } }
+        let files = files
+        overview.onFirstEverScan = { files.firstLaunch = true }
         access.onGained = { [weak self] in await self?.readAgain() }
     }
 

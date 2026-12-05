@@ -73,6 +73,7 @@ The clean, put-back, free and Apps timings are not measured; they are set to fee
 |---|---|
 | A 256 GB Mac, nearly full (default) | about 9 GB free, 12 GB of junk, a clean held 2 days ago, Downloads and Movies chosen in Files with two groups of duplicates, five apps (Video Editor open) and two removed apps' leftovers, and a made-up agent's proposal of two caches (`docs/MCP.md`) |
 | A 2 TB Mac with little junk | 940 GB free, under 1 GB of junk, large films and virtual machines |
+| A full Mac of photos and films, little junk | about 6 GB free of 256 GB, about 0.6 GB of junk, own files the largest part: the Overview shows the line offering oort (SPEC section 7) |
 | A developer's Mac | 70 GB of build leftovers, owner commands, a clean past its 7 days that is freed at launch |
 | First launch, no saved scan | no saved Map: the first-ever scan streams in; nothing held, no folder chosen |
 | Nothing left that can go | Junk is empty; the Map has no orange |
@@ -87,7 +88,7 @@ The clean, put-back, free and Apps timings are not measured; they are set to fee
 It opens beside the main window at launch, and from the Dev menu (Command-Shift-D). Every control applies at once.
 
 - Mode: Dummy or Real. Switching to Real asks first, every time, and never happens by itself.
-- Scenario: one of the ten above. Choosing one starts the made-up Mac again.
+- Scenario: one of the eleven above. Choosing one starts the made-up Mac again.
 - Timing: delays realistic, instant or three times slower; animation speed 1x, 0.5x, 0.25x or 0.1x, which slows
   every spring of the Map and every fade and glide (`Motion.slowdown`); the frame counter, which shows the last Map
   transition's frame interval and main-thread time in the sidebar.

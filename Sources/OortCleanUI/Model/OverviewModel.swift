@@ -21,6 +21,9 @@ public final class OverviewModel {
     public private(set) var savedAt: Date?
     /// A first-ever scan's running sizes, until the first full Overview.
     public private(set) var progress: OverviewProgress?
+    /// True for the rest of a session that began with no saved Map, so its first scan streamed in. The offer of oort
+    /// waits for a later launch (SPEC section 7).
+    public private(set) var firstEverScan = false
     /// True from the start of a session until its first fresh Overview.
     public private(set) var updating = false
     /// Goes up with every update, so the Map is built again.
@@ -31,6 +34,8 @@ public final class OverviewModel {
     private var early: AsyncStream<Received>?
     /// Called with the saved Map's tree as soon as it is read, before any view asks for it.
     public var onSavedTree: ((MapNode) -> Void)?
+    /// Called once when this session's first scan starts streaming because no Map was saved: a first launch.
+    public var onFirstEverScan: (() -> Void)?
     let services: Services
     public var home: String { services.home }
     /// The detail level the person chose: the legend, the bands, the remainder and Full Disk Access. Remembered
@@ -174,6 +179,7 @@ public final class OverviewModel {
             phase = .ready(o)
             if let t = r.tree { onSavedTree?(t) }
         case .progress(let p):
+            if overview == nil && !firstEverScan { firstEverScan = true; onFirstEverScan?() }
             arrival = progress == nil && overview == nil ? .biggestFirst : .reflow
             progress = p
         case .ready(let o, let source, _):

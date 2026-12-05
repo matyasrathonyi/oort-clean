@@ -34,10 +34,16 @@ struct OverviewView: View {
                     .frame(height: active ? MapSection.mapHeight(pane) : model.detail ? Self.detailMapHeight : nil)
                     .frame(maxHeight: active || model.detail ? nil : .infinity)
                 if !active {
-                    // Part of the disk not looked at: one sentence and the way back to the choice (SPEC section 8).
-                    AccessLine(access: app.access)
-                        // The line keeps its own side padding from the earlier layout; the stage's edge is the column's.
-                        .padding(.horizontal, -Space.m)
+                    if AccessLine.shows(app.access) {
+                        // Part of the disk not looked at: one sentence and the way back to the choice (SPEC section 8).
+                        AccessLine(access: app.access)
+                            // The line keeps its own side padding from the earlier layout; the stage's edge is the column's.
+                            .padding(.horizontal, -Space.m)
+                    } else if let own = app.ownFilesOffer {
+                        // The person's own files fill the disk: one quiet line offering oort (SPEC section 7).
+                        OwnFilesLine(app: app, bytes: own)
+                            .transition(.opacity)
+                    }
                 }
                 if active {
                     below(parts)

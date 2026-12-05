@@ -29,12 +29,33 @@ public enum OortOffer {
     /// The offer with its true size: the button beside "Remove", and the title of the offer's pane.
     public static func title(_ bytes: Int64) -> String { "Keep these \(Format.bytes(bytes)) in oort instead" }
 
+    /// The Overview's own-files line: the bytes of the person's own files when they are the largest part of the
+    /// disk, or nil. Counted below the root, as `DiskBand.from` does: the root block ("Whole disk") carries the
+    /// system kind itself, so counting from it would compare the own files with the whole disk.
+    public static func ownFilesLine(in tree: MapNode) -> Int64? {
+        func total(_ k: MapKind) -> Int64 { tree.children.reduce(0) { $0 + $1.bytes(of: k) } }
+        let own = total(.yourFiles)
+        let largest = MapKind.allCases.filter { $0 != .yourFiles }.map(total).max() ?? 0
+        return own > 0 && own > largest ? own : nil
+    }
+
     /// The offer's sentences, from what oort's own website says.
     public static let sentences = [
         "oort backs up your files, encrypted on your Mac before they leave it. Only your recovery key unlocks them.",
         "It frees up space on this Mac by keeping files only in storage until you need them. They stay in Finder and stream back as you open them.",
         "oort is a separate app. oort clean stays free whether you use it or not.",
     ]
+}
+
+extension AppModel {
+    /// The Overview's own-files line (SPEC section 7): the bytes it offers to keep in oort, or nil when it does not
+    /// show. It shows only when the person's own files are the largest part of the disk, with a finished scan, while
+    /// the Settings switch is on, and never during a clean, the first-launch choice or the first-ever scan's session.
+    public var ownFilesOffer: Int64? {
+        guard files.offerShows, junk.step == .none, access.screen == .none, !overview.firstEverScan,
+              overview.overview != nil, let tree = map.tree else { return nil }
+        return OortOffer.ownFilesLine(in: tree)
+    }
 }
 
 /// The three events the app counts. None carries an identifier, a size, a path or a time.

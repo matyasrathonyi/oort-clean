@@ -217,13 +217,13 @@ struct FilesView: View {
             if model.index != nil {
                 QuietButton(title: "Duplicates") { Task { await model.showDuplicates() } }
             }
-            if model.offerEnabled && offerBytes > 0 {
+            if model.offerShows && offerBytes > 0 {
                 QuietButton(title: OortOffer.title(offerBytes)) { model.showOffer(offerBytes) }
                     .onAppear { model.offerAppeared() }
             }
         } else {
             QuietButton(title: "Clear") { model.selection = [] }
-            if model.offerEnabled {
+            if model.offerShows {
                 QuietButton(title: OortOffer.title(model.selectedBytes)) { model.showOffer(model.selectedBytes) }
                     .onAppear { model.offerAppeared() }
             }
