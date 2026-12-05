@@ -131,11 +131,11 @@ struct JunkView: View {
             scroll {
                 VStack(alignment: .leading, spacing: Space.xl) {
                     ForEach(model.sections, id: \.name) { s in section(s.name, s.groups).transition(.leaving) }
-                    if !model.held.isEmpty || !model.freedAtLaunch.isEmpty { recentlyRemoved }
+                    if !model.held.isEmpty || !model.freedAtLaunch.isEmpty || model.keptAtLaunch > 0 { recentlyRemoved }
                 }
             }
             .transition(.opacity)
-        case .empty where model.detail && !model.held.isEmpty:
+        case .empty where model.detail && (!model.held.isEmpty || model.keptAtLaunch > 0):
             scroll { recentlyRemoved }
         default:
             // Without the volume's figures there is no meter; the list of what went is the picture then.
@@ -292,6 +292,11 @@ struct JunkView: View {
                 VStack(alignment: .leading, spacing: Space.xxs) {
                     if !model.freedAtLaunch.isEmpty {
                         Text("\(Format.count(model.freedAtLaunch.count, "clean", "cleans")) past 7 days freed at launch.")
+                            .font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
+                            .frame(minHeight: Size.textRow)
+                    }
+                    if model.keptAtLaunch > 0 {
+                        Text("\(Format.count(model.keptAtLaunch, "item is", "items are")) on your keep list, so \(model.keptAtLaunch == 1 ? "it stays" : "they stay") held and \(model.keptAtLaunch == 1 ? "was" : "were") not freed. Put \(model.keptAtLaunch == 1 ? "it" : "them") back here.")
                             .font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
                             .frame(minHeight: Size.textRow)
                     }

@@ -27,7 +27,7 @@ Each rule:
 | `tickedByDefault` | True only for what rebuilds by itself (SPEC section 2). |
 | `minAgeDays` | Items changed more recently are not removable. 0 means no limit. |
 | `keepNewest` | The newest N items are kept. |
-| `requireGitIgnored` | Project folders only: git must ignore the folder. |
+| `requireGitIgnored` | Project folders only: git must ignore the folder. Asked of the developer tools' git, never the `/usr/bin` shim, with every program a repository or a configuration could name switched off (`core.fsmonitor`, hooks, pager, ssh command, credential helpers), no system or global configuration, no inherited environment and a 10 second limit. An error, a timeout, a repository git refuses (another owner, `safe.directory` is not widened) or missing developer tools: not ignored, so not offered (`GitIgnoreCheck` in `Support/CommandRunner.swift`, SPEC section 3 rule 3). |
 | `target` | Where the items are. See below. |
 | `action` | `moveToHolding`, or `ownerCommand` with `executableCandidates` (absolute paths, first found is used) and fixed `arguments`. |
 | `evidence` | Optional, required for rules added from 2026-12-05: the tool's own documentation or source, each as `https://... (read YYYY-MM-DD)`. Any other form does not load. |

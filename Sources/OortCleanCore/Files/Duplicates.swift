@@ -267,8 +267,14 @@ public struct DuplicateFinder: Sendable {
         return (out.hashes, out.bytes)
     }
 
-    /// The hash of a file's first and last `edgeBytes`, or of all of it, with the bytes read. Nil when it cannot be
-    /// opened without following a link, is not a regular local file, or is not the file `expect` names.
+    /// The hash of a file's first and last `edgeBytes`, or of all of it, with the bytes read, followed in both cases
+    /// by its whole resource fork. Nil when it cannot be opened without following a link, is not a regular local
+    /// file, is not the file `expect` names, or its resource fork cannot be read.
+    ///
+    /// What counts as a file's contents (decided 2026-12-05): its data and its resource fork. Two files whose data is
+    /// the same but whose resource forks differ are not copies. Other extended attributes (Finder tags, the
+    /// quarantine flag, where it was downloaded from, Spotlight's notes) describe a file, not its contents; copies may
+    /// differ in them, and the copy that stays keeps its own.
     static func hash(_ path: String, expect: ItemIdentity, whole: Bool, buffer: UnsafeMutableRawPointer,
                      cancellation: ScanCancellation) -> (Data, Int64)? {
         guard let fd = openSame(path, expect: expect) else { return nil }
@@ -293,7 +299,33 @@ public struct DuplicateFinder: Sendable {
                 read += Int64(n)
             }
         }
-        return (Data(h.finalize()), read)
+        guard let fork = hashResourceFork(fd, into: &h, buffer: buffer, cancellation: cancellation) else { return nil }
+        return (Data(h.finalize()), read + fork)
+    }
+
+    static let resourceFork = "com.apple.ResourceFork"
+
+    /// Adds a marker, the resource fork's length and its bytes to `h`. Returns the bytes read, or nil when it cannot
+    /// be read whole. A file with no resource fork adds the marker and a length of zero.
+    static func hashResourceFork(_ fd: Int32, into h: inout SHA256, buffer: UnsafeMutableRawPointer, cancellation: ScanCancellation) -> Int64? {
+        let len = fgetxattr(fd, resourceFork, nil, 0, 0, 0)
+        var total: Int64 = 0
+        if len < 0 {
+            guard errno == ENOATTR else { return nil }
+        } else {
+            total = Int64(len)
+        }
+        withUnsafeBytes(of: total.littleEndian) { h.update(data: Data("rsrc".utf8) + Data($0)) }
+        var pos: Int64 = 0
+        while pos < total {
+            if cancellation.isCancelled { return nil }
+            let want = Int(min(Int64(chunkBytes), total - pos))
+            let n = fgetxattr(fd, resourceFork, buffer, want, UInt32(pos), 0)
+            guard n > 0 else { return nil }
+            h.update(bufferPointer: UnsafeRawBufferPointer(start: buffer, count: n))
+            pos += Int64(n)
+        }
+        return total
     }
 
     /// The first and last blocks of a file of `size` bytes, without overlap.
@@ -330,12 +362,19 @@ public struct DuplicateFinder: Sendable {
 
     /// True when two files are the files named and have the same contents, compared whole.
     public static func sameContents(_ a: String, _ ia: ItemIdentity, _ b: String, _ ib: ItemIdentity) -> Bool {
-        guard ia.size == ib.size, !(ia.device == ib.device && ia.inode == ib.inode) else { return false }
+        guard !(ia.device == ib.device && ia.inode == ib.inode) else { return false }
+        return compareContents(a, ia, b, ib) == true
+    }
+
+    /// Whether two files have the same contents, compared whole: nil when one of them cannot be read, or is not the
+    /// file named. Callers that must fail closed treat nil as "the same".
+    public static func compareContents(_ a: String, _ ia: ItemIdentity, _ b: String, _ ib: ItemIdentity) -> Bool? {
+        guard ia.size == ib.size else { return false }
         let buf = UnsafeMutableRawPointer.allocate(byteCount: chunkBytes, alignment: 16)
         defer { buf.deallocate() }
         let c = ScanCancellation()
         guard let ha = hash(a, expect: ia, whole: true, buffer: buf, cancellation: c),
-              let hb = hash(b, expect: ib, whole: true, buffer: buf, cancellation: c) else { return false }
+              let hb = hash(b, expect: ib, whole: true, buffer: buf, cancellation: c) else { return nil }
         return ha.0 == hb.0
     }
 

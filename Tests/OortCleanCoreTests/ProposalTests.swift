@@ -110,6 +110,11 @@ import Testing
     }
 }
 
+/// The app's own read of chosen folders, as the Files tab makes it.
+func read(_ roots: [String], _ home: String) -> FilesIndex {
+    FilesScanner(options: FilesScanOptions.forChosen(roots, home: home, fullDiskAccess: false)).scan(roots)
+}
+
 @Suite struct ProposalChecks {
     @Test func aHandWrittenProposalOutsideTheChosenFoldersIsRefused() throws {
         let t = TempDir()
@@ -125,13 +130,13 @@ import Testing
         let p = Proposal(createdAt: Date(), kind: .files, client: .init(name: "hand", version: nil), note: nil,
                          items: [item(inside), item(outside), item(keychain), item("/etc/hosts"),
                                  .init(id: "f-0123456789abcdef", ruleId: "own-files", path: home + "/Movies/../Documents/secret.pdf", allocated: 1, frees: 1)])
-        let (items, refused) = ProposalCheck.files(p, chosen: [home + "/Movies"], denyList: deny, home: home)
+        let (items, refused) = ProposalCheck.files(p, index: read([home + "/Movies"], home), chosen: [home + "/Movies"], denyList: deny, home: home)
         #expect(items.map(\.path) == [inside])
         #expect(refused.count == 4)
         // A chosen folder on the deny list does not help: the deny list refuses the item.
-        let (items2, refused2) = ProposalCheck.files(p, chosen: [home + "/Library/Keychains"], denyList: deny, home: home)
+        let (items2, refused2) = ProposalCheck.files(p, index: read([home + "/Library/Keychains"], home), chosen: [home + "/Library/Keychains"], denyList: deny, home: home)
         #expect(items2.isEmpty)
-        #expect(refused2.contains { $0.why.hasPrefix("On the deny list") })
+        #expect(refused2.count == 5)
     }
 
     @Test func aFileThatChangedSinceTheReadIsRefused() throws {
@@ -143,7 +148,7 @@ import Testing
         t.write("home/Movies/a.mov", bytes: 3 << 20)
         let p = Proposal(createdAt: Date(), kind: .files, client: .init(name: "c", version: nil), note: nil,
                          items: [.init(id: id, ruleId: "own-files", path: f, allocated: 1, frees: 1)])
-        let (items, refused) = ProposalCheck.files(p, chosen: [home + "/Movies"], denyList: try DenyList.loadBundled(), home: home)
+        let (items, refused) = ProposalCheck.files(p, index: read([home + "/Movies"], home), chosen: [home + "/Movies"], denyList: try DenyList.loadBundled(), home: home)
         #expect(items.isEmpty && refused.count == 1)
     }
 
@@ -160,11 +165,11 @@ import Testing
                                    keeps: KeptCopy(path: keeps, identity: ik))])
         }
         let deny = try DenyList.loadBundled()
-        #expect(ProposalCheck.files(prop(keeps: a, ia), chosen: [home + "/Movies"], denyList: deny, home: home).items.count == 1)
+        #expect(ProposalCheck.files(prop(keeps: a, ia), index: read([home + "/Movies"], home), chosen: [home + "/Movies"], denyList: deny, home: home).items.count == 1)
         // A forged copy that stays with other contents.
-        #expect(ProposalCheck.files(prop(keeps: c, ic), chosen: [home + "/Movies"], denyList: deny, home: home).items.isEmpty)
+        #expect(ProposalCheck.files(prop(keeps: c, ic), index: read([home + "/Movies"], home), chosen: [home + "/Movies"], denyList: deny, home: home).items.isEmpty)
         // The copy that stays may not be the copy itself.
-        #expect(ProposalCheck.files(prop(keeps: b, ib), chosen: [home + "/Movies"], denyList: deny, home: home).items.isEmpty)
+        #expect(ProposalCheck.files(prop(keeps: b, ib), index: read([home + "/Movies"], home), chosen: [home + "/Movies"], denyList: deny, home: home).items.isEmpty)
     }
 
     @Test func junkAcceptsOnlyIdsOfTheFreshReport() throws {

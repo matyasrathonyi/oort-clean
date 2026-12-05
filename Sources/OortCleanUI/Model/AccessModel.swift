@@ -53,7 +53,10 @@ public struct AccessStore: Sendable {
                   let v = try? JSONDecoder().decode(AccessRecord.self, from: d) else { return AccessRecord() }
             return v
         },
-        save: { v in UserDefaults.standard.set(try? JSONEncoder().encode(v), forKey: defaultsKey) })
+        save: { v in
+            guard RealHomeGuard.allowsPreferences(defaultsKey) else { return }
+            UserDefaults.standard.set(try? JSONEncoder().encode(v), forKey: defaultsKey)
+        })
 
     /// In memory only, for tests, the renders and dummy mode.
     public static func memory(_ initial: AccessRecord = AccessRecord()) -> AccessStore {

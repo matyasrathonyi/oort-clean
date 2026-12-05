@@ -38,6 +38,7 @@ public struct AgentShare: Sendable, Equatable {
 
     /// Written by the app only.
     public func writeChosenFolders(_ folders: [String]) throws {
+        try RealHomeGuard.check(chosenFoldersFile)
         let dir = (chosenFoldersFile as NSString).deletingLastPathComponent
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let d = try JSONEncoder().encode(ChosenFoldersFile(schemaVersion: 1, folders: folders))
@@ -227,6 +228,7 @@ public struct ProposalStore: Sendable {
     /// Writes a proposal for the app. Refused when too many wait, or when it is too large.
     public func write(_ p: Proposal) throws {
         guard Self.isProposalId(p.id) else { throw WriteError.badId }
+        try RealHomeGuard.check(folder)
         guard p.items.count <= ProposalLimits.items else { throw WriteError.tooLarge }
         let data = try Self.encoder().encode(p)
         guard data.count <= ProposalLimits.fileBytes else { throw WriteError.tooLarge }
@@ -303,6 +305,11 @@ public struct ProposalStore: Sendable {
             }
             guard i.allocated >= 0, i.frees >= 0 else { return .failure(Invalid(message: "a negative size")) }
         }
+        // Copies of duplicates ("d-", each naming the copy that stays) and plain files ("f-") never mix: the review
+        // says "one copy of each file stays" only of a proposal of copies.
+        if p.kind == .files, Set(p.items.map { $0.id.prefix(2) }).count > 1 {
+            return .failure(Invalid(message: "it mixes copies of duplicates and other files"))
+        }
         return .success(p)
     }
 
@@ -314,6 +321,7 @@ public struct ProposalStore: Sendable {
     /// Written by the app only.
     public func setStatus(_ id: String, _ s: ProposalStatus) throws {
         guard Self.isProposalId(id) else { throw WriteError.badId }
+        try RealHomeGuard.check(folder)
         try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         try Self.encoder().encode(s).write(to: URL(fileURLWithPath: statusPath(id)), options: .atomic)
     }
@@ -334,7 +342,7 @@ public struct ProposalStore: Sendable {
     /// Removes proposal and status files a week past their expiry, so the folder stays small. Only files of this
     /// folder with a proposal's name; nothing else.
     public func prune() {
-        guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder) else { return }
+        guard RealHomeGuard.allows(folder), let names = try? FileManager.default.contentsOfDirectory(atPath: folder) else { return }
         let cutoff = now().addingTimeInterval(-7 * 86_400 - ProposalLimits.lifetime)
         for n in names where n.hasSuffix(".proposal.json") || n.hasSuffix(".status.json") {
             let id = n.replacingOccurrences(of: ".proposal.json", with: "").replacingOccurrences(of: ".status.json", with: "")
@@ -374,22 +382,41 @@ public enum ProposalCheck {
         return (keys, refused)
     }
 
-    /// Files: only regular files inside the folders the person chose, not on the deny list, not in a library or a
-    /// cloud folder, with their identity read now. A duplicate keeps the copy it names only when that copy is in the
-    /// chosen folders and has the same contents; the engine checks it once more before the move.
-    public static func files(_ p: Proposal, chosen: [String], denyList: DenyList?, home: String,
+    /// Files: only files of the app's own fresh read of the folders the person chose (`index`), found there by the id
+    /// the agent gave, never by the path the proposal file names. Nothing of a proposal's paths is opened, read or
+    /// even looked up on the disk before its id matched a file of that read, so a proposal file can never make
+    /// macOS ask the person about a folder. Then: not on the deny list, not in a library or a cloud folder, not kept,
+    /// a single local file whose identity now is the one read. A duplicate keeps the copy it names only when that
+    /// copy is a file of the same read, in the chosen folders, with the same contents; the engine checks it once more
+    /// before the move.
+    public static func files(_ p: Proposal, index: FilesIndex, chosen: [String], denyList: DenyList?, home: String,
                              lists: PersonalLists? = nil) -> (items: [PlanItem], refused: [Refused]) {
         let roots = chosen.compactMap { resolvedPath($0) }
         var items: [PlanItem] = []
         var refused: [Refused] = []
-        var seen = Set<String>()
-        func inRoots(_ path: String) -> String? {
-            guard strictComponents(path) != nil, let c = resolvedPath(path) else { return nil }
-            return roots.contains { c != $0 && isSameOrUnder(c, $0) } ? c : nil
+        // A proposal of copies and other files never mixes (ProposalStore.parse); refused whole if one reaches here.
+        if Set(p.items.map { $0.id.prefix(2) }).count > 1 {
+            return ([], p.items.map { Refused(path: $0.path, why: "The proposal mixes copies of duplicates and other files.") })
         }
+        let wanted = Set(p.items.map(\.id))
+        var byId: [String: (String, FileRecord)] = [:]
+        var byPath: [String: FileRecord] = [:]
+        for i in index.files.indices {
+            let f = index.files[i], path = index.path(file: i)
+            let fid = AgentItemID.file(path: path, identity: f.identity), did = AgentItemID.duplicate(path: path, identity: f.identity)
+            if wanted.contains(fid) { byId[fid] = (path, f) }
+            if wanted.contains(did) { byId[did] = (path, f) }
+            byPath[path] = f
+        }
+        func inRoots(_ c: String) -> Bool { roots.contains { c != $0 && isSameOrUnder(c, $0) } }
+        var seen = Set<String>()
         for it in p.items {
-            guard let c = inRoots(it.path) else { refused.append(Refused(path: it.path, why: "Not inside a folder you chose in Files.")); continue }
-            guard seen.insert(c).inserted else { continue }
+            // The path the proposal names is data only: shown, never looked up.
+            guard let (path, rec) = byId[it.id] else { refused.append(Refused(path: it.path, why: "Not in oort clean's own read of the folders you chose, or it changed.")); continue }
+            guard seen.insert(path).inserted else { continue }
+            guard strictComponents(path) != nil, let c = resolvedPath(path), inRoots(c) else {
+                refused.append(Refused(path: path, why: "Not inside a folder you chose in Files.")); continue
+            }
             if c.split(separator: "/").contains(where: { ProtectedPlaces.isLibrary(name: $0) }) || CloudPlaces.containsCloudComponent(c) {
                 refused.append(Refused(path: c, why: "In a library or a cloud folder.")); continue
             }
@@ -399,26 +426,37 @@ public enum ProposalCheck {
             if let l = lists, l.protecting(c) != nil || l.isSkipped(c) {
                 refused.append(Refused(path: c, why: "On your keep or skip list.")); continue
             }
-            guard let st = lstatItem(c), st.st_mode & S_IFMT == S_IFREG, st.st_nlink == 1, st.st_flags & sfDataless == 0 else {
-                refused.append(Refused(path: c, why: "Not a single local file.")); continue
-            }
-            let ident = ItemIdentity(st)
-            // The id names the file the agent read: the same path (as written, or resolved), size and last change.
-            func idOf(_ path: String) -> String {
-                it.id.hasPrefix("d-") ? AgentItemID.duplicate(path: path, identity: ident) : AgentItemID.file(path: path, identity: ident)
-            }
-            guard idOf(c) == it.id || idOf(it.path) == it.id else {
-                refused.append(Refused(path: c, why: "It changed after the agent read it.")); continue
+            guard let st = lstatItem(c), st.st_mode & S_IFMT == S_IFREG, st.st_nlink == 1, st.st_flags & sfDataless == 0,
+                  ItemIdentity(st) == rec.identity else {
+                refused.append(Refused(path: c, why: "Not a single local file, or it changed.")); continue
             }
             var keeps: KeptCopy? = nil
             if it.id.hasPrefix("d-") {
-                guard let k = it.keeps, let kc = inRoots(k.path), kc != c, let kst = lstatItem(kc), kst.st_mode & S_IFMT == S_IFREG,
-                      ItemIdentity(kst) == k.identity, DuplicateFinder.sameContents(c, ident, kc, k.identity) else {
+                // The copy that stays, too, only as a file of the same read.
+                guard let k = it.keeps, let krec = byPath[k.path], krec.identity == k.identity, k.path != c,
+                      let kc = resolvedPath(k.path), kc != c, inRoots(kc), let kst = lstatItem(kc), kst.st_mode & S_IFMT == S_IFREG,
+                      ItemIdentity(kst) == k.identity, DuplicateFinder.sameContents(c, rec.identity, kc, k.identity) else {
                     refused.append(Refused(path: c, why: "The copy that would stay is not the same file now.")); continue
                 }
                 keeps = KeptCopy(path: kc, identity: k.identity)
             }
-            items.append(PlanItem(ruleId: "own-files", path: c, identity: ident, allocated: Int64(st.st_blocks) * 512, keeps: keeps))
+            items.append(PlanItem(ruleId: "own-files", path: c, identity: rec.identity, allocated: Int64(st.st_blocks) * 512, keeps: keeps))
+        }
+        // Two files of the proposal with the same contents, neither naming a copy that stays: both are refused, as the
+        // engine would refuse them (an agent's proposal never takes the last copy). Where contents cannot be
+        // compared, refused too.
+        let plain = items.filter { $0.keeps == nil }
+        var twins = Set<String>()
+        for (i, a) in plain.enumerated() {
+            for b in plain.dropFirst(i + 1) where a.identity.size == b.identity.size
+                && !(a.identity.device == b.identity.device && a.identity.inode == b.identity.inode) {
+                if DuplicateFinder.compareContents(a.path, a.identity, b.path, b.identity) != false { twins.insert(a.path); twins.insert(b.path) }
+            }
+        }
+        items.removeAll { i in
+            guard twins.contains(i.path) else { return false }
+            refused.append(Refused(path: i.path, why: "An identical copy is in the same proposal, and none is named to stay."))
+            return true
         }
         // A copy that stays is never in the same plan.
         let planned = Set(items.map(\.path))

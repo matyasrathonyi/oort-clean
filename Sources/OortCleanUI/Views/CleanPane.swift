@@ -144,7 +144,10 @@ enum CleanPaneState: Equatable {
             if let g = o.gained, Self.differs(g, o.expected) {
                 s = "The list said \(Format.bytes(o.expected)). The disk reports its free space with a delay, and shares blocks between files."
             }
-            if !o.failed.isEmpty { s += (s.isEmpty ? "" : " ") + "\(Format.count(o.failed.count, "item was", "items were")) not freed and stay held." }
+            let kept = o.failed.filter { $0.reasons.contains { $0.code == "keptByYou" } }.count
+            let other = o.failed.count - kept
+            if kept > 0 { s += (s.isEmpty ? "" : " ") + "\(Format.count(kept, "item is", "items are")) on your keep list, so \(kept == 1 ? "it was" : "they were") not freed and \(kept == 1 ? "stays" : "stay") held. You can put \(kept == 1 ? "it" : "them") back." }
+            if other > 0 { s += (s.isEmpty ? "" : " ") + "\(Format.count(other, "item was", "items were")) not freed and stay held." }
             return s.isEmpty ? nil : s
         default: return nil
         }

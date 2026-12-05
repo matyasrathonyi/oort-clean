@@ -59,11 +59,16 @@ Built 2026-12-04.
 - A quiet "Duplicates" on the Files page opens, as a state of the pane, the files of 1 MB or more in the chosen
   folders that have the same contents (`Sources/OortCleanCore/Files/Duplicates.swift`). Reads only: files are
   grouped by size, then by a hash of their first and last 64 KB, then by a hash of the whole file for the survivors.
+- Contents are the data and the resource fork (decided 2026-12-05). Two files with the same data and a different
+  resource fork are not copies, and both forks are read whole. Other extended attributes (Finder tags, the quarantine
+  flag, where a file was downloaded from) describe a file, not its contents: copies may differ in them, and the copy
+  that stays keeps its own.
 - One file is one file: a hard-linked file is not listed by Files at all, and a file reached through two chosen
   folders is counted once. Symlinks are never followed. Nothing inside a package (an app, a photo library, an Xcode
   project) is compared, nor anything on the deny list, in a cloud folder or in a library of Photos, Music or TV.
 - In each group one copy is kept and marked "Keeps": a copy outside Downloads before one in it, then the oldest.
-  The person may keep another copy instead. Nothing is ticked by default.
+  The person may keep another copy instead. Nothing is ticked by default. A copy under a keep entry (section 3, rule
+  11) is always the copy that stays and cannot be ticked; a second kept copy in the group is not shown.
 - The figure each copy shows, and the button, is its APFS private size. A copy that is a clone of another says
   "Already shares its space" and shows what it really frees, which is little or nothing.
 - "Remove" shows the exact list, then moves the ticked copies through the Files engine, holding folder, undo and
@@ -131,7 +136,14 @@ another rule. The sessions, transcripts, memories, settings and credentials of a
    moment of removal (`AppEvidenceCheck.swift`).
 2. The rule set and the deny list are data in this repository, versioned and tested. If the deny list fails to load
    or parse, nothing is removed.
-3. Prefer the owning tool's own command, with fixed arguments.
+3. Prefer the owning tool's own command, with fixed arguments. Every tool oort clean starts runs with no shell, an
+   environment it sets whole (nothing of its own environment passes), standard input from `/dev/null`, and in its own
+   process group (`ProcessCommandRunner`). No tool in `/usr/bin` that belongs to the developer tools (`git`, `xcrun`)
+   starts unless `xcode-select -p` finds the tools, so macOS never shows its install dialog. The check that git
+   ignores a project folder runs the developer tools' git with every place a repository could name a program
+   switched off, no system or global configuration, and a 10 second limit; any doubt leaves the folder not offered
+   (`GitIgnoreCheck`, decided 2026-12-05 after a review found `git check-ignore` ran a repository's
+   `core.fsmonitor`).
 4. Never remove inside iCloud Drive, `~/Library/Mobile Documents`, `~/Library/CloudStorage` or any File Provider
    folder. Never read the contents of a cloud-only file. Never cause a download.
 5. Never cross a mount point. Resolve symlinks before any check. Refuse an empty path, `/`, the home folder itself,
@@ -145,7 +157,10 @@ another rule. The sessions, transcripts, memories, settings and credentials of a
    2026-12-04). It is on the home folder's volume, outside every allowed root, outside iCloud Drive and every File
    Provider folder, and not on the deny list. Each clean has its own folder with the items and a receipt. At
    launch, cleans whose 7 days are over are freed, and only the items their receipt lists; if anything else is in
-   the items folder, nothing is freed.
+   the items folder, nothing is freed. A held item under a keep entry (rule 11) is never freed, by hand or after 7
+   days: it stays held, can be put back, and the person is told; if the lists cannot be read, nothing is freed.
+   One clean, put-back or free runs at a time on this Mac: the engine holds an exclusive lock on the holding folder
+   while it changes anything, and a second start, from any tab or process, changes nothing and says so.
    The app's allowed roots are the folders its moving rules name (`base` and `searchRoots` in `rules.json`) that
    exist, never the home folder. The Files tab has its own engine (decided 2026-12-04): its allowed roots are
    exactly the chosen folders it read, it accepts only the rule `own-files` and Junk's engine refuses that rule, it
@@ -167,9 +182,12 @@ another rule. The sessions, transcripts, memories, settings and credentials of a
     to a skip list, through the open panel, and removes them with a button. Nothing under a keep entry, nor a folder
     that holds one, is offered, ticked or removed: Junk does not list it, the Apps tab shows it unticked and not
     removable, every tab's plan leaves it out, and the removal engine refuses it again, whatever rule, tab or
-    agent's proposal put it in a plan. An owner's command whose folder overlaps an entry does not run. No scan enters
+    agent's proposal put it in a plan. In Files and its Duplicates a kept file is not listed and cannot be selected
+    (decided 2026-12-05; before, it was listed and dropped from the plan). An owner's command whose folder overlaps an entry does not run. No scan enters
     a skip folder; its size is shown as not looked at, never guessed, and it is kept too. If the lists cannot be
-    read, nothing is removed and no scan of the home folder runs. Taking an entry off a list ticks nothing: what lies
+    read, nothing is removed and no scan of the home folder runs. A change in Settings reaches the open tabs at once:
+    Files hides or shows the files, Junk reads again, and a new skip folder restarts the Overview's live read
+    without it. The Apps tab follows at its next read. Taking an entry off a list ticks nothing: what lies
     under it comes back unticked until the person ticks it. The lists are in the app's own preferences;
     `oortclean keep list` shows them and the command-line tool cannot change them (`docs/RULES.md`).
 
@@ -195,6 +213,24 @@ another rule. The sessions, transcripts, memories, settings and credentials of a
   in the app's own window, can run one. No setting turns that off. A proposal is a file the app shows as one quiet
   line; it opens the same review as any clean, rebuilt from the app's own fresh read, and the person's press runs it
   through the same engine. The server links no way to remove or approve, and a test proves it.
+- An agent's proposal of files holds copies of duplicates (each naming the copy that stays) or other files, never
+  both; the server and the app refuse a mix. The server refuses a `large_files` id of a file that has an identical
+  copy in the chosen folders: an agent proposes a copy only through `duplicates`. The review says "One copy of each
+  file stays where it is" only when every item names a copy that stays.
+- The last copy, for agents (decided 2026-12-05): in a plan built from an agent's proposal, the engine refuses a file
+  that names no copy that stays when a file with the same contents is in the same plan, or is held from an earlier
+  proposal's clean and not yet freed or put back. Where the contents cannot be compared, it refuses too. Known limit,
+  on purpose: a person who selects two identical files by hand in Files may remove both; that is their choice.
+- A proposal's review opens only when the tab shows its page or another proposal's review. A running clean, its
+  result, a free or a put-back are never replaced. `approved` and `done` are recorded for the proposal whose plan
+  ran, from the engine's own report of that plan; the receipt names the proposal.
+- The app checks a proposal against its own fresh read of the chosen folders, by the ids the agent gave. A path a
+  proposal file names is never opened, read or looked up before its id matched a file of that read, so a proposal
+  file cannot make macOS ask the person about a folder. The sidebar line shows the count of items until the person
+  opened the review, then only what the review accepted.
+- The tests, the offscreen renderer and the Dev build's dummy mode never write this Mac's `~/Library`: they keep
+  preferences in memory and their own files in a temporary folder (`Services.live(support:preferences:)`), and a
+  guard (`RealHomeGuard`) stops a test or a render that still tries, with the path.
 - File and folder names given to an agent are data. They are passed in fields marked as such, never as free text.
   An agent's note is shown to the person as quoted, capped plain text, never as markup or a button.
 

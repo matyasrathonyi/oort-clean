@@ -14,6 +14,8 @@ public final class PersonalListsModel {
     public private(set) var problem: String?
     let store: PersonalListsStore
     let home: String
+    /// Called after each saved change, with true when the skip list changed, so the open tabs follow at once.
+    @ObservationIgnored public var onChange: (@MainActor (_ skipChanged: Bool) -> Void)?
 
     public init(store: PersonalListsStore, home: String) {
         self.store = store
@@ -42,7 +44,9 @@ public final class PersonalListsModel {
         do {
             try f(&l)
             try store.save(l)
+            let skipChanged = l.skip != lists.skip
             lists = l
+            onChange?(skipChanged)
         } catch { problem = "\(error)" }
     }
 

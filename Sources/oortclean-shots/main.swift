@@ -17,6 +17,13 @@ import OortCleanDev
 import OortCleanUI
 import SwiftUI
 
+// This tool never writes this Mac's ~/Library: a write there stops it with the path (RealHomeGuard). Its services
+// keep their preferences in memory and their own files in a temporary folder (`renderSupport`).
+RealHomeGuard.mode = .fatal
+let renderSupport = (NSTemporaryDirectory() as NSString).appendingPathComponent("oortclean-shots-support-" + UUID().uuidString)
+try? FileManager.default.createDirectory(atPath: renderSupport, withIntermediateDirectories: true)
+atexit { try? FileManager.default.removeItem(atPath: renderSupport) }
+
 var args = Array(CommandLine.arguments.dropFirst())
 if args.first == "--bench" {
     // Synthetic trees only; reads nothing from the disk.
@@ -400,7 +407,7 @@ if args.contains("--apps-only") {
     let symbols = Dictionary(uniqueKeysWithValues: samples.map { ($0.0, $0.4) })
     let icons = AppIconSource { b in sampleIcon(symbols[b.name] ?? "app") }
     func services(fda: Bool) -> Services {
-        var s = sealed(try! Services.live(home: ah, openSettings: noop))
+        var s = sealed(try! Services.live(home: ah, preferences: .memory, openSettings: noop))
         s.flags = .memory()
         let rules = s.rules, deny = s.denyList!
         s.appsReport = {
@@ -499,7 +506,7 @@ if args.contains("--files-only") {
     put("Downloads/Trip to the coast (1).mov", mb: 48, daysOld: 30); put("Documents/Archive/Scans copy.zip", mb: 9, daysOld: 100)
     _ = clonefile(fhome + "/Movies/Exports/Short cut v3.mov", fhome + "/Documents/Short cut v3.mov", 0)
     let fs = { () -> Services in
-        var s = sealed(try! Services.live(home: resolved(fhome), openSettings: noop))
+        var s = sealed(try! Services.live(home: resolved(fhome), preferences: .memory, openSettings: noop))
         s.chosenFolders = .memory()
         // Nothing the renders choose is remembered on this Mac.
         s.flags = .memory()
@@ -542,6 +549,27 @@ if args.contains("--files-only") {
         m.files.askToRemoveDuplicates()
         render(window(m), "files-duplicates-review-\(sfx)", dark: dark, height: 660)
         m.files.cancel()
+        // An agent's proposals, reviewed in Files: copies of duplicates (each naming the copy that stays), then other
+        // files. Each opens the same review; nothing is removed here.
+        if let g = m.files.dupes?.report?.groups.first, let c = g.copies.last, let k = g.copies.first {
+            let client = Proposal.Client(name: "Sample Agent", version: "1")
+            let copyPaths = Set((m.files.dupes?.report?.groups ?? []).flatMap { $0.copies.map(\.path) })
+            let copies = Proposal(createdAt: Date(), kind: .files, client: client, note: "Copies of the same video. One copy of each stays.",
+                                  items: [.init(id: AgentItemID.duplicate(path: c.path, identity: c.identity), ruleId: "own-files", path: c.path,
+                                                allocated: c.allocated, frees: c.frees, keeps: KeptCopy(path: k.path, identity: k.identity))])
+            await m.review(copies)
+            render(window(m), "files-proposal-copies-review-\(sfx)", dark: dark, height: 660)
+            m.files.cancel()
+            let idx = m.files.index!
+            let big = idx.files.indices.filter { !copyPaths.contains(idx.path(file: $0)) }
+                .sorted { idx.files[$0].allocated > idx.files[$1].allocated }.prefix(2)
+            let plain = Proposal(createdAt: Date(), kind: .files, client: client, note: "The two largest files.",
+                                 items: big.map { i in .init(id: AgentItemID.file(path: idx.path(file: i), identity: idx.files[i].identity), ruleId: "own-files",
+                                                             path: idx.path(file: i), allocated: idx.files[i].allocated, frees: idx.files[i].allocated) })
+            await m.review(plain)
+            render(window(m), "files-proposal-review-\(sfx)", dark: dark, height: 660)
+            m.files.cancel()
+        }
         m.files.closeDuplicates()
         m.files.show = .old
         m.files.detail = true
@@ -585,7 +613,7 @@ if args.contains("--files-only") {
 
 // MARK: Overview and Junk from this Mac, read-only
 
-let live = sealed(try Services.live(home: realHome, openSettings: noop))
+let live = sealed(try Services.live(home: realHome, support: renderSupport, preferences: .memory, openSettings: noop))
 let t0 = monotonicSeconds()
 var (ov, realFolders) = try live.overviewWithFolders!()
 print(String(format: "overview read in %.2f s, %d folders kept for the Map", monotonicSeconds() - t0, realFolders?.count ?? 0))
@@ -898,7 +926,7 @@ func seed() {
 }
 seed()
 
-var sandbox = sealed(try Services.live(home: resolved(home), openSettings: noop))
+var sandbox = sealed(try Services.live(home: resolved(home), preferences: .memory, openSettings: noop))
 sandbox.flags = .memory()
 for (dark, stage) in [(false, 0), (true, 1)] {
     let suffix = dark ? "dark" : "light"

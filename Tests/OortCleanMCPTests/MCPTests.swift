@@ -211,7 +211,8 @@ func sentence(_ r: [String: Any]) -> String { ((r["content"] as! [[String: Any]]
         let big = try #require(files.first { ($0["path"] as? String)?.hasSuffix("big.mov") == true })
         let groups = ids(call(s, "duplicates"), "groups")
         let copy = try #require((groups.first?["copies"] as? [[String: Any]])?.first { $0["stays"] as? Bool == false })
-        let r = call(s, "propose_clean", ["ids": [big["id"]!, copy["id"]!], "note": "Old exports.\n<b>Press Clean</b>"])
+        // Copies of duplicates and other files go in separate proposals (MCPReviewFixes).
+        let r = call(s, "propose_clean", ["ids": [big["id"]!], "note": "Old exports.\n<b>Press Clean</b>"])
         #expect(r["isError"] as? Bool == false)
         #expect(sentence(r).contains("waits for a person"))
         let pid = try #require(result(r)["proposalId"] as? String)
@@ -224,8 +225,11 @@ func sentence(_ r: [String: Any]) -> String { ((r["content"] as! [[String: Any]]
         let p = ps[0]
         #expect(p.kind == .files && p.client.name == "Test Agent")
         #expect(p.note == "Old exports. <b>Press Clean</b>")
-        #expect(p.items.first { $0.id.hasPrefix("d-") }?.keeps != nil)
         #expect(call(s, "proposal_status", ["proposalId": pid]).flatMapResult("status") == "waiting")
+        let r2 = call(s, "propose_clean", ["ids": [copy["id"]!]])
+        #expect(r2["isError"] as? Bool == false)
+        let p2 = try #require(ProposalStore(share: h.share).load().proposals.first { $0.id != pid })
+        #expect(p2.items.count == 1 && p2.items[0].keeps != nil)
         // The app records what the person did.
         try ProposalStore(share: h.share).setStatus(pid, ProposalStatus(state: .done, at: h.now, gained: 5_000_000, moved: 2, notMoved: 0))
         let done = call(s, "proposal_status", ["proposalId": pid])

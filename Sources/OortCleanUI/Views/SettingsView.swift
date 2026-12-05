@@ -13,7 +13,10 @@ public struct SettingsView: View {
 
     public init(app: AppModel) {
         self.app = app
-        _lists = State(initialValue: PersonalListsModel(store: app.files.services.personalLists, home: app.files.services.home))
+        let lists = PersonalListsModel(store: app.files.services.personalLists, home: app.files.services.home)
+        // A change reaches the Overview, Junk and Files at once, without a relaunch.
+        lists.onChange = { [weak app] skipChanged in Task { await app?.personalListsChanged(skipChanged: skipChanged) } }
+        _lists = State(initialValue: lists)
     }
 
     private func setEnabled(_ v: Bool) {

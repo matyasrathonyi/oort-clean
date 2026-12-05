@@ -38,6 +38,7 @@ public struct IndexStore: Sendable {
 
     /// Writes the state atomically: to a temporary file in the same folder, then renamed over the old one.
     public func save(_ state: ScanState, options: ScanOptions) throws {
+        try RealHomeGuard.check(directory)
         try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
         guard !isInCloudFolder(directory) else { throw IndexStoreError.cloudFolder }
@@ -70,6 +71,7 @@ public struct IndexStore: Sendable {
     // MARK: small JSON side files (the last Overview)
 
     public func saveJSON<T: Encodable>(_ value: T, name: String) throws {
+        try RealHomeGuard.check(directory)
         try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
         guard !isInCloudFolder(directory) else { throw IndexStoreError.cloudFolder }
@@ -84,6 +86,7 @@ public struct IndexStore: Sendable {
 
     /// Writes bytes atomically as `<name>.bin`, readable by this user only.
     public func saveData(_ data: Data, name: String) throws {
+        try RealHomeGuard.check(directory)
         try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
         guard !isInCloudFolder(directory) else { throw IndexStoreError.cloudFolder }

@@ -371,6 +371,10 @@ public final class MCPTools {
         if !junkIds.isEmpty && junkIds.count != ids.count {
             return Self.failure("A proposal holds ids of junk, or ids of large_files and duplicates, not both. Make two proposals.")
         }
+        let dupIds = ids.filter { $0.hasPrefix("d-") }
+        if !dupIds.isEmpty && dupIds.count != ids.count {
+            return Self.failure("A proposal holds ids of duplicates, or ids of large_files, not both. Make two proposals.")
+        }
         let built: Result<(Proposal.Kind, [Proposal.Item]), Refusal> = junkIds.isEmpty ? proposeFiles(ids) : proposeJunk(ids)
         switch built {
         case .failure(let r): return Self.failure(r.sentence, refused: r.refused)
@@ -421,13 +425,16 @@ public final class MCPTools {
         }
         var dups: [String: (DuplicateCopy, DuplicateCopy)] = [:]
         var keepers = Set<String>()
-        if ids.contains(where: { $0.hasPrefix("d-") }) {
-            var f = DuplicateFinder(home: config.home, denyList: deny)
-            f.threads = config.threads
-            for g in f.find(in: idx).groups {
-                keepers.insert(AgentItemID.duplicate(path: g.copies[0].path, identity: g.copies[0].identity))
-                for c in g.copies.dropFirst() { dups[AgentItemID.duplicate(path: c.path, identity: c.identity)] = (c, g.copies[0]) }
-            }
+        // Every file that has a copy in the chosen folders, by path. A large_files id of one is refused: an agent
+        // removes a copy only through duplicates, which names the copy that stays (SPEC section 5).
+        var hasCopy = Set<String>()
+        var finder = DuplicateFinder(home: config.home, denyList: deny)
+        finder.threads = config.threads
+        let groups = finder.find(in: idx).groups
+        for g in groups {
+            keepers.insert(AgentItemID.duplicate(path: g.copies[0].path, identity: g.copies[0].identity))
+            for c in g.copies.dropFirst() { dups[AgentItemID.duplicate(path: c.path, identity: c.identity)] = (c, g.copies[0]) }
+            for c in g.copies { hasCopy.insert(c.path) }
         }
         var items: [Proposal.Item] = []
         var refused: [RefusedID] = []
@@ -440,6 +447,9 @@ public final class MCPTools {
                                    keeps: KeptCopy(path: k.path, identity: k.identity)))
             } else {
                 guard let (p, f) = files[id] else { refused.append(.init(id: id, why: "not in oort clean's read of the chosen folders", path: nil)); continue }
+                if hasCopy.contains(p) {
+                    refused.append(.init(id: id, why: "this file has an identical copy; propose copies through duplicates, which keeps one", path: p)); continue
+                }
                 if deny?.denial(for: p, home: config.home, allowing: .ownFiles) != nil { refused.append(.init(id: id, why: "on the deny list", path: p)); continue }
                 items.append(.init(id: id, ruleId: "own-files", path: p, allocated: f.allocated, frees: f.allocated))
             }

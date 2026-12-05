@@ -59,9 +59,13 @@ Documents or Downloads (macOS would ask the person about the agent's app); `dupl
   folders and a fresh comparison for duplicates). If one id is not there, on the deny list, or the copy that would
   stay, nothing is written. A proposal holds Junk items, or files, not both. At most 20 wait at once, each of at
   most 500 items; it expires after 24 hours.
+- A proposal holds copies of duplicates or other files, not both. A `large_files` id of a file that has an
+  identical copy is refused: propose copies through `duplicates`, which names the copy that stays.
 - The proposal is a file in `~/Library/Application Support/oort clean/Proposals/`. The app watches that folder and
   shows a waiting proposal as one quiet line in the sidebar ("An agent proposes cleaning 3.2 GB"). The figure is
-  the app's own measure; when it has none yet, the line counts items.
+  only what the app's own check accepted: for Junk, the items of its own list a person could tick; for files, the
+  review's figure once the person opened it. Until then the line counts items. No path a proposal names is opened or
+  looked up for the line.
 - Pressing it opens the same review as any clean, built again from the app's own fresh read: for Junk, only items
   of its own list that a person could tick; for files, only single local files inside the chosen folders, read now.
   The review says it was proposed by an agent, the name the agent's client gave (shown as its claim), the note
@@ -88,22 +92,43 @@ Documents or Downloads (macOS would ask the person about the agent's app); `dupl
 - **A proposal written by hand into the folder.** The app trusts only the ids and checks every item again. Paths
   outside the chosen folders, on the deny list, in a library or cloud folder, or changed are refused. A copy that
   would stay must have the same contents, read whole. Broken, oversized, symlinked or mismatched files are skipped
-  and logged, never shown (fuzz tests in `ProposalTests`).
+  and logged, never shown (fuzz tests in `ProposalTests`). An item is found by its id in the app's own fresh read
+  of the chosen folders; the path the file names is never looked up on its own, so a forged path cannot make macOS
+  ask the person about a folder, and the sidebar line's figure is only what the review accepted.
+- **Two copies of one file, proposed as other files.** An agent could name both copies of a file with
+  `large_files` ids, in one proposal or two, and leave no copy. The server refuses a `large_files` id of a file
+  that has a copy; the app refuses two files of one proposal with the same contents; the engine refuses, in any plan
+  built from a proposal, a file whose copy is in the same plan or held from an earlier proposal's clean, unless the
+  item names a copy that stays (`AgentLastCopy` tests).
+- **A proposal that mixes copies and other files.** Refused by the server, skipped when the app reads the folder,
+  and refused again by the app's check, so "One copy of each file stays where it is" is never said of a plain file.
+- **A second proposal while a clean runs.** The app opens a proposal's review only when the tab shows its page or
+  another proposal's review, and records `done` only for the proposal whose plan ran, from the engine's report. The
+  engine runs one clean, put-back or free at a time (`OneRemovalAtATime` tests).
+- **A project folder that runs code.** `junk` and `propose_clean` ask git whether it ignores a project folder. A
+  repository's own settings could name programs git runs (the file system monitor ran during `git check-ignore`
+  before 2026-12-05). The check now switches every such setting off, reads no system or global configuration,
+  passes no environment, has a 10 second limit and fails closed (`GitCheckTests`, with a temporary repository for
+  each hostile setting).
 - **A forged status file.** It only changes what an agent reads back; the app never acts on a status file.
 - **A note or client name that tries to look like the app.** Shown as quoted plain text, capped (500 and 64
   characters), with control, line-break and bidirectional characters removed. Never markup, never a button label.
 - **Flooding.** 60 calls a minute, 20 waiting proposals, 64 files read from the folder, 512 KB a file, 1 MB a
-  message.
+  message. Each message is handled in its own autorelease pool: measured on the release build with
+  `scripts/mcp-memory.py`, 50,000 requests left the server at 10,304 to 10,496 KB resident in three runs (the check fails above 40 MB);
+  before 2026-12-05 the same run ended at 292,704 KB.
 - **The network.** The server opens no socket; the end-to-end check runs `lsof -i` on the live process.
 
 ## Check it
 
 ```sh
 swift build && scripts/mcp-check.py .build/debug/oortclean
+swift build -c release && scripts/mcp-memory.py .build/release/oortclean
 ```
 
 It drives the server over stdio against a temporary home: both protocol eras, every tool, a refused id, a proposal
-and its status, and no network socket. It deletes its temporary folder.
+and its status, and no network socket. `mcp-memory.py` sends 50,000 cheap requests and fails when the process ends
+above 40 MB resident. Both delete their temporary folder.
 
 ## Known limits
 

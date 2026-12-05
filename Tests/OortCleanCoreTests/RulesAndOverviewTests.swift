@@ -38,7 +38,9 @@ import Testing
 
     func matcher(_ s: Sandbox, live: LiveStateChecking = FakeLiveState(), runner: CommandRunner = FakeRunner(),
                  only: Set<String>) -> Matcher {
-        Matcher(rules: s.rules, denyList: s.deny, home: s.home, liveState: live, runner: runner, only: only)
+        var m = Matcher(rules: s.rules, denyList: s.deny, home: s.home, liveState: live, runner: runner, only: only)
+        m.gitIsExecutable = { _ in true }
+        return m
     }
 
     @Test func userCachesTickOnlyWhatIsSafe() {
@@ -98,7 +100,7 @@ import Testing
                   "home/Developer/c/target", "home/Developer/c/Cargo.toml", "home/Developer/c"] { s.tmp.setOld(p, days: 90) }
         let c = s.tmp.path + "/home/Developer/c"
         let runner = FakeRunner { exe, args in
-            if exe == "/usr/bin/git" && args.starts(with: ["-C", c]) { return CommandResult(status: 1, stdout: "", stderr: "") }
+            if exe.hasSuffix("/usr/bin/git") && args.contains(c) { return CommandResult(status: 1, stdout: "", stderr: "") }
             return CommandResult(status: 0, stdout: "/Applications/Xcode.app/Contents/Developer\n", stderr: "")
         }
         let g = matcher(s, runner: runner, only: ["project-artifacts"]).report().groups[0]
@@ -110,6 +112,10 @@ import Testing
         #expect(ct.blockers.map(\.code) == ["notGitIgnored"])
         // git was asked only read-only questions.
         #expect(runner.calls.allSatisfy { $0.executable == "/usr/bin/xcode-select" || $0.arguments.contains("check-ignore") })
+        // Never the /usr/bin shim, always with the repository's programs switched off and a clean environment.
+        let gits = runner.calls.filter { $0.arguments.contains("check-ignore") }
+        #expect(!gits.isEmpty && gits.allSatisfy { $0.executable == "/Applications/Xcode.app/Contents/Developer/usr/bin/git" })
+        #expect(gits.allSatisfy { $0.arguments.starts(with: ["--no-pager"] + GitIgnoreCheck.overrides) && $0.environment == GitIgnoreCheck.environment })
     }
 
     @Test func commandRulesAreListedOnlyWhenTheToolHasAFolder() {
