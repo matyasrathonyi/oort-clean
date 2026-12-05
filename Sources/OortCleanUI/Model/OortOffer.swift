@@ -29,10 +29,16 @@ public enum OortOffer {
     /// The offer with its true size: the button beside "Remove", and the title of the offer's pane.
     public static func title(_ bytes: Int64) -> String { "Keep these \(Format.bytes(bytes)) in oort instead" }
 
+    /// "Little can be cleaned" (the owner, 2026-12-05; the figure is suggested): what can go is under this share of
+    /// the used space. The cleaner helps first; the offer comes when it cannot.
+    public static let littleJunkShare = 0.05
+
     /// The Overview's own-files line: the bytes of the person's own files when they are the largest part of the
-    /// disk, or nil. Counted below the root, as `DiskBand.from` does: the root block ("Whole disk") carries the
-    /// system kind itself, so counting from it would compare the own files with the whole disk.
-    public static func ownFilesLine(in tree: MapNode) -> Int64? {
+    /// disk and what can go (`canGo`, the ticked Junk total) is under `littleJunkShare` of `used`, or nil. Counted
+    /// below the root, as `DiskBand.from` does: the root block ("Whole disk") carries the system kind itself, so
+    /// counting from it would compare the own files with the whole disk.
+    public static func ownFilesLine(in tree: MapNode, canGo: Int64, used: Int64) -> Int64? {
+        guard used > 0, Double(canGo) < Double(used) * littleJunkShare else { return nil }
         func total(_ k: MapKind) -> Int64 { tree.children.reduce(0) { $0 + $1.bytes(of: k) } }
         let own = total(.yourFiles)
         let largest = MapKind.allCases.filter { $0 != .yourFiles }.map(total).max() ?? 0
@@ -49,12 +55,13 @@ public enum OortOffer {
 
 extension AppModel {
     /// The Overview's own-files line (SPEC section 7): the bytes it offers to keep in oort, or nil when it does not
-    /// show. It shows only when the person's own files are the largest part of the disk, with a finished scan, while
-    /// the Settings switch is on, and never during a clean, the first-launch choice or the first-ever scan's session.
+    /// show. It shows only when the person's own files are the largest part of the disk and little can be cleaned,
+    /// with a finished scan and a finished Junk read, while the Settings switch is on, and never during a clean, the
+    /// first-launch choice or the first-ever scan's session.
     public var ownFilesOffer: Int64? {
-        guard files.offerShows, junk.step == .none, access.screen == .none, !overview.firstEverScan,
-              overview.overview != nil, let tree = map.tree else { return nil }
-        return OortOffer.ownFilesLine(in: tree)
+        guard files.offerShows, junk.step == .none, junk.phase == .ready, access.screen == .none,
+              !overview.firstEverScan, let used = overview.overview?.used, let tree = map.tree else { return nil }
+        return OortOffer.ownFilesLine(in: tree, canGo: junk.total, used: used)
     }
 }
 

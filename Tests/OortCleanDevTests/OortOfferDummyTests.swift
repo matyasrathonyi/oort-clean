@@ -1,8 +1,9 @@
 // oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 //
-// The Overview's line offering oort in dummy mode (SPEC section 7): a Mac filled by the person's own files shows it;
-// a Mac filled by developer leftovers, and every first launch, does not.
+// The Overview's line offering oort in dummy mode (SPEC section 7): a Mac filled by the person's own files with
+// little junk shows it; a nearly full Mac with a lot of junk, a Mac filled by developer leftovers, and every first
+// launch, do not.
 
 import Foundation
 import OortCleanCore
@@ -29,7 +30,8 @@ import Testing
         #expect(bands.first { $0.kind == .yourFiles }?.bytes == own)
         #expect(bands.allSatisfy { $0.kind == .yourFiles || $0.bytes < own })
         // Little can go: the cleaner cannot help much here.
-        #expect(m.junk.total < 1_000_000_000)
+        let used = try #require(m.overview.overview?.used)
+        #expect(Double(m.junk.total) < Double(used) * OortOffer.littleJunkShare)
         // Pressing it opens the offer's pane in Files with the same size, and counts one press.
         let before = m.files.services.offerCounter.count(.pressed)
         m.tab = .files
@@ -42,12 +44,19 @@ import Testing
         #expect(m.ownFilesOffer == nil)
     }
 
-    /// The line follows what fills the disk, not how much can go: a nearly full Mac with junk still shows it when its
-    /// photos and films are the largest part, beside the Clean button.
-    @Test(arguments: [DummyScenario.Kind.typical256, .big2TB])
-    func otherMacsOfOwnFilesShowTheLine(_ k: DummyScenario.Kind) async {
-        let m = await started(k)
+    /// A big Mac of own files with little junk shows it too.
+    @Test func aBigMacWithLittleJunkShowsTheLine() async {
+        let m = await started(.big2TB)
         #expect(m.ownFilesOffer != nil)
+    }
+
+    /// The cleaner helps first (the owner, 2026-12-05): a nearly full Mac with a lot of junk shows no line, even when
+    /// its own files are the largest part.
+    @Test func aNearlyFullMacWithMuchJunkShowsNoLine() async throws {
+        let m = await started(.typical256)
+        let used = try #require(m.overview.overview?.used)
+        #expect(Double(m.junk.total) >= Double(used) * OortOffer.littleJunkShare)
+        #expect(m.ownFilesOffer == nil)
     }
 
     @Test func aMacFilledByDeveloperLeftoversShowsNoLine() async {
