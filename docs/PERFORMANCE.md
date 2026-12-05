@@ -411,3 +411,25 @@ tiles are composited and only the visible rows draw. A frame time on a real scre
 - Other Macs, and Intel Macs.
 - The Apps grid's frame time on a real screen, and the Apps tab on an M1 Mac.
 - How long the event history goes back. If it is shorter than the time since the last launch, the app scans in full.
+
+## Against other tools in a 4-core virtual machine (measured 2026-12-05)
+
+A Tart guest on the MacBook Pro M5 Pro, 4 virtual cores of one kind, 8 GB, macOS 27.2, warm cache, `main` at
+e6b99ac, release build. Whole commands under `/usr/bin/time -l`, 7 interleaved rounds after a warm-up, median
+(range). Package tree: 912,906 entries, the same shape as above. Home folder: about 1.18 million entries.
+
+| Tree | dua 3.1.0 (8 threads) | oortclean, default (4 threads here) | oortclean `--threads 8` |
+|---|---|---|---|
+| Package tree | 2.23 s (2.14 to 3.28), 7.2 s CPU, 12.7 MB | 3.05 s (2.92 to 3.57), 5.9 s, 18.7 MB | 2.30 s (2.13 to 2.46), 6.9 s, 19.2 MB |
+| Home folder | 3.33 s (3.17 to 7.18), 10.9 s, 21.5 MB | 4.63 s (4.12 to 5.75), 8.5 s, 24.6 MB | 3.09 s (3.05 to 3.49), 9.5 s, 24.5 MB |
+
+On 4 cores of one kind the default rule gives 4 threads, and dua is 37 to 39 % faster. With 8 threads the scan
+ties dua on the package tree and is 7 % faster on the home folder, with less CPU. On the host 8 threads were
+slower than 6 (Threads, above). Not measured: other virtual machines, and Macs with 4 performance cores. Whether
+the default should rise on such machines is open.
+
+The app in the same guest, whole Data volume, folder-by-folder access with all three folders refused, 8 runs
+each: first Map frame 0.26 s after `open` from the saved Map, 0.30 s on a first-ever scan; a first-ever Overview
+done after 7.30 s (6.44 to 8.15); a fresh Overview 0.31 s after `open` on a later launch; Junk's figure in the
+sidebar after 3.1 to 3.8 s; footprint with the Map on screen 62 MB, peak 63.5 MB. The Release app zipped
+(`ditto -c -k`) is 2,420,612 B.
