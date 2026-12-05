@@ -16,7 +16,10 @@ public struct DevRootView: View {
     public init(model: AppModel, dev: DevSettings) { self.model = model; self.dev = dev }
 
     public var body: some View {
+        // A dummy app has no bundle on disk, so the system would give each the generic document icon: sample icons
+        // stand in, as each real app shows its own.
         let root = AppRoot(model: model)
+            .environment(\.appIcons, dev.mode == .dummy ? SampleAppIcons.source : .workspace)
             .overlay(alignment: .topLeading) {
                 // In the title bar, right of the traffic lights: always in view, never over a control.
                 modeMark.padding(.leading, 84).padding(.top, 15)

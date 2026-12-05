@@ -18,7 +18,7 @@ public struct AppIconSource: Sendable {
 
     @MainActor static var cache: [String: NSImage] = [:]
 
-    static let workspace = AppIconSource { b in
+    public static let workspace = AppIconSource { b in
         if let i = cache[b.path] { return i }
         let i = NSWorkspace.shared.icon(forFile: b.path)
         cache[b.path] = i
@@ -48,11 +48,10 @@ struct AppsView: View {
     var body: some View {
         Group {
             if !paneState.isActive, let a = model.openApp {
-                Page(title: "Apps") { EmptyView() } content: { AppPage(model: model, app: a) }
+                Page(title: "Apps") { EmptyView() } content: { AppPage(model: model, app: a) } footer: { AppPageButtons(model: model, app: a) }
             } else if !paneState.isActive && model.leftoversOpen {
-                Page(title: "Apps") { EmptyView() } content: {
-                    LeftoversPane(model: model) { withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.leftoversOpen = false } }
-                }
+                let back = { withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.leftoversOpen = false } }
+                Page(title: "Apps") { EmptyView() } content: { LeftoversPane(model: model) } footer: { LeftoversButtons(model: model, back: back) }
             } else {
                 stage
             }
@@ -80,18 +79,23 @@ struct AppsView: View {
                     } else {
                         if let m = parts.meter(capacity: capacity) {
                             DiskPicture(capacity: m.capacity, before: m.before, given: max(0, m.after - m.before), bands: bands, progress: parts.rolled, after: m.after)
-                                .frame(height: DiskPicture.compactHeight)
+                                .stageBand(DiskPicture.compactHeight, least: DiskPicture.leastHeight)
                         }
                         // Without the volume's figures there is no meter; the list of what went is the picture then.
                 if (showList || (parts.isFreed && parts.meter(capacity: capacityForMeter) == nil)) && !parts.rows.isEmpty { CleanList(rows: parts.rows) }
                     }
                 }
             } else {
-                scroll {
-                    VStack(alignment: .leading, spacing: Space.l) {
-                        if model.detail { controls }
-                        grid
-                        if model.detail { details }
+                // The grid fills the room the stage gives it, like the Map and the pile: the tiles grow together with
+                // the window, each still sized by its true size. When they cannot all fit at their least size, the
+                // grid scrolls.
+                GeometryReader { g in
+                    scroll {
+                        VStack(alignment: .leading, spacing: Space.l) {
+                            if model.detail { controls }
+                            grid(room: CGSize(width: g.size.width, height: g.size.height - (model.detail ? Size.control + Space.l : 0)))
+                            if model.detail { details }
+                        }
                     }
                 }
             }
@@ -118,7 +122,7 @@ struct AppsView: View {
 
     // MARK: the grid
 
-    @ViewBuilder private var grid: some View {
+    @ViewBuilder private func grid(room: CGSize) -> some View {
         switch model.phase {
         case .idle:
             StageCalm(symbol: "square.grid.2x2", line: "Reading the apps in Applications.").frame(height: 320)
@@ -128,9 +132,10 @@ struct AppsView: View {
             StageCalm(symbol: "arrow.clockwise", line: "The apps could not be read. \(why)").frame(height: 320)
         default:
             let largest = model.apps.first?.trueSize ?? 1
+            let k = AppsGridLayout.fill(model.shown.map { AppTile.side($0.trueSize, largest: largest) }, in: room, spacing: Space.xs)
             AppsGridLayout(spacing: Space.xs) {
                 ForEach(Array(model.shown.enumerated()), id: \.element.id) { i, a in
-                    AppTile(app: a, side: AppTile.side(a.trueSize, largest: largest), lastUsed: model.lastUsed[a.bundle.path]) {
+                    AppTile(app: a, side: (AppTile.side(a.trueSize, largest: largest) * k).rounded(), lastUsed: model.lastUsed[a.bundle.path]) {
                         Task { await model.openPage(a) }
                     }
                     .transition(reduceMotion ? .opacity
@@ -359,6 +364,28 @@ struct AppsGridLayout: Layout {
 
     struct Row { var items: [Int]; var height: CGFloat }
 
+    /// The largest tile at its greatest: past this an icon is larger than it is drawn sharp.
+    static let fillCap: CGFloat = 420 // off-scale: the largest tile when few apps fill a large window
+
+    /// How much to scale every tile so the grid fills `room` as fully as it can: the largest scale, from 1 up to the
+    /// cap, at which the rows still fit its height. Tiles keep their ratios, so each still shows its true size.
+    static func fill(_ sides: [CGFloat], in room: CGSize, spacing: CGFloat) -> CGFloat {
+        guard let top = sides.max(), top > 0, room.width > 0, room.height > 0 else { return 1 }
+        func height(_ k: CGFloat) -> CGFloat {
+            let rs = rows(sides.map { CGSize(width: $0 * k, height: $0 * k) }, width: room.width, spacing: spacing)
+            return rs.reduce(0) { $0 + $1.height } + spacing * CGFloat(max(0, rs.count - 1))
+        }
+        let most = max(1, fillCap / top)
+        if height(1) > room.height { return 1 }
+        if height(most) <= room.height && sides.allSatisfy({ $0 * most <= room.width }) { return most }
+        var lo: CGFloat = 1, hi = most
+        for _ in 0..<24 {
+            let mid = (lo + hi) / 2
+            if height(mid) <= room.height && top * mid <= room.width { lo = mid } else { hi = mid }
+        }
+        return lo
+    }
+
     static func rows(_ sizes: [CGSize], width: CGFloat, spacing: CGFloat) -> [Row] {
         var out: [Row] = []
         var cur = Row(items: [], height: 0)
@@ -440,15 +467,6 @@ struct AppPage: View {
                     }
                 }
             }
-            HStack(spacing: Space.xs) {
-                QuietButton(title: "Back") { model.closePage() }.keyboardShortcut(.cancelAction)
-                // oort clean never quits an app: the person quits it, then looks again.
-                if app.running { QuietButton(title: "Look again") { Task { await model.scan() } } }
-                Spacer()
-                FilledButton(title: model.tickedFrees > 0 ? "Remove \(Format.bytes(model.tickedFrees))" : "Remove",
-                             enabled: app.notRemovable == nil && !model.ticked.isEmpty) { model.askToRemoveApp() }
-                    .keyboardShortcut(.defaultAction)
-            }
         }
     }
 
@@ -461,6 +479,22 @@ struct AppPage: View {
         f.append("in \(Format.folder(app.bundle.path, home: model.home))")
         if let d = model.lastUsed[app.bundle.path] { f.append("last opened \(Format.day(d))") }
         return f.joined(separator: ", ")
+    }
+}
+
+/// An app page's buttons, anchored at the bottom of the page.
+struct AppPageButtons: View {
+    var model: AppsModel
+    var app: AppEntry
+
+    var body: some View {
+        QuietButton(title: "Back") { model.closePage() }.keyboardShortcut(.cancelAction)
+        // oort clean never quits an app: the person quits it, then looks again.
+        if app.running { QuietButton(title: "Look again") { Task { await model.scan() } } }
+        Spacer()
+        FilledButton(title: model.tickedFrees > 0 ? "Remove \(Format.bytes(model.tickedFrees))" : "Remove",
+                     enabled: app.notRemovable == nil && !model.ticked.isEmpty) { model.askToRemoveApp() }
+            .keyboardShortcut(.defaultAction)
     }
 }
 
@@ -500,7 +534,6 @@ struct PartRow: View {
 /// Support files of apps that are no longer on this Mac, as a state of the pane. Nothing is ticked by default.
 struct LeftoversPane: View {
     var model: AppsModel
-    var back: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.l) {
@@ -528,12 +561,19 @@ struct LeftoversPane: View {
                     }
                 }
             }
-            HStack {
-                QuietButton(title: "Back") { back() }.keyboardShortcut(.cancelAction)
-                Spacer()
-                FilledButton(title: model.leftoverTickedFrees > 0 ? "Remove \(Format.bytes(model.leftoverTickedFrees))" : "Remove",
-                             enabled: !model.leftoverTicked.isEmpty) { Task { await model.askToRemoveLeftovers() } }
-            }
         }
+    }
+}
+
+/// The leftovers' buttons, anchored at the bottom of the page.
+struct LeftoversButtons: View {
+    var model: AppsModel
+    var back: () -> Void
+
+    var body: some View {
+        QuietButton(title: "Back") { back() }.keyboardShortcut(.cancelAction)
+        Spacer()
+        FilledButton(title: model.leftoverTickedFrees > 0 ? "Remove \(Format.bytes(model.leftoverTickedFrees))" : "Remove",
+                     enabled: !model.leftoverTicked.isEmpty) { Task { await model.askToRemoveLeftovers() } }
     }
 }

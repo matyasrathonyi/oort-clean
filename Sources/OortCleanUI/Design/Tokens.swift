@@ -5,6 +5,7 @@
 // spacing scale, the radii, the type sizes and the motion. Every gap, radius, size and colour in the views names a
 // value from this file.
 
+import AppKit
 import SwiftUI
 
 /// A colour: one sRGB value for light and one for dark, with an opacity for each.
@@ -25,6 +26,17 @@ public struct Tone: ShapeStyle, Sendable, Hashable {
     }
 
     public func resolve(in environment: EnvironmentValues) -> Color { color(environment.colorScheme) }
+
+    /// The same colour for AppKit, following the view's appearance.
+    public var nsColor: NSColor {
+        let l = light, d = dark, la = lightAlpha, da = darkAlpha
+        return NSColor(name: nil) { a in
+            let dark = a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            let hex = dark ? d : l
+            return NSColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
+                           blue: CGFloat(hex & 0xFF) / 255, alpha: dark ? da : la)
+        }
+    }
 }
 
 /// The palette.
@@ -42,6 +54,9 @@ public enum Palette {
     /// The one filled button of a screen, and a checkbox that is on.
     public static let press = Tone(0x345CD6, 0x416BE9)
     public static let pressLabel = Tone(0xFFFFFF, 0xFFFFFF)
+    /// A selected row in a list: the press colour while the list has focus, with `pressLabel` on it; when it does not,
+    /// a quiet step of the press colour toward the box, with `text` on it. Not new colours: steps of the press colour.
+    public static let selectionQuiet = Tone(Category.mix(0x345CD6, toward: 0xF2F2F4, 0.75), Category.mix(0x416BE9, toward: 0x2A2A2C, 0.75))
     /// A bar's main part.
     public static let blue = Tone(0x345CD6, 0x4A72EA)
     /// A bar's graphite parts: what is used and not named, and what other volumes use.
@@ -102,8 +117,8 @@ public enum Size {
     public static let bar: CGFloat = 20
     public static let thinBar: CGFloat = 6
     /// The window's default and least sizes, and the sidebar pane.
-    public static let window = CGSize(width: 1000, height: 660)
-    public static let windowMin = CGSize(width: 680, height: 460)
+    public static let window = CGSize(width: 1040, height: 700)
+    public static let windowMin = CGSize(width: 800, height: 520)
     public static let pane: CGFloat = 216
     public static let column: CGFloat = 880
     /// Room above the title, under the window's top edge: the traffic lights' line.

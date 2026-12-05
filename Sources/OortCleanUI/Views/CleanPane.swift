@@ -35,13 +35,26 @@ extension EnvironmentValues {
     func done() async
     /// A clean an agent proposed, shown with its review.
     var proposal: ProposalShown? { get }
+    /// The plain name of what a tool's own cleanup removes ("Unavailable simulators"), when the flow knows it.
+    func commandTitle(_ c: PlanCommand) -> String?
+}
+
+extension CleanFlow {
+    func commandTitle(_ c: PlanCommand) -> String? { nil }
 }
 
 extension JunkModel: CleanFlow {
     var cleanVerb: String { "Clean" }
     func reviewSentence(_ plan: CleanPlan) -> String {
-        "\(Format.count(plan.items.count, "item moves", "items move")) to Recently removed. They can be put back until the space is freed. Nothing else is touched."
+        let n = plan.items.count, tools = plan.commands.count
+        var s = n == 0 ? "" : "\(Format.count(n, "item moves", "items move")) to Recently removed. \(n == 1 ? "It" : "They") can be put back until the space is freed."
+        if tools > 0 {
+            s += (s.isEmpty ? "" : " ") + (tools == 1 ? "1 tool runs its own cleanup, which cannot be put back." : "\(tools) tools run their own cleanup, which cannot be put back.")
+        }
+        return s + " Nothing else is touched."
     }
+
+    func commandTitle(_ c: PlanCommand) -> String? { report?.groups.first { $0.ruleId == c.ruleId }?.title }
 }
 
 /// Which state the pane of a clean is in.
@@ -100,6 +113,11 @@ enum CleanPaneState: Equatable {
         switch step {
         case .confirming(let p):
             let b = flow.bytes(of: p)
+            // Only tools' own cleanups: their folders' size as the scan measured it, not "Zero KB".
+            let tools = p.commands.compactMap(\.folderBytes).reduce(0, +)
+            if p.items.isEmpty && tools > 0 {
+                return StageFigure(text: Format.bytes(tools), value: Double(tools), qualifier: "for its own tool to clean")
+            }
             return StageFigure(text: Format.bytes(b), value: Double(b), qualifier: flow.cleanVerb == "Clean" ? "to clean" : "to remove")
         case .cleaned(let o): return rolling(o.movedBytes, "moved")
         case .freed(let o): return rolling(max(0, o.gained ?? 0), "freed")
@@ -165,15 +183,27 @@ enum CleanPaneState: Equatable {
         return MeterFigures(capacity: cap, before: before, after: after)
     }
 
-    /// The rows of the list a step can show: the exact list before, what moved, or what was deleted for good.
+    /// The rows of the list a step can show: the exact list before, what moved, or what was deleted for good. A tool's
+    /// own cleanup is not a file: it is in `commandRows`.
     var rows: [(String, String, Int64)] {
         switch step {
         case .confirming(let p):
             return p.items.map { (Format.name($0.path), Format.folder($0.path, home: flow.home), $0.privateBytes ?? $0.allocated) }
-                + p.commands.map { ("Runs \(Format.name($0.executable)) \($0.arguments.joined(separator: " "))", "Cannot be put back", -1) }
         case .cleaned(let o): return o.moved.map { (Format.name($0.path), Format.folder($0.path, home: flow.home), $0.allocated) }
         case .freed(let o): return o.removed.map { (Format.name($0.path), Format.folder($0.path, home: flow.home), $0.bytes) }
         default: return []
+        }
+    }
+}
+
+/// The tools' own cleanups in the exact list: what each removes, the command it runs, and that it cannot be put back.
+/// Size -1: the tool does not say.
+extension CleanParts {
+    var commandRows: [(String, String, Int64)] {
+        guard let p = plan else { return [] }
+        return p.commands.map { c in
+            let command = ([Format.name(c.executable)] + c.arguments).joined(separator: " ")
+            return (flow.commandTitle(c) ?? command, "Its own tool deletes this: \(command). It cannot be put back.", c.folderBytes ?? -1)
         }
     }
 }
@@ -208,7 +238,9 @@ struct CleanFilled: View {
     var body: some View {
         switch parts.step {
         case .confirming(let p):
-            FilledButton(title: "\(parts.flow.cleanVerb) \(Format.bytes(parts.flow.bytes(of: p)))") { Task { await parts.flow.confirmClean() } }
+            // Named by what it does: the verb and what moves; just the verb when only a tool's own cleanup runs.
+            let b = parts.flow.bytes(of: p)
+            FilledButton(title: b > 0 ? "\(parts.flow.cleanVerb) \(Format.bytes(b))" : parts.flow.cleanVerb) { Task { await parts.flow.confirmClean() } }
                 .keyboardShortcut(.defaultAction)
         case .cleaned(let o) where !o.moved.isEmpty:
             QuietButton(title: "Free the space now") { Task { await parts.flow.freeNowAfterClean() } }
@@ -222,15 +254,20 @@ struct CleanFilled: View {
     }
 }
 
-/// A list of a clean's items in a box: the exact list before anything moves, or what moved or was deleted.
-struct CleanList: View {
+/// A clean's items in a box: the exact list before anything moves, or what moved or was deleted.
+struct CleanBox: View {
     var rows: [(String, String, Int64)]
     var swatch = false
-    @Environment(\.live) private var live
+    /// A heading inside the box, when the list has more than one kind of row.
+    var heading: String? = nil
 
     var body: some View {
-        let box = Box(tone: Palette.box) {
+        Box(tone: Palette.box) {
             VStack(alignment: .leading, spacing: 0) {
+                if let heading {
+                    Text(heading).font(TypeStyle.medium).foregroundStyle(Palette.secondaryText)
+                        .frame(height: Size.textRow).accessibilityAddTraits(.isHeader)
+                }
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, r in
                     ItemRow(title: r.0, detail: r.1) {
                         if swatch { Swatch(kind: .canGo) }
@@ -240,18 +277,55 @@ struct CleanList: View {
                 }
             }
         }
-        StageScroll(content: box)
     }
 }
 
-/// The exact list before anything moves (SPEC rule 7), with the agent's proposal above it when an agent proposed it.
+/// A clean's items in a box that scrolls inside the stage's middle.
+struct CleanList: View {
+    var rows: [(String, String, Int64)]
+    var swatch = false
+
+    var body: some View { StageScroll(content: CleanBox(rows: rows, swatch: swatch)) }
+}
+
+/// The exact list before anything moves (SPEC rule 7), in one order: the agent's proposal when an agent proposed it,
+/// the items that move, then the tools' own cleanups, set apart as what they are. It scrolls inside the stage's middle,
+/// so the header above and the two choices below ("Cancel" and the filled button) never leave the window.
 struct CleanReviewList: View {
     var parts: CleanParts
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.s) {
+        let commands = parts.commandRows
+        StageScroll(content: VStack(alignment: .leading, spacing: Space.s) {
             if let p = parts.flow.proposal { ProposalHeader(proposal: p) }
-            CleanList(rows: parts.rows, swatch: true)
+            if !parts.rows.isEmpty {
+                CleanBox(rows: parts.rows, swatch: true, heading: commands.isEmpty ? nil : "Moves to Recently removed")
+            }
+            if !commands.isEmpty { ToolCleanupBox(rows: commands) }
+        })
+    }
+}
+
+/// A tool's own cleanup in the exact list. It is not a file that moves, so it has its own group and mark: a quiet
+/// tool glyph where a file has its swatch, and its own words. No warning colour: it is chosen like any other row.
+struct ToolCleanupBox: View {
+    var rows: [(String, String, Int64)]
+
+    var body: some View {
+        Box(tone: Palette.box) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Cleaned by its own tool").font(TypeStyle.medium).foregroundStyle(Palette.secondaryText)
+                    .frame(height: Size.textRow).accessibilityAddTraits(.isHeader)
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, r in
+                    ItemRow(title: r.0, detail: r.1) {
+                        Image(systemName: "wrench.and.screwdriver").font(.system(size: TypeStyle.bodySize))
+                            .foregroundStyle(Palette.secondaryText).frame(width: Size.icon)
+                            .accessibilityHidden(true)
+                    } trailing: {
+                        if r.2 >= 0 { Text(Format.bytes(r.2)).font(TypeStyle.amount) }
+                    }
+                }
+            }
         }
     }
 }

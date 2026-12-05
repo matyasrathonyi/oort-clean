@@ -32,9 +32,11 @@ struct JunkView: View {
               sentence: active ? parts.sentence : sentence(phase), note: active ? parts.note : nil,
               noteTone: parts.problem ? Palette.problem : Palette.secondaryText, settle: parts.settle) {
             VStack(alignment: .leading, spacing: Space.m) {
-                JunkScene(model: model, phase: phase, meter: meter(parts), bands: bands, progress: parts.rolled)
-                    .frame(height: phase.stripHeight)
-                    .frame(maxHeight: phase.stripHeight == nil ? .infinity : nil)
+                // Only a tool's own cleanup to review: no block moves, so there is no strip to draw.
+                if !(phase == .review && parts.plan?.items.isEmpty == true) {
+                    JunkScene(model: model, phase: phase, meter: meter(parts), bands: bands, progress: parts.rolled)
+                        .stageBand(phase.stripHeight, least: JunkScenePhase.stripLeast)
+                }
                 below(phase, parts)
             }
         } quiet: {

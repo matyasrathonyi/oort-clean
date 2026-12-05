@@ -16,6 +16,7 @@ import OortCleanDev
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var window: NSWindow?
     var model: AppModel?
+    private var screenTokens: [NSObjectProtocol] = []
     #if OORTCLEAN_DEV
     let dev = DevSettings(launch: DevLaunch())
     lazy var devWindow = DevWindowController(dev: dev)
@@ -71,21 +72,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { await model.start() }
         } catch {
             // The rules or the deny list did not load: nothing can be removed, and the window says so.
-            content = NSHostingView(rootView: Text(verbatim: "The rules could not be loaded. Nothing will be removed. \(error)")
+            content = WindowShell.host(Text(verbatim: "The rules could not be loaded. Nothing will be removed. \(error)")
                 .padding(Space.xxl))
         }
 
-        let w = NSWindow(contentRect: NSRect(origin: .zero, size: Size.window),
-                         styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
-                         backing: .buffered, defer: false)
+        // The window's size is the person's: content never changes it (WindowShell.swift).
+        let w = WindowShell.makeWindow(content: content)
         w.title = "oort clean"
-        w.titlebarAppearsTransparent = true
-        w.titleVisibility = .hidden
-        w.isMovableByWindowBackground = true
-        w.minSize = Size.windowMin
-        w.contentView = content
-        w.setFrameAutosaveName("main")
-        if !w.setFrameUsingName("main") { w.center() }
+        screenTokens = WindowShell.followScreens(w)
         // SwiftUI draws the page when the window first shows; by then the saved Map has usually been read.
         model?.overview.takeSaved(timeout: 0.05)
         w.makeKeyAndOrderFront(nil)
@@ -102,9 +96,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func makeContent(_ model: AppModel) -> NSView {
         #if OORTCLEAN_DEV
         dev.attach(model)
-        return NSHostingView(rootView: DevRootView(model: model, dev: dev))
+        return WindowShell.host(DevRootView(model: model, dev: dev))
         #else
-        return NSHostingView(rootView: AppRoot(model: model))
+        return WindowShell.host(AppRoot(model: model))
         #endif
     }
 

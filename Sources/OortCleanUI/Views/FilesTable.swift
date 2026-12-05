@@ -38,9 +38,12 @@ struct FilesTable: NSViewRepresentable {
         table.usesAlternatingRowBackgroundColors = false
         table.backgroundColor = .clear
         table.gridStyleMask = []
-        table.headerView = NSTableHeaderView()
+        // The header draws its titles and the sort mark on the box, with no bar of its own (a square band otherwise).
+        table.headerView = FilesHeaderView()
+        table.cornerView = nil
         for (id, title, width) in [("name", "Name", 300.0), ("used", "Last used", 120.0), ("size", "Size", 90.0)] {
             let c = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(id))
+            c.headerCell = FilesHeaderCell(textCell: title)
             c.title = title
             c.width = width
             c.sortDescriptorPrototype = NSSortDescriptor(key: id, ascending: id != "size")
@@ -105,6 +108,13 @@ struct FilesTable: NSViewRepresentable {
         }
 
         func numberOfRows(in tableView: NSTableView) -> Int { data.rows.count }
+
+        func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+            let id = NSUserInterfaceItemIdentifier("row")
+            if let v = tableView.makeView(withIdentifier: id, owner: nil) as? FilesRowView { return v }
+            let v = FilesRowView(); v.identifier = id
+            return v
+        }
 
         func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
             guard let col = tableColumn, let idx = data.index, row < data.rows.count else { return nil }
@@ -183,8 +193,112 @@ final class FilesTableView: NSTableView {
     override func endPreviewPanelControl(_ panel: QLPreviewPanel!) { panel.dataSource = nil }
 }
 
+/// The list's header: only its titles and the sort mark, on the box's own ground. Pressing a title still sorts, and
+/// the header keeps the table's accessibility.
+final class FilesHeaderView: NSTableHeaderView {
+    override func draw(_ dirtyRect: NSRect) {
+        guard let t = tableView else { return }
+        for (i, c) in t.tableColumns.enumerated() {
+            let r = headerRect(ofColumn: i)
+            if r.intersects(dirtyRect) { c.headerCell.draw(withFrame: r, in: self) }
+        }
+    }
+}
+
+/// A column's title in the quiet label style, and the sort mark when the list is sorted by it.
+final class FilesHeaderCell: NSTableHeaderCell {
+    override func draw(withFrame cellFrame: NSRect, in controlView: NSView) { drawInterior(withFrame: cellFrame, in: controlView) }
+
+    override func drawInterior(withFrame cellFrame: NSRect, in controlView: NSView) {
+        let table = (controlView as? NSTableHeaderView)?.tableView
+        let column = table?.tableColumns.first { $0.headerCell === self }
+        let indicator = column.flatMap { table?.indicatorImage(in: $0) }
+        var r = cellFrame.insetBy(dx: Space.xs, dy: 0)
+        if let indicator {
+            let s = indicator.size
+            let at = alignment == .right ? r.minX : r.maxX - s.width
+            indicator.draw(in: NSRect(x: at, y: r.midY - s.height / 2, width: s.width, height: s.height))
+            if alignment == .right { r.origin.x += s.width + Space.xxs }
+            r.size.width -= s.width + Space.xxs
+        }
+        let p = NSMutableParagraphStyle()
+        p.alignment = alignment
+        p.lineBreakMode = .byTruncatingTail
+        let text = NSAttributedString(string: stringValue, attributes: [
+            .font: NSFont.systemFont(ofSize: TypeStyle.bodySize, weight: .medium),
+            .foregroundColor: Palette.secondaryText.nsColor, .paragraphStyle: p,
+        ])
+        let h = text.size().height
+        text.draw(in: NSRect(x: r.minX, y: r.midY - h / 2, width: r.width, height: h))
+    }
+}
+
+/// A row's selection, drawn by oort clean instead of the system's square band: an inset highlight with continuous
+/// corners. Adjacent selected rows read as one group: the outer corners are rounded and the edges between them join.
+/// The press colour while the table has focus, a quiet step of it when it does not. Selection by keyboard, shift and
+/// command, and VoiceOver, stay the table's own.
+final class FilesRowView: NSTableRowView {
+    static let inset: CGFloat = Space.xxs
+
+    enum Highlight: Equatable { case none, focused, quiet }
+
+    var highlight: Highlight { isSelected ? (isEmphasized ? .focused : .quiet) : .none }
+
+    /// The highlight's shape in `bounds`: rounded only where the group starts or ends.
+    static func path(in bounds: NSRect, previousSelected: Bool, nextSelected: Bool) -> CGPath {
+        let r = bounds.insetBy(dx: inset, dy: 0)
+        let top = previousSelected ? 0 : Radius.small, bottom = nextSelected ? 0 : Radius.small
+        // The row view is flipped: y grows downward, as in SwiftUI's shapes.
+        let shape = UnevenRoundedRectangle(cornerRadii: .init(topLeading: top, bottomLeading: bottom, bottomTrailing: bottom, topTrailing: top), style: .continuous)
+        return shape.path(in: r).cgPath
+    }
+
+    override func drawSelection(in dirtyRect: NSRect) {
+        guard highlight != .none, let ctx = NSGraphicsContext.current?.cgContext else { return }
+        ctx.addPath(Self.path(in: bounds, previousSelected: isPreviousRowSelected, nextSelected: isNextRowSelected))
+        ctx.setFillColor((highlight == .focused ? Palette.press : Palette.selectionQuiet).nsColor.cgColor)
+        ctx.fillPath()
+    }
+
+    /// The cells draw their text in the label colour of the highlight under them.
+    override var interiorBackgroundStyle: NSView.BackgroundStyle { highlight == .focused ? .emphasized : .normal }
+
+    override var isSelected: Bool { didSet { if isSelected != oldValue { updateCells() } } }
+    override var isEmphasized: Bool { didSet { if isEmphasized != oldValue { updateCells() } } }
+    override var isPreviousRowSelected: Bool { didSet { if isPreviousRowSelected != oldValue { needsDisplay = true } } }
+    override var isNextRowSelected: Bool { didSet { if isNextRowSelected != oldValue { needsDisplay = true } } }
+
+    override func didAddSubview(_ subview: NSView) {
+        super.didAddSubview(subview)
+        (subview as? FilesCell)?.highlight = highlight
+    }
+
+    private func updateCells() {
+        for case let c as FilesCell in subviews { c.highlight = highlight }
+        needsDisplay = true
+    }
+}
+
 /// One cell: an optional kind symbol, a title and a second line, drawn with no subviews but the symbol.
 final class FilesCell: NSTableCellView {
+    /// The highlight under the cell. On either highlight both lines take its label colour, so each keeps 4.5:1 or
+    /// more in light and dark; the second line's quieter grey does not reach that on a highlight.
+    var highlight: FilesRowView.Highlight = .none { didSet { if highlight != oldValue { applyColours() } } }
+
+    private func applyColours() {
+        switch highlight {
+        case .focused:
+            let c = Palette.pressLabel.nsColor
+            titleField.textColor = c; detailField.textColor = c; symbolView.contentTintColor = c
+        case .quiet:
+            let c = Palette.text.nsColor
+            titleField.textColor = c; detailField.textColor = c; symbolView.contentTintColor = c
+        case .none:
+            titleField.textColor = .labelColor; detailField.textColor = .secondaryLabelColor
+            symbolView.contentTintColor = .secondaryLabelColor
+        }
+    }
+
     static let height: CGFloat = 36
     private let titleField = NSTextField(labelWithString: "")
     private let detailField = NSTextField(labelWithString: "")

@@ -34,8 +34,11 @@ struct FilesView: View {
     var body: some View {
         let active = model.step != .none
         let parts = CleanParts(flow: model, step: model.step, progress: still ?? progress)
-        Stage(title: active ? parts.title : "Files", figure: active ? parts.figure : (anyChosen ? figure : nil),
-              sentence: active ? parts.sentence : sentence, note: active ? parts.note : note,
+        let dupes = active || model.offer != nil ? nil : model.dupes
+        Stage(title: active ? parts.title : dupes != nil ? "Duplicates" : "Files",
+              figure: active ? parts.figure : dupes.map(DuplicatesPane.figure) ?? (anyChosen ? figure : nil),
+              sentence: active ? parts.sentence : dupes.map(DuplicatesPane.sentence) ?? sentence,
+              note: active ? parts.note : dupes != nil ? nil : note,
               noteTone: parts.problem ? Palette.problem : Palette.secondaryText, settle: parts.settle) {
             if !anyChosen {
                 chooser
@@ -46,11 +49,10 @@ struct FilesView: View {
                         KindLegend(model: model)
                     }
                     mapBlock
-                        .frame(height: paneActive ? (model.offer != nil || model.dupes != nil || parts.plan != nil ? MapSection.reviewHeight : MapSection.compactHeight)
-                               : model.detail ? Self.detailMapHeight : nil)
-                        .frame(maxHeight: paneActive || model.detail ? nil : .infinity)
+                        .stageBand(paneActive ? (model.offer != nil || model.dupes != nil || parts.plan != nil ? MapSection.reviewHeight : MapSection.compactHeight)
+                                   : model.detail ? Self.detailMapHeight : nil, least: MapSection.leastHeight)
                     if let b = model.offer {
-                        OfferPane(model: model, bytes: b)
+                        StageScroll(content: OfferPane(model: model, bytes: b))
                     } else if !active, let d = model.dupes {
                         // Duplicates: a state of the pane, with its own Back and Remove (FilesModel+Duplicates.swift).
                         DuplicatesPane(model: model, state: d)
@@ -60,7 +62,7 @@ struct FilesView: View {
                         } else {
                             if let m = parts.meter(capacity: capacity) {
                                 DiskPicture(capacity: m.capacity, before: m.before, given: max(0, m.after - m.before), bands: bands, progress: parts.rolled, after: m.after)
-                                .frame(height: DiskPicture.compactHeight)
+                                .stageBand(DiskPicture.compactHeight, least: DiskPicture.leastHeight)
                             }
                             // Without the volume's figures there is no meter; the list of what went is the picture then.
                 if (showList || (parts.isFreed && parts.meter(capacity: capacityForMeter) == nil)) && !parts.rows.isEmpty { CleanList(rows: parts.rows) }
@@ -80,13 +82,21 @@ struct FilesView: View {
         } quiet: {
             if active {
                 CleanQuiet(parts: parts, showList: $showList)
-            } else if anyChosen && model.offer == nil && model.dupes == nil {
+            } else if model.offer != nil {
+                OfferPane.quiet(model)
+            } else if model.dupes != nil {
+                DuplicatesPane.quiet(model)
+            } else if anyChosen {
                 quietActions
             }
         } filled: {
             if active {
                 CleanFilled(parts: parts)
-            } else if anyChosen && model.offer == nil && model.dupes == nil {
+            } else if model.offer != nil {
+                OfferPane.filled(model)
+            } else if let d = model.dupes {
+                DuplicatesPane.filled(model, d)
+            } else if anyChosen {
                 filledAction
             }
         }
@@ -218,8 +228,14 @@ struct FilesView: View {
                 QuietButton(title: "Duplicates") { Task { await model.showDuplicates() } }
             }
             if model.offerShows && offerBytes > 0 {
-                QuietButton(title: OortOffer.title(offerBytes)) { model.showOffer(offerBytes) }
-                    .onAppear { model.offerAppeared() }
+                // The offer is the one quiet control that steps aside in a narrow window, so the others never
+                // truncate; it shows again when the window is wider.
+                ViewThatFits(in: .horizontal) {
+                    QuietButton(title: OortOffer.title(offerBytes)) { model.showOffer(offerBytes) }
+                        .fixedSize()
+                        .onAppear { model.offerAppeared() }
+                    Color.clear.frame(width: 0, height: 0)
+                }
             }
         } else {
             QuietButton(title: "Clear") { model.selection = [] }
@@ -510,7 +526,7 @@ struct StillRows: View {
 }
 
 /// The offer of oort as the pane's state: what oort does in three plain sentences and one button. Back at the
-/// lower left. No pop-up, badge, notification or countdown.
+/// lower left; both in the stage's anchored row. No pop-up, badge, notification or countdown.
 struct OfferPane: View {
     var model: FilesModel
     var bytes: Int64
@@ -526,12 +542,17 @@ struct OfferPane: View {
             }
             Text(model.oortInstalled ? "oort is on this Mac." : "Opens oortdrive.com in your browser.")
                 .font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
-            HStack(spacing: Space.xs) {
-                QuietButton(title: "Back") { model.closeOffer() }.keyboardShortcut(.cancelAction)
-                Spacer()
-                FilledButton(title: model.oortInstalled ? "Open oort" : "Learn about oort") { model.openOort() }
-            }
         }
+    }
+
+    /// "Back", in the stage's quiet place at the lower left.
+    static func quiet(_ model: FilesModel) -> some View {
+        QuietButton(title: "Back") { model.closeOffer() }.keyboardShortcut(.cancelAction)
+    }
+
+    /// The offer's one button, at the lower right.
+    static func filled(_ model: FilesModel) -> some View {
+        FilledButton(title: model.oortInstalled ? "Open oort" : "Learn about oort") { model.openOort() }
     }
 }
 

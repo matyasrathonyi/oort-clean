@@ -95,6 +95,11 @@ try forbidCloudDownloads()
 raiseOpenFileLimit()
 Fonts.register()
 print("Funnel Display registered: \(Fonts.displayAvailable)")
+if args.contains("--window-pass") {
+    // Dummy Macs only: nothing on this Mac is read.
+    await windowPass()
+    exit(0)
+}
 if args.contains("--clean-films-only") {
     // Dummy Macs only: nothing on this Mac is read.
     for dark in [false, true] { await cleanFilms(dark: dark) }
@@ -1005,4 +1010,75 @@ print("removed \(tmp)")
 func resolved(_ p: String) -> String {
     var buf = [CChar](repeating: 0, count: Int(PATH_MAX))
     return realpath(p, &buf) != nil ? String(decoding: buf.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self) : p
+}
+
+// MARK: the window pass: every state at the least size, the default, a large and a short wide window
+
+/// Every tab and every step of a clean (StageStates.swift), as the window draws it at each size, light and dark: one
+/// PNG per state, size and theme, and one sheet per state with the four sizes, light above dark. Then the Files list
+/// with one, two and three adjacent rows selected, with and without focus. Dummy Macs only.
+@MainActor func windowPass() async {
+    let sizes: [(CGFloat, CGFloat, String)] = [(Size.windowMin.width, Size.windowMin.height, "min"), (Size.window.width, Size.window.height, "default"),
+                                               (1600, 1000, "large"), (1400, 560, "short")]
+    for st in StageStates.all {
+        let slug = st.name.replacingOccurrences(of: " ", with: "-")
+        var cells: [(CGImage, String)] = []
+        for dark in [false, true] {
+            for (w, h, tag) in sizes {
+                let m = await st.model()
+                let view = AppRoot(model: m).drawnOffscreen().environment(\.appIcons, SampleAppIcons.source)
+                    .environment(\.colorScheme, dark ? .dark : .light).frame(width: w, height: h)
+                let r = ImageRenderer(content: view)
+                r.scale = 1
+                r.proposedSize = ProposedViewSize(width: w, height: h)
+                guard let cg = r.cgImage else { print("could not draw \(slug) \(tag)"); continue }
+                writePNG(cg, "\(slug)-\(tag)-\(dark ? "dark" : "light")")
+                cells.append((cg, "\(tag) \(Int(w))x\(Int(h))\(dark ? " dark" : "")"))
+            }
+        }
+        sheet(cells, columns: sizes.count, "sheet-\(slug)")
+    }
+    // The Files list's selection.
+    let d = DummyDisk(DummyScenario.make(.typical256), clock: DummyClock(.instant))
+    let m = AppModel(services: d.services())
+    await m.files.appear()
+    var cells: [(CGImage, String)] = []
+    for dark in [false, true] {
+        for focused in [true, false] {
+            for n in [1, 2, 3] {
+                if let img = FilesBench.selectionShot(m.files, selected: IndexSet(0..<n), focused: focused, dark: dark) {
+                    writePNG(img, "files-selection-\(n)-\(focused ? "focused" : "unfocused")-\(dark ? "dark" : "light")")
+                    cells.append((img, "\(n) selected, \(focused ? "focused" : "not focused")\(dark ? ", dark" : "")"))
+                }
+            }
+        }
+    }
+    sheet(cells, columns: 3, "sheet-files-selection", k: 0.5)
+}
+
+/// Images of any sizes in a grid, each scaled by `k`, with a caption under each.
+@MainActor func sheet(_ cells: [(CGImage, String)], columns: Int, _ name: String, k: CGFloat = 0.4) {
+    guard !cells.isEmpty else { return }
+    let gap: CGFloat = 16, cap: CGFloat = 26
+    let rows = (cells.count + columns - 1) / columns
+    var colW = [CGFloat](repeating: 0, count: columns), rowH = [CGFloat](repeating: 0, count: rows)
+    for (i, c) in cells.enumerated() {
+        colW[i % columns] = max(colW[i % columns], CGFloat(c.0.width) * k)
+        rowH[i / columns] = max(rowH[i / columns], CGFloat(c.0.height) * k)
+    }
+    let total = CGSize(width: colW.reduce(0, +) + gap * CGFloat(columns - 1), height: rowH.reduce(0) { $0 + $1 + cap + gap })
+    let ctx = MapBench.context(total, scale: 1)
+    ctx.setFillColor(MapTones.color(0x808080)); ctx.fill(CGRect(origin: .zero, size: total))
+    for (i, c) in cells.enumerated() {
+        let x = colW.prefix(i % columns).reduce(0, +) + gap * CGFloat(i % columns)
+        let y = rowH.prefix(i / columns).reduce(0) { $0 + $1 + cap + gap }
+        let w = CGFloat(c.0.width) * k, h = CGFloat(c.0.height) * k
+        ctx.saveGState()
+        ctx.translateBy(x: x, y: y + h); ctx.scaleBy(x: 1, y: -1)
+        ctx.interpolationQuality = .high
+        ctx.draw(c.0, in: CGRect(x: 0, y: 0, width: w, height: h))
+        ctx.restoreGState()
+        MapFilm.caption(ctx, c.1, at: CGPoint(x: x, y: y + h + 18), dark: true)
+    }
+    writePNG(ctx.makeImage()!, name)
 }

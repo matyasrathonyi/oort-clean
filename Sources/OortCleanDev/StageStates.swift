@@ -1,0 +1,107 @@
+// oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+// Licensed under the GNU General Public License version 3 or later. See LICENSE.
+
+// Every tab and every step of a clean, as states of a dummy Mac: the window test walks them at several sizes
+// (WindowSizeTests.swift) and oortclean-shots draws them (--window-pass). Nothing real is read or moved.
+
+import Foundation
+import OortCleanCore
+import OortCleanUI
+
+/// One state of the app, made from a fresh dummy Mac.
+public struct StageState: Sendable, CustomStringConvertible {
+    public var name: String
+    public var kind: DummyScenario.Kind = .typical256
+    public var setup: @MainActor @Sendable (AppModel) async -> Void
+    public var description: String { name }
+
+    public init(name: String, kind: DummyScenario.Kind = .typical256, setup: @escaping @MainActor @Sendable (AppModel) async -> Void) {
+        self.name = name; self.kind = kind; self.setup = setup
+    }
+
+    /// A fresh dummy Mac in this state, with its Overview and Map read as the app has them after launch.
+    @MainActor public func model() async -> AppModel {
+        let d = DummyDisk(DummyScenario.make(kind), clock: DummyClock(.instant))
+        let s = d.services()
+        let m: AppModel
+        if let (o, f) = try? s.overviewWithFolders?() ?? (try s.overview(), nil) {
+            m = AppModel(overview: OverviewModel(services: s, overview: o, folders: f), junk: JunkModel(services: s))
+        } else {
+            m = AppModel(services: s)
+        }
+        await m.refreshMap()
+        await setup(m)
+        await m.refreshMap()
+        return m
+    }
+
+    @MainActor static func junkReady(_ m: AppModel) async {
+        await m.junk.scan()
+        m.junk.tickedCommands = []
+    }
+
+    public static let all: [StageState] = [
+        StageState(name: "access choice", kind: .accessChoice) { _ in },
+        StageState(name: "access waiting", kind: .accessChoice) { m in m.access.chooseFull() },
+        StageState(name: "overview") { m in await m.junk.scan(); await m.refreshMap() },
+        StageState(name: "overview details") { m in await m.junk.scan(); await m.refreshMap(); m.overview.detail = true },
+        StageState(name: "system data") { m in await m.refreshMap(); m.systemData.open() },
+        StageState(name: "overview review") { m in await junkReady(m); m.junk.askToClean() },
+        StageState(name: "junk reading") { m in m.tab = .junk },
+        StageState(name: "junk pile") { m in m.tab = .junk; await junkReady(m) },
+        StageState(name: "junk review list") { m in m.tab = .junk; await junkReady(m); m.junk.detail = true },
+        StageState(name: "junk rule") { m in
+            m.tab = .junk; await junkReady(m); m.junk.openRule = m.junk.report?.groups.first { !$0.items.isEmpty }?.ruleId
+        },
+        StageState(name: "junk clean review") { m in m.tab = .junk; await junkReady(m); m.junk.askToClean() },
+        StageState(name: "junk clean review with a tool", kind: .developer) { m in
+            m.tab = .junk; await m.junk.scan(); m.junk.askToClean()
+        },
+        StageState(name: "junk review of a tool alone", kind: .developer) { m in
+            m.tab = .junk; await m.junk.scan(); m.junk.ticked = []; m.junk.tickedCommands = ["simulators-unavailable"]; m.junk.askToClean()
+        },
+        StageState(name: "junk cleaning") { m in m.tab = .junk; await junkReady(m); m.junk.step = .cleaning },
+        StageState(name: "junk moved") { m in m.tab = .junk; await junkReady(m); m.junk.askToClean(); await m.junk.confirmClean() },
+        StageState(name: "junk freeing") { m in m.tab = .junk; await junkReady(m); m.junk.step = .freeing },
+        StageState(name: "junk freed") { m in
+            m.tab = .junk; await junkReady(m); m.junk.askToClean(); await m.junk.confirmClean(); await m.junk.freeNowAfterClean()
+        },
+        StageState(name: "proposal review") { m in
+            m.tab = .junk; await m.junk.scan(); await m.proposals.start()
+            if let p = m.proposals.waiting.first { await m.review(p) }
+        },
+        StageState(name: "files map") { m in m.tab = .files; await m.files.appear() },
+        StageState(name: "files details") { m in m.tab = .files; await m.files.appear(); m.files.detail = true },
+        StageState(name: "files selection") { m in
+            m.tab = .files; await m.files.appear(); m.files.detail = true; m.files.selection = Set(m.files.rows.prefix(3))
+        },
+        StageState(name: "files review") { m in
+            m.tab = .files; await m.files.appear(); m.files.selection = Set(m.files.rows.prefix(3)); m.files.askToRemove()
+        },
+        StageState(name: "files freed") { m in
+            m.tab = .files; await m.files.appear(); m.files.selection = Set(m.files.rows.prefix(3)); m.files.askToRemove()
+            await m.files.confirmClean(); await m.files.freeNowAfterClean()
+        },
+        StageState(name: "duplicates") { m in m.tab = .files; await m.files.appear(); await m.files.showDuplicates() },
+        StageState(name: "offer") { m in m.tab = .files; await m.files.appear(); m.files.showOffer(10_000_000_000) },
+        StageState(name: "apps") { m in m.tab = .apps; await m.apps.appear() },
+        StageState(name: "apps details") { m in m.tab = .apps; await m.apps.appear(); m.apps.detail = true },
+        StageState(name: "app page") { m in
+            m.tab = .apps; await m.apps.appear(); if let a = m.apps.apps.first { await m.apps.openPage(a) }
+        },
+        StageState(name: "app review") { m in
+            m.tab = .apps; await m.apps.appear(); if let a = m.apps.apps.first { await m.apps.openPage(a); m.apps.askToRemoveApp() }
+        },
+        StageState(name: "app moved") { m in
+            m.tab = .apps; await m.apps.appear()
+            if let a = m.apps.apps.first { await m.apps.openPage(a); m.apps.askToRemoveApp(); await m.apps.confirmClean() }
+        },
+        StageState(name: "leftovers") { m in m.tab = .apps; await m.apps.appear(); m.apps.leftoversOpen = true },
+    ]
+}
+
+
+public enum StageStates {
+    public typealias State = StageState
+    public static var all: [StageState] { StageState.all }
+}
