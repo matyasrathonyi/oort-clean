@@ -7,6 +7,11 @@
 // not fixed is the label, and the label is never taken from a file name: it is read again from the plist at the
 // moment of the action, the plist must be a regular file directly in `~/Library/LaunchAgents` owned by this user,
 // and the label must be the one the person was shown and contain only the characters launchd labels use.
+//
+// launchd keeps one job per label in a domain, and launchctl names the label, not the plist. So before any change
+// the app asks launchd which plist the job with that label came from (`launchctl print`), and acts only on a job
+// that came from this very plist. A job from another plist or an app keeps running and stays turned on; a state that
+// cannot be read changes nothing.
 
 import Darwin
 import Foundation
@@ -24,7 +29,9 @@ public enum BackgroundOffer: String, Codable, Sendable {
 
     public static func offer(_ i: BackgroundItem) -> BackgroundOffer {
         guard i.leaveAlone == nil, i.kind == .yourAgent, let l = i.label, BackgroundControl.isValidLabel(l) else { return .openLoginItems }
+        // Removing a removed app's plist is still offered when another item uses its label: only the file goes.
         if i.leftover != nil { return .remove }
+        if i.sameLabel { return .openLoginItems }
         return i.turnedOff == true ? .turnOn : .turnOff
     }
 }
@@ -35,7 +42,8 @@ public protocol BackgroundControlling: Sendable {
     func disabledLabels() -> Set<String>?
     func turnOff(path: String, label: String) throws
     func turnOn(path: String, label: String) throws
-    /// Stops a running agent before its plist is removed. Not loaded counts as stopped.
+    /// Stops a running agent before its plist is removed. Not loaded counts as stopped. A job with the same label
+    /// from another plist is left running: then only the file is removed.
     func stop(path: String, label: String) throws
 }
 
@@ -43,6 +51,7 @@ public enum BackgroundControlError: Error, CustomStringConvertible, Equatable {
     case notYourAgent
     case labelChanged
     case badLabel
+    case otherJob
     case failed(String)
 
     public var description: String {
@@ -50,6 +59,7 @@ public enum BackgroundControlError: Error, CustomStringConvertible, Equatable {
         case .notYourAgent: "It is not one of your own launch agents, so oort clean does not change it."
         case .labelChanged: "Its plist changed since it was shown. Look again."
         case .badLabel: "Its label is not one launchd uses."
+        case .otherJob: "Another background item uses the same name, so oort clean does not change it."
         case .failed(let why): "launchd refused: \(why)"
         }
     }
@@ -128,22 +138,79 @@ public struct BackgroundControl: BackgroundControlling {
         return labels
     }
 
+    /// Which plist the loaded job with a label came from.
+    public enum Loaded: Equatable, Sendable {
+        /// This very plist.
+        case thisPlist
+        /// Another plist, an app's background part, or anything else.
+        case other
+        /// No job with this label is loaded in the session.
+        case notLoaded
+        /// launchd's answer could not be read.
+        case unknown
+    }
+
+    /// `launchctl print gui/<uid>/<label>`: its top-level `path = ` line names the plist the job came from (read on
+    /// macOS 27.2). Compared with this plist by real path, without looking inside a guarded place.
+    func loaded(_ t: String, path: String) -> Loaded {
+        guard let r = try? launchctl(["print", t]) else { return .unknown }
+        if Self.notLoaded.contains(r.status) { return .notLoaded }
+        guard r.status == 0, let from = Self.parsePrintPath(r.stdout) else { return .unknown }
+        if from == path { return .thisPlist }
+        let homes = SafePath.homes(home)
+        guard case .real(let a) = SafePath.resolve(path, homes: homes) else { return .unknown }
+        if case .real(let b) = SafePath.resolve(from, homes: homes), a == b { return .thisPlist }
+        return .other
+    }
+
+    /// The plist path in `launchctl print`'s answer: the first line that is exactly one tab, `path = `, and a path.
+    static func parsePrintPath(_ out: String) -> String? {
+        for line in out.split(separator: "\n", omittingEmptySubsequences: false) where line.hasPrefix("\tpath = ") {
+            let p = String(line.dropFirst("\tpath = ".count))
+            return p.hasPrefix("/") ? p : nil
+        }
+        return nil
+    }
+
     public func stop(path: String, label: String) throws {
         let t = try target(path: path, label: label)
+        switch loaded(t, path: path) {
+        case .thisPlist: try bootout(t)
+        // Nothing of this plist runs: nothing to stop. Another job with the label keeps running.
+        case .notLoaded, .other: return
+        case .unknown: throw BackgroundControlError.failed("launchd did not say what runs under this name.")
+        }
+    }
+
+    func bootout(_ t: String) throws {
         let r = try launchctl(["bootout", t])
         guard r.status == 0 || Self.notLoaded.contains(r.status) else { throw BackgroundControlError.failed(Self.why(r)) }
     }
 
-    /// Stops it now, then turns it off: "This state persists across boots" (launchctl(1), disable).
+    /// Stops it now, then turns it off: "This state persists across boots" (launchctl(1), disable). An agent that is
+    /// not loaded is only turned off; the reader has already checked that no other plist it read has the label.
     public func turnOff(path: String, label: String) throws {
-        try stop(path: path, label: label)
-        let r = try launchctl(["disable", try target(path: path, label: label)])
+        let t = try target(path: path, label: label)
+        switch loaded(t, path: path) {
+        case .thisPlist: try bootout(t)
+        case .notLoaded: break
+        case .other: throw BackgroundControlError.otherJob
+        case .unknown: throw BackgroundControlError.failed("launchd did not say what runs under this name.")
+        }
+        let r = try launchctl(["disable", t])
         guard r.status == 0 else { throw BackgroundControlError.failed(Self.why(r)) }
     }
 
-    /// Turns it on again. It starts at the next login, as any agent does.
+    /// Turns it on again. It starts at the next login, as any agent does. A turned-off agent is not loaded, so not
+    /// loaded is the usual answer here.
     public func turnOn(path: String, label: String) throws {
-        let r = try launchctl(["enable", try target(path: path, label: label)])
+        let t = try target(path: path, label: label)
+        switch loaded(t, path: path) {
+        case .thisPlist, .notLoaded: break
+        case .other: throw BackgroundControlError.otherJob
+        case .unknown: throw BackgroundControlError.failed("launchd did not say what runs under this name.")
+        }
+        let r = try launchctl(["enable", t])
         guard r.status == 0 else { throw BackgroundControlError.failed(Self.why(r)) }
     }
 

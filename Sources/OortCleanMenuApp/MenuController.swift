@@ -219,10 +219,11 @@ final class MenuController: NSObject, NSMenuDelegate {
 
     /// The app's last look: what Junk would free, and whether the offer of oort shows (SPEC section 7).
     private func fillFromApp() {
-        let s = MenuSummary.read(owner.summaryPath(home: home))
+        let disk = DiskReader.read(home)
+        let s = MenuSummary.read(owner.summaryPath(home: home))?.checked(now: Date(), disk: disk)
         let text = MenuText.junk(s?.canGo)
         junkItem.title = text
-        let offer = MenuText.offer(s?.ownFilesOffer, offerSwitch: owner.flag(MenuKeys.showOortOffer, default: true))
+        let offer = MenuText.offer(s, disk: disk, nearlyFullGB: thresholdGB, offerSwitch: owner.flag(MenuKeys.showOortOffer, default: true))
         offerItem.isHidden = offer == nil
         offerSeparator.isHidden = offer == nil
         if let offer {

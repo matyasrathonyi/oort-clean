@@ -122,7 +122,7 @@ final class BackgroundSandbox {
         let rep = s.reader(elsewhere: ["com.x.d": [elsewhere]]).read()
         #expect(rep.leftovers.isEmpty, "\(rep.leftovers.map(\.path))")
         let state = Dictionary(uniqueKeysWithValues: rep.items.map { ($0.label ?? "", $0.programState) })
-        #expect(state["com.x.e"] == .notChecked && state["com.x.f"] == .notChecked && state["com.x.g"] == .notChecked && state["com.x.h"] == .notChecked)
+        #expect(state["com.x.e"] == .notChecked && state["com.x.f"] == .notChecked && state["com.x.g"] == .notRead && state["com.x.h"] == .notRead)
         #expect(state["com.x.c"] == .missing)
     }
 
@@ -131,7 +131,8 @@ final class BackgroundSandbox {
         let tool = s.program("tool")
         let tailscaled = s.program("tailscaled")
         let shell = "/bin/sh"
-        let signed = s.program("signed")
+        // Apple's signature on a program in macOS's own folders, not one of its tools: Apple's.
+        let signed = "/usr/lib/dyld"
         s.agent("Library/LaunchAgents/1.plist", ["Label": "com.apple.thing", "Program": tool])
         s.agent("Library/LaunchAgents/2.plist", ["Label": "com.crowdstrike.falcon.ui", "Program": tool])
         s.agent("Library/LaunchAgents/3.plist", ["Label": "com.cisco.secureclient.gui", "Program": tool])
@@ -148,10 +149,13 @@ final class BackgroundSandbox {
         s.agent("Library/LaunchAgents/10.plist", ["Label": "com.example.somevpn.agent", "Program": vpn + "/Contents/MacOS/Some VPN"])
         let rep = s.reader(signer: [signed: CodeSigner(teamId: nil, name: "Apple", apple: true)]).read()
         let alone = Dictionary(uniqueKeysWithValues: rep.items.map { ($0.label ?? "", $0.leaveAlone) })
-        for l in ["com.apple.thing", "com.crowdstrike.falcon.ui", "com.cisco.secureclient.gui", "com.jamf.management.agent", "sh.brew.tailscale",
+        for l in ["com.crowdstrike.falcon.ui", "com.cisco.secureclient.gui", "com.jamf.management.agent", "sh.brew.tailscale",
                   "com.example.apple-binary", "com.oortdrive.clean.menu", "com.example.somevpn.agent"] {
             #expect(alone[l] != nil && alone[l]! != nil, "\(l) is not left alone")
         }
+        #expect(alone["com.example.apple-binary"]!?.hasPrefix("Made by Apple") == true)
+        // A com.apple label in the person's own folder proves nothing (finding of the hostile review).
+        #expect(alone["com.apple.thing"]! == nil)
         #expect(alone["com.example.script"]! == nil)
         #expect(alone["com.example.plain"]! == nil)
         #expect(rep.items.first { $0.label == "com.example.script" }?.runsMacOSTool == true)
@@ -290,17 +294,20 @@ final class BackgroundSandbox {
         let c = BackgroundControl(home: s.home, uid: getuid(), runner: rec)
         let t = "gui/\(getuid())/com.example.mine"
         let path = s.home + "/Library/LaunchAgents/whatever-name.plist"
+        // launchd says the job came from this plist.
+        rec.stdout = "\(t) = {\n\tpath = \(path)\n}\n"
         try c.turnOff(path: path, label: "com.example.mine")
         try c.turnOn(path: path, label: "com.example.mine")
         #expect(rec.calls.map(\.0).allSatisfy { $0 == "/bin/launchctl" })
-        #expect(rec.calls.map(\.1) == [["bootout", t], ["disable", t], ["enable", t]])
+        #expect(rec.calls.map(\.1) == [["print", t], ["bootout", t], ["disable", t], ["print", t], ["enable", t]])
         #expect(rec.calls.allSatisfy { $0.2 == ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin"] })
-        // Not loaded counts as stopped; another failure does not, and disable then never runs.
+        // Not loaded counts as stopped; another failure does not, and nothing else then runs.
         rec.calls = []; rec.status = 3
         try c.stop(path: path, label: "com.example.mine")
-        rec.status = 5
+        #expect(rec.calls.map(\.1) == [["print", t]])
+        rec.calls = []; rec.status = 5
         #expect(throws: BackgroundControlError.self) { try c.turnOff(path: path, label: "com.example.mine") }
-        #expect(rec.calls.count == 2 && rec.calls.last?.1.first == "bootout")
+        #expect(rec.calls.map(\.1) == [["print", t]])
     }
 
     @Test func anythingButTheLabelShownInYourOwnFolderIsRefusedBeforeLaunchctlRuns() throws {
@@ -360,7 +367,8 @@ final class BackgroundSandbox {
         #expect(offer["com.example.a"] == .turnOff)
         #expect(offer["com.example.b"] == .turnOn)
         #expect(offer["net.removed.c"] == .remove)
-        #expect(offer["com.apple.d"] == .openLoginItems)
+        // A com.apple label proves nothing in the person's own folder.
+        #expect(offer["com.apple.d"] == .turnOff)
         #expect(offer["com.example.e"] == .openLoginItems)
         #expect(offer["com.example.iota.login"] == .openLoginItems)
     }
@@ -373,7 +381,7 @@ final class BackgroundSandbox {
         let code = try String(contentsOf: file, encoding: .utf8).split(separator: "\n")
             .map { l in l.range(of: "//").map { String(l[..<$0.lowerBound]) } ?? String(l) }.joined(separator: "\n")
         let verbs = Set(code.matches(of: /launchctl\(\["([a-z-]+)"/).map { String($0.1) })
-        #expect(verbs == ["bootout", "disable", "enable", "print-disabled"])
+        #expect(verbs == ["bootout", "disable", "enable", "print", "print-disabled"])
         for w in ["\"system", "\"user/", "bootstrap", "kickstart", "remove\"", "unload", "sudo", "/bin/sh"] { #expect(!code.contains(w), "names \(w)") }
     }
 

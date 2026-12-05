@@ -252,7 +252,9 @@ public struct GitIgnoreCheck: Sendable {
     /// never make a folder go, because the check above leaves them out on purpose.
     public static func globalIgnoreFiles(home: String) -> [String] {
         var out = [home + "/.config/git/ignore"]
-        if let text = try? String(contentsOfFile: home + "/.gitconfig", encoding: .utf8) {
+        // Often a link into a dotfiles folder: followed only when it leads nowhere guarded (`SafePath`).
+        if case .real(let conf) = SafePath.resolve(home + "/.gitconfig", home: home),
+           let d = SmallFile.read(conf, max: SmallFile.plistMax), let text = String(data: d, encoding: .utf8) {
             for line in text.split(whereSeparator: \.isNewline) {
                 let parts = line.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
                 guard parts.count == 2, parts[0].lowercased() == "excludesfile" else { continue }

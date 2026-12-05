@@ -32,6 +32,8 @@ public final class SettingsModel {
     public private(set) var menuAgentState: MenuAgentControl.State?
     /// What macOS answered when it refused to register the menu bar part, until the next change.
     public private(set) var menuBarRefusal: String?
+    /// macOS refused to remove the login item: the switch stays on, and the line offers Login Items.
+    public private(set) var menuBarRemoveRefused = false
     /// The summary last saved for the menu bar part, so an unchanged one is not written again.
     @ObservationIgnored var savedMenuSummary: MenuSummary?
     /// The offer's counts as last read, so the page follows "Set to zero".
@@ -269,8 +271,13 @@ public final class SettingsModel {
         let was = needsAgent
         prefs.set(Prefs.menuBar, v)
         menuBar = v
-        if follow(was: was) { if v { saveMenuSummary(force: true) } } else { prefs.set(Prefs.menuBar, false); menuBar = false }
-        if !v { removeMenuSummary() }
+        // A refusal leaves the switch as it was: on when macOS did not add it, still on when macOS did not remove it.
+        if follow(was: was) {
+            if v { saveMenuSummary(force: true) } else { removeMenuSummary() }
+        } else {
+            prefs.set(Prefs.menuBar, !v); menuBar = !v
+            afterRefusal()
+        }
     }
 
     /// "Remind me when the disk is nearly full" (docs/MENU-BAR.md): the same menu bar part, with or without its
@@ -279,7 +286,7 @@ public final class SettingsModel {
         let was = needsAgent
         prefs.set(Prefs.lowDiskReminder, v)
         lowDiskReminder = v
-        if !follow(was: was) { prefs.set(Prefs.lowDiskReminder, false); lowDiskReminder = false }
+        if !follow(was: was) { prefs.set(Prefs.lowDiskReminder, !v); lowDiskReminder = !v; afterRefusal() }
     }
 
     /// The threshold: below this much free space the reminder tells, once.
@@ -289,14 +296,23 @@ public final class SettingsModel {
         services.menuAgent.tell()
     }
 
+    /// A switch put back on after macOS kept the login item: the running part is told, and the state read again.
+    private func afterRefusal() {
+        guard menuBarRemoveRefused else { return }
+        services.menuAgent.tell()
+        readMenuAgent()
+    }
+
     /// The menu bar part runs while either switch is on.
     public var needsAgent: Bool { menuBar || lowDiskReminder }
 
     /// Registers the menu bar part when a switch made it needed, tells it when it already runs, and unregisters it
-    /// when no switch needs it. False when macOS refused to register it; the caller turns its switch back off.
+    /// when no switch needs it. False when macOS refused to register or to unregister it; the caller puts its switch
+    /// back (`afterRefusal`).
     private func follow(was: Bool) -> Bool {
         let agent = services.menuAgent
         menuBarRefusal = nil
+        menuBarRemoveRefused = false
         defer { if needsAgent { lookAgain(after: 3) } else { readMenuAgent() } }
         switch (was, needsAgent) {
         case (false, true):
@@ -311,7 +327,14 @@ public final class SettingsModel {
             }
         case (true, false):
             agent.tell()
-            do { try agent.set(false) } catch { menuBarRefusal = "macOS did not remove it: \(error.localizedDescription)" }
+            do { try agent.set(false) } catch {
+                // Still registered: say so, and keep the switch on. Only a state macOS reports as gone counts as off.
+                let s = agent.state()
+                if s == .off || s == .missing { return true }
+                menuBarRefusal = "macOS did not remove it from Login Items, so it can still start at login."
+                menuBarRemoveRefused = true
+                return false
+            }
             return true
         default:
             agent.tell()
@@ -351,7 +374,7 @@ public final class SettingsModel {
     /// record, refuses one start, and drops the record about 10 s later; so if it is still not running then, it is
     /// registered afresh once more, without a second press.
     public func fixMenuAgent() {
-        if menuAgentState == .needsApproval { openLoginItems(); return }
+        if menuAgentState == .needsApproval || menuBarRemoveRefused { openLoginItems(); return }
         reRegister()
         menuAgentRetry?.cancel()
         menuAgentRetry = Task { [weak self] in
@@ -384,7 +407,7 @@ public final class SettingsModel {
 
     /// A line under the switch when what macOS reports differs from the switch, with what the person can do.
     public var menuBarProblem: (text: String, fix: String?)? {
-        if let menuBarRefusal { return (menuBarRefusal, nil) }
+        if let menuBarRefusal { return (menuBarRefusal, menuBarRemoveRefused ? "Open Login Items" : nil) }
         guard needsAgent, let s = menuAgentState else { return nil }
         switch s {
         case .on: return nil

@@ -303,9 +303,13 @@ public final class AppsModel: CleanFlow {
         let frees = !services.keepsRemoved
         freesAtOnce = frees
         step = .cleaning
-        // A removed app's agent is stopped before its plist moves. If launchd refuses, nothing is removed.
+        // A removed app's agent is stopped before its plist moves. If launchd refuses, nothing is removed. Its program
+        // is checked first: an app installed again since the list was shown keeps its agent running.
         let agents = plan.items.filter { $0.ruleId == AppsModel.leftoverAgentPlace }
         if !agents.isEmpty {
+            let home = self.home
+            let gone = await Task.detached { agents.allSatisfy { BackgroundReader.programStillGone(plist: $0.path, label: $0.evidenceId ?? "", home: home) } }.value
+            guard gone else { step = .failed("Nothing was removed. The program of an agent on the list is on this Mac again."); return }
             guard let control = services.backgroundControl else { step = .failed("Nothing was removed. oort clean cannot stop the agent here."); return }
             let stopped = await Task.detached { Result { for a in agents { try control.stop(path: a.path, label: a.evidenceId ?? "") } } }.value
             if case .failure(let e) = stopped { step = .failed("Nothing was removed. \(e)"); return }

@@ -108,9 +108,15 @@ public enum MenuText {
     }
 
     /// The one quiet line of the offer of oort, only when the app shows it beside the person's own files (SPEC
-    /// section 7) and its switch is on. Never a badge, never a notification.
-    public static func offer(_ ownFiles: Int64?, offerSwitch: Bool) -> String? {
-        guard offerSwitch, let b = ownFiles, b > 0 else { return nil }
+    /// section 7) and its switch is on. Never a badge, never a notification. The file alone never shows it: the
+    /// menu bar part's own reading of the disk must agree that the disk is nearly full (less free space than
+    /// `nearlyFullGB`, the reminder's threshold) and that little can be cleaned (the app's own rule,
+    /// `MenuOffer.littleJunkShare`, against the space in use it reads itself).
+    public static func offer(_ s: MenuSummary?, disk: DiskSpace?, nearlyFullGB: Int, offerSwitch: Bool) -> String? {
+        guard offerSwitch, let s, let b = s.ownFilesOffer, b > 0, let c = s.canGo, let disk else { return nil }
+        let used = max(0, disk.total - disk.free)
+        guard disk.free < Int64(nearlyFullGB) * 1_000_000_000, used > 0, b <= used,
+              Double(c) < Double(used) * MenuOffer.littleJunkShare else { return nil }
         return "Your own files take \(MenuFormat.bytes(b)). Keep them in oort…"
     }
 }

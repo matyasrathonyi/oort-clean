@@ -288,6 +288,8 @@ case "background":
             var facts = [i.how]
             if let s = i.signer?.name { facts.append("signed by \(s)") } else if i.runsMacOSTool { facts.append("runs a macOS tool") }
             if i.programState == .missing { facts.append("program missing") }
+            if i.programState == .notRead { facts.append("program in a place oort clean does not read") }
+            if i.sameLabel { facts.append("another item uses the same name") }
             if let why = i.leaveAlone { facts.append("left alone: \(why)") }
             print("  \(i.name): \(facts.joined(separator: ", "))")
             print("    \(i.path)")

@@ -377,6 +377,9 @@ public struct AppsReader: Sendable {
     }
 
     /// Evidence that an identifier was an app with windows, or nil.
+    /// Another app's preferences can hold a lot; more than this is not read.
+    static let preferencesMax = 16 << 20
+
     static func wasAnApp(id: String, items: [String], home: String) -> String? {
         if items.contains(where: { $0.hasSuffix("/Saved Application State/" + id + ".savedState") }) {
             return "No app with this identifier is on this Mac, and it once saved its windows."
@@ -385,8 +388,7 @@ public struct AppsReader: Sendable {
             return "No app with this identifier is on this Mac, and macOS made a container for it."
         }
         if let pref = items.first(where: { $0.hasSuffix("/Library/Preferences/" + id + ".plist") }),
-           let d = FileManager.default.contents(atPath: pref),
-           let p = (try? PropertyListSerialization.propertyList(from: d, format: nil)) as? [String: Any],
+           let p = SmallFile.plist(pref, max: AppsReader.preferencesMax),
            p.keys.contains(where: { $0.hasPrefix("NSWindow Frame") || $0.hasPrefix("NSSplitView Subview Frames") }) {
             return "No app with this identifier is on this Mac, and its settings hold window positions."
         }

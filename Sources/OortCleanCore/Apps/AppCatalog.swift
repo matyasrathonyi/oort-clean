@@ -61,10 +61,8 @@ public enum AppBundleReader {
         return out
     }
 
-    static func plist(_ path: String) -> [String: Any]? {
-        guard let d = FileManager.default.contents(atPath: path) else { return nil }
-        return (try? PropertyListSerialization.propertyList(from: d, format: nil)) as? [String: Any]
-    }
+    /// An Info.plist, read with a size bound (`SmallFile`).
+    static func plist(_ path: String) -> [String: Any]? { SmallFile.plist(path, max: SmallFile.infoPlistMax) }
 
     /// The identifier an Info.plist names, or nil.
     public static func bundleId(of bundle: String) -> String? {
@@ -149,9 +147,7 @@ public enum ContainerMetadata {
 
     /// The identifier a container's own metadata names, or nil when it cannot be read.
     public static func identifier(_ container: String) -> String? {
-        guard let d = FileManager.default.contents(atPath: container + "/" + fileName),
-              let p = (try? PropertyListSerialization.propertyList(from: d, format: nil)) as? [String: Any] else { return nil }
-        return p["MCMMetadataIdentifier"] as? String
+        SmallFile.plist(container + "/" + fileName, max: SmallFile.infoPlistMax)?["MCMMetadataIdentifier"] as? String
     }
 }
 
@@ -170,14 +166,16 @@ public struct LaunchAgentFacts: Sendable, Equatable {
     public var program: String?
     /// `BundleProgram`: a path inside the app that registered the plist (only for plists an app registers with the system).
     public var bundleProgram: String?
+    /// `ProgramArguments`, the program first.
+    public var arguments: [String] = []
 
     public init(label: String?, programs: [String], associated: [String]) {
         self.label = label; self.programs = programs; self.associated = associated
     }
 
+    /// Reads at most `SmallFile.plistMax` bytes from a regular file, never through a link at its last part.
     public static func read(_ path: String) -> LaunchAgentFacts? {
-        guard let d = FileManager.default.contents(atPath: path),
-              let p = (try? PropertyListSerialization.propertyList(from: d, format: nil)) as? [String: Any] else { return nil }
+        guard let p = SmallFile.plist(path) else { return nil }
         var programs: [String] = []
         if let s = p["Program"] as? String { programs.append(s) }
         if let a = p["ProgramArguments"] as? [String], let f = a.first { programs.append(f) }
@@ -189,6 +187,7 @@ public struct LaunchAgentFacts: Sendable, Equatable {
         f.disabled = (p["Disabled"] as? Bool) == true
         f.program = (p["Program"] as? String) ?? (p["ProgramArguments"] as? [String])?.first
         f.bundleProgram = p["BundleProgram"] as? String
+        f.arguments = (p["ProgramArguments"] as? [String]) ?? []
         return f
     }
 
