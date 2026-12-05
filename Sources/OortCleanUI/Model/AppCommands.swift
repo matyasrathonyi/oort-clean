@@ -16,7 +16,7 @@ extension AppModel {
         // Settings has its own "Scan again"; Command-R acts on a tab that is shown.
         if settingsOpen { return false }
         return switch tab {
-        case .overview: !overview.isScanning && junk.step == .none && !systemData.isOpen
+        case .overview: !overview.isScanning && junk.step == .none && !systemData.isOpen && !tuneUp.isOpen
         case .junk: junk.phase != .scanning && junk.step == .none
         case .files: !files.scanning && files.step == .none && !files.readPaths.isEmpty
         case .apps: apps.phase != .scanning && apps.step == .none
@@ -58,6 +58,7 @@ extension AppModel {
             if running(junk.step) { return nil }
             if case .confirming = junk.step { return "the list" }
             if systemData.isOpen { return "System Data" }
+            if tuneUp.isOpen { return "Tune up" }
             if map.trail.count > 1 { return "the folder" }
             return overview.detail ? "Details" : nil
         case .junk:
@@ -91,6 +92,7 @@ extension AppModel {
         case .overview:
             if case .confirming = junk.step { junk.cancel() }
             else if systemData.isOpen { systemData.close() }
+            else if tuneUp.isOpen { tuneUp.close() }
             else if map.trail.count > 1 { map.zoomOut() }
             else { overview.detail = false }
         case .junk:

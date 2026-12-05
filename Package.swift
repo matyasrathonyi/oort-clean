@@ -20,7 +20,8 @@ let package = Package(
         .target(
             name: "OortCleanCore",
             path: "Sources/OortCleanCore",
-            resources: [.copy("Resources/rules.json"), .copy("Resources/deny-list.json"), .copy("Resources/app-rules.json")],
+            resources: [.copy("Resources/rules.json"), .copy("Resources/deny-list.json"), .copy("Resources/app-rules.json"),
+                        .copy("Resources/maintenance.json")],
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         // The menu bar part's readings, its schedule and the summary the app saves for it. No AppKit, no scan engine,

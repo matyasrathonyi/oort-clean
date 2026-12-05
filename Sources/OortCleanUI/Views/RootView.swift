@@ -48,6 +48,8 @@ public final class AppModel {
     public let access: AccessModel
     /// "What is in System Data", a state of the Overview (SystemDataModel.swift).
     public let systemData: SystemDataModel
+    /// Tune up, a state of the Overview opened from its Details (TuneUpModel.swift).
+    public let tuneUp: TuneUpModel
     /// Settings: the preferences and the keep and skip lists (SettingsModel.swift).
     public private(set) var settings: SettingsModel!
 
@@ -67,6 +69,7 @@ public final class AppModel {
         files = FilesModel(services: services)
         apps = AppsModel(services: services)
         systemData = SystemDataModel(services: services)
+        tuneUp = TuneUpModel(services: services)
         wireSystemData()
         keepsRemovedShown = services.keepsRemoved
         let map = map
@@ -85,6 +88,7 @@ public final class AppModel {
         files = FilesModel(services: overview.services)
         apps = AppsModel(services: overview.services)
         systemData = SystemDataModel(services: overview.services)
+        tuneUp = TuneUpModel(services: overview.services)
         wireSystemData()
         keepsRemovedShown = overview.services.keepsRemoved
         settings = SettingsModel(app: self)
@@ -125,6 +129,8 @@ public final class AppModel {
             guard !running(junk.step) else { return }
             if review(junk.step) { junk.cancel() }
             systemData.close()
+            // A running task goes on; its row shows how it ended when Tune up opens again.
+            tuneUp.close()
             overview.detail = false
             map.zoomHome()
         case .junk:
