@@ -46,6 +46,10 @@ public struct RemovalEnvironment: Sendable {
     /// The person's keep and skip lists, read again at the start of every run (SPEC section 3, rule 11). The app's
     /// own preferences unless a test names another store. If they cannot be read, nothing is removed.
     public var personal: PersonalListsStore = .preferences()
+    /// How long an owner's command may run before it and every process it started are stopped. It runs while the
+    /// one-removal lock is held, so a hang must not block every clean, put-back and free. Generous: a package
+    /// manager's cleanup of a large cache can take minutes. Decided 2026-12-05.
+    public var ownerCommandTimeout: TimeInterval = 900
 
     /// The device of a path from lstat.
     public static let realDevice: @Sendable (String) -> Int32? = { path in
@@ -450,7 +454,11 @@ public final class RemovalEngine: @unchecked Sendable {
         for f in cleanFolders() {
             guard let r = try? receipt(cleanFolder: f), r.proposalId != nil, !r.freed else { continue }
             for e in r.entries where !e.putBack {
-                out.append(HeldCopy(path: f + "/" + Receipt.itemsFolder + "/" + e.heldName, identity: e.identity))
+                // An entry freed on its own (its clean stays "not freed" while another item of it is held) has no
+                // held file left: it is no copy, and must not refuse a later file of the same size.
+                let p = f + "/" + Receipt.itemsFolder + "/" + e.heldName
+                guard lstatItem(p) != nil else { continue }
+                out.append(HeldCopy(path: p, identity: e.identity))
             }
         }
         return out
@@ -476,12 +484,14 @@ public final class RemovalEngine: @unchecked Sendable {
     /// runs on this holding folder, in this process or another, nothing moves and every item says so.
     public func run(_ plan: CleanPlan, mode: RemovalMode = .dryRun) -> RemovalReport {
         if mode == .dryRun { return runPlan(plan, mode: mode) }
-        if let r = exclusively({ runPlan(plan, mode: mode) }) { return r }
+        let lock = withRemovalLock { runPlan(plan, mode: mode) }
+        if case .success(let r) = lock { return r }
+        let why: Finding = { if case .failure(let f) = lock { return f.finding }; return Self.busy }()
         var report = RemovalReport(mode: mode, planId: plan.id, items: [], commands: [], holdingFolder: nil,
                                    receiptPath: nil, availableBefore: nil, availableAfter: nil)
-        report.items = plan.items.map { ItemOutcome(ruleId: $0.ruleId, path: $0.path, status: .skipped, reasons: [Self.busy], allocated: $0.allocated) }
+        report.items = plan.items.map { ItemOutcome(ruleId: $0.ruleId, path: $0.path, status: .skipped, reasons: [why], allocated: $0.allocated) }
         report.commands = plan.commands.map { CommandOutcome(ruleId: $0.ruleId, executable: $0.executable, arguments: $0.arguments,
-                                                             status: .skipped, reasons: [Self.busy], exitStatus: nil) }
+                                                             status: .skipped, reasons: [why], exitStatus: nil) }
         return report
     }
 
@@ -490,12 +500,27 @@ public final class RemovalEngine: @unchecked Sendable {
     /// Runs `body` while holding the removal lock: an exclusive `flock` on the holding folder, which every engine of
     /// every oort clean process on this Mac shares. Nil, without running `body`, when another holds it.
     public func exclusively<T>(_ body: () -> T) -> T? {
+        if case .success(let v) = withRemovalLock(body) { return v }
+        return nil
+    }
+
+    /// Why the one-removal lock was not taken. Either way nothing is changed.
+    public struct LockRefusal: Error, Sendable { public var finding: Finding }
+
+    static let holdingUnavailable = Finding("holdingFolderUnavailable",
+                                            "The holding folder is missing or is not a plain folder, so nothing was changed.")
+
+    /// Runs `body` holding the lock on the holding folder, or says why it could not: another removal holds it, or
+    /// the holding folder cannot be opened as a plain folder (missing, or a link).
+    func withRemovalLock<T>(_ body: () -> T) -> Result<T, LockRefusal> {
         let fd = open(holding, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-        guard fd >= 0 else { return nil }
+        guard fd >= 0 else { return .failure(LockRefusal(finding: Self.holdingUnavailable)) }
         defer { close(fd) }
-        guard flock(fd, LOCK_EX | LOCK_NB) == 0 else { return nil }
+        guard flock(fd, LOCK_EX | LOCK_NB) == 0 else {
+            return .failure(LockRefusal(finding: errno == EWOULDBLOCK ? Self.busy : Self.holdingUnavailable))
+        }
         defer { flock(fd, LOCK_UN) }
-        return body()
+        return .success(body())
     }
 
     func runPlan(_ plan: CleanPlan, mode: RemovalMode) -> RemovalReport {
@@ -669,10 +694,15 @@ public final class RemovalEngine: @unchecked Sendable {
         let dir = (cmd.executable as NSString).deletingLastPathComponent
         do {
             let res = try env.runner.run(executable: cmd.executable, arguments: cmd.arguments,
-                                         environment: pinnedEnvironment(home: home, extraPathDirs: [dir]))
+                                         environment: pinnedEnvironment(home: home, extraPathDirs: [dir]),
+                                         timeout: env.ownerCommandTimeout)
             out.exitStatus = res.status
             out.status = res.status == 0 ? .ran : .failed
             if res.status != 0 { out.reasons = [Finding("toolFailed", "The tool exited with status \(res.status).")] }
+        } catch CommandError.timedOut {
+            // The tool and everything it started were stopped; the lock is released when this run returns.
+            out.status = .failed
+            out.reasons = [Finding("toolTimedOut", "The tool did not finish in \(Int(env.ownerCommandTimeout)) seconds and was stopped.")]
         } catch {
             out.status = .failed
             out.reasons = [Finding("toolFailed", "\(error)")]
@@ -709,12 +739,17 @@ public final class RemovalEngine: @unchecked Sendable {
     /// With `only`, just the entries with those held names.
     public func putBack(cleanFolder: String, only: Set<String>? = nil, mode: RemovalMode = .dryRun) -> RemovalReport {
         if mode == .dryRun { return putBackHeld(cleanFolder: cleanFolder, only: only, mode: mode) }
-        return exclusively { putBackHeld(cleanFolder: cleanFolder, only: only, mode: mode) } ?? busyReport(cleanFolder, mode)
+        return lockedReport(cleanFolder, mode) { putBackHeld(cleanFolder: cleanFolder, only: only, mode: mode) }
     }
 
-    func busyReport(_ cleanFolder: String, _ mode: RemovalMode) -> RemovalReport {
-        RemovalReport(mode: mode, planId: "", items: [ItemOutcome(ruleId: "", path: cleanFolder, status: .skipped, reasons: [Self.busy], allocated: 0)],
-                      commands: [], holdingFolder: cleanFolder, receiptPath: nil, availableBefore: nil, availableAfter: nil)
+    /// `body`'s report under the one-removal lock, or one skipped item that says why the lock was not taken.
+    func lockedReport(_ cleanFolder: String, _ mode: RemovalMode, _ body: () -> RemovalReport) -> RemovalReport {
+        switch withRemovalLock(body) {
+        case .success(let r): return r
+        case .failure(let f):
+            return RemovalReport(mode: mode, planId: "", items: [ItemOutcome(ruleId: "", path: cleanFolder, status: .skipped, reasons: [f.finding], allocated: 0)],
+                                 commands: [], holdingFolder: cleanFolder, receiptPath: nil, availableBefore: nil, availableAfter: nil)
+        }
     }
 
     func putBackHeld(cleanFolder: String, only: Set<String>?, mode: RemovalMode) -> RemovalReport {
@@ -797,7 +832,7 @@ public final class RemovalEngine: @unchecked Sendable {
     /// skipped with `keptByYou`, and can be put back. If the lists cannot be read, nothing is freed.
     public func freeNow(cleanFolder: String, mode: RemovalMode = .dryRun) -> RemovalReport {
         if mode == .dryRun { return freeHeld(cleanFolder: cleanFolder, mode: mode) }
-        return exclusively { freeHeld(cleanFolder: cleanFolder, mode: mode) } ?? busyReport(cleanFolder, mode)
+        return lockedReport(cleanFolder, mode) { freeHeld(cleanFolder: cleanFolder, mode: mode) }
     }
 
     func freeHeld(cleanFolder: String, mode: RemovalMode) -> RemovalReport {

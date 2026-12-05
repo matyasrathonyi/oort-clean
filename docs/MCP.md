@@ -135,5 +135,7 @@ above 40 MB resident. Both delete their temporary folder.
 - The `large_files` and `duplicates` tools read the app's last read of the chosen folders, not a fresh one; a
   person refreshes it by opening Files.
 - Owner commands (Junk's tool-run cleanups) and apps cannot be proposed.
+- A proposal of `large_files` ids runs a full duplicate search of the chosen folders each time, to refuse a file
+  with an identical copy. Slow on large folders; noted by the re-check of 2026-12-05, not changed yet.
 - A real clean approved from a proposal has been observed in dummy mode and in tests with a temporary home, not in
   the released app on a VM guest.

@@ -311,6 +311,9 @@ public struct Matcher: Sendable {
                                 // git ignores it: it is no one's source.
                             } else if git == nil {
                                 item.blockers.append(Finding("gitUnavailable", "git is not installed, so it cannot be checked that git ignores this folder."))
+                            } else if let git, gitCheck.isIgnoredOnlyGlobally(git: git, dir: dir, name: name, home: home) {
+                                // Still not offered: only the project's own ignore files count.
+                                item.blockers.append(Finding("gitIgnoredOnlyGlobally", "Only your own global git ignore file ignores this folder, not the project's ignore files, so it may hold source."))
                             } else {
                                 item.blockers.append(Finding("notGitIgnored", "git does not ignore this folder, so it may hold source."))
                             }

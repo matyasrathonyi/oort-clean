@@ -242,6 +242,35 @@ public struct GitIgnoreCheck: Sendable {
         ["--no-pager"] + overrides + ["-C", dir, "check-ignore", "-q", "--", name]
     }
 
+    /// The person's own global ignore files: git's default place (`~/.config/git/ignore`) and the `excludesfile` named
+    /// in `~/.gitconfig`, when they exist. Read only to tell the person the true reason a folder is not offered; they
+    /// never make a folder go, because the check above leaves them out on purpose.
+    public static func globalIgnoreFiles(home: String) -> [String] {
+        var out = [home + "/.config/git/ignore"]
+        if let text = try? String(contentsOfFile: home + "/.gitconfig", encoding: .utf8) {
+            for line in text.split(whereSeparator: \.isNewline) {
+                let parts = line.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+                guard parts.count == 2, parts[0].lowercased() == "excludesfile" else { continue }
+                var v = parts[1].trimmingCharacters(in: CharacterSet(charactersIn: "\""))
+                if v.hasPrefix("~/") { v = home + v.dropFirst() }
+                if v.hasPrefix("/") { out.append(v) }
+            }
+        }
+        return out.filter { p in lstatItem(p).map { $0.st_mode & S_IFMT == S_IFREG } ?? false }
+    }
+
+    /// True when git ignores `name` only through one of the person's global ignore files: asked again with the same
+    /// closed call, naming that file as `core.excludesFile` (a list of patterns; it names no program). The folder is
+    /// still not offered; this only gives the true reason.
+    public func isIgnoredOnlyGlobally(git: String, dir: String, name: String, home: String) -> Bool {
+        for f in Self.globalIgnoreFiles(home: home) {
+            let args = ["--no-pager"] + Self.overrides + ["-c", "core.excludesFile=" + f, "-C", dir, "check-ignore", "-q", "--", name]
+            if let r = try? runner.run(executable: git, arguments: args, environment: Self.environment, timeout: Self.timeout),
+               r.status == 0 { return true }
+        }
+        return false
+    }
+
     /// True only when git, run as above, says it ignores `name` inside `dir`.
     public func isIgnored(git: String, dir: String, name: String) -> Bool {
         guard let r = try? runner.run(executable: git, arguments: Self.arguments(dir: dir, name: name),
