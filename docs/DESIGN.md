@@ -184,7 +184,7 @@ and SwiftUI gestures given `inputKinds: .directTouch`, see the touch itself from
   default (docs/DEV.md, "Touch gestures").
 - The press is drawn from the clock, since a tap arrives as a mouse down and up at once; it shows for at least 120
   ms (`PressTiming.minimumVisible`), longer than the press-in, so it is always drawn whole.
-- The press-in shows before the action (PR NN). Before, a tap's action ran in the same turn as its press began, and
+- The press-in shows before the action (PR 35). Before, a tap's action ran in the same turn as its press began, and
   the action changed the page at once (a tab change, a review, the Map's zoom, a tile replaced by its page), so the
   press was drawn on a view already gone or behind a page being built: on the owner's touchscreen no press showed.
   Now a press shorter than 90 ms (`PressTiming.actionDelay`: a tap, a quick click, the keyboard, VoiceOver) runs its
@@ -403,7 +403,7 @@ not: no gradient, glass, 3D object or glow. The stage is `Design/Stage.swift`.
   their content had grown to most of the screen, most likely the frame that kept opening the window that large (not confirmed on the owner's Mac). A saved frame
   larger than the screen it opens on is not used; the window opens at the default instead.
 - Every stage lays out inside whatever size the window has: the header and the anchored button row always show; the
-  middle takes what is left. The picture fills it (PR NN, the owner, 2026-12-05): its bottom edge sits the same gap
+  middle takes what is left. The picture fills it (PR 35, the owner, 2026-12-05): its bottom edge sits the same gap
   (24 pt) above the button row as its top sits under the headline, at every size. Only a list that shares the middle
   (the exact list, the list of what went, the offer, duplicates) gives the picture above it a band of its own; a meter
   keeps its own band and the Map takes the rest, and nothing holds height for what is not shown. `WindowSizeTests`
