@@ -71,10 +71,11 @@ public struct Services: Sendable {
     /// The Settings switch "Keep removed things for 7 days", off by default (the owner, 2026-12-05). Off: a clean frees
     /// the space at once (`CleanEngine.runAndFree`). On: it holds what it removed for 7 days, to be put back.
     public var keepsRemoved: Bool {
-        get { flags.load(Self.keepRemovedKey) }
-        nonmutating set { flags.save(Self.keepRemovedKey, newValue) }
+        get { prefs.get(Prefs.keepRemoved) }
+        nonmutating set { prefs.set(Prefs.keepRemoved, newValue) }
     }
-    public static let keepRemovedKey = "OortCleanKeepRemoved"
+    /// The person's preferences (`Prefs` in the core): the app's own, or in memory for tests, renders and dummy mode.
+    public var prefs: PreferenceStore = .memory()
     public var denyList: DenyList?
     /// True when iCloud keeps a folder (Desktop and Documents in iCloud Drive, for example). Reads one attribute.
     public var isCloudFolder: @Sendable (String) -> Bool = { _ in false }
@@ -255,6 +256,7 @@ public struct Services: Sendable {
             return url.path
         }
         s.flags = inMemory ? .memory() : .preferences
+        s.prefs = inMemory ? .memory() : .app
         s.denyList = deny
         s.isCloudFolder = { p in
             let v = try? URL(fileURLWithPath: p).resourceValues(forKeys: [.isUbiquitousItemKey])

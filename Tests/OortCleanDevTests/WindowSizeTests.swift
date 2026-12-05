@@ -40,9 +40,21 @@ import Testing
         }
         guard stage else { return }
         let inside = bounds.insetBy(dx: -0.5, dy: -0.5)
-        guard let header = probe.frames[.header], let buttons = probe.frames[.buttons] else {
-            Issue.record("\(what): no stage was laid out"); return
+        guard let header = probe.frames[.header] else { Issue.record("\(what): no stage was laid out"); return }
+        #expect(inside.contains(header), "\(what): the header \(header) is outside \(bounds.size)")
+        // Settings has no button row: its list runs to the stage's foot and stays inside the window.
+        if what.hasPrefix("settings") {
+            #expect(probe.frames[.buttons] == nil, "\(what): Settings drew a button row")
+            if let room = probe.frames[.picture] {
+                #expect(inside.contains(room), "\(what): the list \(room) leaves the window")
+                #expect(header.maxY <= room.minY + 0.5, "\(what): the header runs into the list")
+                #expect(abs(bounds.maxY - room.maxY - Space.l) <= 1.5, "\(what): the list ends \(bounds.maxY - room.maxY) pt above the window's foot")
+            } else {
+                Issue.record("\(what): no list was laid out")
+            }
+            return
         }
+        guard let buttons = probe.frames[.buttons] else { Issue.record("\(what): no button row was laid out"); return }
         #expect(inside.contains(header), "\(what): the header \(header) is outside \(bounds.size)")
         #expect(inside.contains(buttons), "\(what): the buttons \(buttons) are outside \(bounds.size)")
         #expect(header.maxY <= buttons.minY, "\(what): the header \(header) runs into the buttons \(buttons)")

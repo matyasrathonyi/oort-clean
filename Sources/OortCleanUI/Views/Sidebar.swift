@@ -45,24 +45,30 @@ struct Sidebar: View {
     private var rowStep: CGFloat { Size.sidebarRow + Space.xxs }
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            // The selection: one block that slides between rows.
-            RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
-                .fill(Palette.sidebarSelected)
-                .frame(height: Size.sidebarRow)
-                .offset(y: selectionY)
-                .animation(reduceMotion ? .easeOut(duration: Motion.fade)
-                           : .interpolatingSpring(mass: 1, stiffness: SceneMotion.omega * SceneMotion.omega / (Motion.slowdown * Motion.slowdown),
-                                                  damping: 2 * SceneMotion.omega / Motion.slowdown),
-                           value: model.tab)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: Space.xxs) {
-                ForEach(Tab.allCases) { t in row(t) }
-                Spacer(minLength: 0)
+        // The tabs at the top; Settings alone at the panel's foot, set apart by the room between (as in oort).
+        GeometryReader { geo in
+            ZStack(alignment: .topLeading) {
+                // The selection: one block that slides between rows, Settings' row included.
+                RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
+                    .fill(Palette.sidebarSelected)
+                    .frame(height: Size.sidebarRow)
+                    .offset(y: selectionY(height: geo.size.height))
+                    .animation(reduceMotion ? .easeOut(duration: Motion.fade)
+                               : .interpolatingSpring(mass: 1, stiffness: SceneMotion.omega * SceneMotion.omega / (Motion.slowdown * Motion.slowdown),
+                                                      damping: 2 * SceneMotion.omega / Motion.slowdown),
+                               value: model.place)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: Space.xxs) {
+                    ForEach(Tab.allCases) { t in row(.tab(t)) }
+                    Spacer(minLength: 0)
+                    row(.settings)
+                }
             }
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
         }
         .padding(.horizontal, Space.xs)
         .padding(.top, Size.titleBar)
+        .padding(.bottom, Space.xs)
         .frame(maxHeight: .infinity, alignment: .top)
         .background {
             if live {
@@ -74,7 +80,8 @@ struct Sidebar: View {
     }
 
     /// Where the selection is: at its row, or between rows at a still's moment.
-    private var selectionY: CGFloat {
+    private func selectionY(height: CGFloat) -> CGFloat {
+        if model.settingsOpen { return max(0, height - Size.sidebarRow) }
         let to = CGFloat(model.tab.index) * rowStep
         guard let s = still else { return to }
         let from = CGFloat(s.from.index) * rowStep
@@ -82,39 +89,80 @@ struct Sidebar: View {
         return CGFloat(SceneMotion.spring(Double(from), 0, Double(to), s.t).0)
     }
 
-    private func row(_ t: Tab) -> some View {
-        SidebarRow(tab: t, model: model) {
-            withAnimation(Motion.curve(Motion.glide)) { model.select(t) }
+    private func row(_ p: Place) -> some View {
+        SidebarRow(place: p, model: model) {
+            withAnimation(Motion.curve(Motion.glide)) {
+                switch p {
+                case .tab(let t): model.select(t)
+                case .settings: model.openSettings()
+                }
+            }
             InputLog.shared.followed(reduceMotion ? String(format: "Tab change: the pages fade, %.0f ms (Reduce Motion)", Motion.fade * 1000)
                                      : String(format: "Tab change: the selection slides on the spring, the page rises over %.0f ms", Motion.glide * 1000))
         }
     }
 }
 
-/// One tab's row: its squircle, its name, and for Junk what can go. Pressed by a finger over the whole row and half
-/// the gap to the next.
+extension Place {
+    var title: String {
+        switch self {
+        case .tab(let t): t.title
+        case .settings: "Settings"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .tab(let t): t.symbol
+        case .settings: "gearshape"
+        }
+    }
+    /// The squircle's colour. Settings is about no part of the disk, so it takes the neutral graphite of the bars.
+    var squircle: Tone {
+        switch self {
+        case .tab(let t): MapTones.swatch(t.category)
+        case .settings: Palette.graphite
+        }
+    }
+    /// The glyph's colour on the squircle.
+    var glyphTone: Tone {
+        switch self {
+        case .tab(let t): Tone(Category.label(on: Category.fill(t.category, step: 0, dark: false)),
+                               Category.label(on: Category.fill(t.category, step: 0, dark: true)))
+        case .settings: Palette.pressLabel
+        }
+    }
+    var filmID: String {
+        switch self {
+        case .tab(let t): "tab-\(t.rawValue)"
+        case .settings: "settings"
+        }
+    }
+}
+
+/// One row of the sidebar: its squircle, its name, and for Junk what can go. Pressed by a finger over the whole row
+/// and half the gap to the next.
 struct SidebarRow: View {
-    var tab: Tab
+    var place: Place
     var model: AppModel
     var action: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hover = false
 
     var body: some View {
-        let t = tab
+        let p = place
+        let selected = model.place == p
         PressButton(target: .rows(gap: Space.xxs), action: action) {
             HStack(spacing: Space.xs) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: Sidebar.glyphRadius, style: .continuous).fill(MapTones.swatch(t.category))
-                    Image(systemName: t.symbol)
+                    RoundedRectangle(cornerRadius: Sidebar.glyphRadius, style: .continuous).fill(p.squircle)
+                    Image(systemName: p.symbol)
                         .font(.system(size: TypeStyle.bodySize - 1, weight: .semibold))
-                        .foregroundStyle(Tone(Category.label(on: Category.fill(t.category, step: 0, dark: false)),
-                                              Category.label(on: Category.fill(t.category, step: 0, dark: true))))
+                        .foregroundStyle(p.glyphTone)
                 }
                 .frame(width: Sidebar.glyphBlock, height: Sidebar.glyphBlock)
-                Text(t.title).font(TypeStyle.medium).foregroundStyle(Palette.text)
+                Text(p.title).font(TypeStyle.medium).foregroundStyle(Palette.text)
                 Spacer(minLength: 0)
-                if t == .junk, model.junk.phase == .ready, model.junk.total > 0 {
+                if p == .tab(.junk), model.junk.phase == .ready, model.junk.total > 0 {
                     // What can go, live: the same figure as Junk's headline and the Clean button.
                     Text(Format.bytes(model.junk.total)).font(TypeStyle.amount).foregroundStyle(Palette.secondaryText)
                         .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(model.junk.total)))
@@ -126,36 +174,36 @@ struct SidebarRow: View {
             .frame(height: Size.sidebarRow)
             // Hover: a quiet plate under a row that is not the selected one (the selection block is its own).
             .background(RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
-                .fill(Palette.text).opacity(hover && model.tab != t ? 0.05 : 0)
+                .fill(Palette.text).opacity(hover && !selected ? 0.05 : 0)
                 .animation(Motion.curve(Motion.hover), value: hover))
             .contentShape(Rectangle())
         }
         .onHover { hover = $0 }
-        .environment(\.pressFilmID, "tab-\(t.rawValue)")
-        .accessibilityLabel(t == .junk && model.junk.total > 0 ? "Junk, \(Format.bytes(model.junk.total)) can go" : t.title)
-        .accessibilityAddTraits(model.tab == t ? .isSelected : [])
+        .environment(\.pressFilmID, p.filmID)
+        .accessibilityLabel(p == .tab(.junk) && model.junk.total > 0 ? "Junk, \(Format.bytes(model.junk.total)) can go" : p.title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
-/// The page of the selected tab. A new stage rises 12 pt into place while the old one fades.
+/// The page of the selected place. A new stage rises 12 pt into place while the old one fades.
 struct TabPages<Page: View>: View {
-    var tab: Tab
-    @ViewBuilder var page: (Tab) -> Page
+    var place: Place
+    @ViewBuilder var page: (Place) -> Page
     @Environment(\.tabStill) private var still
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        if let s = still, s.from != tab {
+        if let s = still, .tab(s.from) != place {
             // A still moment: both stages, the old fading out and the new moving in.
             let k = Motion.ease(min(1, s.t / 0.240))
             let dir: CGFloat = 1 // the new stage always rises into place, as in the app
             ZStack(alignment: .top) {
-                page(s.from).opacity(1 - min(1, 2 * k)).offset(y: reduceMotion ? 0 : -dir * StageMetrics.tabShift * CGFloat(k))
-                page(tab).opacity(k).offset(y: reduceMotion ? 0 : dir * StageMetrics.tabShift * CGFloat(1 - k))
+                page(.tab(s.from)).opacity(1 - min(1, 2 * k)).offset(y: reduceMotion ? 0 : -dir * StageMetrics.tabShift * CGFloat(k))
+                page(place).opacity(k).offset(y: reduceMotion ? 0 : dir * StageMetrics.tabShift * CGFloat(1 - k))
             }
         } else {
-            page(tab)
-                .id(tab)
+            page(place)
+                .id(place)
                 .transition(reduceMotion ? .opacity
                             : .asymmetric(insertion: .opacity.combined(with: .offset(y: StageMetrics.tabShift)),
                                          // The old stage leaves in half the time, so the two pictures barely overlap.

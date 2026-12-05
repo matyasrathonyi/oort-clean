@@ -34,7 +34,7 @@ import SwiftUI
     /// The sidebar's Junk row.
     public static func sidebarRow(_ model: AppModel, dark: Bool) -> CGImage {
         strip(size: CGSize(width: 216, height: 48), dark: dark) {
-            SidebarRow(tab: .junk, model: model) {}
+            SidebarRow(place: .tab(.junk), model: model) {}
                 .frame(width: Size.pane - 2 * Space.xs)
                 .background(RoundedRectangle(cornerRadius: Radius.small, style: .continuous).fill(Palette.sidebarSelected)
                     .frame(height: Size.sidebarRow))

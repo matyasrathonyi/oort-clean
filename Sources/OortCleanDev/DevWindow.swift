@@ -31,8 +31,9 @@ public struct DevRootView: View {
             // input" line. Off, nothing of ours sits in a touch's path (clicks are recorded by an event monitor).
             .background { if dev.touchGestures { TouchProbe() } }
             .overlay(alignment: .bottomLeading) {
-                // In the sidebar's empty foot, so the marks never cover a control of the page.
-                marks.frame(width: Size.pane - 2 * Space.xs, alignment: .leading).padding(.leading, Space.xs * 2).padding(.bottom, Space.s)
+                // In the sidebar's empty room above Settings' row, so the marks never cover a control.
+                marks.frame(width: Size.pane - 2 * Space.xs, alignment: .leading).padding(.leading, Space.xs * 2)
+                    .padding(.bottom, Space.s + Size.sidebarRow + Space.xs)
             }
         switch dev.reduceMotion {
         case .system: root

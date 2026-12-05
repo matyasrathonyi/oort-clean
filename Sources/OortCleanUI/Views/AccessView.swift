@@ -260,25 +260,3 @@ struct AccessLine: View {
         }
     }
 }
-
-/// The section of Settings: what the app may see now, and the way to change it.
-struct AccessSettings: View {
-    var access: AccessModel
-    var change: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Space.s) {
-            Text("What oort clean may see").font(TypeStyle.heading)
-            Text(access.stateLine).font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack {
-                if access.fullAccess {
-                    QuietButton(title: "Open System Settings") { access.openFullAccessSettings() }
-                } else {
-                    QuietButton(title: "Change") { access.reopen(); change() }
-                }
-                Spacer()
-            }
-        }
-    }
-}

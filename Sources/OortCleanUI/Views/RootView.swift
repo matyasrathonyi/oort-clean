@@ -27,9 +27,18 @@ public enum Tab: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// Where the window is: one of the four tabs, or Settings, a place of its own at the sidebar's foot.
+public enum Place: Hashable, Sendable {
+    case tab(Tab)
+    case settings
+}
+
 @MainActor @Observable
 public final class AppModel {
     public var tab: Tab = .overview
+    /// True while Settings is shown. The tab under it stays as it was; pressing a tab, Escape or Back leaves it.
+    public var settingsOpen = false
+    public var place: Place { settingsOpen ? .settings : .tab(tab) }
     public let overview: OverviewModel
     public let junk: JunkModel
     public let map: MapModel
@@ -80,9 +89,18 @@ public final class AppModel {
     /// to the top layer"). The tab shown is pressed again: it goes back to its top layer. Another tab: it opens at its
     /// top layer. Ticks are kept; a running clean or freeing is never touched (`topLayer`).
     public func select(_ t: Tab) {
+        // From Settings a press on a tab opens that tab as it was left, at its top layer, as from another tab.
+        settingsOpen = false
         topLayer(t)
         tab = t
     }
+
+    /// Settings, from its row in the sidebar, Command-comma or the app menu's "Settings…". Opening it changes nothing
+    /// in the tab under it.
+    public func openSettings() { settingsOpen = true }
+
+    /// Leaves Settings for the tab that was shown before.
+    public func closeSettings() { settingsOpen = false }
 
     /// Puts a tab back at its top layer: the whole Map, no Details, no System Data, no rule, review, duplicates,
     /// offer, app page or leftovers. A clean's result stays until it is answered, ticks stay as they are, and while a
@@ -205,7 +223,7 @@ public struct RootView: View {
                 .frame(width: Size.pane)
                 .padding(Space.xs)
             // A clean's steps are states of the page itself; nothing is put on top of it.
-            TabPages(tab: model.tab) { t in page(t) }
+            TabPages(place: model.place) { p in page(p) }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .clipped()
         }
@@ -230,7 +248,14 @@ public struct RootView: View {
         .task(id: model.mapInputs) { await model.refreshMap() }
     }
 
-    @ViewBuilder private func page(_ tab: Tab) -> some View {
+    @ViewBuilder private func page(_ place: Place) -> some View {
+        switch place {
+        case .settings: SettingsPlace(app: model)
+        case .tab(let tab): tabPage(tab)
+        }
+    }
+
+    @ViewBuilder private func tabPage(_ tab: Tab) -> some View {
         switch tab {
         case .overview: OverviewView(app: model)
         case .junk:
