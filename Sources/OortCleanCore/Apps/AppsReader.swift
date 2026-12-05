@@ -248,6 +248,7 @@ public struct AppsReader: Sendable {
                 for (path, f) in agents where f.names(ids: ids, appPath: a.path) {
                     add(p, path, f.label ?? a.bundleId)
                 }
+            case .launchAgentProgramGone: break
             case .nameHint:
                 var names = [a.name, ((a.path as NSString).lastPathComponent as NSString).deletingPathExtension]
                 names = names.filter { !$0.isEmpty && !$0.hasPrefix(".") && !$0.contains("/") }
@@ -339,27 +340,27 @@ public struct AppsReader: Sendable {
         return out.sorted { $0.allocated > $1.allocated }
     }
 
-    /// What a part that is a removed app's launch agent says. This version lists it; it does not remove it.
-    public static let leftoverAgentNote = "It starts at login, but its program is gone. oort clean lists it and does not remove it yet."
-
     /// The person's own launch agents left by removed apps (`BackgroundReader.leftover`), added to the leftovers: to
-    /// the removed app's leftover when one has the same identifier, else as a leftover of their own. Shown, never
-    /// ticked and not removable here.
+    /// the removed app's leftover when one has the same identifier, else as a leftover of their own. Never ticked by
+    /// default. Removing one stops it first (`BackgroundControl.stop`), then the engine checks again that its label
+    /// is the one shown and its program is still gone.
     func withLeftoverAgents(_ list: [Leftover], agents: [String], installed: [AppBundle]) -> [Leftover] {
         guard running != nil else { return list }
         var out = list
         var bg = BackgroundReader(home: home, rules: rules, apps: installed)
         bg.signer = { _ in nil }
         bg.installedElsewhere = installedElsewhere
-        let place = rules.places.first { $0.evidence == .launchAgentNamesApp }
+        guard let place = rules.places.first(where: { $0.evidence == .launchAgentProgramGone }) else { return list }
         for path in agents {
             guard let item = bg.plistItem(path, kind: .yourAgent, app: nil), let why = item.leftover,
                   let st = lstatItem(path), !Self.outsideOfferedPlaces(path, home: home) else { continue }
             let id = item.associated.first ?? item.label ?? item.name
-            let part = AppPart(placeId: place?.id ?? "app-launch-agent", title: place?.title ?? "Starts at login", path: path,
-                               evidence: .launchAgentNamesApp, evidenceId: item.label ?? id, because: why, identity: ItemIdentity(st),
-                               allocated: Int64(st.st_blocks) * 512, privateBytes: nil, removable: false, tickedByDefault: false,
-                               note: Self.leftoverAgentNote, sharedWith: [])
+            // Only a label launchd can be told about is offered: the stop before the removal names it.
+            guard let label = item.label, BackgroundControl.isValidLabel(label) else { continue }
+            let part = AppPart(placeId: place.id, title: place.title, path: path,
+                               evidence: .launchAgentProgramGone, evidenceId: label, because: why, identity: ItemIdentity(st),
+                               allocated: Int64(st.st_blocks) * 512, privateBytes: nil, removable: place.tickable, tickedByDefault: false,
+                               note: nil, sharedWith: [])
             if let i = out.firstIndex(where: { $0.bundleId.lowercased() == id.lowercased() }) {
                 out[i].parts.append(part)
             } else {

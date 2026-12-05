@@ -161,6 +161,47 @@ public final class AppsModel: CleanFlow {
 
     public var backgroundItems: [BackgroundItem] { background?.items ?? [] }
 
+    /// A turn off or on is running.
+    public private(set) var backgroundActing = false
+    /// What went wrong with the last action on a background item, in plain words. Nil when it went well.
+    public private(set) var backgroundMessage: String?
+
+    /// What an item's page offers. Without a control (tests, renders without one), only Login Items.
+    public func offer(_ i: BackgroundItem) -> BackgroundOffer {
+        let o = BackgroundOffer.offer(i)
+        if o == .openLoginItems { return o }
+        if o == .remove { return removablePart(i) == nil || services.backgroundControl == nil ? .openLoginItems : .remove }
+        // Turning on or off needs to know which it is now.
+        return services.backgroundControl == nil || i.turnedOff == nil ? .openLoginItems : o
+    }
+
+    /// The part of "Review leftovers" that is this removed app's agent.
+    func removablePart(_ i: BackgroundItem) -> AppPart? {
+        leftovers.flatMap(\.parts).first { $0.path == i.path && $0.removable && $0.evidence == .launchAgentProgramGone }
+    }
+
+    /// The one action of an item's page.
+    public func act(_ i: BackgroundItem) async {
+        backgroundMessage = nil
+        switch offer(i) {
+        case .openLoginItems:
+            services.openSettings(Services.loginItemsURL)
+        case .remove:
+            // The exact list first, with "This cannot be undone." unless removed things are kept (SPEC rule 8).
+            guard let p = removablePart(i) else { return }
+            leftoverTicked = [p.id]
+            await askToRemoveLeftovers()
+        case .turnOff, .turnOn:
+            guard let control = services.backgroundControl, let label = i.label else { return }
+            let off = offer(i) == .turnOff, path = i.path
+            backgroundActing = true
+            let result = await Task.detached { Result { off ? try control.turnOff(path: path, label: label) : try control.turnOn(path: path, label: label) } }.value
+            backgroundActing = false
+            if case .failure(let e) = result { backgroundMessage = "Nothing was changed. \(e)" }
+            await readBackground()
+        }
+    }
+
     public var openBackgroundItem: BackgroundItem? { backgroundItemOpen.flatMap { p in backgroundItems.first { $0.path == p } } }
 
     /// The background items in three sections: left by removed apps first, then those that belong to an installed
@@ -211,10 +252,14 @@ public final class AppsModel: CleanFlow {
 
     var cleanVerb: String { "Remove" }
 
+    /// The place of a removed app's launch agent in `app-rules.json`.
+    static let leftoverAgentPlace = "app-leftover-agent"
+
     func reviewSentence(_ plan: CleanPlan) -> String {
         let n = plan.items.count
         if !services.keepsRemoved {
-            return "\(Format.count(n, "item is", "items are")) deleted for good: the app and what belongs to it. This cannot be undone."
+            let what = removing == nil ? "what removed apps left" : "the app and what belongs to it"
+            return "\(Format.count(n, "item is", "items are")) deleted for good: \(what). This cannot be undone."
         }
         return "\(Format.count(n, "item moves", "items move")) to Recently removed and \(n == 1 ? "is" : "are") kept 7 days, so you can put \(n == 1 ? "it" : "them") back, unless you free the space. Nothing else is touched."
     }
@@ -258,6 +303,13 @@ public final class AppsModel: CleanFlow {
         let frees = !services.keepsRemoved
         freesAtOnce = frees
         step = .cleaning
+        // A removed app's agent is stopped before its plist moves. If launchd refuses, nothing is removed.
+        let agents = plan.items.filter { $0.ruleId == AppsModel.leftoverAgentPlace }
+        if !agents.isEmpty {
+            guard let control = services.backgroundControl else { step = .failed("Nothing was removed. oort clean cannot stop the agent here."); return }
+            let stopped = await Task.detached { Result { for a in agents { try control.stop(path: a.path, label: a.evidenceId ?? "") } } }.value
+            if case .failure(let e) = stopped { step = .failed("Nothing was removed. \(e)"); return }
+        }
         let make = services.appsEngine
         let result = await Task.detached(priority: .userInitiated) { () -> Result<RemovalReport, Error> in
             Result {
@@ -347,7 +399,12 @@ public final class AppsModel: CleanFlow {
         await freeNow(f)
     }
 
-    public func done() async { step = .none; removing = nil; open = nil; await scan() }
+    public func done() async {
+        step = .none; removing = nil; open = nil
+        // After removing from an item's page, its page is gone: back to the blocks.
+        if let o = backgroundItemOpen, !FileManager.default.fileExists(atPath: o) { backgroundItemOpen = nil }
+        await scan()
+    }
 }
 
 /// One section of background items: what removed apps left, what belongs to an installed app, or what is tied to

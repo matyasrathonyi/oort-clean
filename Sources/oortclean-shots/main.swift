@@ -502,6 +502,15 @@ func sealed(_ s: Services) -> Services {
 
 // MARK: Apps, from sample app bundles in a temporary home folder
 
+/// launchd for the renders: answers from memory, never starts launchctl.
+final class StillControl: BackgroundControlling, @unchecked Sendable {
+    var off: Set<String> = []
+    func disabledLabels() -> Set<String>? { off }
+    func turnOff(path: String, label: String) throws { off.insert(label) }
+    func turnOn(path: String, label: String) throws { off.remove(label) }
+    func stop(path: String, label: String) throws {}
+}
+
 /// A sample icon: a white continuous square with a graphite symbol. Stands in for third-party icons, which are not
 /// committed to this public repository.
 @MainActor func sampleIcon(_ symbol: String) -> NSImage {
@@ -640,8 +649,11 @@ if args.contains("--apps-only") || args.contains("--background-only") {
                                                             liveState: ProcessSnapshot.take(), holding: holding, homeOnly: true))
         }
         s.lastOpened = { _ in nil }
+        let still = StillControl()
+        s.backgroundControl = still
         s.backgroundReport = { apps in
             var r = BackgroundReader(home: ah, rules: appRules, apps: apps)
+            r.disabledLabels = still.disabledLabels()
             r.systemRoot = sysRoot
             r.signer = { p in
                 if p.hasPrefix("/usr/") { return CodeSigner(teamId: nil, name: "Apple", apple: true) }
@@ -672,6 +684,21 @@ if args.contains("--apps-only") || args.contains("--background-only") {
             render(appsWindow(bm), "apps-background-leftover-\(tag)", dark: dark, height: size.height, width: size.width)
             bm.apps.backgroundItemOpen = bm.apps.backgroundItems.first { $0.label == "com.apple.sample.helper" }?.path
             render(appsWindow(bm), "apps-background-alone-\(tag)", dark: dark, height: size.height, width: size.width)
+            if let mine = bm.apps.backgroundItems.first(where: { $0.label == "com.sample.nightly-backup" }) {
+                bm.apps.backgroundItemOpen = mine.path
+                render(appsWindow(bm), "apps-background-turnoff-\(tag)", dark: dark, height: size.height, width: size.width)
+                await bm.apps.act(mine)
+                render(appsWindow(bm), "apps-background-turnon-\(tag)", dark: dark, height: size.height, width: size.width)
+                if let now = bm.apps.backgroundItems.first(where: { $0.label == "com.sample.nightly-backup" }) { await bm.apps.act(now) }
+            }
+            bm.apps.backgroundItemOpen = bm.apps.backgroundItems.first { $0.label == "com.sample.studiosync.helper" }?.path
+            render(appsWindow(bm), "apps-background-everyuser-\(tag)", dark: dark, height: size.height, width: size.width)
+            if let left = bm.apps.background?.leftovers.first {
+                bm.apps.backgroundItemOpen = left.path
+                await bm.apps.act(left)
+                render(appsWindow(bm), "apps-background-review-\(tag)", dark: dark, height: size.height, width: size.width)
+                bm.apps.cancel()
+            }
             bm.apps.closeBackground()
             if let studio = bm.apps.apps.first(where: { $0.bundle.name == "Studio Pro" }) {
                 await bm.apps.openPage(studio)

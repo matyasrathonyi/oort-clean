@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "rulesVersion": "2026-12-05.1",
+  "rulesVersion": "2026-12-05.2",
   "appFolders": [
     { "path": "/Applications", "scope": "absolute" },
     { "path": "Applications", "scope": "home" }
@@ -75,6 +75,9 @@
       "needsFullDiskAccess": false, "tickable": true, "forLeftovers": true },
     { "id": "app-launch-agent", "title": "Starts at login", "base": "Library/LaunchAgents", "evidence": "launchAgentNamesApp",
       "because": "Its plist names the app or a program inside it.",
+      "needsFullDiskAccess": false, "tickable": true, "forLeftovers": false },
+    { "id": "app-leftover-agent", "title": "Starts at login", "base": "Library/LaunchAgents", "evidence": "launchAgentProgramGone",
+      "because": "Its program is no longer on this Mac, and no installed app names it.",
       "needsFullDiskAccess": false, "tickable": true, "forLeftovers": false },
     { "id": "app-support-by-name", "title": "Folder with the app's name", "base": "Library/Application Support", "evidence": "nameHint",
       "because": "Only its name matches. It may belong to this app; look before you remove it.",

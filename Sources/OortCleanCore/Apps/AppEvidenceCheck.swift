@@ -60,6 +60,16 @@ extension RemovalEngine {
                 return refuse("The launch agent no longer names the app.")
             }
             return nil
+        case .launchAgentProgramGone:
+            guard parent == base, leaf.hasSuffix(".plist"), let f = LaunchAgentFacts.read(canonical) else {
+                return refuse("Not a launch agent plist.")
+            }
+            guard f.label == ev, BackgroundControl.isValidLabel(ev) else { return refuse("The launch agent's label is not the one shown.") }
+            // Its program must still be gone: a program that came back belongs to an app that is installed again.
+            guard f.bundleProgram == nil, let prog = f.program, BackgroundReader.programState(prog, home: home) == .missing else {
+                return refuse("Its program is on this Mac again.")
+            }
+            return nil
         case .nameHint:
             return Finding("nameOnly", "Only its name matches the app. oort clean does not remove it; look at it yourself.", data: [canonical])
         }

@@ -111,6 +111,9 @@ public struct BackgroundItem: Codable, Sendable, Equatable, Identifiable {
     public var leftover: String?
     /// Why oort clean leaves it alone and never offers to turn it off or remove it. Nil when nothing forbids it.
     public var leaveAlone: String?
+    /// launchd keeps it turned off in this user's session (`print-disabled`). Nil when not read: the command-line
+    /// tool and the MCP server start no program, so they do not know.
+    public var turnedOff: Bool?
 
     public var id: String { path }
 
@@ -133,6 +136,7 @@ public struct BackgroundItem: Codable, Sendable, Equatable, Identifiable {
         case .appAgent: return "Background part"
         case .appDaemon: return "System part"
         case .yourAgent, .everyUserAgent:
+            if turnedOff == true { return "Turned off" }
             if disabledInPlist { return "Turned off in its plist" }
             return startsByItself ? "Starts at login" : "Runs when asked"
         case .daemon:
@@ -171,7 +175,7 @@ public struct BackgroundReport: Codable, Sendable, Equatable {
     public func line(ofApp path: String) -> String? { Self.line(items(ofApp: path)) }
 
     public static func line(_ items: [BackgroundItem]) -> String? {
-        let installed = items.filter { !$0.insideApp && !$0.disabledInPlist }
+        let installed = items.filter { !$0.insideApp && !$0.disabledInPlist && $0.turnedOff != true }
         if installed.contains(where: { $0.kind != .daemon && $0.startsByItself }) { return "Starts at login" }
         if !installed.isEmpty { return "Runs in the background" }
         if items.contains(where: \.insideApp) { return "Can run in the background when you turn it on in the app" }
@@ -192,6 +196,8 @@ public struct BackgroundReader: Sendable {
     public var signer: @Sendable (String) -> CodeSigner? = { CodeSigner.read($0) }
     /// Where Launch Services knows an app with this identifier. Injected, as in `AppsReader`.
     public var installedElsewhere: @Sendable (String) -> [String] = { _ in [] }
+    /// Labels launchd keeps turned off in this user's session, read by the app (`BackgroundControlling`). Nil: not known.
+    public var disabledLabels: Set<String>? = nil
 
     public init(home: String, rules: AppRuleSet?, apps: [AppBundle]) { self.home = home; self.rules = rules; self.apps = apps }
 
@@ -273,6 +279,8 @@ public struct BackgroundReader: Sendable {
                                   belongsBecause: owner?.because, associated: f.associated, leftover: nil, leaveAlone: nil)
         item.leaveAlone = leaveAlone(item, app: owner?.app)
         if item.leaveAlone == nil, inside == nil { item.leftover = leftover(item) }
+        // Only this user's own agents live in the session domain that list describes.
+        if kind == .yourAgent, let d = disabledLabels, let l = f.label { item.turnedOff = d.contains(l) }
         return item
     }
 
@@ -300,7 +308,9 @@ public struct BackgroundReader: Sendable {
         return nil
     }
 
-    func programState(_ p: String) -> BackgroundItem.Program {
+    func programState(_ p: String) -> BackgroundItem.Program { Self.programState(p, home: home) }
+
+    public static func programState(_ p: String, home: String) -> BackgroundItem.Program {
         guard p.hasPrefix("/") else { return .notChecked }
         // Another volume may be unplugged; a guarded place may ask; a cloud folder may download.
         if p.hasPrefix("/Volumes/") || ProtectedPlaces.isProtected(p, home: home) || CloudPlaces.containsCloudComponent(p) { return .notChecked }

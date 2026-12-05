@@ -216,7 +216,7 @@ final class BackgroundSandbox {
 
     // MARK: the Apps tab's leftovers
 
-    @Test func aLeftoverAgentCountsInTheAppsLeftoversButIsNotRemovableYet() throws {
+    @Test func aLeftoverAgentCountsInTheAppsLeftoversUnticked() throws {
         let s = BackgroundSandbox()
         s.apps.app("Theta", id: "com.example.theta")
         s.agent("Library/LaunchAgents/net.removed.updater.plist", ["Label": "net.removed.updater", "Program": s.gone, "RunAtLoad": true])
@@ -224,17 +224,157 @@ final class BackgroundSandbox {
         s.apps.put("Library/Saved Application State/org.gonesoft.writer.savedState/w")
         s.apps.put("Library/Application Support/org.gonesoft.writer/db")
         s.agent("Library/LaunchAgents/org.gonesoft.writer.helper.plist", ["Label": "org.gonesoft.writer.helper", "AssociatedBundleIdentifiers": ["org.gonesoft.writer"], "Program": s.gone])
+        // A label launchd could not be told about is not offered.
+        s.agent("Library/LaunchAgents/odd.plist", ["Label": "net.removed odd/label", "Program": s.gone])
         let rep = s.apps.reader().read()
         let updater = try #require(rep.leftovers.first { $0.bundleId == "net.removed.updater" })
         #expect(updater.parts.count == 1)
-        #expect(updater.parts[0].removable == false && updater.parts[0].tickedByDefault == false)
-        #expect(updater.parts[0].note == AppsReader.leftoverAgentNote)
+        #expect(updater.parts[0].removable && !updater.parts[0].tickedByDefault)
+        #expect(updater.parts[0].evidence == .launchAgentProgramGone && updater.parts[0].evidenceId == "net.removed.updater")
         let writer = try #require(rep.leftovers.first { $0.bundleId == "org.gonesoft.writer" })
-        #expect(writer.parts.contains { $0.path.hasSuffix("org.gonesoft.writer.helper.plist") && !$0.removable })
-        #expect(writer.parts.contains { $0.path.hasSuffix("/Application Support/org.gonesoft.writer") && $0.removable })
-        // Nothing of these is in a plan.
+        #expect(writer.parts.contains { $0.path.hasSuffix("org.gonesoft.writer.helper.plist") && $0.removable })
+        #expect(!rep.leftovers.flatMap(\.parts).contains { $0.path.hasSuffix("odd.plist") })
+    }
+
+    /// Removing a removed app's agent through the Apps engine: moved and put back with the holding folder; refused
+    /// when its program came back or its label changed.
+    @Test func theEngineRemovesALeftoverAgentOnlyWhileItsProgramIsGone() throws {
+        let s = BackgroundSandbox()
+        s.agent("Library/LaunchAgents/net.removed.updater.plist", ["Label": "net.removed.updater", "Program": s.gone, "RunAtLoad": true])
+        s.agent("Library/LaunchAgents/net.removed.back.plist", ["Label": "net.removed.back", "Program": s.gone])
+        s.agent("Library/LaunchAgents/net.removed.swap.plist", ["Label": "net.removed.swap", "Program": s.gone])
+        let rep = s.apps.reader().read()
         let ids = Set(rep.leftovers.flatMap(\.parts).map(\.id))
-        #expect(AppsRemoval.items(leftovers: rep.leftovers, ticked: ids).allSatisfy { !$0.path.contains("/LaunchAgents/") })
+        var items = AppsRemoval.items(leftovers: rep.leftovers, ticked: ids)
+        #expect(items.count == 3)
+        // The program of one comes back; the label of another changes.
+        _ = s.apps.tmp.write("gone/bin/old-helper", bytes: 10)
+        let back = s.home + "/Library/LaunchAgents/net.removed.back.plist", swap = s.home + "/Library/LaunchAgents/net.removed.swap.plist"
+        s.agent("Library/LaunchAgents/net.removed.swap.plist", ["Label": "net.other", "Program": s.home + "/nothing/here"])
+        for i in items.indices { items[i].identity = ItemIdentity(lstatItem(items[i].path)!) }
+        let e = try s.apps.engine()
+        let r = e.run(s.apps.plan(items), mode: .remove)
+        let status = Dictionary(uniqueKeysWithValues: r.items.map { ($0.path, $0.status) })
+        // The program is back for all three now: none goes.
+        #expect(status[back] == .skipped && status[swap] == .skipped)
+        #expect(status[s.home + "/Library/LaunchAgents/net.removed.updater.plist"] == .skipped)
+        // Gone again: the agent with its label unchanged moves, and comes back with put back.
+        try FileManager.default.removeItem(atPath: s.apps.tmp.path + "/gone")
+        let only = items.filter { $0.path.hasSuffix("net.removed.updater.plist") }
+        let r2 = e.run(s.apps.plan(only), mode: .remove)
+        #expect(r2.items.count == 1 && r2.items[0].status == .moved)
+        #expect(lstatItem(only[0].path) == nil)
+        let folder = try #require(r2.holdingFolder)
+        #expect(e.putBack(cleanFolder: folder, mode: .remove).items.allSatisfy { $0.status == .putBack })
+        #expect(LaunchAgentFacts.read(only[0].path)?.label == "net.removed.updater")
+    }
+
+    // MARK: turning off and on, with fixed arguments
+
+    final class Recorder: CommandRunner, @unchecked Sendable {
+        var calls: [(String, [String], [String: String])] = []
+        var status: Int32 = 0
+        var stdout = ""
+        func run(executable: String, arguments: [String], environment: [String: String]) throws -> CommandResult {
+            calls.append((executable, arguments, environment))
+            return CommandResult(status: status, stdout: stdout, stderr: "")
+        }
+    }
+
+    @Test func turningOffAndOnRunsLaunchctlWithFixedArgumentsInTheUsersDomain() throws {
+        let s = BackgroundSandbox()
+        let tool = s.program("tool")
+        // The file's name is not the label: the label comes from inside the plist.
+        s.agent("Library/LaunchAgents/whatever-name.plist", ["Label": "com.example.mine", "Program": tool])
+        let rec = Recorder()
+        let c = BackgroundControl(home: s.home, uid: getuid(), runner: rec)
+        let t = "gui/\(getuid())/com.example.mine"
+        let path = s.home + "/Library/LaunchAgents/whatever-name.plist"
+        try c.turnOff(path: path, label: "com.example.mine")
+        try c.turnOn(path: path, label: "com.example.mine")
+        #expect(rec.calls.map(\.0).allSatisfy { $0 == "/bin/launchctl" })
+        #expect(rec.calls.map(\.1) == [["bootout", t], ["disable", t], ["enable", t]])
+        #expect(rec.calls.allSatisfy { $0.2 == ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin"] })
+        // Not loaded counts as stopped; another failure does not, and disable then never runs.
+        rec.calls = []; rec.status = 3
+        try c.stop(path: path, label: "com.example.mine")
+        rec.status = 5
+        #expect(throws: BackgroundControlError.self) { try c.turnOff(path: path, label: "com.example.mine") }
+        #expect(rec.calls.count == 2 && rec.calls.last?.1.first == "bootout")
+    }
+
+    @Test func anythingButTheLabelShownInYourOwnFolderIsRefusedBeforeLaunchctlRuns() throws {
+        let s = BackgroundSandbox()
+        let tool = s.program("tool")
+        s.agent("Library/LaunchAgents/a.plist", ["Label": "com.example.a", "Program": tool])
+        s.agent("Library/LaunchAgents/sub/b.plist", ["Label": "com.example.b", "Program": tool])
+        s.agent("Library/LaunchAgents/bad.plist", ["Label": "system/com.example.bad", "Program": tool])
+        s.agent("Library/LaunchDaemons/d.plist", under: s.system, ["Label": "com.example.d", "Program": tool])
+        symlink(s.home + "/Library/LaunchAgents/a.plist", s.home + "/Library/LaunchAgents/link.plist")
+        let rec = Recorder()
+        let c = BackgroundControl(home: s.home, uid: getuid(), runner: rec)
+        let la = s.home + "/Library/LaunchAgents/"
+        let cases: [(String, String, BackgroundControlError)] = [
+            (la + "a.plist", "com.example.other", .labelChanged),
+            (la + "a.plist", "com.example.a/../x", .badLabel),
+            (la + "a.plist", "-x", .badLabel),
+            (la + "a.plist", "com.example a", .badLabel),
+            (la + "bad.plist", "system/com.example.bad", .badLabel),
+            (la + "sub/b.plist", "com.example.b", .notYourAgent),
+            (la + "link.plist", "com.example.a", .notYourAgent),
+            (s.system + "/Library/LaunchDaemons/d.plist", "com.example.d", .notYourAgent),
+            (la + "missing.plist", "com.example.a", .notYourAgent),
+        ]
+        for (path, label, err) in cases {
+            #expect(throws: err, "\(path) \(label)") { try c.turnOff(path: path, label: label) }
+            #expect(throws: err) { try c.turnOn(path: path, label: label) }
+            #expect(throws: err) { try c.stop(path: path, label: label) }
+        }
+        #expect(rec.calls.isEmpty)
+    }
+
+    @Test func theTurnedOffListIsParsed() {
+        let out = """
+        disabled services = {
+        \t"com.example.off" => disabled
+        \t"com.example.on" => enabled
+        \t"com.example.old" => true
+        \t"com.example.oldon" => false
+        }
+        """
+        #expect(BackgroundControl.parseDisabled(out) == ["com.example.off", "com.example.old"])
+    }
+
+    @Test func eachItemOffersOneThing() {
+        let s = BackgroundSandbox()
+        let tool = s.program("tool")
+        s.agent("Library/LaunchAgents/a.plist", ["Label": "com.example.a", "Program": tool])
+        s.agent("Library/LaunchAgents/b.plist", ["Label": "com.example.b", "Program": tool])
+        s.agent("Library/LaunchAgents/c.plist", ["Label": "net.removed.c", "Program": s.gone])
+        s.agent("Library/LaunchAgents/d.plist", ["Label": "com.apple.d", "Program": tool])
+        s.agent("Library/LaunchAgents/e.plist", under: s.system, ["Label": "com.example.e", "Program": tool])
+        s.apps.app("Iota", id: "com.example.iota", nested: ["com.example.iota.login"])
+        var r = s.reader()
+        r.disabledLabels = ["com.example.b"]
+        let offer = Dictionary(uniqueKeysWithValues: r.read().items.map { ($0.label ?? "", BackgroundOffer.offer($0)) })
+        #expect(offer["com.example.a"] == .turnOff)
+        #expect(offer["com.example.b"] == .turnOn)
+        #expect(offer["net.removed.c"] == .remove)
+        #expect(offer["com.apple.d"] == .openLoginItems)
+        #expect(offer["com.example.e"] == .openLoginItems)
+        #expect(offer["com.example.iota.login"] == .openLoginItems)
+    }
+
+    /// The launchctl calls a hostile review looks at: only these verbs, only the user's session domain, and the
+    /// label is the one part that is not fixed.
+    @Test func theControlNamesOnlyItsFourVerbsAndTheSessionDomain() throws {
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/OortCleanCore/Apps/BackgroundControl.swift")
+        let code = try String(contentsOf: file, encoding: .utf8).split(separator: "\n")
+            .map { l in l.range(of: "//").map { String(l[..<$0.lowerBound]) } ?? String(l) }.joined(separator: "\n")
+        let verbs = Set(code.matches(of: /launchctl\(\["([a-z-]+)"/).map { String($0.1) })
+        #expect(verbs == ["bootout", "disable", "enable", "print-disabled"])
+        for w in ["\"system", "\"user/", "bootstrap", "kickstart", "remove\"", "unload", "sudo", "/bin/sh"] { #expect(!code.contains(w), "names \(w)") }
     }
 
     // MARK: the list is data and loads fail closed
