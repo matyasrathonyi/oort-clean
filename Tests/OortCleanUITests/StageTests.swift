@@ -150,42 +150,89 @@ import Testing
 
     // MARK: the meter
 
-    /// The lens only when the slice is narrower than its own figure; never on a readable slice.
-    @MainActor @Test func aSmallGainIsMagnifiedAndABigOneIsNot() {
+    /// The block given back is true to size with a floor; its figure is inside when it fits, else in a callout above
+    /// the row that stays inside the picture, with its stem on the block. Nothing is drawn over the blocks.
+    @MainActor @Test func theGainIsABlockAndItsFigureACallout() {
         let tb: Int64 = 2_000_000_000_000
-        func lens(_ before: Int64, _ given: Int64, _ size: CGSize = CGSize(width: 672, height: 420)) -> DiskPicture.Geometry {
-            DiskPicture.geometry(size: size, capacity: tb, before: before, given: given, bands: [], progress: 1)
+        func g(_ before: Int64, _ given: Int64, _ size: CGSize = CGSize(width: 672, height: 420), p: Double = 1,
+               held: Bool = false) -> DiskPicture.Geometry {
+            DiskPicture.geometry(size: size, capacity: tb, before: before, given: given, bands: [], progress: p, fromHeld: held)
         }
-        // 86 MB on 2 TB: a sliver.
-        #expect(lens(1_700_000_000_000, 86_000_000).lens != nil)
-        // 38 GB on 2 TB: about 13 pt wide, too narrow for its figure.
-        #expect(lens(1_700_000_000_000, 38_000_000_000).lens != nil)
-        // 600 GB on 2 TB is about 200 pt wide: it carries its figure.
-        let big = lens(1_000_000_000_000, 600_000_000_000)
-        #expect(big.lens == nil)
-        #expect(big.slice.width >= DiskPicture.labelWidth(600_000_000_000))
-        // Nothing gained, nothing to magnify.
-        #expect(lens(5, 0).lens == nil)
-        // The lens stays inside the picture, small or wide.
-        for size in [CGSize(width: 380, height: 180), CGSize(width: 1240, height: 640)] {
-            let g = lens(1_700_000_000_000, 86_000_000, size)
-            let l = try! #require(g.lens)
-            #expect(g.picture.contains(l.rect))
+        // 410 MB on 2 TB: a block at its floor, the figure in a callout above the row.
+        let tiny = g(1_700_000_000_000, 410_000_000)
+        #expect(tiny.given.width >= DiskPicture.floorWidth)
+        let c = try! #require(tiny.callout)
+        #expect(tiny.row.minY >= c.pill.maxY)
+        #expect(c.stemX >= tiny.given.minX && c.stemX <= tiny.given.maxX)
+        // 600 GB on 2 TB is about 200 pt wide: the figure is inside, no callout, no lane.
+        let big = g(1_000_000_000_000, 600_000_000_000)
+        #expect(big.callout == nil)
+        #expect(big.row.minY == 0)
+        #expect(big.given.width >= DiskPicture.labelWidth(600_000_000_000))
+        // True proportion: the block's share of the row is its share of the disk (within the gap).
+        #expect(abs(big.given.width + DiskPicture.gap - big.row.width * 0.3) < 1)
+        // Nothing gained: no block given back, no callout.
+        let none = g(5, 0)
+        #expect(none.callout == nil && none.given.width == 0)
+        #expect(!none.blocks.contains { $0.role == .given && $0.rect.width > 0 })
+        // The callout clamps inside the picture at both ends, its stem stays on the block.
+        for (before, size) in [(Int64(1_700_000_000_000), CGSize(width: 380, height: 180)), (Int64(5_000_000_000), CGSize(width: 1240, height: 640)),
+                               (tb - 410_000_000, CGSize(width: 672, height: 136))] {
+            let x = g(before, 410_000_000, size)
+            let c = try! #require(x.callout)
+            #expect(c.pill.minX >= x.row.minX && c.pill.maxX <= x.row.maxX)
+            #expect(c.stemX >= x.given.minX - 0.5 && c.stemX <= x.given.maxX + 0.5)
+        }
+        // The row is the whole disk at every moment of the roll, and the blocks never overlap.
+        for p in [0.0, 0.3, 0.7, 1.0] {
+            for held in [false, true] {
+                let x = g(1_700_000_000_000, 38_000_000_000, p: p, held: held)
+                let shown = x.blocks.filter { $0.rect.width > 0 }
+                #expect(abs((shown.last?.rect.maxX ?? 0) - x.row.maxX) < 0.5)
+                for (a, b) in zip(shown, shown.dropFirst()) { #expect(b.rect.minX >= a.rect.maxX - 0.01) }
+            }
+        }
+        // The pile's blocks land where the block given back opens; with the switch on, on the held block.
+        let open = g(1_700_000_000_000, 38_000_000_000, p: 0)
+        #expect(open.landing == open.givenFinal)
+        let held = g(1_700_000_000_000, 38_000_000_000, p: 0, held: true)
+        #expect(abs(held.landing.minX - held.held.minX) < 0.5 && abs(held.landing.width - held.held.width) < 0.5)
+    }
+
+    /// Every label of the disk picture reads at 4.5:1 or more: on each band, the held block, the block given back and
+    /// the callout (both canGo with its label), and the free ground (the text colour on the box).
+    @Test func theDiskPicturesLabelsReadAt4_5To1() {
+        for dark in [false, true] {
+            for k in [MapKind.yourFiles, .apps, .developer, .system, .notVisible, .held, .canGo] {
+                let f = Category.fill(k, step: 0, dark: dark)
+                #expect(Category.contrast(f, Category.label(on: f)) >= 4.5)
+            }
+            let box = dark ? Palette.box.dark : Palette.box.light, text = dark ? Palette.text.dark : Palette.text.light
+            #expect(Category.contrast(box, text) >= 4.5)
         }
     }
 
-    /// The disk is in true proportion: the used part, the held part and the free part add up to the inner width.
+    /// The disk is in true proportion at every moment of the roll: each block's share of the row (with its gap) is its
+    /// share of the disk, the bands keep their ratio, and what is held plus what is given back is the gain.
     @MainActor @Test func theDiskIsInTrueProportion() {
         let cap: Int64 = 256_000_000_000
         let bands = [DiskBand(kind: .yourFiles, bytes: 120_000_000_000), DiskBand(kind: .apps, bytes: 60_000_000_000)]
-        for p in [0.0, 0.5, 1.0] {
-            let g = DiskPicture.geometry(size: CGSize(width: 800, height: 400), capacity: cap, before: 30_000_000_000,
-                                         given: 20_000_000_000, bands: bands, progress: p)
-            let used = g.columns.reduce(0) { $0 + $1.rect.width }
-            let k = g.inner.width / CGFloat(cap)
-            #expect(abs(used - CGFloat(cap - 30_000_000_000 - 20_000_000_000) * k) < 0.5)
-            #expect(abs(g.held.width + g.slice.width - 20_000_000_000 * k) < 0.5)
-            #expect(abs(g.columns[0].rect.width / g.columns[1].rect.width - 2) < 0.01)
+        for held in [false, true] {
+            for p in [0.0, 0.5, 1.0] {
+                let g = DiskPicture.geometry(size: CGSize(width: 800, height: 400), capacity: cap, before: 30_000_000_000,
+                                             given: 20_000_000_000, bands: bands, progress: p, fromHeld: held)
+                let k = g.row.width / CGFloat(cap)
+                func share(_ r: DiskPicture.Role) -> CGFloat {
+                    g.blocks.filter { $0.role == r }.reduce(0) { $0 + $1.rect.width + ($1.rect.width > 0 && r != .free ? DiskPicture.gap : 0) }
+                }
+                let used = share(.band(.yourFiles)) + share(.band(.apps))
+                let gainNow = held ? 20_000_000_000 * k : 20_000_000_000 * k * CGFloat(p)
+                #expect(abs(used - (CGFloat(cap - 30_000_000_000 - 20_000_000_000) * k + 20_000_000_000 * k - gainNow)) < 0.5)
+                #expect(abs(share(.held) + share(.given) - (held ? 20_000_000_000 * k : gainNow)) < 0.5)
+                #expect(abs(share(.free) - 30_000_000_000 * k) < 0.5)
+                let w = g.blocks.filter { $0.role == .band(.yourFiles) || $0.role == .band(.apps) }.map { $0.rect.width + DiskPicture.gap }
+                #expect(abs(w[0] / w[1] - 2) < 0.01)
+            }
         }
     }
 }

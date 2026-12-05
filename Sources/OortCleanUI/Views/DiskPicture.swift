@@ -1,16 +1,17 @@
 // oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 
-// The disk as the picture of a clean's last steps (docs/DESIGN.md sections 5 and 8). It fills the stage's frame like
-// the Map and the pile. Left to right: the used part, as the Overview's category colours in true proportion; the
-// held part, in the held step of the can-go colour; then the free part as open ground. When the space is freed, the
-// held part turns into the slice given back, in the can-go orange, with its "+N" figure. The slice opens out of the
-// used part while the figures roll.
+// The disk as the picture of a clean's result (docs/DESIGN.md sections 5 and 8, round 4). One row of blocks in true
+// proportion, with the Map's gap and continuous corners, read left to right: what is on the disk (the Overview's
+// category colours), what is still held (the Settings switch), what the clean just gave back (can-go orange), and the
+// free space that was already there (open ground). Nothing is ever drawn over the blocks.
 //
-// When the slice would be narrower than its own figure, a lens grows out of it: one filled shape, the slice widening
-// into a squircle that shows that place of the disk magnified. A readable slice never gets a lens. Every figure is
-// the engine's; the band widths are the Map's own reading, scaled to the used part the volume reports.
+// The block given back has its true width, with a floor of a few points so it always shows. When it is too narrow for
+// its own figure, the figure stands in a callout in a lane above the row, with a short stem down to the block. The lane
+// is there only when a callout shows. Every figure is the engine's; the band widths are the Map's own reading, scaled
+// to the used part the volume reports.
 
+import AppKit
 import SwiftUI
 
 /// One band of the used part: a category of the Map and the bytes the Map holds of it.
@@ -32,114 +33,205 @@ struct DiskBand: Equatable {
 
 struct DiskPicture: View, Animatable {
     var capacity: Int64
-    /// The free space before the held items were freed.
+    /// The free space before the clean gave anything back.
     var before: Int64
-    /// What leaves the used part: the held items while they are freed; once freed, what the disk gained.
+    /// What leaves the used part: the items while they are freed; once freed, what the disk gained.
     var given: Int64
     var bands: [DiskBand]
-    /// 0: the given part is still held, inside the used part. 1: it is free space, marked as given back.
+    /// 0: the given part is still used (or held). 1: it is free space, marked as given back.
     var progress: Double
     /// Free space after, as the engine read it. Nil while freeing.
     var after: Int64? = nil
     /// False while the held block of a scene stands in the held part itself.
     var drawHeld = true
+    /// True when what is given back was held first (the Settings switch): it stands as its own "Held" block until it
+    /// is freed. False: it is part of the used bands until it is freed.
+    var fromHeld = false
 
     nonisolated var animatableData: Double {
         get { progress }
         set { progress = newValue }
     }
 
-    static let inset: CGFloat = 6              // the picture's ground around its columns
-    static let gap: CGFloat = 2                // between two columns
-    static let figureSize: CGFloat = 26        // off-scale: a band's figure, as on the pile's large blocks
-    static let sliceFigureSize: CGFloat = 30   // off-scale: the slice's "+N"
-    static let lensFigureSize: CGFloat = 24    // off-scale: the "+N" inside the lens
-    static let lensRing: CGFloat = 4           // the lens's ring and its neck, in the slice's colour
+    static let gap: CGFloat = 3                // the Map's gap between two blocks
+    static let radius: CGFloat = 10            // the Map's top-level corner
+    static let floorWidth: CGFloat = 4         // the narrowest block given back, so it always shows
+    static let figureSize: CGFloat = 26        // off-scale: a block's figure, as on the pile's large blocks
+    static let pillHeight: CGFloat = 24        // off-scale: the callout
+    static let pillPadding: CGFloat = 10       // off-scale: the callout's sides
+    static let stem: CGFloat = Space.xs        // from the callout down to the block
+    static let lane: CGFloat = pillHeight + stem
+    static let settle: CGFloat = Space.xs      // the callout settles this far as it fades in
     static let caption: CGFloat = Size.textRow
     /// Under another tab's picture (the Map, the app's tile): a band of the stage, not the whole frame.
     static let compactHeight: CGFloat = 136 // off-scale
-    static let leastHeight: CGFloat = 88 // off-scale: the meter in a short window
+    static let leastHeight: CGFloat = 88 // off-scale: the picture in a short window
+
+    /// What a block of the row stands for.
+    enum Role: Equatable {
+        case band(MapKind)
+        case held
+        case given
+        case free
+    }
 
     /// Where everything of the picture sits for a frame of `size`.
     struct Geometry: Equatable {
-        struct Column: Equatable {
-            var kind: MapKind
+        struct Block: Equatable {
+            var role: Role
+            /// The block as drawn: its share of the row less the gap after it.
             var rect: CGRect
             var bytes: Int64
         }
+        /// The lane and the row, above the caption.
         var picture: CGRect
-        var inner: CGRect
-        var columns: [Column]
+        /// The row of blocks.
+        var row: CGRect
+        var blocks: [Block]
+        /// The held block now (zero wide when nothing is held).
         var held: CGRect
-        var slice: CGRect
-        /// The slice at its final width: what decides the lens.
-        var sliceFinal: CGRect
-        var lens: Lens?
+        /// The block given back now, and at the end of the roll.
+        var given: CGRect
+        var givenFinal: CGRect
+        /// Where a clean's blocks arrive: the held block when the clean held them, else the place of the block given back.
+        var landing: CGRect
+        var callout: Callout?
     }
 
-    struct Lens: Equatable {
-        var rect: CGRect
-        /// Above the slice when the picture is tall, beside it when it is short.
-        var above: Bool
-        /// The column left of the held part, shown magnified in the lens.
-        var neighbour: MapKind
+    /// The gain's figure above the row, when the block given back is too narrow for it.
+    struct Callout: Equatable {
+        /// The pill at rest.
+        var pill: CGRect
+        /// The stem's x, on the block given back, and its ends.
+        var stemX: CGFloat
+        var stemTop: CGFloat
+        var stemBottom: CGFloat
     }
 
-    /// The narrowest slice that carries its own figure.
-    static func labelWidth(_ given: Int64, size: CGFloat = sliceFigureSize) -> CGFloat {
-        let s = "+" + Format.bytes(given) as NSString
-        let w = s.size(withAttributes: [.font: NSFont.systemFont(ofSize: size, weight: .bold)]).width
-        return ceil(w) + 2 * Space.s
+    static func givenText(_ b: Int64) -> String { "+" + Format.bytes(b) }
+
+    /// The width of a figure in Funnel Display (or the bold system font when it is not registered).
+    static func displayWidth(_ s: String, size: CGFloat) -> CGFloat {
+        measured("d\(size)|" + s) {
+            let font: NSFont = Fonts.displayCTFont(size: size).map { $0 as NSFont } ?? .systemFont(ofSize: size, weight: .bold)
+            return ceil((s as NSString).size(withAttributes: [.font: font]).width)
+        }
     }
 
-    static func geometry(size: CGSize, capacity: Int64, before: Int64, given: Int64, bands: [DiskBand], progress: Double) -> Geometry {
+    static func textWidth(_ s: String, weight: NSFont.Weight = .medium) -> CGFloat {
+        measured("t\(weight.rawValue)|" + s) {
+            ceil((s as NSString).size(withAttributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: TypeStyle.bodySize, weight: weight)]).width)
+        }
+    }
+
+    /// Widths of the few strings the picture measures, kept so a frame of the roll measures nothing. NSCache is safe
+    /// from any thread.
+    private static let widths = NSCache<NSString, NSNumber>()
+    private static func measured(_ key: String, _ measure: () -> CGFloat) -> CGFloat {
+        if let w = widths.object(forKey: key as NSString) { return CGFloat(w.doubleValue) }
+        let w = measure()
+        widths.setObject(NSNumber(value: Double(w)), forKey: key as NSString)
+        return w
+    }
+
+    /// The narrowest block given back that carries its own figure inside.
+    static func labelWidth(_ given: Int64) -> CGFloat {
+        displayWidth(givenText(given), size: figureSize) + 2 * Space.s
+    }
+
+    /// The narrowest block given back that carries its figure in the body size, for a short row.
+    static func smallLabelWidth(_ given: Int64) -> CGFloat {
+        textWidth(givenText(given), weight: .semibold) + 2 * Space.xs
+    }
+
+    /// The callout's pill for a figure.
+    static func pillWidth(_ given: Int64) -> CGFloat {
+        textWidth(givenText(given), weight: .semibold) + 2 * pillPadding
+    }
+
+    /// Whether the block given back, at its final size, carries its own figure; otherwise a callout does.
+    static func figureFits(width: CGFloat, height: CGFloat, given: Int64) -> Bool {
+        if height >= LabelTier.bigHeight && width >= labelWidth(given) { return true }
+        return height >= LabelTier.figureHeight && width >= smallLabelWidth(given)
+    }
+
+    static func geometry(size: CGSize, capacity: Int64, before: Int64, given: Int64, bands: [DiskBand], progress: Double,
+                         fromHeld: Bool = false) -> Geometry {
         let picture = CGRect(x: 0, y: 0, width: size.width, height: max(0, size.height - caption - Space.xs))
-        let inner = picture.insetBy(dx: inset, dy: inset)
         let cap = Double(max(1, capacity))
-        let k = Double(max(0, inner.width)) / cap
-        let p = min(1, max(0, progress))
+        let before = max(0, min(before, capacity))
         let given = max(0, min(given, capacity - before))
-        let stay = Double(max(0, capacity - before - given))
-        let bands = bands.isEmpty ? [DiskBand(kind: .notVisible, bytes: Int64(stay))] : bands
+        let p = CGFloat(min(1, max(0, progress)))
+        let width = picture.width
+        let k = Double(width) / cap
+        // The block given back at its end: its true width, never under the floor (and its gap).
+        let givenW: CGFloat = given > 0 ? max(CGFloat(Double(given) * k), floorWidth + gap) : 0
+        let freeW = CGFloat(Double(before) * k)
+        // The lane is decided by the end of the roll, so the row does not jump while it rolls.
+        let fits = given == 0 || figureFits(width: givenW - gap, height: picture.height, given: given)
+        let lane: CGFloat = fits ? 0 : lane
+        let row = CGRect(x: 0, y: lane, width: width, height: max(0, picture.height - lane))
+        let heldW = fromHeld ? givenW * (1 - p) : 0
+        let givenNowW = givenW * p
+        // The used part gives up what opens, so the row is always the whole disk.
+        let usedW = max(0, width - freeW - heldW - givenNowW)
+        let stay = max(0, capacity - before - given)
+        let bands = bands.isEmpty ? [DiskBand(kind: .notVisible, bytes: max(1, stay))] : bands
         let sum = Double(max(1, bands.reduce(0) { $0 + $1.bytes }))
-        var x = inner.minX
-        var columns: [Geometry.Column] = []
-        for b in bands {
-            let w = CGFloat(stay * Double(b.bytes) / sum * k)
-            columns.append(.init(kind: b.kind, rect: CGRect(x: x, y: inner.minY, width: w, height: inner.height), bytes: b.bytes))
-            x += w
+        // A band's figure is the Map's own reading, so it stays still while the row rolls.
+        var parts: [(Role, CGFloat, Int64)] = bands.map { b in (.band(b.kind), CGFloat(Double(b.bytes) / sum) * usedW, b.bytes) }
+        parts.append((.held, heldW, fromHeld ? given : 0))
+        parts.append((.given, givenNowW, given))
+        parts.append((.free, freeW, before))
+        // Every block but the last one shown keeps a gap after it.
+        let last = parts.lastIndex { $0.1 >= 1 } ?? parts.count - 1
+        var x = row.minX
+        var blocks: [Geometry.Block] = []
+        var heldRect = CGRect(x: x, y: row.minY, width: 0, height: row.height)
+        var givenRect = heldRect
+        for (i, part) in parts.enumerated() {
+            let w = i == last ? part.1 : max(0, part.1 - gap)
+            let r = CGRect(x: x, y: row.minY, width: w, height: row.height)
+            if part.0 == .held { heldRect = r }
+            if part.0 == .given { givenRect = r }
+            blocks.append(.init(role: part.0, rect: r, bytes: part.2))
+            x += part.1
         }
-        let gw = CGFloat(Double(given) * k)
-        let held = CGRect(x: x, y: inner.minY, width: gw * CGFloat(1 - p), height: inner.height)
-        let slice = CGRect(x: held.maxX, y: inner.minY, width: gw * CGFloat(p), height: inner.height)
-        let sliceFinal = CGRect(x: x, y: inner.minY, width: gw, height: inner.height)
-        var lens: Lens?
-        if given > 0 && gw < labelWidth(given) {
-            let neighbour = columns.last { $0.rect.width >= 1 }?.kind ?? .notVisible
-            // Above the slice when there is room for the lens and its neck, so the band labels at the foot stay clear.
-            let above = inner.height >= 150
-            if above {
-                let w = min(340, max(220, inner.width * 0.42)), h = min(150, max(72, inner.height * 0.4))
-                let lx = min(max(inner.minX + Space.s, sliceFinal.midX - w / 2), inner.maxX - Space.s - w)
-                lens = Lens(rect: CGRect(x: lx, y: inner.minY + Space.l, width: w, height: h).integral, above: true, neighbour: neighbour)
-            } else {
-                let h = max(40, inner.height - 2 * Space.s), w = min(300, max(180, inner.width * 0.4))
-                let right = inner.maxX - sliceFinal.maxX >= w + Space.xxl
-                let lx = right ? sliceFinal.maxX + Space.xl : max(inner.minX + Space.s, sliceFinal.minX - Space.xl - w)
-                lens = Lens(rect: CGRect(x: lx, y: inner.minY + Space.s, width: w, height: h).integral, above: false, neighbour: neighbour)
-            }
+        // The block given back ends where the free space starts; it opens leftward out of the used part.
+        let freeX = width - freeW
+        let givenFinal = CGRect(x: freeX - givenW, y: row.minY, width: given > 0 ? (freeW >= 1 ? givenW - gap : givenW) : 0,
+                                height: row.height)
+        let landing = fromHeld ? CGRect(x: freeX - givenW, y: row.minY, width: max(0, givenW - gap), height: row.height) : givenFinal
+        var callout: Callout?
+        if !fits {
+            let pw = pillWidth(given)
+            let stemX = givenRect.width > 0 ? givenRect.midX : givenFinal.midX
+            let px = min(max(row.minX, stemX - pw / 2), row.maxX - pw)
+            callout = Callout(pill: CGRect(x: px, y: 0, width: pw, height: pillHeight), stemX: stemX,
+                              stemTop: pillHeight, stemBottom: row.minY)
         }
-        return Geometry(picture: picture, inner: inner, columns: columns, held: held, slice: slice, sliceFinal: sliceFinal, lens: lens)
+        return Geometry(picture: picture, row: row, blocks: blocks, held: heldRect, given: givenRect, givenFinal: givenFinal,
+                        landing: landing, callout: callout)
     }
 
     var body: some View {
         GeometryReader { geo in
-            let g = Self.geometry(size: geo.size, capacity: capacity, before: before, given: given, bands: bands, progress: progress)
+            let g = Self.geometry(size: geo.size, capacity: capacity, before: before, given: given, bands: bands,
+                                  progress: progress, fromHeld: fromHeld)
+            let shown = g.blocks.filter { $0.rect.width >= 0.5 && ($0.role != .held || drawHeld) }
             ZStack(alignment: .topLeading) {
-                ground(g)
-                columns(g)
-                if let l = g.lens { lens(l, g) }
-                captionRow(g)
+                // Every fill in one drawing, the labels as views over their blocks: a frame of the roll builds few views.
+                Canvas { ctx, _ in
+                    for b in shown { fill(b, in: &ctx) }
+                    if let c = g.callout { calloutFill(c, in: &ctx) }
+                }
+                .frame(width: geo.size.width, height: g.picture.height)
+                ForEach(Array(shown.enumerated()), id: \.offset) { _, b in
+                    label(b).frame(width: b.rect.width, height: b.rect.height, alignment: .bottomLeading)
+                        .offset(x: b.rect.minX, y: b.rect.minY)
+                }
+                if let c = g.callout, calloutIn > 0 { calloutFigure(c) }
+                captionRow
                     .frame(width: geo.size.width)
                     .offset(y: g.picture.maxY + Space.xs)
             }
@@ -150,83 +242,175 @@ struct DiskPicture: View, Animatable {
 
     private var accessibility: String {
         let freeNow = after ?? before
-        return "Free before \(Format.bytes(before)), free now \(Format.bytes(freeNow)), of \(Format.bytes(capacity))"
+        var s = "Free before \(Format.bytes(before)), free now \(Format.bytes(freeNow)), of \(Format.bytes(capacity))"
+        if after != nil && given > 0 { s += ", \(Format.bytes(given)) given back" }
+        return s
     }
 
-    // MARK: the parts
+    // MARK: the blocks
 
-    private func ground(_ g: Geometry) -> some View {
-        RoundedRectangle(cornerRadius: Radius.box, style: .continuous).fill(Palette.box)
-            .frame(width: g.picture.width, height: g.picture.height)
-    }
+    private var p: Double { min(1, max(0, progress)) }
 
-    private func columns(_ g: Geometry) -> some View {
-        ZStack(alignment: .topLeading) {
-            ForEach(Array(g.columns.enumerated()), id: \.offset) { _, c in
-                column(c.rect, fill: MapTones.swatch(c.kind)) {
-                    // A label the lens would cover is left out rather than cut.
-                    if !(g.lens.map { Self.labelArea(c.rect).intersects($0.rect.insetBy(dx: -Self.inset, dy: -Self.inset)) } ?? false) {
-                        bandLabel(c)
-                    }
-                }
-            }
-            if drawHeld { column(g.held, fill: MapTones.swatch(.held)) { EmptyView() } }
-            column(g.slice, fill: MapTones.swatch(.canGo)) {
-                if g.lens == nil && g.slice.width >= Self.labelWidth(given) {
-                    sliceFigure.frame(width: g.slice.width, height: g.slice.height)
-                }
-            }
+    /// The figure given back so far, rolled with the headline: the same progress, the same digits.
+    @ViewBuilder private func rolling(font: Font, lineHeight: CGFloat) -> some View {
+        let to = Self.givenText(given)
+        if p >= 1 {
+            Text(to).font(font).lineLimit(1).frame(height: lineHeight)
+        } else {
+            RollingText(from: to.map { $0.isNumber ? "0" : $0 }.map(String.init).joined(), to: to, progress: p,
+                        font: font, lineHeight: lineHeight)
         }
-        .frame(width: g.picture.width, height: g.picture.height, alignment: .topLeading)
-        .clipShape(Squircle(rect: g.inner, radius: Radius.box - Self.inset))
     }
 
-    /// One column, inside the picture's clip: flush on the outer edges, a hair of ground between two.
-    private func column<L: View>(_ r: CGRect, fill: Tone, @ViewBuilder label: () -> L) -> some View {
-        let w = r.width > 3 * Self.gap ? r.width - Self.gap : r.width
-        return ZStack(alignment: .topLeading) {
-            Rectangle().fill(fill)
-            label()
+    @Environment(\.colorScheme) private var scheme
+
+    private func fill(_ b: Geometry.Block, in ctx: inout GraphicsContext) {
+        let r = b.rect
+        // A corner never exceeds a third of the shorter side, as on the Map, so a thin block stays a block.
+        let radius = min(Self.radius, min(r.width, r.height) / 3)
+        let path = Path(roundedRect: r, cornerRadius: radius, style: .continuous)
+        switch b.role {
+        case .free:
+            ctx.fill(path, with: .color(Palette.box.color(scheme)))
+            ctx.stroke(Path(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), cornerRadius: max(0, radius - 0.5), style: .continuous),
+                       with: .color(Palette.quietEdgeWindow.color(scheme)), lineWidth: 1)
+        case .band(let k): ctx.fill(path, with: .color(MapTones.swatch(k).color(scheme)))
+        case .held: ctx.fill(path, with: .color(MapTones.swatch(.held).color(scheme)))
+        case .given: ctx.fill(path, with: .color(MapTones.swatch(.canGo).color(scheme)))
         }
-        .frame(width: max(0, w), height: r.height, alignment: .topLeading)
-        .offset(x: r.minX, y: r.minY)
     }
 
-    /// Where a band's label sits: its lower left corner.
-    static func labelArea(_ r: CGRect) -> CGRect {
-        CGRect(x: r.minX, y: r.maxY - 64, width: min(r.width, 180), height: 64)
+    /// How much a label needs: a name over a large figure, a name over a figure in the body size, or the name alone.
+    enum LabelTier {
+        static let bigHeight: CGFloat = 96
+        static let smallHeight: CGFloat = 48
+        static let figureHeight: CGFloat = 32
+        static let nameHeight: CGFloat = 28
     }
 
-    @ViewBuilder private func bandLabel(_ c: Geometry.Column) -> some View {
-        let fill = Category.fill(c.kind, step: 0, dark: false), fillDark = Category.fill(c.kind, step: 0, dark: true)
-        let ink = Tone(Category.label(on: fill), Category.label(on: fillDark))
-        if c.rect.width >= 120 && c.rect.height >= 96 {
+    private func name(_ role: Role) -> String {
+        switch role {
+        case .band(let k): legendText(k)
+        case .held: "Held"
+        case .given: "Freed"
+        case .free: after == nil ? "Free" : "Already free"
+        }
+    }
+
+    private func ink(_ role: Role) -> Tone {
+        switch role {
+        case .free: return Palette.text
+        case .band(let k): return Self.ink(k)
+        case .held: return Self.ink(.held)
+        case .given: return Self.ink(.canGo)
+        }
+    }
+
+    static func ink(_ k: MapKind) -> Tone {
+        Tone(Category.label(on: Category.fill(k, step: 0, dark: false)), Category.label(on: Category.fill(k, step: 0, dark: true)))
+    }
+
+    /// A block's label at its lower left: as much as fits, never cut. While a block resizes, a label fades in or out
+    /// over the last points instead of switching.
+    @ViewBuilder private func label(_ b: Geometry.Block) -> some View {
+        let r = b.rect
+        let title = name(b.role)
+        let figure = Format.bytes(b.bytes)
+        let nameW = Self.textWidth(title)
+        if b.role == .given {
+            givenLabel(r, title: title, nameW: nameW)
+        } else if r.height >= LabelTier.bigHeight, r.width >= max(nameW, Self.displayWidth(figure, size: Self.figureSize)) + 2 * Space.s {
+            let need = max(nameW, Self.displayWidth(figure, size: Self.figureSize)) + 2 * Space.s
             VStack(alignment: .leading, spacing: Space.xxs) {
-                Spacer(minLength: 0)
-                Text(legendText(c.kind)).font(TypeStyle.medium).lineLimit(1)
-                Text(Format.bytes(c.bytes)).font(Fonts.display(size: Self.figureSize).monospacedDigit()).lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                Text(title).font(TypeStyle.medium).lineLimit(1)
+                figureText(b, figure, font: Fonts.display(size: Self.figureSize).monospacedDigit(), lineHeight: Self.figureSize + 4)
             }
-            .foregroundStyle(ink)
+            .foregroundStyle(ink(b.role))
             .padding(Space.s)
-            .frame(width: max(0, c.rect.width - Self.gap), height: c.rect.height, alignment: .bottomLeading)
-        } else if c.rect.width >= 72 && c.rect.height >= 40 {
-            Text(legendText(c.kind)).font(TypeStyle.medium).lineLimit(1).minimumScaleFactor(0.8)
-                .foregroundStyle(ink)
+            .opacity(fade(r.width, need))
+        } else if r.height >= LabelTier.smallHeight, r.width >= max(nameW, Self.textWidth(figure, weight: .semibold)) + 2 * Space.xs {
+            let need = max(nameW, Self.textWidth(figure, weight: .semibold)) + 2 * Space.xs
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title).font(TypeStyle.medium).lineLimit(1)
+                figureText(b, figure, font: TypeStyle.emphasis.monospacedDigit(), lineHeight: 16)
+            }
+            .foregroundStyle(ink(b.role))
+            .padding(Space.xs)
+            .opacity(fade(r.width, need))
+        } else if r.height >= LabelTier.nameHeight, r.width >= nameW + 2 * Space.xs {
+            Text(title).font(TypeStyle.medium).lineLimit(1)
+                .foregroundStyle(ink(b.role))
                 .padding(Space.xs)
-                .frame(width: max(0, c.rect.width - Self.gap), height: c.rect.height, alignment: .bottomLeading)
+                .opacity(fade(r.width, nameW + 2 * Space.xs))
         }
     }
 
-    private var givenNow: Int64 { Int64(Double(given) * min(1, max(0, progress))) }
-
-    private var sliceFigure: some View {
-        Text("+" + Format.bytes(givenNow)).font(Fonts.display(size: Self.sliceFigureSize).monospacedDigit())
-            .foregroundStyle(Tone(Category.label(on: Category.canGo.0), Category.label(on: Category.canGo.1)))
-            .lineLimit(1)
+    /// The block given back carries its figure first; its name only where there is room for both. When the figure does
+    /// not fit, the callout carries it (`figureFits`).
+    @ViewBuilder private func givenLabel(_ r: CGRect, title: String, nameW: CGFloat) -> some View {
+        if r.height >= LabelTier.bigHeight && r.width >= Self.labelWidth(given) {
+            VStack(alignment: .leading, spacing: Space.xxs) {
+                if r.width >= nameW + 2 * Space.s { Text(title).font(TypeStyle.medium).lineLimit(1) }
+                rolling(font: Fonts.display(size: Self.figureSize).monospacedDigit(), lineHeight: Self.figureSize + 4)
+            }
+            .foregroundStyle(Self.ink(.canGo))
+            .padding(Space.s)
+            .opacity(fade(r.width, Self.labelWidth(given)))
+        } else if r.height >= LabelTier.figureHeight && r.width >= Self.smallLabelWidth(given) {
+            VStack(alignment: .leading, spacing: 0) {
+                if r.height >= LabelTier.smallHeight && r.width >= nameW + 2 * Space.xs {
+                    Text(title).font(TypeStyle.medium).lineLimit(1)
+                }
+                rolling(font: TypeStyle.emphasis.monospacedDigit(), lineHeight: 16)
+            }
+            .foregroundStyle(Self.ink(.canGo))
+            .padding(Space.xs)
+            .opacity(fade(r.width, Self.smallLabelWidth(given)))
+        }
     }
 
-    private func captionRow(_ g: Geometry) -> some View {
+    @ViewBuilder private func figureText(_ b: Geometry.Block, _ figure: String, font: Font, lineHeight: CGFloat) -> some View {
+        Text(figure).font(font).lineLimit(1).frame(height: lineHeight)
+    }
+
+    /// Full when the label fits with its padding; over the last few points of a resize it fades instead of switching.
+    /// The label is only placed when the block is at least `need - Self.fadeSpan` wide, so it never leaves the block.
+    private func fade(_ width: CGFloat, _ need: CGFloat) -> Double {
+        Double(min(1, max(0, (width - need + Self.fadeSpan) / Self.fadeSpan)))
+    }
+    static let fadeSpan: CGFloat = Space.xxs
+
+    /// How far the callout has come in: it fades in and settles over the last part of the roll.
+    private var calloutIn: Double {
+        let t = min(1, max(0, (p - 0.55) / 0.45))
+        return 1 - pow(1 - t, 3)
+    }
+
+    /// The callout's pill and its stem down to the block given back.
+    private func calloutFill(_ c: Callout, in ctx: inout GraphicsContext) {
+        let e = calloutIn
+        guard e > 0 else { return }
+        var ctx = ctx
+        ctx.opacity = e
+        ctx.translateBy(x: 0, y: -Self.settle * CGFloat(1 - e))
+        let orange = Color(MapTones.swatch(.canGo).color(scheme))
+        ctx.fill(Path(CGRect(x: c.stemX - 1, y: c.stemTop, width: 2, height: max(0, c.stemBottom - c.stemTop))), with: .color(orange))
+        // A pill: the one allowed exception to continuous corners (AGENTS.md, Design).
+        ctx.fill(Capsule().path(in: c.pill), with: .color(orange))
+    }
+
+    /// The callout's figure, rolled with the headline.
+    private func calloutFigure(_ c: Callout) -> some View {
+        let e = calloutIn
+        return rolling(font: TypeStyle.emphasis.monospacedDigit(), lineHeight: c.pill.height)
+            .foregroundStyle(Self.ink(.canGo))
+            .frame(width: c.pill.width, height: c.pill.height)
+            .offset(x: c.pill.minX, y: c.pill.minY - Self.settle * CGFloat(1 - e))
+            .opacity(e)
+            .allowsHitTesting(false)
+    }
+
+    private var captionRow: some View {
         HStack {
             Text("Free before \(Format.bytes(before))").font(TypeStyle.amount).foregroundStyle(Palette.secondaryText)
             Spacer()
@@ -242,99 +426,5 @@ struct DiskPicture: View, Animatable {
             }
         }
         .frame(height: Self.caption - Space.xs)
-    }
-
-    // MARK: the lens
-
-    /// The lens and its neck as one filled shape, in the slice's colour, with the magnified place inside.
-    @ViewBuilder private func lens(_ l: Lens, _ g: Geometry) -> some View {
-        let p = min(1, max(0, progress))
-        // It grows out of the slice as the slice opens.
-        let grow = min(1, p / 0.45)
-        let eased = 1 - pow(1 - grow, 3)
-        let s = g.sliceFinal
-        let anchor = l.above ? CGPoint(x: s.midX, y: l.rect.maxY + Space.xl) : CGPoint(x: s.midX, y: l.rect.midY)
-        let shape = LensShape(lens: l.rect, slice: s, above: l.above, radius: Radius.box)
-        ZStack(alignment: .topLeading) {
-            // A plate of the window's ground first, so the shape stands clear of the bands under it.
-            shape.stroke(Palette.windowGround, style: StrokeStyle(lineWidth: 2 * Self.inset, lineJoin: .miter))
-            shape.fill(MapTones.swatch(.canGo))
-            lensInside(l, p: p)
-                .frame(width: l.rect.width - 2 * Self.lensRing, height: l.rect.height - 2 * Self.lensRing)
-                .clipShape(RoundedRectangle(cornerRadius: Radius.box - Self.lensRing, style: .continuous))
-                .offset(x: l.rect.minX + Self.lensRing, y: l.rect.minY + Self.lensRing)
-        }
-        .scaleEffect(0.55 + 0.45 * eased, anchor: UnitPoint(x: anchor.x / max(1, g.picture.width), y: anchor.y / max(1, g.picture.height)))
-        .opacity(min(1, p / 0.2))
-        .allowsHitTesting(false)
-    }
-
-    /// The place where the used part ends, magnified: the band before it, what is still held, the slice and free
-    /// ground. The slice is a third of the lens once open, so its figure reads.
-    private func lensInside(_ l: Lens, p: Double) -> some View {
-        GeometryReader { geo in
-            let w = geo.size.width
-            let lead = (w * 0.16).rounded()
-            let share = w * 0.68
-            HStack(spacing: Self.gap) {
-                Rectangle().fill(MapTones.swatch(l.neighbour)).frame(width: lead)
-                if p < 1 { Rectangle().fill(MapTones.swatch(.held)).frame(width: max(0, share * CGFloat(1 - p) - Self.gap)) }
-                ZStack {
-                    Rectangle().fill(MapTones.swatch(.canGo))
-                    if share * CGFloat(p) >= Self.labelWidth(given, size: Self.lensFigureSize) - Space.s {
-                        Text("+" + Format.bytes(givenNow)).font(Fonts.display(size: Self.lensFigureSize).monospacedDigit())
-                            .foregroundStyle(Tone(Category.label(on: Category.canGo.0), Category.label(on: Category.canGo.1)))
-                            .lineLimit(1).minimumScaleFactor(0.8)
-                    }
-                }
-                .frame(width: share * CGFloat(p))
-                Rectangle().fill(Palette.box)
-            }
-        }
-    }
-}
-
-/// The lens's squircle and its neck, one shape. The neck starts on the slice, a little away from the lens, at the
-/// slice's width (at least a few points), and widens into the lens's near edge. The squircle keeps continuous corners.
-struct LensShape: Shape {
-    var lens: CGRect
-    var slice: CGRect
-    var above: Bool
-    var radius: CGFloat
-
-    func path(in _: CGRect) -> Path {
-        var p = Path()
-        p.addPath(Path(roundedRect: lens, cornerSize: CGSize(width: radius, height: radius), style: .continuous))
-        let half = max(3, slice.width / 2)
-        if above {
-            let y0 = lens.maxY + Space.xl, mid = slice.midX
-            let top0 = max(lens.minX + radius, min(mid - lens.width * 0.16, lens.maxX - radius - lens.width * 0.32))
-            let top1 = top0 + lens.width * 0.32
-            p.move(to: CGPoint(x: mid - half, y: y0))
-            p.addLine(to: CGPoint(x: top0, y: lens.maxY - 1))
-            p.addLine(to: CGPoint(x: top1, y: lens.maxY - 1))
-            p.addLine(to: CGPoint(x: mid + half, y: y0))
-            p.closeSubpath()
-        } else {
-            let right = lens.minX > slice.maxX
-            let x0 = right ? slice.maxX - 1 : slice.minX + 1
-            let edge = right ? lens.minX + 1 : lens.maxX - 1
-            let y = lens.midY, h0 = max(6, lens.height * 0.18), h1 = lens.height * 0.34
-            p.move(to: CGPoint(x: x0, y: y - h0))
-            p.addLine(to: CGPoint(x: edge, y: y - h1))
-            p.addLine(to: CGPoint(x: edge, y: y + h1))
-            p.addLine(to: CGPoint(x: x0, y: y + h0))
-            p.closeSubpath()
-        }
-        return p
-    }
-}
-
-/// A continuous squircle at a given rect of the space it is drawn in.
-struct Squircle: Shape {
-    var rect: CGRect
-    var radius: CGFloat
-    func path(in _: CGRect) -> Path {
-        Path(roundedRect: rect, cornerSize: CGSize(width: radius, height: radius), style: .continuous)
     }
 }

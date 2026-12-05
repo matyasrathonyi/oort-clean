@@ -3,7 +3,7 @@
 //
 // The dummy scenarios drive the stage's scenes (docs/DESIGN.md section 8): the pile arrives after Junk's scan, a
 // clean sends the ticked blocks straight into the disk and the slice opens (the default since 2026-12-05); with the
-// Settings switch on, it folds them into the held block first. The disk shows a small gain magnified.
+// Settings switch on, it folds them into the held block first. A small gain's figure stands in a callout above the disk.
 
 import Foundation
 import OortCleanCore
@@ -15,7 +15,7 @@ import Testing
 @MainActor @Suite struct StageSceneTests {
     let size = CGSize(width: 672, height: 440)
 
-    func run(_ k: DummyScenario.Kind, keep: Bool = false) async throws -> (pile: Int, magnified: Bool, gained: Int64) {
+    func run(_ k: DummyScenario.Kind, keep: Bool = false) async throws -> (pile: Int, callout: Bool, gained: Int64) {
         let d = DummyDisk(DummyScenario.make(k), clock: DummyClock(.instant))
         let m = AppModel(services: d.services())
         m.keepsRemoved = keep
@@ -34,14 +34,16 @@ import Testing
         #expect(pile.filter { $0.content.tone == .ticked }.allSatisfy { $0.leaveTo != nil })
         if !keep {
             // Freeing at once: every ticked block heads straight for the part of the disk that goes.
-            let into = DiskPicture.geometry(size: size, capacity: cap, before: free, given: m.junk.total, bands: [], progress: 0).held
+            let into = DiskPicture.geometry(size: size, capacity: cap, before: free, given: m.junk.total, bands: [], progress: 0).landing
             #expect(pile.filter { $0.content.tone == .ticked }.allSatisfy { $0.leaveTo == CGPoint(x: into.midX, y: into.midY) })
+            // While the engine works nothing rests over the disk's blocks.
+            #expect(JunkScene.layout(model: m.junk, phase: .freeing, meter: meter, size: size).blocks.isEmpty)
             await m.junk.clean(from: .junk)
             #expect(JunkScenePhase(m.junk) == .freed)
             #expect(m.junk.held.count == d.scenario.held.count)
             guard case .freed(let o) = m.junk.step, let b = o.freeBefore, let a = o.freeAfter else { Issue.record("no figures"); return (0, false, 0) }
             let g = DiskPicture.geometry(size: size, capacity: cap, before: b, given: a - b, bands: [], progress: 1)
-            return (pile.count, g.lens != nil, a - b)
+            return (pile.count, g.callout != nil, a - b)
         }
         m.junk.askToClean()
         #expect(JunkScenePhase(m.junk) == .review)
@@ -57,11 +59,17 @@ import Testing
         // Freeing: the held block heads for its place on the disk, which fills the frame.
         let freeing = JunkScene.layout(model: m.junk, phase: .freeing, meter: meter, size: size)
         #expect(freeing.disk != nil)
+        // It rests on the disk's own held block, between the used part and the free space, over no band.
+        let disk = try #require(freeing.disk)
+        let dg = DiskPicture.geometry(size: size, capacity: disk.capacity, before: disk.before, given: disk.given, bands: [], progress: 0, fromHeld: true)
+        let rest = try #require(freeing.blocks.first?.rect)
+        #expect(rest == dg.held)
+        #expect(dg.blocks.allSatisfy { $0.role == .held || $0.rect.width < 0.5 || !$0.rect.intersects(rest) })
         await m.junk.freeNowAfterClean()
         #expect(JunkScenePhase(m.junk) == .freed)
         guard case .freed(let o) = m.junk.step, let b = o.freeBefore, let a = o.freeAfter else { Issue.record("no figures"); return (0, false, 0) }
         let g = DiskPicture.geometry(size: size, capacity: cap, before: b, given: a - b, bands: [], progress: 1)
-        return (pile.count, g.lens != nil, a - b)
+        return (pile.count, g.callout != nil, a - b)
     }
 
     @Test func aNearlyFullMacFreesABigSlice() async throws {
@@ -70,10 +78,10 @@ import Testing
         #expect(r.gained > 0)
     }
 
-    @Test func aBigMacWithLittleJunkShowsTheGainMagnified() async throws {
+    @Test func aBigMacWithLittleJunkShowsTheGainInACallout() async throws {
         let r = try await run(.big2TB)
         #expect(r.pile >= 1)
-        #expect(r.magnified)
+        #expect(r.callout)
     }
 
     /// The Settings switch on: the held block, then freeing it into the disk.

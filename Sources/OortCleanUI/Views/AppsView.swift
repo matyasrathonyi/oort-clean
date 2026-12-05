@@ -80,7 +80,8 @@ struct AppsView: View {
                         if let m = parts.meter(capacity: capacity) {
                             // Under the tile the meter is the picture: it takes the rest of the room unless a list
                             // shares it.
-                            DiskPicture(capacity: m.capacity, before: m.before, given: max(0, m.after - m.before), bands: bands, progress: parts.rolled, after: m.after)
+                            DiskPicture(capacity: m.capacity, before: m.before, given: max(0, m.after - m.before), bands: bands, progress: parts.rolled, after: m.after,
+                            fromHeld: !parts.flow.freesAtOnce)
                                 .stageBand(parts.listBelow(showList: showList, capacity: capacity) ? DiskPicture.compactHeight : nil,
                                            least: DiskPicture.leastHeight)
                         }

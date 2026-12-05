@@ -116,7 +116,8 @@ struct OverviewView: View {
         } else {
             if let m = parts.meter(capacity: model.overview?.volume.totalCapacity) {
                 DiskPicture(capacity: m.capacity, before: m.before, given: max(0, m.after - m.before), bands: DiskBand.from(app.map.tree),
-                            progress: parts.rolled, after: m.after)
+                            progress: parts.rolled, after: m.after,
+                            fromHeld: !parts.flow.freesAtOnce)
                     .stageBand(DiskPicture.compactHeight, least: DiskPicture.leastHeight)
             }
             // Without the volume's figures there is no meter; the list of what went is the picture then.
