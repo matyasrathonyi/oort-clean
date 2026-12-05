@@ -147,7 +147,7 @@ public struct DevPanel: View {
                 Divider()
                 Text("Jump to").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.secondaryText)
                 VStack(alignment: .leading, spacing: Space.xs) {
-                    HStack(spacing: Space.xs) { jumps([.review, .keepOrFree, .freed]) }
+                    HStack(spacing: Space.xs) { jumps([.freed, .kept, .filesReview]) }
                     HStack(spacing: Space.xs) { jumps([.recentlyRemoved, .oortOffer]) }
                 }
                 .disabled(dev.busy)

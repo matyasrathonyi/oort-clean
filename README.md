@@ -1,7 +1,8 @@
 # oort clean
 
 A free Mac cleaner. It shows where your disk went in true numbers, removes only what rebuilds by itself unless you
-say otherwise, and lets you undo.
+say otherwise, and frees the space in one press. Your own files and apps are removed only after you saw the list and
+were told it cannot be undone. A setting keeps removed things for 7 days instead, so they can be put back.
 
 Status: early development. There is no release yet. A signed build can be made on a Mac (`docs/RELEASE.md`); build 26
 was notarised by hand; nothing is published.
@@ -65,7 +66,7 @@ that use it. How to connect both: `docs/AGENTS-USE.md`. Not released. Details: `
 ## The app
 
 The Overview (with the Map), Junk, Files and Apps tabs are built. Files shows the largest and old
-files of the folders you choose, as a Map and a list, and removes the ones you select with the same undo. Its quiet
+files of the folders you choose, as a Map and a list, and removes the ones you select after showing the list. Its quiet
 "Duplicates" shows copies of the same file in those folders, keeps one of each, and removes the copies you tick. Apps shows
 every app in `/Applications` and `~/Applications` as a tile sized by its true size (the app plus what belongs to it),
 removes an app with the parts its identifier or signature ties to it, and lists what removed apps left; a folder

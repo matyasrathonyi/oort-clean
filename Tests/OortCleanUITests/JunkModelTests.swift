@@ -150,9 +150,11 @@ func services(_ t: TempHome, live: FakeLive = FakeLive(), now: Date = Date()) th
         #expect(m.reason(installers[0]) == "Changed in the last 14 days")
     }
 
-    @Test func cleanMovesOnlyTheListThenPutBackOneThenFree() async throws {
+    /// The Settings switch on (SPEC rule 8): the clean holds what it removed for 7 days.
+    @Test func withTheSwitchOnACleanHoldsThenPutBackOneThenFree() async throws {
         let t = seeded()
         let m = JunkModel(services: try services(t))
+        m.services.keepsRemoved = true
         await m.scan()
         m.askToClean()
         await m.confirmClean()
@@ -166,8 +168,8 @@ func services(_ t: TempHome, live: FakeLive = FakeLive(), now: Date = Date()) th
         #expect(folder.hasPrefix(EngineConfiguration.holdingFolder(home: t.home) + "/"))
         #expect(m.held.count == 1 && m.held[0].entries.count == 2)
 
-        // Keep for 7 days, then put one back.
-        await m.keep()
+        // Done: kept for 7 days. Then put one back.
+        await m.done()
         #expect(m.step == .none)
         let held = m.held[0]
         let one = try #require(held.entries.first { $0.originalPath.hasSuffix("com.example.music") })
@@ -196,25 +198,44 @@ func services(_ t: TempHome, live: FakeLive = FakeLive(), now: Date = Date()) th
         let plan = try #require(m.plan())
         let planned = m.bytes(of: plan)
         #expect(planned == before && before > 0)
-        m.askToClean()
-        await m.confirmClean()
-        guard case .cleaned(let o) = m.step else { Issue.record("no outcome: \(m.step)"); return }
-        #expect(o.movedBytes == planned)
-        #expect(m.total == before - o.movedBytes)
-        #expect(m.found == foundBefore - o.movedBytes)
-        let moved = Set(o.moved.map(\.path))
+        await m.clean()
+        guard case .freed(let o) = m.step else { Issue.record("no outcome: \(m.step)"); return }
+        #expect(o.expected == planned)
+        #expect(m.total == before - o.expected)
+        #expect(m.found == foundBefore - o.expected)
+        let moved = Set(o.removed.map(\.path))
         #expect(m.report?.groups.flatMap(\.items).contains { moved.contains($0.path) } == false)
         #expect(!m.canClean)
         // What was not ticked is still listed.
         #expect(m.report?.groups.flatMap(\.items).contains { Format.name($0.path) == "somefolder" } == true)
     }
 
-    @Test func freeingRightAfterTheQuestion() async throws {
+    /// The default (the owner, 2026-12-05): one press frees the space. Nothing is asked, nothing stays held, and the
+    /// holding folder keeps nothing of the clean.
+    @Test func theDefaultCleanFreesAndLeavesTheHoldingFolderEmpty() async throws {
         let t = seeded()
         let m = JunkModel(services: try services(t))
         await m.scan()
-        m.askToClean()
-        await m.confirmClean()
+        #expect(m.canClean)
+        await m.clean()
+        guard case .freed(let f) = m.step else { Issue.record("not freed: \(m.step)"); return }
+        #expect(f.freedItems == 2 && f.failed.isEmpty && f.putBack.isEmpty && f.notRemoved.isEmpty)
+        #expect(f.gained != nil && f.freeBefore != nil && f.freeAfter != nil)
+        #expect(!t.exists("Library/Caches/com.example.browser") && !t.exists("Library/Caches/com.example.music"))
+        #expect(t.exists("Library/Caches/somefolder") && t.exists("Library/Caches/com.apple.Safari"))
+        #expect(m.held.isEmpty)
+        let holding = EngineConfiguration.holdingFolder(home: t.home)
+        #expect(((try? FileManager.default.contentsOfDirectory(atPath: holding)) ?? []).isEmpty)
+    }
+
+    /// With the switch on, "Free now" from the result frees what the clean held.
+    @Test func withTheSwitchOnFreeNowFromTheResult() async throws {
+        let t = seeded()
+        let m = JunkModel(services: try services(t))
+        m.services.keepsRemoved = true
+        await m.scan()
+        await m.clean()
+        guard case .cleaned = m.step else { Issue.record("not held: \(m.step)"); return }
         await m.freeNowAfterClean()
         guard case .freed(let f) = m.step else { Issue.record("not freed: \(m.step)"); return }
         #expect(f.freedItems == 2)
@@ -236,10 +257,11 @@ func services(_ t: TempHome, live: FakeLive = FakeLive(), now: Date = Date()) th
     @Test func atLaunchOnlyCleansPastSevenDaysAreFreed() async throws {
         let t = seeded()
         let m = JunkModel(services: try services(t))
+        m.services.keepsRemoved = true
         await m.scan()
         m.askToClean()
         await m.confirmClean()
-        await m.keep()
+        await m.done()
         let folder = m.held[0].folder
 
         // A day later nothing is freed.

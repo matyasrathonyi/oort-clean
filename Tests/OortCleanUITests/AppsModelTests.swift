@@ -71,9 +71,11 @@ extension TempHome {
 
     /// The exact list holds only what is ticked, never the name-only folder, Documents or a dot-folder; after the
     /// removal the tile is gone, and those stay. Put back brings the app back.
+    /// With "Keep removed things for 7 days" on.
     @Test func removeTheAppThenPutItBack() async throws {
         let t = seeded()
         let m = AppsModel(services: try appServices(t))
+        m.services.keepsRemoved = true
         await m.scan()
         let a = try #require(m.apps.first)
         await m.openPage(a)
@@ -111,12 +113,13 @@ extension TempHome {
     @Test func appCleansStayInTheAppsTab() async throws {
         let t = seeded()
         let s = try appServices(t)
+        s.keepsRemoved = true
         let m = AppsModel(services: s)
         await m.scan()
         await m.openPage(try #require(m.apps.first))
         m.askToRemoveApp()
         await m.confirmClean()
-        await m.keep()
+        await m.done()
         let junk = JunkModel(services: s)
         await junk.loadHeld()
         #expect(m.held.count == 1)
@@ -136,5 +139,23 @@ extension TempHome {
         await m.confirmClean()
         #expect(!t.exists("Library/Caches/com.gone.viewer"))
         #expect(m.leftovers.isEmpty)
+    }
+
+    /// An app with its parts always passes its review before the irreversible press (SPEC rule 8).
+    @Test func anAppAlwaysPassesTheReview() async throws {
+        let t = seeded()
+        let m = AppsModel(services: try appServices(t))
+        await m.scan()
+        let a = try #require(m.apps.first)
+        await m.openPage(a)
+        await m.confirmClean()
+        #expect(m.step == .none && FileManager.default.fileExists(atPath: a.bundle.path))
+        m.askToRemoveApp()
+        guard case .confirming(let plan) = m.step else { Issue.record("no review: \(m.step)"); return }
+        #expect(m.reviewSentence(plan).hasSuffix("This cannot be undone."))
+        await m.confirmClean()
+        guard case .freed(let o) = m.step else { Issue.record("not freed: \(m.step)"); return }
+        #expect(o.freedItems == plan.items.count && !FileManager.default.fileExists(atPath: a.bundle.path))
+        #expect(m.held.isEmpty)
     }
 }

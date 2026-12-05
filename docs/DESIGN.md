@@ -247,18 +247,23 @@ CleanMyMac's (the content area itself becomes the result, the sidebar stays, a q
   figure, its sentence, the tab's picture, quiet controls at the lower left, the filled button at the lower right.
   In the Overview the Map stays the same view through every state, 200 pt above the exact list and 260 pt above a
   result, so its own motion carries the moment. Junk's picture is the pile, and the clean is a scene of it (below).
-- Review (the exact list, SPEC rule 7): "Clean 38 GB" as the figure, one sentence, the list with an orange swatch on
-  each item, Cancel at the lower left (Escape), the Clean button at the lower right. The Map above shows the orange
-  blocks that will go. A pane, not a sheet: the list needs the Map beside it, and nothing about it is modal.
-- Moving: the Map folds the orange blocks into the held block (section 4).
-- Moved, with the question of SPEC rule 8 as two choices in the pane: title "Moved to Recently removed", the moved
-  figure rolled up, one line ("214 items are held and can be put back. Keep them for 7 days, or free the space
-  now?"), "See what was moved" and "Put back" at the lower left, "Free the space now" and "Keep for 7 days" at the
-  lower right.
+- A clean frees the space (the owner, 2026-12-05; SPEC rule 8). The flow: the page (the pile, the Map) -> one press
+  on the filled button -> the freeing scene -> the freed state with the true gain. No "moved" step, no question, no
+  "Held for 7 days" block, no "Put back" in the normal flow. One filled button per page, and it frees. Junk's and the
+  Overview's Clean go straight to work; Junk's "Review" is the quiet way to see the list first.
+- Review, only for a person's own files, copies and an app with its parts: "Remove 38 GB", the figure, one sentence
+  that ends "This cannot be undone.", plainly, in the text colour, no warning colour; the list; Cancel at the lower
+  left (Escape), the filled button at the lower right. A pane, not a sheet.
+- With "Keep removed things for 7 days" on in Settings: the clean folds into the held block (section 4) and ends in
+  "Moved to Recently removed", the moved figure rolled up, one line ("214 items are held for 7 days and can be put
+  back. The space is freed after 7 days, or when you say."), "See what was moved", "Put back" and "Free now" quiet
+  at the lower left, "Done" at the lower right. No question.
 - Freeing: the held block empties in place (it fades out over about 120 ms while it keeps its room, so the room
   reads as free space), then the rest of the Map closes over the room on the usual springs.
-- Junk's scene (2026-12-04, round 2 on 2026-12-05): the review keeps only the ticked blocks on the pile, which
-  becomes a strip above the exact list; what is not ticked fades in place. Moving and moved, in the pile's own frame:
+- Junk's scene, freeing at once (2026-12-05, round 3): the pile -> the ticked blocks leave into the disk picture,
+  each heading for the part of the used space that goes, while what is not ticked fades in place -> the slice opens
+  -> the figure. The block on its way says "Freeing".
+- Junk's scene with the switch on (2026-12-04, round 2 on 2026-12-05): moving and moved, in the pile's own frame:
   the ticked blocks slide together into one held block ("Held for 7 days" with the moved figure) in the pile's place,
   packed at its true size with the rules that were not ticked, which stay where the pile has room for them at 38 %
   opacity. No card, no bar. Freeing: the disk picture takes the frame and the held block shrinks, on the stage's
@@ -394,8 +399,8 @@ not: no gradient, glass, 3D object or glow. The stage is `Design/Stage.swift`.
 - Layout, the same on every tab and every step of a clean: the tab's name (or the step's title) in 15 pt secondary
   text at the top left, under it the one figure in Funnel Display 40 pt with tabular digits and a short qualifier
   beside it, then at most one sentence and one quiet note. The picture fills the middle. Quiet controls sit at the
-  lower left, the one filled button at the lower right; a second answer to a question ("Free the space now") sits
-  just before the filled button. The column fills the window, 48 pt from the sides, 24 pt from the top and bottom
+  lower left, the one filled button at the lower right. There is no second answer beside it: a clean asks no question
+  (section 5, 2026-12-05). The column fills the window, 48 pt from the sides, 24 pt from the top and bottom
   (round 2, 2026-12-05: the 880 pt cap is gone, so a wide window has no dead band; the picture scales and the
   buttons stay at the corners). Checked offscreen at the window's smallest size (680 by 460) and at 1600 by 1000.
   Round 3 (2026-12-05) changes the sizes below.

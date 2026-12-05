@@ -360,9 +360,10 @@ enum JunkScenePhase: Equatable {
     case failed
 
     @MainActor init(_ m: JunkModel) {
-        switch m.step {
+        switch m.step(on: .junk) {
         case .confirming: self = .review
-        case .cleaning: self = .folding
+        // A clean that frees at once goes from the pile straight into the disk; one that holds folds into the held block.
+        case .cleaning: self = m.freesAtOnce ? .freeing : .folding
         case .cleaned(let o): self = o.moved.isEmpty ? .pile : .held
         case .freeing: self = .freeing
         case .freed: self = .freed
@@ -488,6 +489,8 @@ struct JunkScene: View {
 
     static let heldID = "held"
     static let heldTitle = "Held for 7 days"
+    /// The freeing block of a clean that frees at once: what goes, on its way into the disk.
+    static let goingTitle = "Freeing"
     static let heldGlyph = "clock.arrow.circlepath"
 
     /// What the held block stands for: what the clean moved, or while it runs, what it will move.
@@ -523,8 +526,15 @@ struct JunkScene: View {
         /// The pile: what is ticked heads for the held block when a clean moves it; the rest is set aside in place.
         func pile(_ shown: [PileItem]) -> Layout {
             let a = PileArrangement.make(shown, in: rect)
-            let held = heldArrangement(model.total, rest: items.filter { !$0.ticked })
-            let target = held.blocks.first { $0.item.id == heldID }?.rect ?? rect
+            let target: CGRect
+            if model.willFree, let m = meter {
+                // A clean that frees at once: what goes leaves straight into the disk, where its space is.
+                target = DiskPicture.geometry(size: size, capacity: m.capacity, before: m.before, given: model.total,
+                                              bands: bands, progress: 0).held
+            } else {
+                let held = heldArrangement(model.total, rest: items.filter { !$0.ticked })
+                target = held.blocks.first { $0.item.id == heldID }?.rect ?? rect
+            }
             let into = CGPoint(x: target.midX, y: target.midY)
             return Layout(blocks: blocks(a).map { b in
                 var b = b
@@ -565,7 +575,8 @@ struct JunkScene: View {
             // The held block shrinks into its place on the disk: the held part of the used space.
             let g = DiskPicture.geometry(size: size, capacity: m.capacity, before: m.before, given: given, bands: bands, progress: 0)
             let held = SceneBlock(id: heldID, rect: g.held.insetBy(dx: 0, dy: 0),
-                                  content: PileContent(title: heldTitle, glyph: heldGlyph, figure: Format.bytes(given), tone: .held, opens: nil),
+                                  content: PileContent(title: model.freesAtOnce ? goingTitle : heldTitle, glyph: heldGlyph,
+                                                       figure: Format.bytes(given), tone: .held, opens: nil),
                                   rank: 0, fadeOnly: true)
             return Layout(blocks: [held], disk: disk)
         }

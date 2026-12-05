@@ -68,17 +68,17 @@ import Testing
         #expect(!plan.items.contains { $0.path == keep })
         #expect(m.bytes(of: plan) == m.dupes!.tickedFrees)
         #expect(m.reviewSentence(plan).hasPrefix("One copy of each file stays"))
-        // Through the same Files engine, holding folder and undo.
+        // A person's own copies: the review says once, plainly, that this cannot be undone.
+        #expect(m.reviewSentence(plan).hasSuffix("This cannot be undone."))
+        // Through the same Files engine: freed at once, and the copy that stays stays.
         await m.confirmClean()
-        guard case .cleaned(let o) = m.step else { Issue.record("not cleaned: \(m.step)"); return }
-        #expect(o.moved.count == 2)
+        guard case .freed(let o) = m.step else { Issue.record("not freed: \(m.step)"); return }
+        #expect(o.freedItems == 2 && o.putBack.isEmpty && o.failed.isEmpty)
         #expect(FileManager.default.fileExists(atPath: keep))
-        #expect(m.held.count == 1)
+        #expect(!g.copies.filter { $0.path != keep }.contains { FileManager.default.fileExists(atPath: $0.path) })
+        #expect(m.held.isEmpty)
         // The group lost its copies and is gone from the pane.
         #expect(m.dupes?.report?.groups.isEmpty == true)
-        // Put back: the copies come back to their exact place.
-        await m.putBackFromResult(m.held[0])
-        #expect(g.copies.allSatisfy { FileManager.default.fileExists(atPath: $0.path) })
         _ = t
     }
 

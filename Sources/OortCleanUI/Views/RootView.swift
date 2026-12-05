@@ -40,6 +40,14 @@ public final class AppModel {
     /// "What is in System Data", a state of the Overview (SystemDataModel.swift).
     public let systemData: SystemDataModel
 
+    /// The Settings switch "Keep removed things for 7 days" (`Services.keepsRemoved`), off by default.
+    public var keepsRemoved: Bool {
+        get { keepsRemovedShown }
+        set { junk.services.keepsRemoved = newValue; keepsRemovedShown = newValue }
+    }
+    /// The switch as last read or set, so views that show it follow a change.
+    private var keepsRemovedShown = false
+
     public init(services: Services) {
         access = AccessModel(services: services)
         overview = OverviewModel(services: services)
@@ -49,6 +57,7 @@ public final class AppModel {
         apps = AppsModel(services: services)
         systemData = SystemDataModel(services: services)
         wireSystemData()
+        keepsRemovedShown = services.keepsRemoved
         let map = map
         overview.onSavedTree = { t in if map.tree == nil { map.set(t, arrival: .instant) } }
         let files = files
@@ -64,6 +73,7 @@ public final class AppModel {
         apps = AppsModel(services: overview.services)
         systemData = SystemDataModel(services: overview.services)
         wireSystemData()
+        keepsRemovedShown = overview.services.keepsRemoved
     }
 
     /// A press on a tab's row in the sidebar (the owner, 2026-12-05: "when i press on the tab it should take me back

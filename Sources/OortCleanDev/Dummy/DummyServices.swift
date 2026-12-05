@@ -75,6 +75,19 @@ public final class DummyEngine: CleanEngine, @unchecked Sendable {
         disk.clock.wait(disk.seconds(freeing: disk.heldBytes(cleanFolder)))
         return disk.freeNow(cleanFolder)
     }
+    /// As the real engine: moved, then deleted, and the clean leaves nothing held.
+    public func runAndFree(_ plan: CleanPlan) -> RemovalReport {
+        disk.clock.wait(disk.seconds(cleaning: plan.items.count + plan.commands.count * 8))
+        var r = disk.clean(plan)
+        guard let f = r.holdingFolder else { return r }
+        disk.clock.wait(disk.seconds(freeing: disk.heldBytes(f)))
+        let free = disk.freeNow(f)
+        disk.forget(f)
+        for i in r.items.indices where r.items[i].status == .moved { r.items[i].status = .freed }
+        r.holdingFolder = nil
+        r.availableAfter = free.availableAfter
+        return r
+    }
 }
 
 /// The Overview session of dummy mode: the saved Map at once, a fresh Overview about 65 ms later, or a first-ever

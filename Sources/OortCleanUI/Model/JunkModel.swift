@@ -90,12 +90,37 @@ public struct FreeOutcome: Equatable, Sendable {
     public var freeAfter: Int64? = nil
     /// What was deleted for good: where each item was, and its size.
     public var removed: [RemovedItem] = []
+    /// A clean that freed at once: items that could not be deleted and were put back where they were.
+    public var putBack: [ItemOutcome] = []
+    /// A clean that freed at once: items that were not removed at all, because they changed or are in use.
+    public var notRemoved: [ItemOutcome] = []
+    /// A clean that freed at once: the tools' own cleanups.
+    public var commands: [CommandOutcome] = []
 
     public init(freedItems: Int, failed: [ItemOutcome], expected: Int64, gained: Int64?, freeBefore: Int64? = nil, freeAfter: Int64? = nil,
                 removed: [RemovedItem] = []) {
         self.freedItems = freedItems; self.failed = failed; self.expected = expected; self.gained = gained
         self.freeBefore = freeBefore; self.freeAfter = freeAfter; self.removed = removed
     }
+
+    /// What a clean that freed its space at once did (`CleanEngine.runAndFree`). `shown` is the figure the person
+    /// was shown for each item. Items that stay held (neither deleted nor put back) are in `failed`, as after a free.
+    public init(freedAtOnce rep: RemovalReport, shown: [String: Int64]) {
+        let freed = rep.items.filter { $0.status == .freed }
+        self.init(freedItems: freed.count, failed: rep.items.filter { $0.status == .moved },
+                  expected: freed.reduce(0) { $0 + (shown[$1.path] ?? $1.allocated) },
+                  gained: zip2(rep.availableBefore, rep.availableAfter).map { $1 - $0 },
+                  freeBefore: rep.availableBefore, freeAfter: rep.availableAfter,
+                  removed: freed.map { RemovedItem(path: $0.path, bytes: shown[$0.path] ?? $0.allocated) })
+        putBack = rep.items.filter { $0.status == .putBack }
+        notRemoved = rep.items.filter { $0.status == .skipped || $0.status == .failed }
+        commands = rep.commands
+    }
+}
+
+extension RemovalReport {
+    /// Items that left their place: freed, or held.
+    var gone: [ItemOutcome] { items.filter { $0.status == .moved || $0.status == .freed } }
 }
 
 @MainActor @Observable
@@ -121,6 +146,12 @@ public final class JunkModel {
     public var tickedCommands: Set<String> = []
     public var expanded: Set<String> = []
     public var step: Step = .none
+    /// True while and after a clean that frees its space at once; false for one that holds what it removed (the
+    /// Settings switch, read when the clean starts).
+    public private(set) var freesAtOnce = true
+    /// The tab whose button started the clean shown now: the Overview's or Junk's own. Each tab shows only its own
+    /// clean; elsewhere a running clean shows only as the sidebar's figure changing.
+    public var origin: Tab = .junk
     /// The rule whose review is open on the stage, from a press on its block of the pile. Nil: the pile.
     public var openRule: String?
     public private(set) var held: [HeldClean] = []
@@ -321,11 +352,26 @@ public final class JunkModel {
         plan.items.reduce(0) { $0 + ($1.privateBytes ?? $1.allocated) }
     }
 
-    public var canClean: Bool { phase == .ready && (!ticked.isEmpty || !tickedCommands.isEmpty) }
+    public var canClean: Bool { phase == .ready && !isWorking && (!ticked.isEmpty || !tickedCommands.isEmpty) }
 
-    /// Shows the exact list before anything is removed.
+    /// True while the engine works. A finished clean's result is only shown, so a new clean may replace it.
+    public var isWorking: Bool { step == .cleaning || step == .freeing }
+
+    /// The step a tab shows: the clean it started, or nothing (each tab shows only its own clean).
+    public func step(on tab: Tab) -> Step { origin == tab ? step : .none }
+
+    /// The Clean button: one press cleans what is ticked, the list the page and its Review show (the owner,
+    /// 2026-12-05: Junk holds only what rebuilds by itself, so its press goes straight to work). Nothing else.
+    public func clean(from tab: Tab = .junk) async {
+        guard canClean, let p = plan() else { return }
+        origin = tab
+        await run(p)
+    }
+
+    /// Shows the exact list before anything is removed. Only the Dev window and the renders use it for Junk.
     public func askToClean() {
         guard canClean, let p = plan() else { return }
+        origin = .junk
         step = .confirming(p)
     }
 
@@ -334,12 +380,20 @@ public final class JunkModel {
     /// Runs the plan the person saw. Nothing else.
     public func confirmClean() async {
         guard case .confirming(let plan) = step else { return }
+        await run(plan)
+    }
+
+    /// Runs a plan: freed at once, or held for 7 days when the person keeps removed things (Settings).
+    func run(_ plan: CleanPlan) async {
+        let frees = !services.keepsRemoved
+        freesAtOnce = frees
+        freeingBytes = bytes(of: plan)
         step = .cleaning
         let make = services.engine
         let result = await Task.detached(priority: .userInitiated) { () -> Result<RemovalReport, Error> in
             Result {
                 guard let e = try make(true) else { throw CocoaError(.fileNoSuchFile) }
-                return e.run(plan, mode: .remove)
+                return frees ? e.runAndFree(plan) : e.run(plan, mode: .remove)
             }
         }.value
         switch result {
@@ -348,9 +402,14 @@ public final class JunkModel {
         case .success(let rep):
             let shown = Dictionary(plan.items.map { ($0.path, $0.privateBytes ?? $0.allocated) }, uniquingKeysWith: { a, _ in a })
             let moved = rep.items.filter { $0.status == .moved }
-            // What moved is no longer where the scan saw it: the Junk total and the sidebar drop by exactly the
-            // moved figure now, not at the next scan. Put back rescans.
-            dropMoved(Set(moved.map(\.path)), ranCommands: Set(rep.commands.filter { $0.status == .ran }.map(\.ruleId)))
+            // What left is no longer where the scan saw it: the Junk total and the sidebar drop by exactly that
+            // figure now, not at the next scan. Put back rescans.
+            dropMoved(Set(rep.gone.map(\.path)), ranCommands: Set(rep.commands.filter { $0.status == .ran }.map(\.ruleId)))
+            if frees {
+                step = .freed(FreeOutcome(freedAtOnce: rep, shown: shown))
+                await loadHeld()
+                return
+            }
             step = .cleaned(CleanOutcome(
                 moved: moved, notMoved: rep.items.filter { $0.status != .moved }, commands: rep.commands,
                 movedBytes: moved.reduce(0) { $0 + (shown[$1.path] ?? $1.allocated) },
@@ -368,12 +427,6 @@ public final class JunkModel {
         report = r
         ticked = ticked.filter { k in !paths.contains(String(k.split(separator: "\u{0}", maxSplits: 1).last ?? "")) }
         for p in paths { privateBytes.removeValue(forKey: p) }
-    }
-
-    /// The person chose to keep the moved items for 7 days.
-    public func keep() async {
-        step = .none
-        await scan()
     }
 
     // MARK: held cleans

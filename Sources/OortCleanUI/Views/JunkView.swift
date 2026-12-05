@@ -26,8 +26,10 @@ struct JunkView: View {
 
     var body: some View {
         let phase = JunkScenePhase(model)
-        let parts = CleanParts(flow: model, step: model.step, progress: still ?? progress)
-        let active = model.step != .none
+        // Only the clean this page started; one started from the Overview shows here only as the figures changing.
+        let step = model.step(on: .junk)
+        let parts = CleanParts(flow: model, step: step, progress: still ?? progress)
+        let active = step != .none
         Stage(title: active ? parts.title : title(phase), figure: active ? parts.figure : figure(phase),
               sentence: active ? parts.sentence : sentence(phase), note: active ? parts.note : nil,
               noteTone: parts.problem ? Palette.problem : Palette.secondaryText, settle: parts.settle) {
@@ -44,8 +46,8 @@ struct JunkView: View {
         } filled: {
             if active { CleanFilled(parts: parts) } else { cleanButton }
         }
-        .cleanRoll(model.step, progress: $progress)
-        .onChange(of: model.step) { showList = false }
+        .cleanRoll(step, progress: $progress)
+        .onChange(of: step) { showList = false }
         // After a clean, the rows that went leave and the rest close up; the totals roll to the new figures.
         .animation(Motion.curve(Motion.glide), value: model.found)
         .animation(Motion.curve(Motion.glide), value: model.held.map(\.id))
@@ -115,8 +117,9 @@ struct JunkView: View {
     }
 
     private var cleanButton: some View {
+        // One press: the clean goes straight to work (the owner, 2026-12-05). "Review" shows every item first.
         FilledButton(title: model.total > 0 ? "Clean \(Format.bytes(model.total))" : "Clean", enabled: model.canClean) {
-            model.askToClean()
+            Task { await model.clean(from: .junk) }
         }
     }
 

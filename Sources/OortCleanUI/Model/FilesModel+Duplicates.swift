@@ -118,6 +118,9 @@ extension FilesModel {
 
     func duplicatesReviewSentence(_ plan: CleanPlan) -> String {
         let n = plan.items.count
+        if !services.keepsRemoved {
+            return "One copy of each file stays where it is. \(Format.count(n, "copy is", "copies are")) deleted for good. This cannot be undone."
+        }
         return "One copy of each file stays where it is. \(Format.count(n, "copy moves", "copies move")) to Recently removed and \(n == 1 ? "is" : "are") kept 7 days, so you can put \(n == 1 ? "it" : "them") back, unless you free the space."
     }
 

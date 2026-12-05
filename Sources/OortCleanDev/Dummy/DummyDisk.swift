@@ -531,6 +531,11 @@ public final class DummyDisk: @unchecked Sendable {
         return r
     }
 
+    /// Drops a freed clean, as the real engine removes the folder of a clean that freed its space at once.
+    func forget(_ folder: String) {
+        lock.lock(); cleans.removeAll { $0.folder == folder && $0.freed }; lock.unlock()
+    }
+
     /// How long a step takes on a real Mac, before the timing setting.
     func seconds(cleaning n: Int) -> Double { min(2.2, 0.35 + 0.03 * Double(n)) }
     func seconds(freeing bytes: Int64) -> Double { min(2.4, 0.45 + Double(bytes) / Double(Self.gb) * 0.03) }
