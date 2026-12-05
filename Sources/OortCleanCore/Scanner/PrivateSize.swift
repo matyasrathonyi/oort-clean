@@ -7,23 +7,41 @@ import Foundation
 /// The APFS private size: bytes not shared with a clone or a snapshot, which a delete would free at once
 /// (ATTR_CMNEXT_PRIVATESIZE in getattrlist(2)). Read only on request, for the items a person may remove.
 public enum PrivateSize {
-    /// Private size of one object, without following a symlink. Nil when it cannot be read.
+    /// What removing one object gives back, without following a symlink: its private size, plus the resource fork
+    /// and compressed storage the private size leaves out when the file provably owns them (`frees`). Nil when it
+    /// cannot be read.
     public static func read(_ path: String) -> Int64? {
         var al = attrlist()
         al.bitmapcount = UInt16(ATTR_BIT_MAP_COUNT)
-        al.commonattr = attrgroup_t(ATTR_CMN_RETURNED_ATTRS)
-        al.forkattr = attrgroup_t(ATTR_CMNEXT_PRIVATESIZE)
-        var buf = [UInt8](repeating: 0, count: 64)
+        al.commonattr = attrgroup_t(ATTR_CMN_RETURNED_ATTRS) | attrgroup_t(ATTR_CMN_CRTIME)
+        al.fileattr = attrgroup_t(ATTR_FILE_LINKCOUNT) | attrgroup_t(ATTR_FILE_ALLOCSIZE)
+        al.forkattr = attrgroup_t(ATTR_CMNEXT_PRIVATESIZE) | attrgroup_t(ATTR_CMNEXT_EXT_FLAGS)
+        var buf = [UInt8](repeating: 0, count: 128)
         let rc = buf.withUnsafeMutableBytes {
             getattrlist(path, &al, $0.baseAddress, $0.count, UInt32(FSOPT_NOFOLLOW) | UInt32(FSOPT_ATTR_CMN_EXTENDED))
         }
         if rc != 0 { return nil }
-        return buf.withUnsafeBytes { b -> Int64? in
-            // u32 length, attribute_set_t (5 x u32), then the off_t.
-            let returnedFork = b.loadUnaligned(fromByteOffset: 4 + 16, as: UInt32.self)
-            guard returnedFork & UInt32(ATTR_CMNEXT_PRIVATESIZE) != 0 else { return nil }
-            return b.loadUnaligned(fromByteOffset: 24, as: Int64.self)
+        let r = buf.withUnsafeBytes { b -> (priv: Int64?, born: Double?, links: UInt32?, alloc: Int64?, ext: UInt64?) in
+            // u32 length, attribute_set_t (5 x u32), then the attributes in the order of getattrlist(2).
+            let rCommon = b.loadUnaligned(fromByteOffset: 4, as: UInt32.self)
+            let rFile = b.loadUnaligned(fromByteOffset: 4 + 12, as: UInt32.self)
+            let rFork = b.loadUnaligned(fromByteOffset: 4 + 16, as: UInt32.self)
+            var q = 24
+            var born: Double? = nil, links: UInt32? = nil, alloc: Int64? = nil, priv: Int64? = nil, ext: UInt64? = nil
+            if rCommon & UInt32(ATTR_CMN_CRTIME) != 0 {
+                born = Double(b.loadUnaligned(fromByteOffset: q, as: Int.self)) + Double(b.loadUnaligned(fromByteOffset: q + 8, as: Int.self)) / 1e9
+                q += 16
+            }
+            if rFile & UInt32(ATTR_FILE_LINKCOUNT) != 0 { links = b.loadUnaligned(fromByteOffset: q, as: UInt32.self); q += 4 }
+            if rFile & UInt32(ATTR_FILE_ALLOCSIZE) != 0 { alloc = b.loadUnaligned(fromByteOffset: q, as: Int64.self); q += 8 }
+            if rFork & UInt32(ATTR_CMNEXT_PRIVATESIZE) != 0 { priv = b.loadUnaligned(fromByteOffset: q, as: Int64.self); q += 8 }
+            if rFork & UInt32(ATTR_CMNEXT_EXT_FLAGS) != 0 { ext = b.loadUnaligned(fromByteOffset: q, as: UInt64.self) }
+            return (priv, born, links, alloc, ext)
         }
+        guard let priv = r.priv else { return nil }
+        guard let links = r.links, let alloc = r.alloc, let ext = r.ext, alloc > priv else { return priv }
+        return frees(privateBytes: priv, allocated: alloc, links: links, mayShare: ext & UInt64(EF_MAY_SHARE_BLOCKS) != 0,
+                     born: r.born, snapshots: VolumeSnapshots.state(forPath: path))
     }
 
     /// Private size of `name` inside the open folder `dirFd`, without following a symlink. Nil when it cannot be
@@ -41,6 +59,24 @@ public enum PrivateSize {
             let returnedFork = b.loadUnaligned(fromByteOffset: 4 + 16, as: UInt32.self)
             guard returnedFork & UInt32(ATTR_CMNEXT_PRIVATESIZE) != 0 else { return nil }
             return b.loadUnaligned(fromByteOffset: 24, as: Int64.self)
+        }
+    }
+
+    /// What removing one file gives back. The APFS private size leaves out a resource fork and the storage of a
+    /// file kept with transparent compression (it reads 0 for those; measured on an APFS disk image). That part
+    /// counts only when the file provably owns it: one link, never a clone, and no snapshot taken since the file
+    /// was made. Otherwise the private size stays, as a lower bound. Never above the allocated size.
+    static func frees(privateBytes: Int64, allocated: Int64, links: UInt32, mayShare: Bool, born: @autoclosure () -> Double?,
+                      snapshots: SnapshotState) -> Int64 {
+        let priv = min(max(0, privateBytes), max(0, allocated))
+        guard allocated > priv, links <= 1, !mayShare else { return priv }
+        switch snapshots {
+        case .none: return allocated
+        case .newest(let t):
+            // A second of margin, so a file made in the same second as a snapshot counts as held by it.
+            if let b = born(), b > t + 1 { return allocated }
+            return priv
+        case .unknown: return priv
         }
     }
 

@@ -382,6 +382,21 @@ final class Worker {
     }
     deinit { buf.deallocate() }
 
+    /// The snapshots of the volume being read, listed once per worker and volume, in private-size mode only.
+    private var snapshotStates: [Int32: SnapshotState] = [:]
+    private func snapshots(_ dev: Int32) -> SnapshotState {
+        if let s = snapshotStates[dev] { return s }
+        let s = VolumeSnapshots.state(forPath: folder.string)
+        snapshotStates[dev] = s
+        return s
+    }
+
+    static func birthTime(_ fd: Int32, _ name: UnsafePointer<CChar>) -> Double? {
+        var sb = stat()
+        guard fstatat(fd, name, &sb, AT_SYMLINK_NOFOLLOW) == 0 else { return nil }
+        return Double(sb.st_birthtimespec.tv_sec) + Double(sb.st_birthtimespec.tv_nsec) / 1e9
+    }
+
     func scan(_ item: QueueItem) {
         r.reset()
         read(item)
@@ -504,7 +519,19 @@ final class Worker {
                     } else {
                         r.ownAllocated += alloc
                         r.ownLogical += logical
-                        if wantPrivate { r.extra.privateBytes += priv }
+                        if wantPrivate {
+                            if alloc > priv {
+                                // A resource fork or compressed storage, which the private size leaves out.
+                                let off = Int(nameRef.loadUnaligned(as: Int32.self))
+                                let cname = (nameRef + off).assumingMemoryBound(to: CChar.self)
+                                r.extra.privateBytes += PrivateSize.frees(
+                                    privateBytes: priv, allocated: alloc, links: nlink,
+                                    mayShare: ext & UInt64(EF_MAY_SHARE_BLOCKS) != 0,
+                                    born: Worker.birthTime(fd, cname), snapshots: snapshots(dev))
+                            } else {
+                                r.extra.privateBytes += priv
+                            }
+                        }
                     }
                 }
                 p += len
