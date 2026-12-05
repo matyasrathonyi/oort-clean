@@ -75,6 +75,11 @@ public struct SystemDataCause: Codable, Sendable, Equatable, Identifiable {
     public var notLookedAt: [SystemDataPlace]
     /// How many there are, where the cause is a count (local snapshots). Nil otherwise.
     public var count: Int?
+    /// Local snapshots only: at most this many bytes of the person's large files' blocks are also held by a snapshot
+    /// (`SystemDataReport.largeFilesSharedNotCounted`, while the volume has a snapshot). Section 4 counts those blocks
+    /// once, so they are in `unexplained`, not in `yourFiles`. An upper bound, not the snapshots' size: `bytes` stays
+    /// nil, and nothing is taken out of `unexplained` for it. Nil when no snapshot was listed or none is shared.
+    public var yourFilesBlocksUpTo: Int64?
 
     public init(id: String, name: String, bytes: Int64?, partly: Bool, what: String, reclaims: String,
                 action: SystemDataAction, storageSettings: String?, needs: [SystemDataAccess], source: String,

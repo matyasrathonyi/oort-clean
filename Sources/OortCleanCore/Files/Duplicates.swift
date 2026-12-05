@@ -28,15 +28,21 @@ public struct DuplicateCopy: Codable, Sendable, Equatable {
     public var modified: Date
     /// True when most of its blocks are shared with a clone, so removing it frees little.
     public var sharesSpace: Bool
+    /// What removing this copy gives back once macOS removes the local snapshots that hold it, beyond `frees`
+    /// (`PrivateSize.Reading.heldBySnapshots`). Nil or 0: none known.
+    public var heldBySnapshots: Int64?
 
     public init(path: String, identity: ItemIdentity, allocated: Int64, privateBytes: Int64?, created: Date, modified: Date,
-                sharesSpace: Bool) {
+                sharesSpace: Bool, heldBySnapshots: Int64? = nil) {
         self.path = path; self.identity = identity; self.allocated = allocated; self.privateBytes = privateBytes
-        self.created = created; self.modified = modified; self.sharesSpace = sharesSpace
+        self.created = created; self.modified = modified; self.sharesSpace = sharesSpace; self.heldBySnapshots = heldBySnapshots
     }
 
-    /// What removing this copy gives back: the private size where it was read, else the allocated size.
+    /// What removing this copy gives back at once: the private size where it was read, else the allocated size.
     public var frees: Int64 { privateBytes ?? allocated }
+
+    /// What removing this copy gives back once macOS removes its snapshots: `frees` plus `heldBySnapshots`.
+    public var upTo: Int64 { frees + max(0, heldBySnapshots ?? 0) }
 }
 
 /// Files with the same contents. `copies[0]` is the one kept by default.
@@ -114,8 +120,9 @@ public struct DuplicateFinder: Sendable {
     public var denyList: DenyList?
     public var minSize: Int64 = DuplicateFinder.defaultMinSize
     public var threads = 4
-    /// The private size of a file. Injected so a test can stand for clones on a file system that has none.
-    public var privateSize: @Sendable (String) -> Int64? = { PrivateSize.read($0) }
+    /// What removing a file gives back, at once and once macOS removes its snapshots. Injected so a test can stand
+    /// for clones and snapshots on a file system that has none.
+    public var reading: @Sendable (String) -> PrivateSize.Reading? = { PrivateSize.reading($0) }
     /// True when a folder is a package. The extension list is always checked first.
     public var isPackage: @Sendable (String) -> Bool = { p in
         (try? URL(fileURLWithPath: p).resourceValues(forKeys: [.isPackageKey]).isPackage) ?? false
@@ -200,14 +207,17 @@ public struct DuplicateFinder: Sendable {
         var groups: [DuplicateGroup] = []
         for (key, list) in byContent where list.count > 1 {
             let copies = list.map { c -> DuplicateCopy in
-                let priv = privateSize(c.path)
+                let r = reading(c.path)
+                let priv = r?.frees
                 var created = c.record.modifiedDate
                 if let st = lstatItem(c.path) {
                     created = Date(timeIntervalSince1970: Double(st.st_birthtimespec.tv_sec) + Double(st.st_birthtimespec.tv_nsec) / 1e9)
                 }
-                let shares = priv.map { $0 < c.record.allocated / 2 } ?? false
+                // A clone shares its space; a copy a local snapshot holds does not (its space comes back later).
+                let shares = r.map { $0.upTo < c.record.allocated / 2 } ?? false
                 return DuplicateCopy(path: c.path, identity: c.record.identity, allocated: c.record.allocated, privateBytes: priv,
-                                     created: created, modified: c.record.modifiedDate, sharesSpace: shares)
+                                     created: created, modified: c.record.modifiedDate, sharesSpace: shares,
+                                     heldBySnapshots: r.flatMap { $0.heldBySnapshots > 0 ? $0.heldBySnapshots : nil })
             }
             let ordered = Self.keeperOrder(copies, home: home)
             let hex = key.dropFirst(8).prefix(12).map { String(format: "%02x", $0) }.joined()

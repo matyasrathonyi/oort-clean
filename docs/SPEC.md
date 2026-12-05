@@ -5,7 +5,9 @@ Written 2026-12-04. This is the product's contract. A change to a rule here is a
 ## 1. The three promises
 
 1. Wholly free. No paywall, no account, no trial, no newsletter box.
-2. True numbers. One total that is the same on every screen. "Frees" means bytes the disk gets back.
+2. True numbers. One total that is the same on every screen. "Frees" means bytes the disk gets back at once. Space a
+   local snapshot still holds is named as later ("once macOS removes its snapshots"), never as freed (the owner,
+   2026-12-05; section 4).
 3. Free in one press, with care. A clean frees the space; nothing is removed that the person did not see on a list
    or tick, and the person's own files and apps are removed only after their list said it cannot be undone. A
    setting keeps removed things for 7 days instead, so they can be put back. (The owner, 2026-12-05; this replaces
@@ -117,8 +119,12 @@ sources: `docs/SYSTEM-DATA.md`.
   older than it shares blocks with it, and section 4 counts the shared part of large files once for the whole
   volume. Those files then count by their private part, and the rest moves from their folder (your files, in the
   guest) to the unexplained part, so the figure grows. The report says how much at most. Who it affects: every Mac
-  with Time Machine's local snapshots, in the Overview and here. Changing the rule of section 4 is parked for the
-  owner. Close by: before testers (suggested).
+  with Time Machine's local snapshots, in the Overview and here. The owner chose (2026-12-05) to keep the count of
+  section 4 and name the moved bytes under the snapshots: while a snapshot is listed, the "Local snapshots" cause
+  says "Up to X of it is blocks of your files that a snapshot also holds" (`yourFilesBlocksUpTo`, from
+  `largeFilesSharedNotCounted`). It stays unsized, so the parts still add up to the volume's used space. The figure
+  is an upper bound: APFS does not say whether two large files share blocks with each other (a partial copy) or
+  with the snapshot, so "at least" cannot be proven. Close by: before testers (suggested).
 - Known limits: Storage settings computes its own figure privately, so the two differ, and the report says so. The
   update and simulator runtime folders under `/System/Library/AssetsV2` are taken from names seen on macOS 27.2
   and from user reports, not from Apple documentation. UTM's default folder is from a user report.
@@ -412,6 +418,18 @@ leaves its profile. Close by: before testers (suggested).
   the Overview never names more than the volume uses because of them.
 - A file counted once across folders is shown in one folder: of the folders that hold it, the one whose path sorts
   first. The same tree gives the same folder sizes on every scan, whatever the order the scan found folders in.
+- Local snapshots (the owner, 2026-12-05, "Clean, say it comes later"). While a snapshot holds a file's blocks, its
+  private size leaves them out, so it frees nothing at once. Such an item carries two true figures: what it frees
+  now, and what it frees once macOS removes its snapshots ("Frees nothing now, up to 300 MB once macOS removes its
+  snapshots."). It stays ticked by default like any other rebuildable junk, in Junk and wherever "frees" is shown
+  (Apps, Files, Duplicates, the command-line tool, the MCP tools as `freesLater`). Held is decided on evidence only
+  (`PrivateSize.heldBySnapshots`): the volume lists a snapshot taken after the file was made (fs_snapshot_list,
+  no privilege, already read for the figure below), the file frees less than it takes, it has one name and APFS
+  does not flag it as able to share blocks with another file. When the snapshots cannot be listed nothing is said.
+  The totals (the pile, the Clean button, the sidebar) are the "up to" figure; when part of it is held, one line
+  under it says how much comes at once and how much later. The review says once when macOS removes a snapshot. The
+  done state shows the disk's measured gain and one sentence with the held amount as later, never as gained.
+  oort clean never deletes or thins a snapshot, and never points to a command that does.
 - The figure next to "frees" is what removing the item gives back, read only for items a person may remove. It is
   the APFS private size, plus what that size leaves out: a resource fork, and the storage of a file kept with
   transparent compression (most files in apps; their private size reads 0). That part counts only when the file

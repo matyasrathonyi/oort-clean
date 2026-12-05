@@ -15,10 +15,13 @@ Read what oort clean's rules match, explain it, and hand the person to the app. 
 2. For each group, the result gives: `title`, `what` (what it is), `whyItRebuilds` (why it comes back),
    `afterwards` (what the person waits for after a clean: a download, a rebuild, an index; absent when the rule names
    none), and `mustBeClosed` (apps that must be closed first).
-3. For each item: `frees` (what removing it gives back), `canGo` (a person could tick it now), `tickedByDefault`,
+3. For each item: `frees` (what removing it gives back at once), `freesLater` (what it gives back once macOS removes
+   the local snapshots that hold it; absent when none does), `canGo` (a person could tick it now), `tickedByDefault`,
    and `reasons` (why it cannot go now, or a caution). An item with `canGo` false stays; say why from its reasons,
    for example the owning app is open.
 4. Totals: `canGoBytes` is everything a person could tick; `tickedByDefaultBytes` is what Clean frees with no change.
+   `canGoLaterBytes` and `tickedByDefaultLaterBytes` come back only once macOS removes its snapshots: say "later",
+   never "now", and never suggest deleting a snapshot.
 5. Call `system_data` when the space is mostly System Data. Junk does not cover it all; each cause names its one
    safe action, often a System Settings pane or "nothing, this is normal".
 6. Call `keep_list` if the person says something must never be touched: entries there are never offered.

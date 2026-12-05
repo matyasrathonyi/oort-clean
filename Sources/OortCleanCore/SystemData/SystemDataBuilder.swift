@@ -239,6 +239,12 @@ public enum SystemDataBuilder {
             storageSettingsNote: storageSettingsNote)
         report.yourFilesNotLookedAt = yourFilesUnread
         report.largeFilesSharedNotCounted = max(0, scan.totals.sharedLargeBytesCountedOnce)
+        // Named under the snapshots (the owner, 2026-12-05): how much of the person's large files' blocks a snapshot
+        // also holds, at most. Only while a snapshot is listed; the sum above does not change.
+        if let i = report.causes.firstIndex(where: { $0.id == SystemDataCatalog.snapshotsId }), (report.causes[i].count ?? 0) > 0,
+           let shared = report.largeFilesSharedNotCounted, shared > 0 {
+            report.causes[i].yourFilesBlocksUpTo = shared
+        }
         return report
     }
 

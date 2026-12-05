@@ -78,6 +78,9 @@ public struct ScanTotals: Codable, Sendable, Equatable {
     /// (fewer of their links were seen than their link count). Removing what was scanned frees none of them, so
     /// `privateBytes` counts them as 0. Nil when not read.
     public var privateHeldByOtherNames: Int64?
+    /// Read with `privateBytes`: bytes local snapshots hold that removing what was scanned gives back once macOS
+    /// removes those snapshots (`PrivateSize.heldBySnapshots`). Not in `privateBytes`. Nil when not read.
+    public var privateHeldBySnapshots: Int64?
     public var hardLinkEntries = 0, hardLinkInodes = 0
     public var cloneEntries = 0, cloneGroups = 0
     public var cloudOnlyFiles = 0
@@ -349,7 +352,9 @@ public struct Scanner: Sendable {
         t.allocated = alloc; t.allocatedClonesSeparately = alloc; t.logical = Int64(st.st_size)
         if st.st_flags & sfDataless != 0 { t.cloudOnlyFiles = 1 }
         if options.privateSizes {
-            t.privateBytes = PrivateSize.read(path) ?? 0
+            let r = PrivateSize.reading(path)
+            t.privateBytes = r?.frees ?? 0
+            t.privateHeldBySnapshots = r?.heldBySnapshots ?? 0
             t.privateHeldByOtherNames = st.st_nlink > 1 && st.st_mode & S_IFMT == S_IFREG ? alloc : 0
         }
     }
@@ -531,10 +536,14 @@ final class Worker {
                                 // A resource fork or compressed storage, which the private size leaves out.
                                 let off = Int(nameRef.loadUnaligned(as: Int32.self))
                                 let cname = (nameRef + off).assumingMemoryBound(to: CChar.self)
-                                r.extra.privateBytes += PrivateSize.frees(
-                                    privateBytes: priv, allocated: alloc, links: nlink,
-                                    mayShare: ext & UInt64(EF_MAY_SHARE_BLOCKS) != 0,
-                                    born: Worker.birthTime(fd, cname), snapshots: snapshots(dev))
+                                // The birth time is read once, and only for a file that frees less than it takes.
+                                let born = Worker.birthTime(fd, cname), snaps = snapshots(dev)
+                                let mayShare = ext & UInt64(EF_MAY_SHARE_BLOCKS) != 0
+                                let f = PrivateSize.frees(privateBytes: priv, allocated: alloc, links: nlink,
+                                                          mayShare: mayShare, born: born, snapshots: snaps)
+                                r.extra.privateBytes += f
+                                r.extra.heldBySnapshots += PrivateSize.heldBySnapshots(
+                                    frees: f, allocated: alloc, links: nlink, mayShare: mayShare, born: born, snapshots: snaps)
                             } else {
                                 r.extra.privateBytes += priv
                             }

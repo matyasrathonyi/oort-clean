@@ -109,7 +109,12 @@ func loadRules() -> (RuleSet, DenyList) {
     do { return (try RuleLoader.loadBundled(), try DenyList.loadBundled()) } catch { fail("\(error)") }
 }
 
-struct FolderRow: Encodable { let path: String; let allocated: Int64; let files: Int32; let privateBytes: Int64?; let notRead: Bool }
+struct FolderRow: Encodable {
+    let path: String; let allocated: Int64; let files: Int32; let privateBytes: Int64?
+    /// What removing it gives back once macOS removes the local snapshots that hold it, beyond `privateBytes`.
+    var heldBySnapshots: Int64? = nil
+    let notRead: Bool
+}
 struct ScanOutput: Encodable {
     let root: String
     let seconds: Double
@@ -151,11 +156,13 @@ case "scan":
     var rows: [FolderRow] = []
     if let idx = r.index {
         let ids = idx.largest(top)
-        let priv = wantPrivate ? PrivateSize.read(paths: ids.map { idx.path($0) }, threads: threads) : [:]
+        let priv = wantPrivate ? PrivateSize.readings(paths: ids.map { idx.path($0) }, threads: threads) : [:]
         rows = ids.map { id in
             let p = idx.path(id)
+            let r = wantPrivate ? (priv[p] ?? nil) : nil
             return FolderRow(path: p, allocated: idx.totalAllocated[id], files: idx.totalFiles[id],
-                             privateBytes: wantPrivate ? (priv[p] ?? nil) : nil, notRead: idx.wasNotRead(id))
+                             privateBytes: r?.frees, heldBySnapshots: r.flatMap { $0.heldBySnapshots > 0 ? $0.heldBySnapshots : nil },
+                             notRead: idx.wasNotRead(id))
         }
     }
     let out = ScanOutput(root: r.root, seconds: r.seconds, threads: threads, cancelled: r.cancelled, totals: r.totals,
@@ -168,7 +175,8 @@ case "scan":
     print("  not entered: \(t.mountPointsSkipped) mount points, \(t.cloudOnlyFoldersSkipped) cloud-only folders, \(t.firmlinksSkipped) firmlinks")
     print("  refused (needs access): \(t.refused) folders. errors: \(t.errors)")
     for row in rows {
-        let priv = row.privateBytes.map { ", frees about \(bytes($0))" } ?? ""
+        let later = row.heldBySnapshots.map { ", up to \(bytes($0 + (row.privateBytes ?? 0))) once macOS removes its snapshots" } ?? ""
+        let priv = row.privateBytes.map { ", frees about \(bytes($0))" + later } ?? ""
         print("  \(bytes(row.allocated).padding(toLength: 10, withPad: " ", startingAt: 0)) \(row.path)\(priv)\(row.notRead ? " (not read)" : "")")
     }
 
@@ -202,6 +210,9 @@ case "system-data":
         print("  \(size.padding(toLength: 18, withPad: " ", startingAt: 0)) \(c.name)\(count). \(c.what)")
         print("      \(c.reclaims) \(c.action.kind == .none ? c.action.label : "Do: " + c.action.label + ".")")
         if !c.needs.isEmpty { print("      Needs: \(c.needs.map(\.rawValue).joined(separator: ", ")). Source: \(c.source)") }
+        if let b = c.yourFilesBlocksUpTo {
+            print("      Up to \(bytes(b)) of your files' blocks are also held by a snapshot. They are counted in the unexplained part, not in your files.")
+        }
     }
     print("  \(bytes(r.other).padding(toLength: 18, withPad: " ", startingAt: 0)) Other app and system files, named, in no cause.")
     print("  \(bytes(r.unexplained).padding(toLength: 18, withPad: " ", startingAt: 0)) Unexplained: not looked at, local snapshots, and space no app can see.")
@@ -251,7 +262,7 @@ case "junk", "plan":
     } else {
         let plan = CleanPlan.fromReport(report, rules: rules, readPrivateSizes: wantPrivate).keeping(lists, rules: rules)
         if json { emit(plan); break }
-        print("Plan \(plan.id): \(plan.items.count) items, \(bytes(plan.allocated)) allocated, frees about \(bytes(plan.privateBytes)) (dry run only; oortclean cannot remove)")
+        print("Plan \(plan.id): \(plan.items.count) items, \(bytes(plan.allocated)) allocated, frees about \(bytes(plan.privateBytes))\(plan.heldBySnapshots > 0 ? ", up to \(bytes((plan.privateBytes ?? 0) + plan.heldBySnapshots)) once macOS removes its snapshots" : "") (dry run only; oortclean cannot remove)")
         for i in plan.items { print("    \(bytes(i.allocated).padding(toLength: 10, withPad: " ", startingAt: 0)) [\(i.ruleId)] \(i.path)") }
         for c in plan.commands { print("    [\(c.ruleId)] would run \(c.executable) \(c.arguments.joined(separator: " "))") }
     }

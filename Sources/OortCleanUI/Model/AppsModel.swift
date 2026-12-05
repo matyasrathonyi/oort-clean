@@ -46,6 +46,9 @@ public final class AppsModel: CleanFlow {
     public private(set) var privateBytes: [String: Int64] = [:]
     /// Parts with hard-linked files whose other names stay outside them (`PrivateSize.Reading`), by path.
     public private(set) var heldByOtherNames: [String: Int64] = [:]
+    /// What removing each part gives back once macOS removes the local snapshots that hold it, beyond what it frees
+    /// at once (`PrivateSize.Reading.heldBySnapshots`), by path.
+    public private(set) var heldBySnapshots: [String: Int64] = [:]
     public private(set) var lastUsed: [String: Date] = [:]
     /// The app being removed, so its tile can fold away in the pane.
     public private(set) var removing: AppEntry?
@@ -128,22 +131,40 @@ public final class AppsModel: CleanFlow {
 
     public var openApp: AppEntry? { open.flatMap { o in apps.first { $0.id == o } } }
 
-    /// What removing a part gives back: its private size when read, else its allocated size.
+    /// What removing a part gives back at once: its private size when read, else its allocated size.
     public func frees(_ p: AppPart) -> Int64 { privateBytes[p.path] ?? p.allocated }
+
+    /// What removing a part gives back once macOS removes the local snapshots that hold it, beyond `frees`.
+    public func later(_ p: AppPart) -> Int64 { heldBySnapshots[p.path] ?? 0 }
+
+    /// A part's figure: what it frees at once plus what it frees once macOS removes its snapshots.
+    public func upTo(_ p: AppPart) -> Int64 { frees(p) + later(p) }
 
     /// The sentence a part shows when it frees nothing because another name of its file stays elsewhere.
     public func otherNameNote(_ p: AppPart) -> String? {
         privateBytes[p.path] == 0 && heldByOtherNames[p.path] != nil ? JunkModel.otherNameStays : nil
     }
 
-    /// What removing the ticked parts of the open app gives back.
+    /// The sentence under a part's figure: another name stays, or a local snapshot holds part of it (both figures).
+    public func freesNote(_ p: AppPart) -> String? {
+        if later(p) > 0 { return JunkModel.snapshotLine(now: frees(p), upTo: upTo(p)) }
+        return otherNameNote(p)
+    }
+
+    /// What removing the ticked parts of the open app gives back, at once and once macOS removes their snapshots.
     public var tickedFrees: Int64 {
         guard let a = openApp else { return 0 }
-        return a.parts.filter { ticked.contains($0.id) }.reduce(0) { $0 + frees($1) }
+        return a.parts.filter { ticked.contains($0.id) }.reduce(0) { $0 + upTo($1) }
+    }
+
+    /// The part of `tickedFrees` that comes back only once macOS removes the snapshots that hold it.
+    public var tickedLater: Int64 {
+        guard let a = openApp else { return 0 }
+        return a.parts.filter { ticked.contains($0.id) }.reduce(0) { $0 + later($1) }
     }
 
     public var leftoverTickedFrees: Int64 {
-        leftovers.flatMap(\.parts).filter { leftoverTicked.contains($0.id) }.reduce(0) { $0 + frees($1) }
+        leftovers.flatMap(\.parts).filter { leftoverTicked.contains($0.id) }.reduce(0) { $0 + upTo($1) }
     }
 
     // MARK: what runs in the background
@@ -248,6 +269,7 @@ public final class AppsModel: CleanFlow {
             guard let v else { continue }
             privateBytes[p] = v.frees
             if v.heldByOtherNames > 0 { heldByOtherNames[p] = v.heldByOtherNames } else { heldByOtherNames[p] = nil }
+            if v.heldBySnapshots > 0 { heldBySnapshots[p] = v.heldBySnapshots } else { heldBySnapshots[p] = nil }
         }
     }
 
@@ -279,10 +301,10 @@ public final class AppsModel: CleanFlow {
         return "\(Format.count(n, "item moves", "items move")) to Recently removed and \(n == 1 ? "is" : "are") kept 7 days, so you can put \(n == 1 ? "it" : "them") back, unless you free the space. Nothing else is touched."
     }
 
-    public func bytes(of plan: CleanPlan) -> Int64 { plan.items.reduce(0) { $0 + ($1.privateBytes ?? $1.allocated) } }
+    public func bytes(of plan: CleanPlan) -> Int64 { plan.upTo }
 
     func withSizes(_ items: [PlanItem]) -> [PlanItem] {
-        items.map { var i = $0; i.privateBytes = privateBytes[i.path]; return i }
+        items.map { var i = $0; i.privateBytes = privateBytes[i.path]; i.heldBySnapshots = heldBySnapshots[i.path]; return i }
     }
 
     /// The exact list for the open app, before anything moves (SPEC rule 7).
@@ -340,12 +362,13 @@ public final class AppsModel: CleanFlow {
         case .failure(let e): step = .failed("Nothing was removed. \(e)")
         case .success(let rep):
             let shown = Dictionary(plan.items.map { ($0.path, $0.privateBytes ?? $0.allocated) }, uniquingKeysWith: { a, _ in a })
+            let later = plan.heldBySnapshotsByPath
             let moved = rep.items.filter { $0.status == .moved }
             if frees {
-                step = .freed(FreeOutcome(freedAtOnce: rep, shown: shown))
+                step = .freed(FreeOutcome(freedAtOnce: rep, shown: shown, later: later))
             } else {
                 step = .cleaned(CleanOutcome(moved: moved, notMoved: rep.items.filter { $0.status != .moved }, commands: [],
-                                             movedBytes: moved.reduce(0) { $0 + (shown[$1.path] ?? $1.allocated) },
+                                             movedBytes: moved.reduce(0) { $0 + (shown[$1.path] ?? $1.allocated) + (later[$1.path] ?? 0) },
                                              cleanFolder: rep.holdingFolder,
                                              gained: zip2(rep.availableBefore, rep.availableAfter).map { $1 - $0 }))
             }

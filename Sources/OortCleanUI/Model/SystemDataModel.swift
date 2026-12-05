@@ -100,18 +100,23 @@ public final class SystemDataModel {
         switch s {
         case Self.otherID: return nil
         case Self.unexplainedID:
-            let snaps = r.causes.first { $0.id == SystemDataCatalog.snapshotsId }?.count ?? 0
-            let shared = r.largeFilesSharedNotCounted ?? 0
+            let c = r.causes.first { $0.id == SystemDataCatalog.snapshotsId }
+            let snaps = c?.count ?? 0
             if snaps > 0 {
                 let line = "It holds \(Format.count(snaps, "local snapshot", "local snapshots")). macOS frees \(snaps == 1 ? "it" : "them") when it needs the space."
-                // Large files that share their blocks with a snapshot are counted by their own part only.
-                return shared > 0 ? line + " Up to \(Format.bytes(shared)) of it is large files a snapshot shares." : line
+                // Large files whose blocks a snapshot also holds are counted by their own part only (SPEC section 4).
+                return c?.yourFilesBlocksUpTo.map { line + " " + Self.snapshotShareLine($0) } ?? line
             }
             return "macOS reports it as used. No app can see inside."
         default:
             guard let c = r.causes.first(where: { $0.id == s }) else { return nil }
             return c.action.kind == .none ? c.reclaims + " " + c.action.label : c.reclaims
         }
+    }
+
+    /// The snapshots' line about the person's files: an upper bound, never the snapshots' size.
+    public static func snapshotShareLine(_ b: Int64) -> String {
+        "Up to \(Format.bytes(b)) of it is blocks of your files that a snapshot also holds."
     }
 
     /// The pressed block's one safe action, when it has one to press.

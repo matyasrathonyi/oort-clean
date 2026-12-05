@@ -141,7 +141,7 @@ struct OverviewView: View {
     private var canGoLine: String {
         let b = app.junk.total
         switch app.junk.phase {
-        case .ready where b > 0: return "\(Format.bytes(b)) can go without losing anything."
+        case .ready where b > 0: return "\(Format.bytes(b)) can go without losing anything." + (app.junk.totalSplitLine.map { " " + $0 } ?? "")
         case .ready where app.junk.found > 0: return "Nothing is ticked in Junk."
         case .ready: return "Nothing left that rebuilds by itself."
         case .failed: return "The rules could not run, so nothing is marked to go."

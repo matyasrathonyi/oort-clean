@@ -169,14 +169,17 @@ struct JunkView: View {
     private var simpleLine: String {
         if model.found == 0 { return "Nothing the rules name was found." }
         // Brought here by the low-disk reminder's "Clean junk": the page says why, and the press is the person's.
-        if model.readyFromReminder { return "Your disk is nearly full. Only what rebuilds by itself is ticked. Press Clean to free it." }
-        return "Only what rebuilds by itself is ticked."
+        let split = model.totalSplitLine.map { " " + $0 } ?? ""
+        if model.readyFromReminder { return "Your disk is nearly full. Only what rebuilds by itself is ticked. Press Clean to free it." + split }
+        return "Only what rebuilds by itself is ticked." + split
     }
 
     private var summaryLine: String {
         var s = model.found == 0 ? "Nothing the rules name was found." : "Only what rebuilds by itself is ticked."
         let tools = model.tickedCommands.count
         if tools > 0 { s += tools == 1 ? " 1 tool also runs its own cleanup." : " \(tools) tools also run their own cleanup." }
+        // The review is the one place that says when macOS removes a snapshot.
+        if let split = model.totalSplitLine { s += " " + split + " " + JunkModel.snapshotWhen }
         return s
     }
 
@@ -311,7 +314,8 @@ struct JunkView: View {
             ForEach(list, id: \.path) { i in
                 let reason = model.reason(i)
                 let place = Format.folder(i.path, home: model.home)
-                let size = Format.bytes(model.frees(i))
+                // The figure is what the item gives back once macOS removes its snapshots; its line says what comes at once.
+                let size = Format.bytes(model.upTo(i))
                 TickRow(id: JunkModel.key(i), state: model.isTicked(i) ? .on : .off,
                         refusal: model.canTick(i) ? nil : (reason ?? "This item cannot be ticked"),
                         label: [model.title(i), reason, place, size].compactMap { $0 }.joined(separator: ", "),

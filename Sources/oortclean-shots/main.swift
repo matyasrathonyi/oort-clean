@@ -10,6 +10,7 @@
 //        oortclean-shots --bench [sizes...]     frame times of the Map's animations, as a Markdown table
 //        oortclean-shots --hover-bench [blocks]  the hover sweep alone
 //        oortclean-shots <output folder> --hover-only   hover on every picture, light and dark, and a pointer film
+//        oortclean-shots <output folder> --snapshots-only   Junk, Overview and System Data while a local snapshot holds part of Junk
 
 import AppKit
 import Darwin
@@ -133,6 +134,12 @@ if args.contains("--reminder-only") {
     // Dummy Macs only: Junk as the low-disk reminder's "Clean junk" opens it (`AppModel.arrive(.junkReady)`), light
     // and dark, at 800x520, 960x640 and 1440x900.
     await reminderPass()
+    exit(0)
+}
+if args.contains("--snapshots-only") {
+    // Dummy Macs only: items a local snapshot holds (SPEC section 4), in Junk, its review, a rule's rows, the exact
+    // list, the done state, the Overview and System Data, light and dark, at 800x520, 960x640 and 1440x900.
+    await snapshotsPass()
     exit(0)
 }
 if args.contains("--settings-only") {
@@ -1834,4 +1841,91 @@ func resolved(_ p: String) -> String {
         }
     }
     sheet(cells, columns: sizes.count, "sheet-junk-ready")
+}
+
+/// A dummy Mac where a local snapshot holds part of Junk: every item of the largest ticked rule is held whole, and
+/// one item of the next is held in part. The readings stand for a snapshot; nothing on this Mac is read.
+@MainActor func snapshotApp() async throws -> AppModel {
+    let m = try await dummyApp(.typical256)
+    guard let r = m.junk.baseReport else { return m }
+    let ticked = r.groups.filter { g in g.items.contains { $0.ticked } }.sorted { m.junk.foundBytes($0) > m.junk.foundBytes($1) }
+    var sizes: [String: Int64?] = m.junk.privateBytes.mapValues { Optional($0) }
+    var held: [String: Int64] = [:]
+    for (k, g) in ticked.prefix(2).enumerated() {
+        for (j, i) in g.items.enumerated() {
+            let f = m.junk.frees(i)
+            if k == 0 { sizes[i.path] = 0; held[i.path] = f }
+            else if j == 0 { sizes[i.path] = f / 3; held[i.path] = f - f / 3 }
+        }
+    }
+    m.junk.apply(r, privateSizes: sizes, heldBySnapshots: held)
+    m.junk.tickedCommands = []
+    await m.refreshMap()
+    return m
+}
+
+/// The dummy Mac whose System Data is mostly local snapshots, with 4.29 GB of large files' blocks a snapshot also
+/// holds (the figure a test guest gave, docs/SYSTEM-DATA.md).
+@MainActor func snapshotSystemDataApp() async throws -> AppModel {
+    let disk = DummyDisk(DummyScenario.make(.systemSnapshots), clock: DummyClock(.instant))
+    let s = disk.services()
+    var (o, f) = try s.overviewWithFolders!()
+    if var r = o.systemData, let i = r.causes.firstIndex(where: { $0.id == SystemDataCatalog.snapshotsId }) {
+        r.largeFilesSharedNotCounted = 4_290_000_000
+        r.causes[i].yourFilesBlocksUpTo = 4_290_000_000
+        o.systemData = r
+    }
+    let m = AppModel(overview: OverviewModel(services: s, overview: o, folders: f), junk: JunkModel(services: s), tab: .overview)
+    await m.junk.scan()
+    await m.refreshMap()
+    return m
+}
+
+@MainActor func snapshotsPass() async {
+    let sizes: [(CGFloat, CGFloat)] = [(800, 520), (960, 640), (1440, 900)]
+    var cells: [(CGImage, String)] = []
+    for state in ["junk", "review", "rule", "list", "done", "overview", "system-data"] {
+        for dark in [false, true] {
+            for (w, h) in sizes {
+                guard let m = try? await (state == "system-data" ? snapshotSystemDataApp() : snapshotApp()) else { print("no dummy Mac"); return }
+                m.junk.detail = false
+                m.overview.detail = false
+                switch state {
+                case "review": m.junk.detail = true
+                case "rule":
+                    let held = m.junk.report?.groups.first { g in g.items.contains { m.junk.later($0) > 0 } }
+                    m.junk.openRule = held?.ruleId
+                case "list": m.junk.askToClean()
+                case "done":
+                    await m.junk.clean()
+                    // The dummy disk gives back what it removes; a real disk gains nothing for what a snapshot
+                    // holds. The render shows the real case: the disk gained what the list freed at once.
+                    if case .freed(var o) = m.junk.step {
+                        o.gained = o.expected
+                        if let b = o.freeBefore { o.freeAfter = b + o.expected }
+                        m.junk.step = .freed(o)
+                    }
+                case "overview": m.tab = .overview
+                case "system-data":
+                    m.tab = .overview
+                    m.systemData.open()
+                    m.systemData.press(SystemDataModel.unexplainedID)
+                default: break
+                }
+                let view = AppRoot(model: m).drawnOffscreen().environment(\.appIcons, SampleAppIcons.source)
+                    .environment(\.colorScheme, dark ? .dark : .light).frame(width: w, height: h)
+                let rr = ImageRenderer(content: view)
+                rr.scale = 1
+                rr.proposedSize = ProposedViewSize(width: w, height: h)
+                guard let cg = rr.cgImage else { print("could not draw \(state)"); continue }
+                let tag = "\(state)-\(Int(w))x\(Int(h))-\(dark ? "dark" : "light")"
+                writePNG(cg, "snapshots-\(tag)")
+                cells.append((cg, tag))
+                if w == 960 && !dark {
+                    print("\(state): total \(Format.bytes(m.junk.total)), now \(Format.bytes(m.junk.totalNow)), later \(Format.bytes(m.junk.totalLater)); line: \(m.junk.totalSplitLine ?? "-")")
+                }
+            }
+        }
+    }
+    sheet(cells, columns: sizes.count * 2, "sheet-snapshots")
 }

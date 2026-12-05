@@ -428,6 +428,11 @@ blocks of the pile add up to the Clean button's figure (`StageSceneTests`); the 
 computes, too (`JunkModelTests`). "Review" shows the
 figure as "chosen of ... found", the tools that run their own cleanup, every item with its tick and its reason,
 Recently removed and "Scan again". The Clean button shows the exact list at either level.
+When a local snapshot holds part of what is ticked (SPEC section 4, 2026-12-05), the page keeps one figure, the "up
+to" total, and its one sentence gains a second: "5.43 GB comes back at once, up to 7.02 GB more once macOS removes its
+snapshots." (renders of every such state: `oortclean-shots <folder> --snapshots-only`). Each held row says
+both figures on its line; the review adds once when macOS removes a snapshot; the done state's figure is the disk's
+measured gain, and its sentence names the rest as later.
 
 Files, by default (25 words in the sample render `docs/shots/files-simple-light.png`): the tab's name, the headline
 figure and its line, the legend of kinds, the Map, "Details" and "Keep these in oort instead" (quiet) and "Review"

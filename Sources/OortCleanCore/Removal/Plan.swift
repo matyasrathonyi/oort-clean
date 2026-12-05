@@ -11,6 +11,9 @@ public struct PlanItem: Codable, Sendable, Equatable {
     public var identity: ItemIdentity
     public var allocated: Int64
     public var privateBytes: Int64?
+    /// Bytes a local snapshot holds, which removing the item gives back once macOS removes that snapshot, beyond
+    /// `privateBytes` (`PrivateSize.Reading.heldBySnapshots`). Nil or 0: none known.
+    public var heldBySnapshots: Int64?
     /// Apps and tools that must be closed, copied from the rule.
     public var mustBeClosed: [CloseRequirement]
     /// The app that owns a cache folder, when its name says so. In the Apps tab: the app the item belongs to.
@@ -24,9 +27,9 @@ public struct PlanItem: Codable, Sendable, Equatable {
 
     public init(ruleId: String, path: String, identity: ItemIdentity, allocated: Int64, privateBytes: Int64? = nil,
                 mustBeClosed: [CloseRequirement] = [], ownerBundleId: String? = nil, evidenceId: String? = nil,
-                keeps: KeptCopy? = nil) {
+                keeps: KeptCopy? = nil, heldBySnapshots: Int64? = nil) {
         self.ruleId = ruleId; self.path = path; self.identity = identity; self.allocated = allocated
-        self.privateBytes = privateBytes; self.mustBeClosed = mustBeClosed; self.ownerBundleId = ownerBundleId
+        self.privateBytes = privateBytes; self.heldBySnapshots = heldBySnapshots; self.mustBeClosed = mustBeClosed; self.ownerBundleId = ownerBundleId
         self.evidenceId = evidenceId; self.keeps = keeps
     }
 }
@@ -79,6 +82,19 @@ public struct CleanPlan: Codable, Sendable, Equatable {
         return s
     }
 
+    /// Bytes local snapshots hold that the plan's items give back once macOS removes those snapshots, beyond
+    /// `privateBytes`. 0 when none is known.
+    public var heldBySnapshots: Int64 { items.reduce(0) { $0 + max(0, $1.heldBySnapshots ?? 0) } }
+
+    /// What the items give back at once (their private size, else their allocated size) plus what they give back once
+    /// macOS removes the snapshots that hold them: the figure a person is shown before a clean.
+    public var upTo: Int64 { items.reduce(0) { $0 + ($1.privateBytes ?? $1.allocated) + max(0, $1.heldBySnapshots ?? 0) } }
+
+    /// `PlanItem.heldBySnapshots` by path, for the items that have some.
+    public var heldBySnapshotsByPath: [String: Int64] {
+        Dictionary(items.compactMap { i in i.heldBySnapshots.flatMap { $0 > 0 ? (i.path, $0) : nil } }, uniquingKeysWith: { a, _ in a })
+    }
+
     /// The plan without anything on the person's keep or skip list, inside an entry or holding one, and without an
     /// owner's command whose folder overlaps one (SPEC section 3, rule 11). The engine checks the same again.
     public func keeping(_ lists: PersonalLists, rules: RuleSet? = nil) -> CleanPlan {
@@ -107,8 +123,12 @@ public struct CleanPlan: Codable, Sendable, Equatable {
             }
         }
         if readPrivateSizes {
-            let sizes = PrivateSize.read(paths: items.map(\.path))
-            for i in items.indices { items[i].privateBytes = sizes[items[i].path] ?? nil }
+            let sizes = PrivateSize.readings(paths: items.map(\.path))
+            for i in items.indices {
+                let r = sizes[items[i].path] ?? nil
+                items[i].privateBytes = r?.frees
+                items[i].heldBySnapshots = r.map { $0.heldBySnapshots > 0 ? $0.heldBySnapshots : nil } ?? nil
+            }
         }
         return CleanPlan(rulesVersion: report.rulesVersion, denyListVersion: report.denyListVersion, home: report.home,
                          items: items, commands: commands)

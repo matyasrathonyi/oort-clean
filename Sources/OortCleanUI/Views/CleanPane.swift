@@ -143,7 +143,12 @@ enum CleanPaneState: Equatable {
 
     var sentence: String? {
         switch step {
-        case .confirming(let p): return flow.reviewSentence(p)
+        case .confirming(let p):
+            // A local snapshot holds part of the list: how much comes back at once and how much later, and once,
+            // here, when macOS removes a snapshot (SPEC section 4).
+            let held = p.heldBySnapshots
+            guard held > 0, let split = JunkModel.splitLine(now: max(0, p.upTo - held), later: held) else { return flow.reviewSentence(p) }
+            return flow.reviewSentence(p) + " " + split + " " + JunkModel.snapshotWhen
         case .cleaning:
             return flow.freesAtOnce ? "Each item is checked again, then deleted for good." : "Each item is checked again before it moves."
         case .freeing: return "Deleting the held items for good."
@@ -152,7 +157,9 @@ enum CleanPaneState: Equatable {
             return "\(Format.count(o.moved.count, "item is", "items are")) held for 7 days and can be put back. The space is freed after 7 days, or when you say."
         case .freed(let o):
             guard o.freedItems > 0 || o.removed.count > 0 else { return "Nothing on the list could be removed." }
-            return "The disk gained \(Format.bytes(o.gained ?? 0)), read before and after. \(Format.count(o.freedItems, "item was", "items were")) deleted for good."
+            let s = "The disk gained \(Format.bytes(o.gained ?? 0)), read before and after. \(Format.count(o.freedItems, "item was", "items were")) deleted for good."
+            // What a local snapshot still holds is never shown as gained: it is named as later (SPEC rule 2).
+            return o.later > 0 ? s + " " + JunkModel.laterLine(o.later) : s
         case .failed(let why): return why
         case .none: return nil
         }
@@ -211,7 +218,8 @@ enum CleanPaneState: Equatable {
     var rows: [(String, String, Int64)] {
         switch step {
         case .confirming(let p):
-            return p.items.map { (Format.name($0.path), Format.folder($0.path, home: flow.home), $0.privateBytes ?? $0.allocated) }
+            // Each row's figure adds up to the review's figure: what it frees at once and once macOS removes its snapshots.
+            return p.items.map { (Format.name($0.path), Format.folder($0.path, home: flow.home), ($0.privateBytes ?? $0.allocated) + max(0, $0.heldBySnapshots ?? 0)) }
         case .cleaned(let o): return o.moved.map { (Format.name($0.path), Format.folder($0.path, home: flow.home), $0.allocated) }
         case .freed(let o): return o.removed.map { (Format.name($0.path), Format.folder($0.path, home: flow.home), $0.bytes) }
         default: return []

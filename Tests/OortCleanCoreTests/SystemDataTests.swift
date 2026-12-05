@@ -137,6 +137,36 @@ import Testing
         #expect(cause(none, SystemDataCatalog.snapshotsId).count == nil)
     }
 
+    /// The owner's choice of 2026-12-05: the "Local snapshots" cause names how much of the person's large files'
+    /// blocks a snapshot also holds, at most, from `largeFilesSharedNotCounted`. It stays unsized, so the parts still
+    /// add up to the volume's used space and the unexplained part is not changed.
+    @Test func snapshotsNameTheBlocksOfYourFilesTheyAlsoHold() {
+        let (t, home) = sampleMac()
+        var scan = Scanner().scan(t.path)
+        scan.totals.sharedLargeBytesCountedOnce = 4_290_000_000
+        let used = scan.totals.allocated + 6_000_000_000
+        let tm = SnapshotList.parse("Snapshots for disk /:\ncom.apple.TimeMachine.2026-12-05-101010.local\n")
+        let r = SystemDataBuilder.build(volume: facts(used: used), scan: scan, home: home, inputs: SystemDataInputs(snapshots: tm))
+        let s = cause(r, SystemDataCatalog.snapshotsId)
+        #expect(s.yourFilesBlocksUpTo == 4_290_000_000)
+        #expect(s.bytes == nil)
+        #expect(r.addsUp)
+        #expect(r.unexplained == 6_000_000_000)
+        // No snapshot listed, or none could be listed: nothing is said under the snapshots.
+        let none = SystemDataBuilder.build(volume: facts(used: used), scan: scan, home: home,
+                                           inputs: SystemDataInputs(snapshots: SnapshotList.parse("")))
+        #expect(cause(none, SystemDataCatalog.snapshotsId).yourFilesBlocksUpTo == nil)
+        #expect(none.largeFilesSharedNotCounted == 4_290_000_000)
+        let unread = SystemDataBuilder.build(volume: facts(used: used), scan: scan, home: home,
+                                             inputs: SystemDataInputs(snapshots: SnapshotList(readable: false, names: [], note: "")))
+        #expect(cause(unread, SystemDataCatalog.snapshotsId).yourFilesBlocksUpTo == nil)
+        // A report saved before the field existed still reads.
+        let old = try! JSONSerialization.jsonObject(with: JSONEncoder().encode(s)) as! [String: Any]
+        var stripped = old; stripped.removeValue(forKey: "yourFilesBlocksUpTo")
+        let back = try! JSONDecoder().decode(SystemDataCause.self, from: JSONSerialization.data(withJSONObject: stripped))
+        #expect(back.yourFilesBlocksUpTo == nil && back.count == 1)
+    }
+
     func plist(_ names: [String]) -> String {
         let snaps = names.map { ["SnapshotName": $0, "SnapshotUUID": UUID().uuidString, "SnapshotXID": 7] as [String: Any] }
         let d = try! PropertyListSerialization.data(fromPropertyList: ["Snapshots": snaps], format: .xml, options: 0)
