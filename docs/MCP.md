@@ -67,6 +67,12 @@ Documents or Downloads (macOS would ask the person about the agent's app); `dupl
 - The person's keep and skip lists (SPEC section 3, rule 11) hold for agents too: nothing under a keep entry is
   listed, no skip folder is read, and if the lists cannot be read, `junk`, `large_files` and `duplicates` read
   nothing and `keep_list` says so.
+- The person can turn the server's answers off in the app: Settings, Agents, "Answer agents on this Mac" (on by
+  default; `Prefs.agentsAnswer`, SPEC section 9). Off, every tool answers "The person turned off answers to agents
+  in oort clean's Settings on this Mac." with `isError` true, and reads nothing. The server reads the app's
+  preferences (`com.oortdrive.clean`, `.dev` with `--dev`) and never writes them; `junk` ticks by the person's
+  defaults from Settings (`Prefs.junkTicks`) and `duplicates` compares from the least size chosen there
+  (`MCPSettingsTests`).
 - The server links no way to change anything: a test (`MCPCannotChangeAnything`) reads its sources and fails if
   they name the removal engine, its calls, a call that writes, moves, creates or deletes a file, one that starts a
   program, or a network API; it also fails if a tool's name holds a verb that changes things, or if calling every

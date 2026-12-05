@@ -69,6 +69,9 @@ cp -R skills/disk-space-report skills/find-what-to-clean skills/mac-full-disk-tr
 The skills also work without the MCP server: each names the `oortclean ... --json` commands that give the same
 data.
 
+The app's Settings, Agents, shows the two lines above with a Copy button each, and a switch, "Answer agents on this
+Mac". Turned off, the server tells every agent that the person turned it off, and reads nothing.
+
 ## What an agent does with it
 
 - "Why is my disk full?" One call to `why_is_disk_full`, then detail from `system_data`, `junk` or `apps`.

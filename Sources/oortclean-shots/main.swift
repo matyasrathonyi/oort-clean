@@ -1269,25 +1269,36 @@ func resolved(_ p: String) -> String {
 @MainActor func settingsPass() async {
     let sizes: [(CGFloat, CGFloat)] = [(800, 520), (960, 640), (1600, 1000)]
     guard let st = StageStates.all.first(where: { $0.name == "settings" }) else { return }
+    // Each section scrolled to the top, and two states of Cleaning: Junk's rules open, and something held.
+    var shots: [(String, SettingsSection?, Bool, @MainActor (AppModel) async -> Void)] =
+        SettingsSection.allCases.map { s in (s.rawValue, s == .cleaning ? nil : s, false, { _ in }) }
+    shots.append(("cleaning-rules", .cleaning, true, { _ in }))
+    shots.append(("cleaning-held", nil, false, { m in
+        m.keepsRemoved = true
+        m.settings.setAskBeforeClean(true)
+        await m.junk.scan()
+        m.junk.askToClean(); await m.junk.confirmClean(); await m.junk.done()
+        await m.settings.readHeld()
+    }))
     var cells: [(CGImage, String)] = []
     for dark in [false, true] {
         for (w, h) in sizes {
-            for section in SettingsSection.allCases {
+            for (name, section, rulesOpen, setup) in shots {
                 let m = await st.model()
+                await setup(m)
                 let view = AppRoot(model: m).drawnOffscreen().environment(\.appIcons, SampleAppIcons.source)
-                    .environment(\.settingsScrolledTo, section == SettingsSection.allCases.first ? nil : section)
+                    .environment(\.settingsScrolledTo, section).environment(\.settingsRulesOpen, rulesOpen)
                     .environment(\.colorScheme, dark ? .dark : .light).frame(width: w, height: h)
                 let r = ImageRenderer(content: view)
                 r.scale = 1
                 r.proposedSize = ProposedViewSize(width: w, height: h)
-                guard let cg = r.cgImage else { print("could not draw settings \(section)"); continue }
-                let name = "settings-\(section.rawValue)-\(Int(w))x\(Int(h))-\(dark ? "dark" : "light")"
-                writePNG(cg, name)
-                if w == 960 { cells.append((cg, "\(section.rawValue)\(dark ? ", dark" : "")")) }
+                guard let cg = r.cgImage else { print("could not draw settings \(name)"); continue }
+                writePNG(cg, "settings-\(name)-\(Int(w))x\(Int(h))-\(dark ? "dark" : "light")")
+                if w == 960 { cells.append((cg, "\(name)\(dark ? ", dark" : "")")) }
             }
         }
     }
-    sheet(cells, columns: SettingsSection.allCases.count, "sheet-settings", k: 0.4)
+    sheet(cells, columns: 4, "sheet-settings", k: 0.4)
 }
 
 @MainActor func rowsPass() async {

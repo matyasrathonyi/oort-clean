@@ -90,6 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppMenu.Target {
             #if OORTCLEAN_DEV
             folderPanel = model.files.openPanel
             #endif
+            Self.followLook(model)
             // The saved Map is read while the window is built, unless the first-launch choice comes first.
             model.begin()
             content = makeContent(model)
@@ -134,6 +135,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppMenu.Target {
         model?.overview.stop()
         let m = AppModel(services: services)
         m.files.openPanel = folderPanel
+        Self.followLook(m)
         model = m
         m.begin()
         window?.contentView = makeContent(m)
@@ -142,6 +144,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppMenu.Target {
         return m
     }
     #endif
+
+    /// Settings' "Look" (system, light or dark) on this app's windows only, now and at each change.
+    static func followLook(_ m: AppModel) {
+        m.settings.applyAppearance = { v in NSApp.appearance = SettingsModel.nsAppearance(v) }
+        m.settings.applyAppearance?(m.settings.appearance)
+    }
 
     /// Opens a new copy of this app and quits this one: macOS may give Full Disk Access only to a process started
     /// after it was turned on. Only ever on the person's press ("Open again").

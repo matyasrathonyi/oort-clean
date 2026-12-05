@@ -99,7 +99,7 @@ public struct StageState: Sendable, CustomStringConvertible {
         },
         StageState(name: "leftovers") { m in m.tab = .apps; await m.apps.appear(); m.apps.leftoversOpen = true },
         // Settings, a place in the sidebar: the stage's header and a list that scrolls, no button row.
-        StageState(name: "settings") { m in m.openSettings() },
+        StageState(name: "settings") { m in await m.junk.scan(); m.openSettings() },
     ]
 }
 
@@ -126,6 +126,6 @@ public enum StageStates {
         },
         StageState(name: "leftovers") { m in m.tab = .apps; await m.apps.appear(); m.apps.leftoversOpen = true },
         StageState(name: "duplicates") { m in m.tab = .files; await m.files.appear(); await m.files.showDuplicates() },
-        StageState(name: "settings") { m in m.openSettings() },
+        StageState(name: "settings") { m in await m.junk.scan(); m.openSettings() },
     ]
 }

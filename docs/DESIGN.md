@@ -664,9 +664,21 @@ with circular corners; the corner rule here has no such exception), the stage's 
   Off". The switch is a 40 by 24 pt pill with a 20 pt circle (the corner rule's allowed exception), the press colour
   when on, the off edge colour at 60 % when off. It slides 240 ms on the ease-out curve; with Reduce Motion it switches
   at once.
-- A fact row (`SettingsFactRow`): the name, its value or help in the secondary colour under it, and quiet buttons at
-  the row's end. At least a row (36 pt) high, rows 4 pt apart.
-- Order, simple first: Cleaning, Never touch, Access, oort.
+- A fact row (`SettingsFactRow`): the name, its value or help in the secondary colour under it, and its controls at
+  the row's end. At least a row (36 pt) high, rows 4 pt apart. Where the words would get less than 260 pt beside the
+  controls, the controls go under the words, so neither is squeezed (the Files choices at 800 by 520).
+- A choice among a few values (Files' sizes and age, the look) is the Files tab's `Segments`: a pill track with the
+  chosen value on a raised pill that slides on the ease-out curve. On a plate the track is the text colour at 7 %, a
+  step darker than the plate.
+- Cleaning's "What Junk ticks by default" is a `PlateButton` row with a chevron that turns as it opens, one step
+  away, so the page opens simple. Open, the rules are tick rows (`TickRow`, the tick at the start) under their group's
+  name in the secondary colour, each with what the rules chose and why it comes back. A rule that is never ticked by
+  default draws no plate and says why on hover and in its line.
+- Never touch: each list takes files and folders dropped from the Finder; while something is over it, a 2 pt outline
+  in the press colour with continuous 8 pt corners shows around the list. Off screen the drop target is not drawn.
+- Order, simple first: Cleaning, Never touch, Access, then Files, Scanning, Appearance, Agents, oort, About.
 - Renders: `oortclean-shots <folder> --settings-only` draws the place at 800 by 520, 960 by 640 and 1600 by 1000, light
-  and dark, scrolled to each section (off screen the page is drawn from that section down).
+  and dark, scrolled to each section (off screen the page is drawn from that section down), and Cleaning with the
+  rules open and with something held. `docs/shots/settings-light.png`, `settings-dark.png`,
+  `settings-rules-dark.png`, `settings-files-800-light.png`.
 

@@ -85,6 +85,8 @@ public protocol OfferCounting: AnyObject, Sendable {
     func count(_ e: OfferEvent) -> Int
     /// Exactly what a sender would send for an event, as text. Nothing is sent.
     func payload(_ e: OfferEvent) -> String
+    /// Settings' "Set to zero": every count back to 0.
+    func reset()
 }
 
 /// Keeps the three counts in the app's preferences and sends nothing.
@@ -118,6 +120,11 @@ public final class LocalOfferCounter: OfferCounting, @unchecked Sendable {
     }
 
     public func count(_ e: OfferEvent) -> Int { read(Self.keyPrefix + e.rawValue) }
+
+    public func reset() {
+        lock.lock(); defer { lock.unlock() }
+        for e in OfferEvent.allCases { write(Self.keyPrefix + e.rawValue, 0) }
+    }
 
     public func payload(_ e: OfferEvent) -> String { #"{"event":"\#(e.rawValue)"}"# }
 }

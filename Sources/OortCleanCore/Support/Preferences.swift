@@ -137,14 +137,93 @@ public struct PreferenceStore: Sendable {
 
 /// Every preference of oort clean, in one place.
 public enum Prefs {
-    /// The released app's preferences domain.
+    /// The released app's preferences domain; the Dev build's adds `.dev`.
     public static let appDomain = "com.oortdrive.clean"
 
     // Cleaning
     /// "Keep removed things for 7 days" (SPEC rule 8). Off: a clean frees the space at once.
     public static let keepRemoved = Preference.bool("OortCleanKeepRemoved", false)
+    /// Junk's ticks by default, per rule id, where the person chose other than the rule's own default. A rule whose
+    /// items are the person's own files is never ticked by default, whatever is stored (`JunkTickDefaults`).
+    public static let junkTicks = Preference.flags("OortCleanJunkTicks")
+    /// "Ask before every clean": Junk's and the Overview's Clean open the exact list first.
+    public static let askBeforeClean = Preference.bool("OortCleanAskBeforeClean", false)
+
+    // Files
+    /// What counts as large in Files' list, in MB. 1 lists every file the read keeps (1 MB and more).
+    public static let largeMinMB = Preference.choice("OortCleanLargeMinMB", 1, of: largeChoices)
+    public static let largeChoices = [1, 10, 100, 1000]
+    /// When a file counts as old, in days.
+    public static let oldAfterDays = Preference.choice("OortCleanOldAfterDays", 365, of: oldChoices)
+    public static let oldChoices = [182, 365, 730]
+    /// The least size of a file Duplicates compares, in MB.
+    public static let duplicatesMinMB = Preference.choice("OortCleanDuplicatesMinMB", 1, of: duplicatesChoices)
+    public static let duplicatesChoices = [1, 10, 100, 1000]
+    /// Whether Files lists hidden files (a name that starts with a dot, or inside such a folder).
+    public static let listHidden = Preference.bool("OortCleanListHidden", true)
+
+    // Scanning
+    /// Read the disk when the app opens. Off: the Map saved by the last scan shows until "Scan again".
+    public static let scanAtOpen = Preference.bool("OortCleanScanAtOpen", true)
+    /// Keep the saved Map for an instant launch. Off: nothing is saved, and what was saved is deleted.
+    public static let keepSavedMap = Preference.bool("OortCleanKeepSavedMap", true)
+
+    // Appearance
+    /// 0 follows the system, 1 light, 2 dark.
+    public static let appearance = Preference.choice("OortCleanAppearance", 0, of: [0, 1, 2])
+
+    // Agents
+    /// Whether `oortclean mcp` answers on this Mac. Off: every tool answers that the person turned it off.
+    public static let agentsAnswer = Preference.bool("OortCleanAgentsAnswer", true)
 
     // oort
     /// "Show the offer of oort next to your own files" (SPEC section 7).
     public static let showOortOffer = Preference.bool("OortCleanShowOortOffer", true)
+
+    /// Every key, for the tests: no two preferences share one.
+    public static let allKeys = [keepRemoved.key, junkTicks.key, askBeforeClean.key, largeMinMB.key, oldAfterDays.key,
+                                 duplicatesMinMB.key, listHidden.key, scanAtOpen.key, keepSavedMap.key, appearance.key,
+                                 agentsAnswer.key, showOortOffer.key]
+}
+
+/// Which Junk rules a person may tick by default, and the report as the person's defaults tick it.
+public enum JunkTickDefaults {
+    /// Why a rule is never ticked by default, whatever the person chose: its items are the person's own files, which
+    /// are removed only after their list was shown (SPEC promise 3). Nil for every other rule.
+    public static func fixedReason(ruleId: String) -> String? {
+        switch ruleId {
+        case "own-files": "Your own files are removed only from Files, after you saw the list."
+        case "old-installers": "Installers in Downloads are your own files, so they are never ticked until you tick them."
+        default: nil
+        }
+    }
+
+    /// Whether a rule is ticked by default for this person.
+    public static func ticks(ruleId: String, ruleDefault: Bool, overrides: [String: Bool]) -> Bool {
+        if fixedReason(ruleId: ruleId) != nil { return false }
+        return overrides[ruleId] ?? ruleDefault
+    }
+}
+
+extension JunkReport {
+    /// The report with each rule ticked by the person's defaults. Blockers and cautions still keep an item unticked,
+    /// as with the rule's own default. With no overrides the report is unchanged.
+    public func withDefaultTicks(_ overrides: [String: Bool]) -> JunkReport {
+        guard !overrides.isEmpty else { return self }
+        var r = self
+        for gi in r.groups.indices {
+            let g = r.groups[gi]
+            let want = JunkTickDefaults.ticks(ruleId: g.ruleId, ruleDefault: g.tickedByDefault, overrides: overrides)
+            guard want != g.tickedByDefault || JunkTickDefaults.fixedReason(ruleId: g.ruleId) != nil else { continue }
+            r.groups[gi].tickedByDefault = want
+            for ii in r.groups[gi].items.indices {
+                let i = r.groups[gi].items[ii]
+                r.groups[gi].items[ii].ticked = want && i.blockers.isEmpty && i.cautions.isEmpty
+            }
+            if let c = r.groups[gi].command { r.groups[gi].command?.ticked = want && c.blockers.isEmpty }
+            r.groups[gi].tickedAllocated = r.groups[gi].items.filter(\.ticked).reduce(0) { $0 + $1.allocated }
+        }
+        r.tickedAllocated = r.groups.reduce(0) { $0 + $1.tickedAllocated }
+        return r
+    }
 }

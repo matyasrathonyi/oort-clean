@@ -73,6 +73,7 @@ public final class MemoryOfferCounter: OfferCounting, @unchecked Sendable {
     public func record(_ e: OfferEvent) { lock.lock(); counts[e, default: 0] += 1; lock.unlock() }
     public func count(_ e: OfferEvent) -> Int { lock.lock(); defer { lock.unlock() }; return counts[e] ?? 0 }
     public func payload(_ e: OfferEvent) -> String { #"{"event":"\#(e.rawValue)"}"# }
+    public func reset() { lock.lock(); counts = [:]; lock.unlock() }
 }
 
 @MainActor @Observable
@@ -145,7 +146,14 @@ public final class FilesModel: CleanFlow {
     static let detailKey = "OortCleanFilesDetail"
     /// What the files not used for `oldAfter` take: the page's headline figure.
     public private(set) var oldBytes: Int64 = 0
-    public var oldAfter: OldAfter = .year { didSet { rebuildRows() } }
+    /// Kept as Settings' "Old means" (`Prefs.oldAfterDays`); the segments in Details change the same preference.
+    public var oldAfter: OldAfter = .year {
+        didSet { if oldAfter != oldValue { services.prefs.set(Prefs.oldAfterDays, oldAfter.rawValue) }; rebuildRows() }
+    }
+    /// Settings' "Large means" (`Prefs.largeMinMB`), in bytes: the largest list shows files of this size and more.
+    public var largeMin: Int64 = 1 << 20 { didSet { if largeMin != oldValue { rebuildRows() } } }
+    /// Settings' "List hidden files" (`Prefs.listHidden`).
+    public var listsHidden = true { didSet { if listsHidden != oldValue { rebuildRows() } } }
     public var sortKey: SortKey = .size { didSet { rebuildRows() } }
     public var ascending = false { didSet { rebuildRows() } }
     /// The files listed now, as indexes into `index.files`, in the order shown.
@@ -185,6 +193,8 @@ public final class FilesModel: CleanFlow {
     /// Set by the app: the system's open panel, opened at a folder or where it last was. Returns the chosen folder
     /// with a security-scoped bookmark made from the panel's own URL.
     public var openPanel: (@MainActor (_ at: String?) async -> ChosenFolder?)?
+    /// Set by the app: "Never Touch This" from the list's menu adds the path to Settings' keep list.
+    @ObservationIgnored public var neverTouch: (@MainActor (String) -> Void)?
     public var offerEnabled: Bool
     /// Set by the app for a session that began with no saved Map: the offer of oort waits for a later launch
     /// (SPEC section 7).
@@ -202,6 +212,9 @@ public final class FilesModel: CleanFlow {
         folders = Self.usual.map { Folder(path: services.home + "/" + $0, status: .notLooked) }
         detail = services.flags.load(Self.detailKey)
         offerEnabled = services.prefs.get(Prefs.showOortOffer)
+        oldAfter = OldAfter(rawValue: services.prefs.get(Prefs.oldAfterDays)) ?? .year
+        largeMin = Int64(services.prefs.get(Prefs.largeMinMB)) << 20
+        listsHidden = services.prefs.get(Prefs.listHidden)
         map.onPick = { [weak self] id in
             guard let self, self.mapFiles[id] != nil else { return false }
             self.pick(id)
@@ -460,15 +473,23 @@ public final class FilesModel: CleanFlow {
         lastUsed(i) < services.now().addingTimeInterval(-Double(oldAfter.rawValue) * 86_400)
     }
 
+    /// True when a part of `path` below the chosen folder that holds it starts with a dot.
+    static func isHidden(_ path: String, roots: [String]) -> Bool {
+        let root = roots.filter { path.hasPrefix($0 + "/") }.max { $0.count < $1.count } ?? ""
+        return path.dropFirst(root.count).split(separator: "/").contains { $0.hasPrefix(".") }
+    }
+
     private func rebuildRows() {
         guard let idx = index else { rows = []; rowsBytes = 0; oldBytes = 0; rowsVersion += 1; return }
         var r = Array(idx.files.indices.map(Int32.init))
         // A file under a keep entry is never offered (SPEC section 3, rule 11): not listed, not selectable.
         readKeptRoots()
         if let k = keptRoots, !k.isEmpty { r.removeAll { isKept(idx.path(file: Int($0))) } }
+        // Hidden files: a name with a leading dot, or inside such a folder, under the chosen folder.
+        if !listsHidden { r.removeAll { Self.isHidden(idx.path(file: Int($0)), roots: idx.roots) } }
         let old = r.filter { isOld(Int($0)) }
         oldBytes = old.reduce(0) { $0 + idx.files[Int($1)].allocated }
-        if show == .old { r = old }
+        if show == .old { r = old } else if largeMin > idx.minListed { r.removeAll { idx.files[Int($0)].allocated < largeMin } }
         switch sortKey {
         case .size: r.sort { idx.files[Int($0)].allocated > idx.files[Int($1)].allocated }
         case .lastUsed:

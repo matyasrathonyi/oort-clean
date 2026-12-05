@@ -434,13 +434,15 @@ struct Segments<T: Hashable>: View {
     var selected: T
     var choose: (T) -> Void
     @Namespace private var ns
+    @Environment(\.onBox) private var onBox
 
     var body: some View {
         HStack(spacing: 0) {
             ForEach(Array(options.enumerated()), id: \.offset) { _, o in segment(o.0, o.1) }
         }
         .padding(Radius.barInset)
-        .background(Capsule().fill(Palette.box))
+        // On a box (Settings' plates) the track is a step darker than the box, so it still reads as a track.
+        .background(Capsule().fill(onBox ? AnyShapeStyle(Palette.text.opacity(0.07)) : AnyShapeStyle(Palette.box)))
     }
 
     private func segment(_ value: T, _ title: String) -> some View {

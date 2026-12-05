@@ -76,6 +76,9 @@ public struct Services: Sendable {
     }
     /// The person's preferences (`Prefs` in the core): the app's own, or in memory for tests, renders and dummy mode.
     public var prefs: PreferenceStore = .memory()
+    /// Settings: deletes the saved Map, and with `alsoFiles` the saved Files read too ("Forget what was scanned").
+    /// Nothing else.
+    public var forgetScans: @Sendable (_ alsoFiles: Bool) -> Void = { _ in }
     public var denyList: DenyList?
     /// True when iCloud keeps a folder (Desktop and Documents in iCloud Drive, for example). Reads one attribute.
     public var isCloudFolder: @Sendable (String) -> Bool = { _ in false }
@@ -157,6 +160,7 @@ public struct Services: Sendable {
         let ownerCommands = ownerCommandRunner(home: home)
         let supportHome = support ?? home
         let inMemory = preferences == .memory
+        let prefStore: PreferenceStore = inMemory ? .memory() : .app
         let access: AccessStore = inMemory ? .memory() : .preferences
         let personal: PersonalListsStore = inMemory ? .memory() : .preferences()
         // Every engine reads the same lists as the screens.
@@ -211,6 +215,9 @@ public struct Services: Sendable {
             freeSpace: { try? VolumeFacts.read(path: home).available },
             session: { () -> any OverviewSource in
                 let s = OverviewSession(home: home, store: IndexStore.standard(home: supportHome))
+                // Settings' "Keep the saved Map" off: nothing is saved or read back, from the moment it is turned off.
+                s.keepsSaved = { prefStore.get(Prefs.keepSavedMap) }
+                s.savedOnly = !prefStore.get(Prefs.scanAtOpen)
                 s.allowedPlaces = access.load().allowed
                 // The skip list is not entered. If it cannot be read, nothing of the home folder is.
                 s.extraAvoid = (try? personal.load())?.skip ?? [home]
@@ -246,7 +253,11 @@ public struct Services: Sendable {
             o.avoid += (try? personal.load())?.skip ?? roots
             return FilesScanner(options: o).scan(roots)
         }
-        s.findDuplicates = { idx, cancel in DuplicateFinder(home: home, denyList: deny).find(in: idx, cancellation: cancel) }
+        s.findDuplicates = { idx, cancel in
+            var f = DuplicateFinder(home: home, denyList: deny)
+            f.minSize = max(f.minSize, Int64(prefStore.get(Prefs.duplicatesMinMB)) << 20)
+            return f.find(in: idx, cancellation: cancel)
+        }
         s.openScopedBookmark = { data in
             var stale = false
             guard let url = try? URL(resolvingBookmarkData: data, options: [.withSecurityScope, .withoutUI, .withoutMounting],
@@ -256,7 +267,15 @@ public struct Services: Sendable {
             return url.path
         }
         s.flags = inMemory ? .memory() : .preferences
-        s.prefs = inMemory ? .memory() : .app
+        s.prefs = prefStore
+        let filesStore = s.filesStorePath
+        s.forgetScans = { alsoFiles in
+            let index = IndexStore.standard(home: supportHome)
+            // Never this Mac's real ~/Library from a test or a render (RealHomeGuard).
+            guard (try? RealHomeGuard.check(index.directory)) != nil else { return }
+            index.removeAll()
+            if alsoFiles, let filesStore { unlink(filesStore) }
+        }
         s.denyList = deny
         s.isCloudFolder = { p in
             let v = try? URL(fileURLWithPath: p).resourceValues(forKeys: [.isUbiquitousItemKey])

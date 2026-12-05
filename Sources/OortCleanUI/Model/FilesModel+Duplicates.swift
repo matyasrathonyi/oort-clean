@@ -51,7 +51,12 @@ extension FilesModel {
         let find = services.findDuplicates
         let r = await Task.detached(priority: .userInitiated) { find(idx, cancel) }.value
         guard dupesCancel === cancel, !r.cancelled else { return }
-        dupes = keptAware(DupesState(report: r))
+        // The least size Settings chose (`Prefs.duplicatesMinMB`): smaller copies are not shown.
+        var sized = r
+        let least = Int64(services.prefs.get(Prefs.duplicatesMinMB)) << 20
+        sized.minSize = max(r.minSize, least)
+        sized.groups.removeAll { $0.size < least }
+        dupes = keptAware(DupesState(report: sized))
     }
 
     /// Copies under a keep entry are never offered (SPEC section 3, rule 11). A group that holds one keeps it: it

@@ -21,9 +21,11 @@ usage: oortclean <command> [options]
   apps                                Installed apps with their true size, what belongs to each and why,
                                       and leftovers of removed apps. Nothing is removed.
   mcp [--dev] [--home PATH]           The MCP server, over stdio, for an agent. It only reads; a person cleans
-                                      in oort clean's window. See docs/MCP.md and docs/AGENTS-USE.md.
-  duplicates FOLDER... [--min-mb N]   Files with the same contents inside the folders (1 MB or more by default),
-                                      with the copy kept by default and what removing the others frees.
+                                      in oort clean's window. Turned off in the app's Settings, every tool says
+                                      so. See docs/MCP.md and docs/AGENTS-USE.md.
+  duplicates FOLDER... [--min-mb N]   Files with the same contents inside the folders (by default from the size
+                                      the app's Settings chose, 1 MB unless changed), with the copy kept by
+                                      default and what removing the others frees.
   keep list                           Your keep list and skip list, as set in the app's Settings. Read only:
                                       oortclean cannot change them. Every command here honours them.
   bench [--runs N] [--tree PATH] [--only synth,applications,home,overview,home-again,overview-again,first-scan,launch]
@@ -90,6 +92,9 @@ func bytes(_ b: Int64?) -> String {
     guard let b else { return "not visible" }
     return ByteCountFormatter.string(fromByteCount: b, countStyle: .file)
 }
+
+/// The person's preferences in the released app, read only (SPEC section 9). The command-line tool never writes them.
+let appPrefs = PreferenceStore.reading(domain: Prefs.appDomain)
 
 /// The person's keep and skip lists from the app's preferences. Every reading command honours them; lists that
 /// cannot be read stop the command, so nothing on a skip list is read by mistake.
@@ -222,7 +227,8 @@ case "junk", "plan":
     m.enterLibraries = false
     let lists = personalLists()
     m.personal = lists
-    let report = m.report()
+    // Ticked as the person's defaults in the app's Settings tick it (`Prefs.junkTicks`), read only.
+    let report = m.report().withDefaultTicks(appPrefs.get(Prefs.junkTicks))
     if command == "junk" {
         if json { emit(report); break }
         for g in report.groups {
@@ -269,7 +275,8 @@ case "apps":
         }
     }
 case "duplicates":
-    let minMB = Int64(value("--min-mb") ?? "1") ?? 1
+    // The least size the app's Settings chose for duplicates, unless given here.
+    let minMB = Int64(value("--min-mb") ?? "") ?? Int64(appPrefs.get(Prefs.duplicatesMinMB))
     let roots = args.filter { !$0.hasPrefix("--") }.map { URL(fileURLWithPath: $0).standardizedFileURL.path }
     guard !roots.isEmpty else { fail("duplicates needs a folder") }
     // As in the Files tab: a folder inside the home folder, never the home folder or a folder that holds it.
@@ -319,6 +326,7 @@ case "mcp":
     var config = MCPConfig(home: mcpHome, supportRelative: dev ? "Library/Application Support/oort clean Dev" : "Library/Application Support/oort clean")
     config.threads = threads
     config.personal = .preferences(domain: dev ? PersonalListsStore.appDomain + ".dev" : PersonalListsStore.appDomain)
+    config.prefs = .reading(domain: dev ? Prefs.appDomain + ".dev" : Prefs.appDomain)
     if dev { config.urlScheme = "oortclean-dev"; config.appName = "oort clean Dev" }
     MCPServer(tools: MCPTools(config: config)).run()
     exit(0)

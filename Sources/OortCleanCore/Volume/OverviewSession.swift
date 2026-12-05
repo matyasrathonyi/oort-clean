@@ -47,6 +47,13 @@ public final class OverviewSession: @unchecked Sendable {
     public var progressInterval = 0.1
     /// Keep a file-system event stream open while the session lives, and send `.ready(_, .liveChange)`.
     public var watchChanges = true
+    /// Settings' "Scan when the app opens" off: a session that is not asked for a full scan shows the saved Overview
+    /// and ends there. With nothing saved it reads the disk all the same, so a first launch still shows a Map.
+    public var savedOnly = false
+    private var endedOnSaved = false
+    /// Settings' "Keep the saved Map": read at each load and save, so turning it off stops a running session's
+    /// saves at once. Off: nothing is read back or saved.
+    public var keepsSaved: @Sendable () -> Bool = { true }
     /// Seconds the event stream gathers changes before one update. The first change after a quiet spell comes at
     /// once. Each update costs tens of milliseconds of one core, so a busy disk is not followed every second.
     public var liveLatency = 3.0
@@ -85,7 +92,7 @@ public final class OverviewSession: @unchecked Sendable {
             cont.onTermination = { [weak self] _ in self?.cancel() }
             work.async { [self] in
                 run(forceFullScan: forceFullScan) { cont.yield($0) }
-                if !watchChanges || cancellation.isCancelled { cont.finish() }
+                if !watchChanges || cancellation.isCancelled || endedOnSaved { cont.finish() }
             }
         }
     }
@@ -118,18 +125,19 @@ public final class OverviewSession: @unchecked Sendable {
         let homeInScan = root == "/" || home.hasPrefix(root + "/") ? home : root + home
 
         // 1. The last result, at once.
-        if let store, let saved = store.loadJSON(SavedOverview.self, name: overviewName(root, saveOpts)), saved.root == root {
+        if let store, keepsSaved(), let saved = store.loadJSON(SavedOverview.self, name: overviewName(root, saveOpts)), saved.root == root {
             // The summary belongs to this Overview only when it was saved with the same scan.
             let summary = summarize == nil ? nil : store.loadData(name: summaryName(root, saveOpts))
                 .flatMap { Self.unwrap($0, scannedAt: saved.scannedAt) }
             yield(.saved(saved.overview, scannedAt: Date(timeIntervalSince1970: saved.scannedAt), summary: summary))
+            if savedOnly && !forceFullScan { endedOnSaved = true; return }
         }
         if cancellation.isCancelled { return }
 
         // 2. The saved index brought up to date from the event history, or a full scan.
         var result: ScanResult?
         var source = OverviewUpdate.Source.replay
-        var saved = store?.load(root: root, options: saveOpts)
+        var saved = keepsSaved() ? store?.load(root: root, options: saveOpts) : nil
         if !forceFullScan, let s = saved {
             let r = FileEvents.replay(root: root, since: s.eventId, historyId: s.historyId, device: s.device)
             if !r.mustRescan {
@@ -187,7 +195,7 @@ public final class OverviewSession: @unchecked Sendable {
     }
 
     private func save(_ s: ScanState?, _ ov: Overview, _ summary: Data?, root: String, opts: ScanOptions, force: Bool) {
-        guard let store, let s else { return }
+        guard let store, let s, keepsSaved() else { return }
         let now = monotonicSeconds()
         if !force && now - lastSave < saveInterval { return }
         lastSave = now

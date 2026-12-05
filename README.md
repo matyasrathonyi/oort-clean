@@ -70,8 +70,10 @@ files of the folders you choose, as a Map and a list, and removes the ones you s
 "Duplicates" shows copies of the same file in those folders, keeps one of each, and removes the copies you tick. Apps shows
 every app in `/Applications` and `~/Applications` as a tile sized by its true size (the app plus what belongs to it),
 removes an app with the parts its identifier or signature ties to it, and lists what removed apps left; a folder
-that only shares an app's name is never ticked. Settings is a place at the foot of the sidebar (Command-comma): every
-choice there applies at once and has a default it can be reset to (`docs/SPEC.md` section 9). There is no release. The Xcode project is
+that only shares an app's name is never ticked. Settings is a place at the foot of the sidebar (Command-comma): what a
+clean keeps and asks, what Junk ticks by default, what never to touch, what counts as large and old, when to scan,
+the look, whether agents get answers, and the oort offer. Every choice applies at once and has a default it can be
+reset to (`docs/SPEC.md` section 9). There is no release. The Xcode project is
 generated and not committed:
 
 ```sh
