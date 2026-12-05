@@ -33,6 +33,14 @@ public enum Place: Hashable, Sendable {
     case settings
 }
 
+/// Where a link (`AppLink`) brings the app: a place, or Junk at its top layer ready to clean, from the low-disk
+/// reminder's "Clean junk" (docs/MENU-BAR.md): only the ticked rules that rebuild by themselves stay ticked and the
+/// Clean button takes focus. No target cleans.
+public enum LinkTarget: Hashable, Sendable {
+    case place(Place)
+    case junkReady
+}
+
 @MainActor @Observable
 public final class AppModel {
     public var tab: Tab = .overview
@@ -103,6 +111,8 @@ public final class AppModel {
         settingsOpen = false
         topLayer(t)
         tab = t
+        // The reminder's ready state is for the Junk page it opened; another tab ends it.
+        if t != .junk { junk.readyFromReminder = false }
         // Junk not read yet (Settings' "Scan when the app opens" off): it reads when its tab is shown.
         if t == .junk, junk.phase == .idle { let j = junk; Task { await j.scan() } }
     }
@@ -113,6 +123,21 @@ public final class AppModel {
 
     /// Leaves Settings for the tab that was shown before.
     public func closeSettings() { settingsOpen = false }
+
+    /// A link brought the app forward (`AppLink`): a tab, Settings, or Junk ready to clean. It only chooses what is
+    /// shown. It never cleans, frees, puts back or ticks anything; for Junk ready it unticks the person's own data
+    /// (browser history), so the press it prepares takes only what rebuilds by itself. A running clean is untouched.
+    public func arrive(_ target: LinkTarget) {
+        switch target {
+        case .place(.tab(let t)): closeSettings(); tab = t
+        case .place(.settings): openSettings()
+        case .junkReady:
+            guard !junk.isWorking else { closeSettings(); tab = .junk; return }
+            select(.junk)
+            junk.untickOwnData()
+            junk.readyFromReminder = true
+        }
+    }
 
     /// "Never Touch This" from a row's menu: the path joins the keep list in Settings, and every tab follows at once
     /// (SPEC section 3, rule 11).

@@ -129,6 +129,12 @@ if args.contains("--history-only") {
     await historyPass()
     exit(0)
 }
+if args.contains("--reminder-only") {
+    // Dummy Macs only: Junk as the low-disk reminder's "Clean junk" opens it (`AppModel.arrive(.junkReady)`), light
+    // and dark, at 800x520, 960x640 and 1440x900.
+    await reminderPass()
+    exit(0)
+}
 if args.contains("--settings-only") {
     // Dummy Macs only: nothing on this Mac is read. Settings at three sizes, light and dark, scrolled to each section.
     await settingsPass()
@@ -1804,4 +1810,28 @@ func resolved(_ p: String) -> String {
         }
         sheet(cells, columns: sizes.count, "sheet-junk-history-\(state)")
     }
+}
+
+/// Junk ready from the low-disk reminder's "Clean junk": the sentence says the disk is nearly full, only what rebuilds
+/// by itself is ticked, and the Clean button has focus. Nothing is cleaned.
+@MainActor func reminderPass() async {
+    let sizes: [(CGFloat, CGFloat)] = [(800, 520), (960, 640), (1440, 900)]
+    var cells: [(CGImage, String)] = []
+    for dark in [false, true] {
+        for (w, h) in sizes {
+            guard let m = try? await dummyApp(.typical256) else { print("no dummy Mac"); return }
+            m.tab = .overview
+            m.arrive(.junkReady)
+            let view = AppRoot(model: m).drawnOffscreen().environment(\.appIcons, SampleAppIcons.source)
+                .environment(\.colorScheme, dark ? .dark : .light).frame(width: w, height: h)
+            let rr = ImageRenderer(content: view)
+            rr.scale = 1
+            rr.proposedSize = ProposedViewSize(width: w, height: h)
+            guard let cg = rr.cgImage else { print("could not draw junk ready"); continue }
+            let tag = "\(Int(w))x\(Int(h))-\(dark ? "dark" : "light")"
+            writePNG(cg, "junk-ready-\(tag)")
+            cells.append((cg, tag))
+        }
+    }
+    sheet(cells, columns: sizes.count, "sheet-junk-ready")
 }

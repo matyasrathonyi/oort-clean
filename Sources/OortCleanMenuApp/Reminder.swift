@@ -4,8 +4,10 @@
 // The low-disk reminder (docs/MENU-BAR.md): the one file allowed to name the notification API (scripts/budgets.tsv).
 // It exists only while "Remind me when the disk is nearly full" is on: the menu bar part makes it then, so macOS asks
 // for notifications only after the person turned the switch on. One notification per fall below the threshold
-// (`LowDiskWatch`). Its button opens the app at Junk; nothing is cleaned until the person presses Clean there. A
-// notification is never an offer of oort.
+// (`LowDiskWatch`). Its buttons open the app at Junk, or at Junk ready with the Clean button in focus ("Clean junk",
+// `ReminderAction`); nothing is cleaned until the person presses Clean there. The press reaches the app only as a
+// link, which any app or web page could open too, so the link can never clean. A notification is never an offer of
+// oort.
 
 import AppKit
 import OortCleanMenu
@@ -16,7 +18,6 @@ final class Reminder: NSObject, UNUserNotificationCenterDelegate {
     /// In the menu bar part's own preferences: whether this fall was already told, so a restart does not tell again.
     static let toldKey = "LowDiskTold"
     static let category = "low-disk"
-    static let openJunk = "open-junk"
 
     private let open: (String) -> Void
     /// Reads the free space and checks it again, once macOS has answered whether notifications may be shown.
@@ -34,8 +35,9 @@ final class Reminder: NSObject, UNUserNotificationCenterDelegate {
         super.init()
         let center = UNUserNotificationCenter.current()
         center.delegate = self
-        let action = UNNotificationAction(identifier: Self.openJunk, title: ReminderText.button, options: [.foreground])
-        center.setNotificationCategories([UNNotificationCategory(identifier: Self.category, actions: [action], intentIdentifiers: [])])
+        let open = UNNotificationAction(identifier: ReminderAction.openJunk, title: ReminderText.button, options: [.foreground])
+        let clean = UNNotificationAction(identifier: ReminderAction.cleanJunk, title: ReminderText.cleanButton, options: [.foreground])
+        center.setNotificationCategories([UNNotificationCategory(identifier: Self.category, actions: [open, clean], intentIdentifiers: [])])
     }
 
     /// Asks macOS once whether notifications may be shown. Called only while the switch is on.
@@ -85,10 +87,11 @@ final class Reminder: NSObject, UNUserNotificationCenterDelegate {
         UNUserNotificationCenter.current().add(r) { _ in }
     }
 
-    // The button and a press on the notification both open the app at Junk. Nothing else happens.
+    // A press opens the app at Junk, or at Junk ready ("Clean junk"). Nothing else happens: no clean, no new
+    // notification, and the fall stays told.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        guard response.actionIdentifier != UNNotificationDismissActionIdentifier else { return }
-        await MainActor.run { self.open("junk") }
+        guard let place = ReminderAction.place(for: response.actionIdentifier) else { return }
+        await MainActor.run { self.open(place) }
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,

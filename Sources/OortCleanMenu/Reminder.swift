@@ -45,4 +45,27 @@ public enum ReminderText {
         "\(MenuFormat.bytes(free)) free. Open Junk in oort clean to see what can go."
     }
     public static let button = "Open Junk"
+    /// The second button: the app comes forward at Junk, ready, with the Clean button in focus. The person's press
+    /// there cleans; this button never does.
+    public static let cleanButton = "Clean junk"
+}
+
+/// What a press on the reminder does: it only chooses where the app opens (`MenuOwner.link`). No press cleans, and a
+/// press never posts another notification or changes the fall that was told, so there is one notification per fall.
+public enum ReminderAction {
+    public static let openJunk = "open-junk"
+    public static let cleanJunk = "clean-junk"
+    /// macOS's identifiers for a press on the notification itself and for closing it (`UNNotificationResponse`).
+    static let defaultAction = "com.apple.UNNotificationDefaultActionIdentifier"
+    static let dismissAction = "com.apple.UNNotificationDismissActionIdentifier"
+
+    /// The place for a press: Junk for the notification and "Open Junk", Junk ready for "Clean junk", nothing for
+    /// closing it or anything else.
+    public static func place(for actionIdentifier: String) -> String? {
+        switch actionIdentifier {
+        case openJunk, defaultAction: return "junk"
+        case cleanJunk: return "junk-ready"
+        default: return nil
+        }
+    }
 }

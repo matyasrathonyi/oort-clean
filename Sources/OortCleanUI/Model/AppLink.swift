@@ -3,8 +3,9 @@
 
 // The app's URL: `oortclean://junk` (the Dev build: `oortclean-dev://junk`) brings the window forward at a tab, so
 // an agent can hand the person to the app (`hand_to_person` in docs/MCP.md). A link only chooses a tab, or Settings
-// (`oortclean://settings`, from the menu bar part's "Settings…"). It never ticks, reviews, cleans, frees or puts back
-// anything, and it takes no path.
+// (`oortclean://settings`, from the menu bar part's "Settings…"), or Junk ready to clean (`oortclean://junk-ready`,
+// from the low-disk reminder's "Clean junk": the Clean button takes focus and the person's own press cleans). It never
+// ticks, reviews, cleans, frees or puts back anything, and it takes no path.
 
 import Foundation
 
@@ -20,10 +21,19 @@ public enum AppLink {
 
     /// The place a link asks for: a tab, or Settings. Nil as for `tab`.
     public static func place(_ url: URL, scheme: String) -> Place? {
-        if let t = tab(url, scheme: scheme) { return .tab(t) }
+        if case .place(let p) = target(url, scheme: scheme) { return p }
+        return nil
+    }
+
+    /// Where a link brings the app: a tab, Settings, or Junk ready to clean (`junk-ready`). Nil as for `tab`.
+    public static func target(_ url: URL, scheme: String) -> LinkTarget? {
+        if let t = tab(url, scheme: scheme) { return .place(.tab(t)) }
         guard url.scheme?.lowercased() == scheme, url.user == nil, url.password == nil, url.port == nil,
-              url.query == nil, url.fragment == nil, url.path.isEmpty || url.path == "/",
-              url.host?.lowercased() == "settings" else { return nil }
-        return .settings
+              url.query == nil, url.fragment == nil, url.path.isEmpty || url.path == "/" else { return nil }
+        switch url.host?.lowercased() {
+        case "settings": return .place(.settings)
+        case "junk-ready": return .junkReady
+        default: return nil
+        }
     }
 }
