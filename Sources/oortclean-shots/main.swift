@@ -8,6 +8,8 @@
 //
 // usage: oortclean-shots <output folder> [--scale N] [--map-only] [--press-films-only] [--clean-films-only]
 //        oortclean-shots --bench [sizes...]     frame times of the Map's animations, as a Markdown table
+//        oortclean-shots --hover-bench [blocks]  the hover sweep alone
+//        oortclean-shots <output folder> --hover-only   hover on every picture, light and dark, and a pointer film
 
 import AppKit
 import Darwin
@@ -31,6 +33,14 @@ if args.first == "--bench" {
     print(MapBench.table(MapBench.run(sizes: sizes.isEmpty ? [200, 2_000, 20_000] : sizes)))
     print("")
     print(await MainActor.run { StageBench.run(blocks: 12) })
+    print("")
+    print(await MainActor.run { HoverBench.table(HoverBench.run(blocks: 2_000)) })
+    exit(0)
+}
+if args.first == "--hover-bench" {
+    // The hover sweep alone; synthetic tree, reads nothing from the disk.
+    let n = Int(args.dropFirst().first ?? "") ?? 2_000
+    print(await MainActor.run { HoverBench.table(HoverBench.run(blocks: n)) })
     exit(0)
 }
 if args.first == "--apps-bench" {
@@ -98,6 +108,11 @@ print("Funnel Display registered: \(Fonts.displayAvailable)")
 if args.contains("--window-pass") {
     // Dummy Macs only: nothing on this Mac is read.
     await windowPass()
+    exit(0)
+}
+if args.contains("--hover-only") {
+    // Dummy Macs only: nothing on this Mac is read. A block pointed at on every picture, and a pointer crossing three.
+    await hoverPass()
     exit(0)
 }
 if args.contains("--rows-only") {
@@ -799,12 +814,11 @@ for dark in [false, true] {
     render(window(m), "overview-details-\(suffix)", dark: dark, height: 660)
     m.overview.detail = false
     if dark, let tree = m.map.tree, let files = tree.children.first(where: { $0.kind == .yourFiles }) ?? tree.children.first {
-        // Zoomed into a group, with the hover card on its largest block.
+        // Zoomed into a group, with its largest block pointed at: the outline and the detail line.
         m.map.zoom(to: files.id)
         let l = MapLayoutEngine.layout(root: tree, focus: files.id, bounds: CGRect(x: 0, y: 0, width: 672, height: 420))
         if let b = l.blocks.first(where: { $0.level == 1 }) {
-            m.map.hover = MapHover(id: b.id, name: b.name, size: b.sizeText, place: b.place, kind: b.kind,
-                                   point: CGPoint(x: b.rect.midX, y: b.rect.minY + 40))
+            m.map.hover = MapHover(b)
         }
         render(window(m), "map-zoomed-dark", dark: true, top: 660)
         m.map.hover = nil
@@ -1298,4 +1312,201 @@ func resolved(_ p: String) -> String {
         MapFilm.caption(ctx, c.1, at: CGPoint(x: x, y: y + h + 18), dark: true)
     }
     writePNG(ctx.makeImage()!, name)
+}
+
+// MARK: hover
+
+/// One picture with a block pointed at: the state, and what to point at in it (returns the id the outline is drawn
+/// on). `room` is the picture's size from a first pass.
+@MainActor struct HoverCase {
+    var name: String
+    var state: String
+    var point: (AppModel, CGSize) -> String?
+}
+
+/// A labelled block one level inside a top block of a Map laid out in `room`, the kind of block the pointer finds.
+@MainActor func nestedBlock(_ map: MapModel, room: CGSize) -> PlacedBlock? {
+    guard let tree = map.tree else { return nil }
+    let l = MapLayoutEngine.layout(root: tree, focus: map.focus, bounds: CGRect(origin: .zero, size: room))
+    let labels = MapLabels.images(for: l, dark: false, scale: 2)
+    return l.blocks.filter { $0.level == 2 && labels[$0.id] != nil }.max { $0.rect.width * $0.rect.height < $1.rect.width * $1.rect.height }
+        ?? l.blocks.first { $0.level == 1 }
+}
+
+@MainActor func hoverPass() async {
+    let sizes: [(CGFloat, CGFloat, String)] = [(Size.windowMin.width, Size.windowMin.height, "min"), (Size.window.width, Size.window.height, "default"),
+                                               (1600, 1000, "large")]
+    // The Map's own size inside the picture: the picture less the detail line and its gap.
+    func mapRoom(_ picture: CGSize) -> CGSize { CGSize(width: picture.width, height: picture.height - 28 - Space.m) }
+    let cases: [HoverCase] = [
+        HoverCase(name: "map-nested", state: "overview") { (m: AppModel, room: CGSize) -> String? in
+            guard let b = nestedBlock(m.map, room: mapRoom(room)) else { return nil }
+            m.map.hover = MapHover(b); return nil
+        },
+        HoverCase(name: "map-none", state: "overview") { (_: AppModel, _: CGSize) -> String? in nil },
+        HoverCase(name: "pile-block", state: "junk pile") { (m: AppModel, _: CGSize) -> String? in
+            let id = HoverStills.firstPileRule(m.junk); m.junk.hovered = id; return id
+        },
+        HoverCase(name: "apps-first", state: "apps") { (m: AppModel, _: CGSize) -> String? in
+            let id = m.apps.shown.first?.bundle.path; m.apps.hovered = id; return id
+        },
+        HoverCase(name: "apps-last", state: "apps") { (m: AppModel, _: CGSize) -> String? in
+            let id = m.apps.shown.last?.bundle.path; m.apps.hovered = id; return id
+        },
+        HoverCase(name: "system-data-block", state: "system data") { (m: AppModel, _: CGSize) -> String? in
+            let blocks: [SystemDataModel.Block] = m.overview.overview?.systemData.map { SystemDataModel.blocks($0) } ?? []
+            let id = blocks.first?.id; m.systemData.hovered = id; return id
+        },
+        HoverCase(name: "files-map", state: "files map") { (m: AppModel, room: CGSize) -> String? in
+            guard let b = nestedBlock(m.files.map, room: mapRoom(room)) else { return nil }
+            m.files.map.hover = MapHover(b); return nil
+        },
+    ]
+    for c in cases {
+        guard let st = StageStates.all.first(where: { $0.name == c.state }) else { print("no state \(c.state)"); continue }
+        var cells: [(CGImage, String)] = []
+        for dark in [false, true] {
+            for (w, h, tag) in sizes {
+                let m = await st.model()
+                let probe = StageProbe()
+                func draw(_ still: String?) -> CGImage? {
+                    let view = AppRoot(model: m).drawnOffscreen().environment(\.appIcons, SampleAppIcons.source)
+                        .environment(\.stageProbe, probe).environment(\.stillHover, still)
+                        .environment(\.colorScheme, dark ? .dark : .light).frame(width: w, height: h)
+                    let r = ImageRenderer(content: view)
+                    r.scale = 2
+                    r.proposedSize = ProposedViewSize(width: w, height: h)
+                    return r.cgImage
+                }
+                _ = draw(nil)
+                let room = probe.frames[.picture]?.size ?? CGSize(width: w - 300, height: h - 200)
+                let still = c.point(m, room)
+                guard let cg = draw(still) else { print("could not draw \(c.name) \(tag)"); continue }
+                writePNG(cg, "hover-\(c.name)-\(tag)-\(dark ? "dark" : "light")")
+                cells.append((cg, "\(tag) \(Int(w))x\(Int(h))\(dark ? " dark" : "")"))
+            }
+        }
+        sheet(cells, columns: sizes.count, "sheet-hover-\(c.name)", k: 0.25)
+    }
+    // The line alone: a long name, a block with no sentence, and nothing pointed at, at the stage's widths of the
+    // three window sizes.
+    let chip = Tone(Category.fill(.developer, step: 1, dark: false), Category.fill(.developer, step: 1, dark: true))
+    let infos: [(DetailInfo?, String)] = [
+        (DetailInfo(id: "a", name: "Xcode", kind: "Developer and tools", sentence: "Build leftovers are in Junk.", size: "8.7 GB", chip: chip), "short name, sentence"),
+        (DetailInfo(id: "b", name: "~/Library/Developer/CoreSimulator/Devices/5C1F8E2A-6B3D-4A47-9E0C-2F1D7A9B4C33/data/Containers/Bundle/Application",
+                    kind: "Developer and tools", sentence: "Build leftovers are in Junk.", size: "1.24 GB", chip: chip), "long name"),
+        (DetailInfo(id: "c", name: "Movies", kind: "Folder", sentence: nil, size: "120.4 GB",
+                    chip: Tone(Category.fill(.yourFiles, step: 1, dark: false), Category.fill(.yourFiles, step: 1, dark: true))), "no sentence"),
+        (DetailInfo(id: "d", name: "Not visible to this scan", kind: "Not visible to this scan", sentence: "Press it to see what is in System Data.",
+                    size: "31.2 GB", chip: Tone(Category.fill(.notVisible, step: 1, dark: false), Category.fill(.notVisible, step: 1, dark: true)), hatched: true), "hatched"),
+        (nil, "nothing pointed at"),
+    ]
+    var lines: [(CGImage, String)] = []
+    for dark in [false, true] {
+        for (info, label) in infos {
+            for width: CGFloat in [Size.windowMin.width - Size.pane - 2 * Space.xxl, Size.window.width - Size.pane - 2 * Space.xxl, 1600 - Size.pane - 2 * Space.xxl] {
+                let v = HoverStills.line(info, hint: "Point at a block to see what it is", width: width)
+                    .padding(Space.s).background(Palette.windowGround).environment(\.colorScheme, dark ? .dark : .light)
+                let r = ImageRenderer(content: v)
+                r.scale = 2
+                if let cg = r.cgImage { lines.append((cg, "\(Int(width)) pt, \(label)\(dark ? ", dark" : "")")) }
+            }
+        }
+    }
+    sheet(Array(lines.prefix(lines.count / 2)), columns: 3, "sheet-hover-line-light", k: 0.6)
+    sheet(Array(lines.suffix(lines.count / 2)), columns: 3, "sheet-hover-line-dark", k: 0.6)
+    await pointerFilm(dark: false)
+    await pointerFilm(dark: true)
+}
+
+/// A pointer crossing three blocks of the Map at the window's default size: each block outlined in turn, with the
+/// line cross-fading (100 ms on the ease-out curve) and its figure not rolling. Each frame is the window with the
+/// block before and the block after, laid over each other by how far the cross-fade is, which is what an opacity
+/// cross-fade draws; the pointer is drawn on top.
+@MainActor func pointerFilm(dark: Bool) async {
+    guard let st = StageStates.all.first(where: { $0.name == "overview" }) else { return }
+    let (w, h) = (Size.window.width, Size.window.height)
+    let m = await st.model()
+    let probe = StageProbe()
+    func draw() -> CGImage? {
+        let view = AppRoot(model: m).drawnOffscreen().environment(\.stageProbe, probe)
+            .environment(\.colorScheme, dark ? .dark : .light).frame(width: w, height: h)
+        let r = ImageRenderer(content: view)
+        r.scale = 2
+        r.proposedSize = ProposedViewSize(width: w, height: h)
+        return r.cgImage
+    }
+    _ = draw()
+    guard let picture = probe.frames[.picture], let tree = m.map.tree else { return }
+    let room = CGSize(width: picture.width, height: picture.height - 28 - Space.m)
+    let l = MapLayoutEngine.layout(root: tree, focus: tree.id, bounds: CGRect(origin: .zero, size: room))
+    let labels = MapLabels.images(for: l, dark: dark, scale: 2)
+    // The pointer moves left to right across the Map's upper part; the blocks it lights up are the ones the Map's own
+    // rule finds (`MapHit.target`), and the pointer is drawn where each one begins.
+    let a = MapAnimator()
+    a.apply(l, snap: true)
+    a.finish()
+    let y = room.height * 0.3
+    var path: [PlacedBlock] = []
+    var at: [CGPoint] = []
+    for x in stride(from: 4.0, through: room.width - 4, by: 2) {
+        let p = CGPoint(x: x, y: y)
+        guard let t = MapHit.target(a.blocks, at: p, labelled: { labels[$0] != nil })?.block else { continue }
+        // Three different blocks, the pointer where each one begins to light up.
+        if !path.contains(where: { $0.id == t.id }) { path.append(t); at.append(CGPoint(x: x + 2, y: y)) }
+        if path.count == 3 { break }
+    }
+    func shot(_ b: PlacedBlock) -> CGImage? { m.map.hover = MapHover(b); return draw() }
+    let imgs = path.map(shot)
+    func pointer(_ i: Int) -> CGPoint { CGPoint(x: picture.minX + at[i].x, y: picture.minY + at[i].y) }
+    func blend(_ a: CGImage?, _ b: CGImage?, _ t: Double, at p: CGPoint) -> CGImage? {
+        guard let a, let b else { return nil }
+        let ctx = CGContext(data: nil, width: a.width, height: a.height, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        let full = CGRect(x: 0, y: 0, width: a.width, height: a.height)
+        ctx.draw(a, in: full)
+        ctx.setAlpha(t); ctx.draw(b, in: full); ctx.setAlpha(1)
+        // The pointer: an arrow in the window's coordinates (y down), drawn at 2x.
+        let k: CGFloat = 2
+        let o = CGPoint(x: p.x * k, y: CGFloat(a.height) - p.y * k)
+        let arrow = [(0.0, 0.0), (0.0, -17.0), (4.0, -13.0), (7.0, -20.0), (9.5, -19.0), (6.5, -12.0), (12.0, -12.0)]
+        ctx.beginPath()
+        for (i, (x, yy)) in arrow.enumerated() {
+            let q = CGPoint(x: o.x + x * k, y: o.y + yy * k)
+            if i == 0 { ctx.move(to: q) } else { ctx.addLine(to: q) }
+        }
+        ctx.closePath()
+        ctx.setFillColor(CGColor(gray: 0, alpha: 1)); ctx.setStrokeColor(CGColor(gray: 1, alpha: 1)); ctx.setLineWidth(1.5 * k)
+        ctx.drawPath(using: .fillStroke)
+        return ctx.makeImage()
+    }
+    var frames: [(CGImage?, String)] = []
+    let times: [Double] = [0, 25, 50, 100]
+    for i in 0..<3 {
+        let p = pointer(i)
+        if i == 0 { frames.append((blend(imgs[0], imgs[0], 0, at: p), "on block 1")); continue }
+        for ms in times {
+            let t = HoverStills.crossfade(atMs: ms)
+            frames.append((blend(imgs[i - 1], imgs[i], t, at: p), ms == 0 ? "onto block \(i + 1), 0 ms" : "\(Int(ms)) ms, \(Int((t * 100).rounded())) %"))
+        }
+    }
+    // The Map and its line, cropped from each frame.
+    let crop = CGRect(x: picture.minX * 2, y: picture.minY * 2, width: picture.width * 2, height: picture.height * 2)
+    let k: CGFloat = 0.5, gap: CGFloat = 12, cap: CGFloat = 26
+    let fw = crop.width / 2 * k * 1.4, fh = crop.height / 2 * k * 1.4
+    let cols = 3, rows = (frames.count + cols - 1) / cols
+    let total = CGSize(width: CGFloat(cols) * fw + CGFloat(cols - 1) * gap, height: CGFloat(rows) * (fh + cap + gap))
+    let ctx = MapBench.context(total, scale: 2)
+    ctx.setFillColor(MapTones.color(dark ? 0x1E1E1E : 0xFFFFFF)); ctx.fill(CGRect(origin: .zero, size: total))
+    for (i, (img, caption)) in frames.enumerated() {
+        guard let img, let c = img.cropping(to: crop) else { continue }
+        let x = CGFloat(i % cols) * (fw + gap), yy = CGFloat(i / cols) * (fh + cap + gap)
+        ctx.saveGState()
+        ctx.translateBy(x: x, y: yy + fh); ctx.scaleBy(x: 1, y: -1)
+        ctx.interpolationQuality = .high
+        ctx.draw(c, in: CGRect(x: 0, y: 0, width: fw, height: fh))
+        ctx.restoreGState()
+        MapFilm.caption(ctx, caption, at: CGPoint(x: x, y: yy + fh + 18), dark: dark)
+    }
+    writePNG(ctx.makeImage()!, "film-hover-three-blocks-\(dark ? "dark" : "light")")
 }

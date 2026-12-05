@@ -28,6 +28,11 @@ public enum MapTones {
         Int(b.kind.rawValue) << 2 | (b.depth & 1) << 1 | (dark ? 1 : 0) | Int(b.tint) << 8
     }
 
+    /// The highlight's colour on a block: the block's own text colour, at reduced strength.
+    static func outline(_ b: PlacedBlock, dark: Bool) -> CGColor {
+        color(label(b.kind, shade: b.depth, dark: dark, tint: b.tint), DetailLineMetrics.highlightOpacity)
+    }
+
     static func stripe(dark: Bool) -> CGColor { CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.32) }
 
     public static func color(_ hex: UInt32, _ alpha: CGFloat = 1) -> CGColor {
@@ -165,14 +170,20 @@ public final class MapRenderer {
             ctx.addPath(blockPath(m, MapMark.radius))
             ctx.fillPath()
         }
+        for i in withLabel { label(blocks[i], ctx, s) }
+        // The highlight, as the app's layers draw it: an inner outline in the block's text colour, inside its edge, so
+        // the label is never covered.
         if let h = s.hovered, let b = blocks.first(where: { $0.block.id == h && include($0) && !$0.leaving }) {
             let r = align(b.rect, s.scale)
+            let w = DetailLineMetrics.highlightWidth, inset = DetailLineMetrics.highlightInset
             let rad = max(0, min(b.r.value, r.width / 2, r.height / 2))
-            ctx.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: (s.dark ? 0.08 : 0.14) * b.opacity))
-            ctx.addPath(blockPath(r, rad))
-            ctx.fillPath()
+            ctx.setStrokeColor(MapTones.color(MapTones.label(b.block.kind, shade: b.block.depth, dark: s.dark, tint: b.block.tint),
+                                              DetailLineMetrics.highlightOpacity * b.opacity))
+            ctx.setLineWidth(w)
+            // Inside the edge by the inset, concentric with the block's corner: the radius less the inset and half the line.
+            ctx.addPath(blockPath(r.insetBy(dx: inset + w / 2, dy: inset + w / 2), max(0, rad - inset - w / 2)))
+            ctx.strokePath()
         }
-        for i in withLabel { label(blocks[i], ctx, s) }
     }
 
     private func hatch(_ b: LiveBlock, _ ctx: CGContext, _ s: MapDrawState) {
@@ -251,7 +262,7 @@ public final class MapRenderer {
 }
 
 /// The orange mark on a block that holds what can go too small or too deep to draw: a small square in the block's
-/// top right corner, inside its label strip. Not to scale; the hover card gives the true figure.
+/// top right corner, inside its label strip. Not to scale; the block's label and the detail line give the true figure.
 enum MapMark {
     static let side: CGFloat = 8
     static let inset: CGFloat = 6

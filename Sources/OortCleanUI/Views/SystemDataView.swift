@@ -21,9 +21,13 @@ struct SystemDataView: View {
               sentence: report.map(model.sentence) ?? "The next scan names what is in it.",
               note: report.flatMap(model.note)) {
             if let report {
-                SystemDataPicture(blocks: SystemDataModel.blocks(report), selected: model.selected) { id in
-                    withAnimation(Motion.curve(Motion.fade)) { model.press(id) }
-                    InputLog.shared.followed(String(format: "System Data: the explanation fades in over %.0f ms", Motion.fade * 1000))
+                VStack(alignment: .leading, spacing: Space.m) {
+                    SystemDataPicture(blocks: SystemDataModel.blocks(report), selected: model.selected, press: { id in
+                        withAnimation(Motion.curve(Motion.fade)) { model.press(id) }
+                        InputLog.shared.followed(String(format: "System Data: the explanation fades in over %.0f ms", Motion.fade * 1000))
+                    }, hovering: { id, inside in HoverTarget.update(&model.hovered, id: id, inside: inside) })
+                    // The detail line under the blocks: the block pointed at, or the hint.
+                    SystemDataDetailLine(model: model, blocks: SystemDataModel.blocks(report))
                 }
             } else {
                 StageCalm(symbol: "internaldrive", line: "Reading the disk.")
@@ -46,6 +50,7 @@ struct SystemDataPicture: View {
     var blocks: [SystemDataModel.Block]
     var selected: String?
     var press: (String) -> Void
+    var hovering: ((String, Bool) -> Void)? = nil
     @State private var arrived = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.live) private var live
@@ -64,7 +69,8 @@ struct SystemDataPicture: View {
                     let block = blocks.first { $0.id == b.item.id }!
                     // Arrivals grow out of their centre, biggest first, 18 ms apart and at most 140 ms after the first.
                     let shown = arrived || !live
-                    SystemDataBlock(block: block, size: b.rect.size, dimmed: selected != nil && selected != block.id, press: press)
+                    SystemDataBlock(block: block, size: b.rect.size, dimmed: selected != nil && selected != block.id, press: press,
+                                    hovering: { hovering?(block.id, $0) })
                         .frame(width: b.rect.width, height: b.rect.height)
                         .scaleEffect(shown || reduceMotion ? 1 : 0.2)
                         .opacity(shown ? 1 : 0)
@@ -75,7 +81,8 @@ struct SystemDataPicture: View {
                     HStack(spacing: Space.xs) {
                         ForEach(arr.chips) { c in
                             let block = blocks.first { $0.id == c.id }!
-                            SystemDataChip(block: block, dimmed: selected != nil && selected != block.id, press: press)
+                            SystemDataChip(block: block, dimmed: selected != nil && selected != block.id, press: press,
+                                           hovering: { hovering?(block.id, $0) })
                         }
                         if arr.more > 0 {
                             Text("\(arr.more) more").font(TypeStyle.medium).foregroundStyle(Palette.secondaryText)
@@ -114,28 +121,38 @@ struct SystemDataBlock: View {
     var size: CGSize
     var dimmed: Bool
     var press: (String) -> Void
+    /// The pointer came onto the block (true) or left it, or the keyboard focused it, or a finger rested on it.
+    var hovering: ((Bool) -> Void)? = nil
     @State private var hover = false
+    @FocusState private var focused: Bool
     @State private var feedback = PressFeedback()
+    @Environment(\.stillHover) private var stillHover
 
     var body: some View {
         let radius = min(PileBlockView.radius, min(size.width, size.height) / 2)
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        // Hover, the keyboard's focus or a finger resting on it outline the block inside its edge; the detail line
+        // under the blocks tells about it. A press gives (PressStyle).
+        let lit = hover || focused || feedback.peeking || (stillHover != nil && stillHover == block.id)
         PressButton(feedback: feedback, target: .none, action: { press(block.id) }) {
             ZStack(alignment: .topLeading) {
                 shape.fill(SystemDataTone.tone(block.kind))
                 if block.kind == .unexplained { Hatch().clipShape(shape) }
                 label
             }
+            .blockHighlight(lit, radius: radius, ink: SystemDataTone.label(block.kind))
             .contentShape(shape)
         }
         .focusEffectDisabled()
-        .onHover { hover = $0 }
-        .scaleEffect(hover || feedback.peeking ? 1.015 : 1)
+        .focused($focused)
+        .onHover { hover = $0; hovering?($0) }
+        .onChange(of: focused) { _, f in hovering?(f) }
+        .onChange(of: feedback.peeking) { _, p in hovering?(p) }
+        .onDisappear { hovering?(false) }
         .opacity(dimmed ? PileBlockView.dimmed : 1)
-        .animation(Motion.curve(Motion.hover), value: hover || feedback.peeking)
         .animation(Motion.curve(Motion.fade), value: dimmed)
-        .accessibilityLabel("\(block.title), \(Format.bytes(block.bytes))")
-        .help("\(block.title), \(Format.bytes(block.bytes)). Press to see what it is.")
+        .accessibilityLabel(SystemDataTone.detail(block).accessibilityLabel)
+        .accessibilityHint(SystemDataTone.detail(block).accessibilityHelp)
     }
 
     @ViewBuilder private var label: some View {
@@ -184,6 +201,7 @@ struct SystemDataChip: View {
     var block: SystemDataModel.Block
     var dimmed: Bool
     var press: (String) -> Void
+    var hovering: ((Bool) -> Void)? = nil
 
     var body: some View {
         PressButton(action: { press(block.id) }) {
@@ -200,7 +218,34 @@ struct SystemDataChip: View {
             .contentShape(Capsule())
         }
         .focusEffectDisabled()
+        .onHover { hovering?($0) }
+        .onDisappear { hovering?(false) }
         .opacity(dimmed ? PileBlockView.dimmed : 1)
         .accessibilityLabel("\(block.title), \(Format.bytes(block.bytes))")
+    }
+}
+
+extension SystemDataTone {
+    /// What the detail line and VoiceOver say about a block of System Data.
+    static func detail(_ b: SystemDataModel.Block) -> DetailInfo {
+        let kind: String, sentence: String
+        switch b.kind {
+        case .cause: kind = "Part of System Data"; sentence = "Press it to see what it is."
+        case .other: kind = "Named files"; sentence = "Files oort clean names that fit no cause here."
+        case .unexplained: kind = "Not explained"; sentence = "Press it to see why."
+        }
+        return DetailInfo(id: b.id, name: b.title, kind: kind, sentence: sentence, size: Format.bytes(b.bytes),
+                          chip: tone(b.kind), hatched: b.kind == .unexplained)
+    }
+}
+
+/// The detail line under System Data's blocks.
+struct SystemDataDetailLine: View {
+    var model: SystemDataModel
+    var blocks: [SystemDataModel.Block]
+
+    var body: some View {
+        DetailLine(info: model.hovered.flatMap { id in blocks.first { $0.id == id } }.map(SystemDataTone.detail),
+                   hint: "Point at a block to see what it is")
     }
 }

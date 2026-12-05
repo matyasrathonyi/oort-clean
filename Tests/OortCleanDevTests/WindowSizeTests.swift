@@ -55,6 +55,58 @@ import Testing
             #expect(abs(below) <= 1.5, "\(what): \(Int(below)) pt more between the picture and the buttons")
             #expect(abs(above - below) <= 1.5, "\(what): \(Int(above)) pt above the picture, \(Int(below)) pt below it")
         }
+        // The detail line, where a picture has one, is part of the picture: inside its room, at its own height, never
+        // into the gap above the buttons.
+        if let line = probe.frames[.detail], let room = probe.frames[.picture] {
+            #expect(abs(line.height - DetailLineMetrics.height) <= 0.5, "\(what): the detail line is \(line.height) pt high")
+            #expect(line.minY >= room.minY - 0.5 && line.maxY <= room.maxY + 0.5, "\(what): the detail line \(line) leaves the picture \(room)")
+            // The button row's frame holds the gap above the buttons, so the line ends at or above its top.
+            #expect(line.maxY <= buttons.minY + 1.5, "\(what): the detail line runs into the buttons' gap")
+        }
+    }
+
+    /// A block pointed at and left again moves nothing on the stage: the detail line keeps its height and place, and
+    /// so do the picture, the header and the buttons (docs/DESIGN.md section 9, "Hover").
+    @Test(arguments: ["overview", "overview details", "junk pile", "apps", "system data", "files map"])
+    func pointingAtABlockMovesNothing(_ name: String) async throws {
+        let s = try #require(StageStates.all.first { $0.name == name })
+        for size in [Size.windowMin, Size.window, CGSize(width: 1600, height: 1000)] {
+            let m = await s.model()
+            let probe = StageProbe()
+            let w = window(m, size, probe)
+            await settle(w)
+            let before = probe.frames
+            let line = try #require(before[.detail], "\(name): no detail line")
+            #expect(abs(line.height - DetailLineMetrics.height) <= 0.5)
+            func point(_ on: Bool) {
+                switch name {
+                case "junk pile": m.junk.hovered = on ? PileItem.items(m.junk).first?.id : nil
+                case "apps": m.apps.hovered = on ? m.apps.shown.first?.bundle.path : nil
+                case "system data":
+                    m.systemData.hovered = on ? m.overview.overview?.systemData.map(SystemDataModel.blocks)?.first?.id : nil
+                case "files map":
+                    m.files.map.hover = on ? Self.someBlock(m.files.map) : nil
+                default: m.map.hover = on ? Self.someBlock(m.map) : nil
+                }
+            }
+            point(true)
+            await settle(w)
+            for part in [StageProbe.Part.header, .buttons, .picture, .pictureContent, .detail] {
+                #expect(probe.frames[part] == before[part], "\(name) at \(Int(size.width))x\(Int(size.height)): \(part) moved on hover")
+            }
+            point(false)
+            await settle(w)
+            for part in [StageProbe.Part.header, .buttons, .picture, .pictureContent, .detail] {
+                #expect(probe.frames[part] == before[part], "\(name) at \(Int(size.width))x\(Int(size.height)): \(part) moved after hover")
+            }
+        }
+    }
+
+    /// A labelled block one level inside a top block, as the pointer would find it.
+    @MainActor static func someBlock(_ map: MapModel) -> MapHover? {
+        guard let tree = map.tree else { return nil }
+        let l = MapLayoutEngine.layout(root: tree, focus: map.focus, bounds: CGRect(x: 0, y: 0, width: 600, height: 360))
+        return (l.blocks.first { $0.level == 2 } ?? l.blocks.first { $0.level == 1 }).map(MapHover.init)
     }
 
     @Test(arguments: StageStates.all)

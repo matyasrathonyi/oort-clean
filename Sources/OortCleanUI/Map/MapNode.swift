@@ -32,15 +32,20 @@ public struct MapNode: Sendable, Identifiable, Equatable {
     /// Allocated bytes of the block and everything inside it.
     public var bytes: Int64
     public var kind: MapKind
-    /// Where the person can deal with it, or that they cannot. Shown on hover.
+    /// One short sentence about it: where the person can deal with it, or that they cannot. Shown in the detail line
+    /// under the Map, empty when there is nothing useful to say.
     public var place: String
     public var children: [MapNode]
     /// A tint within the kind's colour, telling apart kinds of the person's own files (`Category.fileTint`). 0: none.
     public var tint: UInt8 = 0
+    /// What kind of thing it is, when that is narrower than its colour's category (a file's kind in the Files Map).
+    /// Empty: the category's name.
+    public var label: String = ""
 
-    public init(id: MapID, name: String, bytes: Int64, kind: MapKind, place: String = "", children: [MapNode] = [], tint: UInt8 = 0) {
+    public init(id: MapID, name: String, bytes: Int64, kind: MapKind, place: String = "", children: [MapNode] = [], tint: UInt8 = 0,
+                label: String = "") {
         self.id = id; self.name = name; self.bytes = bytes; self.kind = kind; self.place = place; self.children = children
-        self.tint = tint
+        self.tint = tint; self.label = label
     }
 
     /// The number of blocks in the tree, this one included.

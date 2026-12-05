@@ -6,25 +6,32 @@
 // Pointer, touch, keyboard and VoiceOver reach every block. A press acts on the block the person can read and aim at:
 // the deepest block under the point that carries its own label (`MapHit`). It gives that block by 3 % for at least
 // `PressTiming.minimumVisible`, whatever the input, and the zoom into it starts when the press-in has shown
-// (`PressTiming.actionDelay`). Hover shows the card of the same block. A finger that rests on a block shows its card
-// (docs/DESIGN.md section 4, "Touch").
+// (`PressTiming.actionDelay`). The pointer highlights the same block and the detail line under the Map tells about it;
+// a finger that rests on a block does the same (docs/DESIGN.md sections 1, 4 and 9). Pointer moves are gathered to one
+// per display frame, and the block under the point is found through an index kept while the Map rests.
 
 import AppKit
 import os
 import SwiftUI
 
-/// What the hover card shows.
+/// The block under the pointer (or focused, or rested on), for the detail line under the Map.
 public struct MapHover: Equatable, Sendable {
     public var id: MapID
-    public var name: String
-    public var size: String
-    public var place: String
-    public var kind: MapKind
-    /// Where the pointer entered the block, in the Map's coordinates.
-    public var point: CGPoint
+    public var detail: DetailInfo
 
-    public init(id: MapID, name: String, size: String, place: String, kind: MapKind, point: CGPoint) {
-        self.id = id; self.name = name; self.size = size; self.place = place; self.kind = kind; self.point = point
+    public init(_ b: PlacedBlock) {
+        id = b.id
+        detail = b.detail
+    }
+}
+
+extension PlacedBlock {
+    /// What the detail line and VoiceOver say about the block: its name, its kind, its sentence and its size, with
+    /// its own colour as the chip.
+    public var detail: DetailInfo {
+        DetailInfo(id: String(id), name: name, kind: label.isEmpty ? kindText(kind) : label, sentence: place, size: sizeText,
+                   chip: Tone(MapTones.fill(kind, shade: depth, dark: false, tint: tint), MapTones.fill(kind, shade: depth, dark: true, tint: tint)),
+                   hatched: kind == .notVisible)
     }
 }
 
@@ -79,6 +86,8 @@ public final class MapNSView: NSView {
     /// A block with nothing inside was pressed. Returns whether the page did something with it (Files picks the
     /// file; the Overview opens System Data for the remainder).
     var onPick: (MapID) -> Bool = { _ in false }
+    /// The layout's measures. The app keeps the standard ones; the hover bench packs more blocks with `.dense`.
+    var metrics: MapMetrics = .standard
 
     let animator = MapAnimator()
     let layers = MapLayers()
@@ -88,7 +97,15 @@ public final class MapNSView: NSView {
     private var generation = 0
     private var link: CADisplayLink?
     private var lastTimestamp: CFTimeInterval?
-    private var hovered: MapID?
+    private(set) var hovered: MapID?
+    /// The pointer's last place over the Map, nil once it left. The block under it is found again when the Map comes
+    /// to rest after a zoom.
+    private var lastPointer: CGPoint?
+    /// The newest pointer place not handled yet: moves are gathered and handled once per display frame.
+    private var pendingPointer: CGPoint?
+    private var pointerLink: CADisplayLink?
+    /// The blocks a point can mean, kept while the Map rests; nil while it moves or after a new layout.
+    private var hitIndex: MapHitIndex?
     private var keyFocus: MapID?
     private var keyRing = false
     private var laidOutSize: CGSize = .zero
@@ -105,7 +122,7 @@ public final class MapNSView: NSView {
     private var touchObserver: TouchObserver?
     private var touchStart: CGPoint?
     private(set) var peekTask: Task<Void, Never>?
-    /// A finger rested on a block and its card shows; the lift does not press.
+    /// A finger rested on a block and the detail line tells about it; the lift does not press.
     private(set) var peeked = false
     private var peekTakesClick = false
     /// With the touch experiment on, a tap may reach the Map both as our touch lift and as AppKit's emulated click:
@@ -149,7 +166,7 @@ public final class MapNSView: NSView {
     }
 
     /// The Dev build's touch experiment only (`TouchInput.gestures`, off by default): direct touches on macOS 27
-    /// and later start the press at contact, a finger that rests shows the card, and the lift zooms, deduplicated
+    /// and later start the press at contact, a finger that rests lights up its block and fills the detail line, and the lift zooms, deduplicated
     /// against AppKit's emulated click. Off, the Map has no recognizer and a tap arrives only as a click.
     private func installTouchObserver() {
         guard #available(macOS 27.0, *), TouchInput.gestures else { return }
@@ -193,7 +210,13 @@ public final class MapNSView: NSView {
             // A first scan's blocks arrive biggest first even when a second tree comes before the first layout.
             self.arrival = animator.layout == nil && self.arrival == .biggestFirst ? .biggestFirst : arrival
         }
-        if focus != self.focus { self.focus = focus; changed = true; if keyRing { keyFocus = nil } }
+        if focus != self.focus {
+            self.focus = focus; changed = true
+            if keyRing { keyFocus = nil }
+            // The model cleared its hover with the zoom; the highlight goes too (the model is not told again, inside
+            // SwiftUI's update), and comes back on the block under the pointer when the Map rests.
+            setHover(nil, tell: false)
+        }
         if changed { relayout(snap: false) }
     }
 
@@ -223,8 +246,11 @@ public final class MapNSView: NSView {
     }
 
     /// The block a press or the pointer at `p` means (`MapHit.target`): the deepest one drawn with its own label.
+    /// At rest the index is built once and kept; while blocks move it is built for the question.
     func target(at p: CGPoint) -> LiveBlock? {
-        MapHit.target(animator.blocks, at: p, labelled: { [labels] in labels[$0] != nil })
+        if animator.isMoving { return MapHit.target(animator.blocks, at: p, labelled: { [labels] in labels[$0] != nil }) }
+        if hitIndex == nil { hitIndex = MapHitIndex(animator.blocks, labelled: { [labels] in labels[$0] != nil }) }
+        return hitIndex?.target(at: p)
     }
 
     private var pressMoving: Bool {
@@ -242,19 +268,19 @@ public final class MapNSView: NSView {
         guard let tree, bounds.width > 8, bounds.height > 8 else { return }
         LaunchMarks.mark("map view laid out")
         generation += 1
-        let g = generation, f = focus, b = bounds, o = order, dark = dark, scale = scale, arrival = arrival
+        let g = generation, f = focus, b = bounds, o = order, dark = dark, scale = scale, arrival = arrival, m = metrics
         laidOutSize = bounds.size
         let t0 = monotonic()
         // The very first picture is laid out here and now: a hop to another thread and back cost more than the
         // layout itself at launch. Every later one is made off the main thread.
         if animator.layout == nil && arrival == .instant {
-            let l = MapLayoutEngine.layout(root: tree, focus: f, bounds: b, previousOrder: o)
+            let l = MapLayoutEngine.layout(root: tree, focus: f, bounds: b, metrics: m, previousOrder: o)
             install(l, labels: MapLabels.images(for: l, dark: dark, scale: scale), snap: true, arrival: arrival,
                     layoutMs: (monotonic() - t0) * 1000)
             return
         }
         Task.detached(priority: .userInitiated) {
-            let l = MapLayoutEngine.layout(root: tree, focus: f, bounds: b, previousOrder: o)
+            let l = MapLayoutEngine.layout(root: tree, focus: f, bounds: b, metrics: m, previousOrder: o)
             let labels = MapLabels.images(for: l, dark: dark, scale: scale)
             let ms = (monotonic() - t0) * 1000
             await MainActor.run { [weak self] in
@@ -268,6 +294,7 @@ public final class MapNSView: NSView {
         let a0 = monotonic()
         order = l.order
         self.labels = labels
+        hitIndex = nil
         // The first picture comes at once, unless it is a first-ever scan, whose blocks arrive biggest first.
         let first = animator.layout == nil
         let instant = snap || first && (arrival != .biggestFirst || animator.reduceMotion)
@@ -303,6 +330,7 @@ public final class MapNSView: NSView {
         lastTimestamp = now
         let t0 = monotonic()
         let moving = animator.step(CGFloat(dt / Self.slowMotion / Motion.slowdown))
+        if moving { hitIndex = nil }
         let pressing = pressMoving
         if pressing { pressFeedback.countFrame() }
         runPressIfDue()
@@ -314,7 +342,11 @@ public final class MapNSView: NSView {
         let t2 = monotonic()
         stats.frame(interval: dt, mainMs: (t2 - t0) * 1000, flushMs: (t2 - t1) * 1000)
         if !moving { stats.end() }
-        if !moving && !pressing { l.isPaused = true }
+        if !moving && !pressing {
+            l.isPaused = true
+            // At rest after a zoom or a new layout: the block now under a pointer that stayed on the Map lights up.
+            if hovered == nil, !peeked, let p = lastPointer { pointerMoved(to: p) }
+        }
     }
 
     // MARK: pointer
@@ -326,26 +358,46 @@ public final class MapNSView: NSView {
                                        owner: self, userInfo: nil))
     }
 
+    /// A pointer move is only noted here. The block under it is found on the next display frame, once for all the
+    /// moves of that frame: a trackpad sends more moves than the screen draws frames.
     public override func mouseMoved(with event: NSEvent) {
-        let p = convert(event.locationInWindow, from: nil)
+        pendingPointer = convert(event.locationInWindow, from: nil)
+        if pointerLink == nil {
+            let l = displayLink(target: self, selector: #selector(pointerTick(_:)))
+            l.add(to: .main, forMode: .common)
+            pointerLink = l
+        }
+        pointerLink?.isPaused = false
+    }
+
+    @objc private func pointerTick(_ l: CADisplayLink) {
+        l.isPaused = true
+        guard let p = pendingPointer else { return }
+        pendingPointer = nil
         pointerMoved(to: p)
     }
 
-    public override func mouseExited(with event: NSEvent) { if !peeked { setHover(nil, at: .zero) } }
-
-    func pointerMoved(to p: CGPoint) {
-        // While a finger rests on a block its card stays, whatever the emulated pointer does.
-        guard !peeked else { return }
-        setHover(target(at: p), at: p)
+    public override func mouseExited(with event: NSEvent) {
+        pendingPointer = nil
+        lastPointer = nil
+        if !peeked { setHover(nil) }
     }
 
-    private func setHover(_ b: LiveBlock?, at p: CGPoint) {
+    /// The pointer is at `p`: the block a press there would act on lights up, and the detail line tells about it.
+    func pointerMoved(to p: CGPoint) {
+        lastPointer = p
+        // While a finger rests on a block the line keeps it, whatever the emulated pointer does.
+        guard !peeked else { return }
+        setHover(target(at: p))
+    }
+
+    /// Lights up `b` and tells the page, only when the block changed. Sets the two highlight layers, nothing else.
+    private func setHover(_ b: LiveBlock?, tell: Bool = true) {
         let id = b?.block.id
         guard id != hovered else { return }
         hovered = id
-        sync(reorder: false, atRest: !animator.isMoving)
-        onHover(b.map { MapHover(id: $0.block.id, name: $0.block.name, size: $0.block.sizeText, place: $0.block.place,
-                                 kind: $0.block.kind, point: p) })
+        layers.moveHover(to: id, drawnBlocks(), dark: dark, animated: !animator.reduceMotion && window != nil)
+        if tell { onHover(b.map { MapHover($0.block) }) }
     }
 
     public override func mouseDown(with event: NSEvent) {
@@ -372,14 +424,14 @@ public final class MapNSView: NSView {
     }
 
     /// The lift: the press comes back and the block is pressed, when its press-in has shown (at once for a press
-    /// held that long), unless a finger rested on it to see its card.
+    /// held that long), unless a finger rested on it to see what it is.
     func pointerUp(at p: CGPoint) {
         pressFeedback.up()
         InputLog.shared.watch(pressFeedback)
         startLink()
         if peeked || peekTakesClick {
             peekTakesClick = false
-            InputLog.shared.followed("Nothing: the finger rested on the block to see its card")
+            InputLog.shared.followed("Nothing: the finger rested on the block to see what it is")
             return
         }
         guard let b = target(at: p) else { return }
@@ -402,13 +454,13 @@ public final class MapNSView: NSView {
             try? await Task.sleep(for: .milliseconds(Int(PressTiming.peek * 1000)))
             guard !Task.isCancelled, let self, let s = self.touchStart, let b = self.target(at: s) else { return }
             self.peeked = true
-            self.setHover(b, at: s)
+            self.setHover(b)
         }
     }
 
     func touchMoved(to p: CGPoint) {
         guard let s = touchStart, hypot(p.x - s.x, p.y - s.y) > PressTiming.slop else { return }
-        // A scroll, not a press: the press comes back and no card shows.
+        // A scroll, not a press: the press comes back and the line does not change.
         touchStart = nil
         peekTask?.cancel()
         pressFeedback.up()
@@ -429,7 +481,7 @@ public final class MapNSView: NSView {
         }
         guard peeked else { return }
         peeked = false
-        setHover(nil, at: .zero)
+        setHover(nil)
         // The click AppKit emulates for this lift may come just after it.
         peekTakesClick = true
         Task { @MainActor [weak self] in
@@ -526,10 +578,8 @@ public final class MapNSView: NSView {
             let cur = tops.first { $0.id == keyFocus }
             keyFocus = next(from: cur, in: tops, key: event.keyCode)?.id ?? tops.first?.id
             sync(reorder: false, atRest: !animator.isMoving)
-            if let b = tops.first(where: { $0.id == keyFocus }) {
-                onHover(MapHover(id: b.id, name: b.name, size: b.sizeText, place: b.place, kind: b.kind,
-                                 point: CGPoint(x: b.rect.midX, y: b.rect.midY)))
-            }
+            // The detail line tells about the focused block, as for the pointer; the ring is its highlight.
+            if let b = tops.first(where: { $0.id == keyFocus }) { onHover(MapHover(b)) }
         case 36, 49, 76: // return, space, enter
             if let b = tops.first(where: { $0.id == keyFocus }) { pressWhole(b, source: .unseen) }
         case 53, 51: // escape, delete
@@ -603,8 +653,10 @@ final class MapElement: NSAccessibilityElement {
         setAccessibilityParent(view)
         setAccessibilityRole(block.hasChildren ? .button : .staticText)
         setAccessibilityEnabled(true)
-        setAccessibilityLabel("\(block.name), \(block.sizeText)")
-        setAccessibilityHelp(kindText(block.kind) + ". " + block.place)
+        // The same words as the detail line.
+        let d = block.detail
+        setAccessibilityLabel(d.accessibilityLabel)
+        setAccessibilityHelp(d.accessibilityHelp)
     }
 
     override func accessibilityFrameInParentSpace() -> NSRect {

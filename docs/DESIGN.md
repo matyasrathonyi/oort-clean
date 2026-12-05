@@ -12,9 +12,53 @@ The app is visual where a picture says more than a list, and only there. Each ta
 | Overview | The Map: a squarified treemap of the disk's used space | Built |
 | Junk | The pile (section 8): one block per rule that found something, sized by what it frees, packed like a small Map; pressing a block opens that rule's review in place | Built |
 | Files | The same Map, drawn only inside the folders the person chose, each kind of file in its own tint of the files colour with a legend that is also a filter, and "Keep in oort" beside it (SPEC section 7: the oort offer appears only next to a person's own files) | Built |
-| Apps | An icon grid, each tile sized by the app's true size (the app plus its data), largest first, in a quiet tint so the icons carry the colour; hover shows the name, the size and when it was last opened; pressing a tile opens the app's page in the pane | Built |
+| Apps | An icon grid, each tile sized by the app's true size (the app plus its data), largest first, in a quiet tint so the icons carry the colour; pointing at a tile outlines it and the detail line under the grid gives its name, its size and when it was last opened, when that is known; pressing a tile opens the app's page in the pane | Built |
 
 Every tab draws its picture on the same stage (section 8).
+
+### Hover: the detail line, never a card
+
+Decided 2026-12-05 after the owner's report ("this hover is choppy and it covers elements"; and in Apps, "broken
+hover effect": the card was cut by the grid's scroll and repeated the tile's own words). Nothing floats over a picture.
+Every picture (the Map, Junk's pile, the Apps grid, System Data, the Files Map) does the same two things, one component
+(`Design/DetailLine.swift`):
+
+- The block pointed at is outlined inside its own edge: 1.5 pt in the block's text colour at 55 %, 2 pt in from the
+  edge with concentric continuous corners, never over its label. The 2 pt band of the block's own colour keeps the
+  outline apart from what is around the block (on the dark Files Map a folder's tint is nearly the outline's colour). Nothing grows: the lift on hover of the pile's blocks (1.5 %) and the app tiles (3 %)
+  is gone, so no block is clipped by the scroll view or the picture's edge, first row, first column and last row
+  included. A press still gives inward (section 4). On the Map the outline is on exactly the block a press would act
+  on (`MapHit.target`).
+- The detail line, one row of 28 pt directly under the picture and above the buttons, says what it is: the block's
+  colour as a chip, its whole name (cut in the middle only when the row is too narrow, so the last part of a path
+  stays), its kind in secondary text, one short sentence when there is something useful to say ("Build leftovers are
+  in Junk."), and its size at the right in tabular digits. When the row is narrow the sentence goes first, then the
+  kind. With nothing pointed at it shows a quiet hint ("Point at a block to see what it is"). On the Overview it is
+  the row of the access line and the offer of oort: those show when nothing is pointed at and come back after.
+- The row is always there while the picture is the whole middle, so nothing moves when a block is pointed at or left
+  (`WindowSizeTests.pointingAtABlockMovesNothing`). Where a list shares the middle (a rule's items, the review list,
+  Files with Details open, a clean's steps) the line is not shown and the picture keeps the room.
+- Moving between blocks cross-fades the outline and the row in 100 ms on the ease-out curve; the size does not roll.
+  Crossing a gap keeps the last block for 120 ms, so the hint does not flash between blocks. With Reduce Motion both
+  swap at once.
+- The same line serves the keyboard's focus on a block and a finger resting on one (the Dev touch experiment).
+  VoiceOver reads the same words for the same block (`DetailInfo.accessibilityLabel` and `accessibilityHelp`).
+- Tooltips stay only for text cut short (section 9); a block's description is the line's, not a tooltip's.
+- Why the card was choppy: it was placed where the pointer entered the block and made anew for every block
+  (`.id(hover.id)` with an opacity transition in `MapSection.swift` and `FilesView.swift`), so it jumped in steps and
+  faded in and out in two places at once, over the blocks being read. The pointer's work was also more than it needed:
+  every move asked `MapHit.target`, which filtered every block and built a dictionary of all of them. Now pointer moves
+  are gathered to one per display frame, the block under the point comes from a grid index kept while the Map rests
+  (`MapHitIndex`), the page hears only when the block changes, and the outline is two reused layers whose opacity
+  fades (no layer is made while the pointer moves, implicit actions off).
+- Measured 2026-12-05 on the M5 Pro MacBook with `oortclean-shots --hover-bench` (also printed by `--bench`): a
+  pointer path of 240 frames at 120 Hz across a Map of 1,981 drawn blocks (a synthetic tree of 2,000, packed with the
+  bench's dense measures), 11 block changes, the same harness on both versions, three runs each. Main-thread time per
+  frame: before, median 0.179 to 0.183 ms, 99th percentile 0.72 to 0.79 ms, worst after the first draw 0.99 to 1.03 ms;
+  after, median 0.0004 ms, 99th percentile 0.43 to 0.47 ms, worst after the first draw 0.62 to 0.75 ms (four runs, the last on the head rebased onto PR 40). The first
+  SwiftUI draw of a run costs 7 to 9 ms in both (fonts and caches warming, off screen). Not measured on a real 120 Hz
+  screen, and the before figures count one move per frame: a trackpad that sent more moves per frame cost the old code
+  that much more each frame.
 
 ### The Map
 
@@ -35,8 +79,8 @@ Every tab draws its picture on the same stage (section 8).
   (Files picks the file, the Overview opens System Data for the remainder); otherwise the Map goes into the folder that
   holds it. The trail above the Map shows the way down; its first step goes home, "Back" goes up one level, as do the
   Escape key, a swipe right and the mouse's back button. Arrow keys move between top blocks, Return goes in.
-- Hover shows a card with the name, the size, the kind and where to deal with it, for the same block a press would
-  act on (`MapHit.target`).
+- Pointing at a block outlines it and the detail line under the Map says its name, kind, where to deal with it and
+  size (Hover, above), for the same block a press would act on (`MapHit.target`).
 - What can go stays visible at any scale (decided 2026-12-04, without lying about size). An orange block is drawn to
   scale when it is big enough to draw. When it is too small or too deep for the Map to draw (1.24 GB on a 2 TB disk,
   for example), the smallest drawn block that holds it carries the orange mark: an 8 pt square with continuous
@@ -158,7 +202,8 @@ white. Folders alternate 16 % and 30 % toward white with depth (30 % and 55 % in
   zoomed in, its trail and "Back" show, also during a clean's steps.
 - A tab change moves the new stage 12 pt up into place while it fades in over 240 ms on the ease-out curve; the old
   stage fades out in half that time. The sidebar's selection is one block that slides between rows on the spring.
-- Hover lifts a pile block by 1.5 % and an app tile by 3 % (150 ms); a press gives by 3 % (100 ms) and comes back
+- Hover outlines a block and lifts nothing (section 1, "Hover", 2026-12-05; before, a pile block lifted by 1.5 % and an
+  app tile by 3 %); a press gives by 3 % (100 ms) and comes back
   on the same curve, at least `PressTiming.minimumVisible` (120 ms) after contact. The Map's pressed top block gives
   the same way, with every block inside it, around its middle. A press is drawn from a timeline (`PressCurve`), so a
   press of zero length still draws whole.
@@ -200,7 +245,7 @@ and SwiftUI gestures given `inputKinds: .directTouch`, see the touch itself from
   press of the same control runs a waiting one first; a control that goes away never runs it. The Map does the same
   with its own display link. Nothing wraps an action in a transaction without animation, and the Dev build's
   animation speed and Reduce Motion are off unless chosen, so what follows a tap moves as after a click.
-- Hover has no touch equivalent by default: a finger cannot show the Map's card or an app's card. With the Dev
+- Hover has no touch equivalent by default: a finger cannot fill the detail line. With the Dev
   experiment on, a finger that rests 0.5 s on a block (`PressTiming.peek`) shows what hover shows and its lift does
   not press; a small control is pressed by a finger over 44 by 44 points (`Size.touchTarget`); the lift of a touch
   runs the action too, once per tap whichever of the two paths arrives first (`PressDedup`).
@@ -483,11 +528,12 @@ not: no gradient, glass, 3D object or glow. The stage is `Design/Stage.swift`.
 - Files' legend: one pill per kind present, with its tint, its glyph and its name. Pressing one is a filter: files of
   the other kinds gather in each folder into one block "Other kinds", so every folder keeps its true size and the
   chosen kind stands out; the Map re-flows on its springs. Pressing it again shows every kind. Not remembered.
-- Apps: the tile is a quiet tint and the real icon is large (56 % of the tile, 74 % on the smallest). Hover lifts
-  the tile and shows a card with the name, the true size and "Last opened" with Spotlight's date, or "not known".
+- Apps: the tile is a quiet tint and the real icon is large (56 % of the tile, 74 % on the smallest). Hover outlines
+  the tile; the detail line under the grid gives the name, the true size and "Last opened" with Spotlight's date only
+  when Spotlight knows it (section 1, "Hover").
 - Not built yet, kept for later: Junk's rules arriving one by one while the read runs (the read returns all rules at
   once today; the pile already re-flows if a read ever streams), glyphs on the Files Map's own blocks (the legend and
-  the hover card carry them now), the app's page and leftovers pane on the stage (they keep their own layout, with
+  the detail line carry them now), the app's page and leftovers pane on the stage (they keep their own layout, with
   "Back" at the lower left and the filled button at the lower right, anchored at the bottom since round 3).
 - Frame budget: measured 2026-12-05 on the M5 Pro MacBook with `oortclean-shots --bench`, which prints a stage table
   after the Map's. The spring for 12 blocks costs 0.002 ms of main-thread time per frame (99th percentile 0.005 ms).
@@ -566,6 +612,13 @@ judgement call, the conventional Mac behaviour wins. `InteractionTests.swift` fa
   Window: Minimize, Zoom, Close (Command-W), Bring All to Front; Help last. An item that does not apply is off. No key
   removes anything by itself: Delete in the Map goes up a level.
 
+### Hover
+
+- Nothing floats over the thing it describes. A picture's block pointed at is outlined inside its edge and the detail
+  line under the picture tells about it (section 1, "Hover"). `HoverTellsInTheDetailLine` in `InteractionTests.swift`
+  and `HoverPath` in `MapHitTests.swift` check the words, VoiceOver's reading and that the page hears of a block only
+  when it changes; `WindowSizeTests` checks that pointing moves nothing.
+
 ### Targets, feedback and text
 
 - Every pressable thing shows hover, press and disabled states. A row that opens something (a rule's header, a
@@ -575,8 +628,9 @@ judgement call, the conventional Mac behaviour wins. `InteractionTests.swift` fa
   track.
 - The stage's header and the band above it are the window's title bar: a drag moves the window and a double click
   does what System Settings says (zoom, minimise or nothing) (`WindowDrag.swift`). Its words take no press.
-- A name or a path cut short shows whole on hover (`ItemRow`, the Files list's cells, the keep list). Paths truncate
-  at the head, so the last component stays.
+- A name or a path cut short shows whole on hover (`ItemRow`, the Files list's cells, the keep list), with the system's
+  plain tooltip. Paths truncate at the head, so the last component stays. A block's description is never a tooltip:
+  it is the detail line's.
 - In the Files list a double click shows the file in the Finder; its context menu has Quick Look, Show in Finder and
   Copy Path. A double click does nothing else anywhere.
 - A put-back that leaves something held says so in the stage, in Junk as in Files and Apps.

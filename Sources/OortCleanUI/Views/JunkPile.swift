@@ -224,8 +224,12 @@ struct PileBlockView: View {
     var size: CGSize
     var labelAlpha: Double
     var press: ((String) -> Void)?
+    /// The pointer came onto the block (true) or left it, or the keyboard focused it, or a finger rested on it.
+    var hovering: ((Bool) -> Void)? = nil
     @State private var hover = false
+    @FocusState private var focused: Bool
     @State private var feedback = PressFeedback()
+    @Environment(\.stillHover) private var stillHover
     static let radius: CGFloat = 14 // off-scale: a pile block's corner, continuous
     static let bigFigure: CGFloat = 26 // off-scale: the figure on a large block
     /// How quiet a block set aside is.
@@ -233,26 +237,33 @@ struct PileBlockView: View {
 
     var body: some View {
         let minSide = min(size.width, size.height)
+        let radius = min(Self.radius, minSide / 2)
+        let pressable = press != nil && content.opens != nil
+        // Hover, the keyboard's focus or a finger resting on it outline the block inside its edge; nothing grows past
+        // the block, so nothing is clipped. The detail line under the pile tells about it. A press gives (PressStyle).
+        let lit = pressable && (hover || focused || feedback.peeking || (stillHover != nil && stillHover == content.opens))
         let block = ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: min(Self.radius, minSide / 2), style: .continuous).fill(content.tone.tone)
+            RoundedRectangle(cornerRadius: radius, style: .continuous).fill(content.tone.tone)
             label
                 .opacity(labelAlpha)
         }
+        .blockHighlight(lit, radius: radius, ink: content.tone.labelTone)
         .opacity(content.dimmed ? Self.dimmed : 1)
-        // Hover, or a finger resting on it, lifts a block a little; a press gives (PressStyle).
-        .scaleEffect((hover || feedback.peeking) && press != nil && content.opens != nil ? 1.015 : 1)
-        .animation(Motion.curve(Motion.hover), value: hover || feedback.peeking)
         .animation(Motion.curve(Motion.fade), value: content.dimmed)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(content.title), \(content.figure)")
         if let press, let opens = content.opens {
             PressButton(feedback: feedback, target: .none, action: { press(opens) }) {
-                block.contentShape(RoundedRectangle(cornerRadius: min(Self.radius, minSide / 2), style: .continuous))
+                block.contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
             }
             .focusEffectDisabled()
-            .onHover { hover = $0 }
+            .focused($focused)
+            .onHover { hover = $0; hovering?($0) }
+            .onChange(of: focused) { _, f in hovering?(f) }
+            .onChange(of: feedback.peeking) { _, p in hovering?(p) }
+            // A block that goes while pointed at (the pile re-flows, a review opens) leaves the line.
+            .onDisappear { hovering?(false) }
             .environment(\.pressFilmID, "pile-\(opens)")
-            .help("\(content.title), \(content.figure). Press to review.")
         } else {
             block
         }
@@ -295,6 +306,8 @@ struct PileChip: View {
     /// "N more": opens Review.
     var more: Int? = nil
     var press: ((String) -> Void)?
+    /// The pointer came onto the chip or left it: the detail line tells about its rule.
+    var hovering: ((Bool) -> Void)? = nil
     @State private var hover = false
 
     nonisolated static let swatch: CGFloat = 8 // off-scale: the chip's dot
@@ -329,8 +342,8 @@ struct PileChip: View {
         if let press, !dimmed {
             PressButton(action: { press(more == nil ? item.id : PileChip.moreID) }) { chip.contentShape(Capsule()) }
                 .focusEffectDisabled()
-                .onHover { hover = $0 }
-                .help(more == nil ? "\(item.title), \(Format.bytes(item.bytes)). Press to review." : "Review every rule.")
+                .onHover { hover = $0; if more == nil { hovering?($0) } }
+                .onDisappear { if more == nil { hovering?(false) } }
                 .accessibilityLabel(more == nil ? "\(item.title), \(Format.bytes(item.bytes))" : "\(more ?? 0) more rules")
         } else {
             chip
@@ -425,7 +438,8 @@ struct JunkScene: View {
                 }
                 ScenePlayer(target: layout.blocks, stillContent: { id in Self.stillContent(model, id) },
                             still: junkStill.map { stillFrom($0, size: size) }) { b, s, a in
-                    PileBlockView(content: b.content, size: s, labelAlpha: a) { opens in open(opens) }
+                    PileBlockView(content: b.content, size: s, labelAlpha: a, press: { opens in open(opens) },
+                                  hovering: b.content.opens.map { id in { inside in HoverTarget.update(&model.hovered, id: id, inside: inside) } })
                 }
                 if let strip = layout.pile?.strip, let pile = layout.pile {
                     chips(pile, dimmed: phase == .folding || phase == .held)
@@ -448,7 +462,10 @@ struct JunkScene: View {
     private func chips(_ a: PileArrangement, dimmed: Bool) -> some View {
         let press: ((String) -> Void)? = model.step == .none ? { id in open(id) } : nil
         return HStack(spacing: Space.xs) {
-            ForEach(a.chips) { c in PileChip(item: c, dimmed: dimmed, press: press) }
+            ForEach(a.chips) { c in
+                PileChip(item: c, dimmed: dimmed, press: press,
+                         hovering: { inside in HoverTarget.update(&model.hovered, id: c.id, inside: inside) })
+            }
             if a.more > 0, let first = a.chips.first ?? a.blocks.last?.item {
                 PileChip(item: first, dimmed: dimmed, more: a.more, press: press)
             }
@@ -634,5 +651,36 @@ extension EnvironmentValues {
             .environment(\.stillProgress, progress)
             .environment(\.colorScheme, dark ? .dark : .light)
             .drawnOffscreen())
+    }
+}
+
+// MARK: the detail line
+
+extension PileItem {
+    /// What the detail line says about a rule of the pile: its whole title, whether it is ticked, the first sentence
+    /// of why it comes back when that says something on its own, and its figure.
+    @MainActor static func detail(_ m: JunkModel, rule id: String) -> DetailInfo? {
+        guard let g = m.report?.groups.first(where: { $0.ruleId == id }),
+              let i = items(m).first(where: { $0.id == id }) else { return nil }
+        return DetailInfo(id: id, name: g.title, kind: i.ticked ? "Ticked" : "Not ticked",
+                          sentence: firstSentence(g.whyItRebuilds), size: Format.bytes(i.bytes),
+                          chip: (i.ticked ? PileTone.ticked : PileTone.notTicked).tone)
+    }
+
+    /// The first sentence of `s`, when it is long enough to say something without the next one ("It does not." is
+    /// not).
+    static func firstSentence(_ s: String) -> String? {
+        let first = s.range(of: ". ").map { String(s[..<$0.lowerBound]) + "." } ?? s
+        return first.count >= 24 ? first : nil
+    }
+}
+
+/// The detail line under Junk's pile.
+struct PileDetailLine: View {
+    var model: JunkModel
+
+    var body: some View {
+        DetailLine(info: model.hovered.flatMap { PileItem.detail(model, rule: $0) },
+                   hint: "Point at a block to see what it holds")
     }
 }

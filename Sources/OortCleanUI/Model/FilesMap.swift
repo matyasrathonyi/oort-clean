@@ -63,22 +63,23 @@ public enum FilesMap {
                 files[id] = f
                 let used = lastUsed(Int(f))
                 children.append(MapNode(id: id, name: r.name, bytes: r.allocated, kind: selected.contains(f) ? .canGo : .yourFiles,
-                                        place: "\(kindName(r.kind)). Last used \(used.formatted(.dateTime.month(.wide).year())). Press to select it.",
-                                        tint: selected.contains(f) ? 0 : tint(r.kind).rawValue))
+                                        place: "Last used \(used.formatted(.dateTime.month(.wide).year())). Press to select it.",
+                                        tint: selected.contains(f) ? 0 : tint(r.kind).rawValue, label: kindName(r.kind)))
             }
             if setAside > 0 {
                 children.append(MapNode(id: mapID("aside:" + path), name: "Other kinds", bytes: setAside, kind: .yourFiles,
-                                        place: "Files of the kinds the legend does not show now.", tint: Category.FileTint.setAside.rawValue))
+                                        place: "Files of the kinds the legend does not show now.", tint: Category.FileTint.setAside.rawValue,
+                                        label: "Files"))
             }
             if gathered > 0 {
                 children.append(MapNode(id: mapID("smaller:" + path), name: "Smaller files", bytes: gathered, kind: .yourFiles,
-                                        place: "Files under the size the Map draws one by one, and files under 1 MB.",
-                                        tint: Category.FileTint.other.rawValue))
+                                        place: "Files too small to draw one by one, and files under 1 MB.",
+                                        tint: Category.FileTint.other.rawValue, label: "Files"))
             }
             children.sort { $0.bytes > $1.bytes }
             let name = idx.folders[i].parent < 0 ? (path as NSString).lastPathComponent : idx.folders[i].name
             return MapNode(id: mapID("folder:" + path), name: name, bytes: totals[i], kind: .yourFiles,
-                           place: "Your files. Press to go inside.", children: children, tint: Category.FileTint.folder.rawValue)
+                           place: "Press to go inside.", children: children, tint: Category.FileTint.folder.rawValue, label: "Folder")
         }
 
         var tops: [MapNode] = []
@@ -98,12 +99,12 @@ public enum FilesMap {
             guard let root = roots.first(where: { p.hasPrefix($0 + "/") }) else { continue }
             let id = fileID(p)
             byRoot[root, default: []].append(MapNode(id: id, name: r.name, bytes: r.allocated, kind: .yourFiles,
-                                                     place: kindName(r.kind), tint: tint(r.kind).rawValue))
+                                                     place: "", tint: tint(r.kind).rawValue, label: kindName(r.kind)))
         }
         let tops = roots.compactMap { r -> MapNode? in
             guard let kids = byRoot[r], !kids.isEmpty else { return nil }
             return MapNode(id: mapID("folder:" + r), name: (r as NSString).lastPathComponent, bytes: kids.reduce(0) { $0 + $1.bytes },
-                           kind: .yourFiles, place: "Still reading.", children: kids)
+                           kind: .yourFiles, place: "Still reading.", children: kids, label: "Folder")
         }.sorted { $0.bytes > $1.bytes }
         return Result(tree: MapNode(id: rootID, name: "Your files", bytes: tops.reduce(0) { $0 + $1.bytes }, kind: .yourFiles,
                                     place: "", children: tops), files: [:])

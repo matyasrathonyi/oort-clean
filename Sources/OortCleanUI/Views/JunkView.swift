@@ -39,6 +39,8 @@ struct JunkView: View {
                     JunkScene(model: model, phase: phase, meter: meter(parts), bands: bands, progress: parts.rolled)
                         .stageBand(phase.stripHeight, least: JunkScenePhase.stripLeast)
                 }
+                // The detail line under the pile, always there while the pile is the picture.
+                if !active && phase == .pile { PileDetailLine(model: model) }
                 below(phase, parts)
             }
         } quiet: {

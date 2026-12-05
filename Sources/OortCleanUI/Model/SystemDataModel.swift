@@ -16,6 +16,9 @@ public final class SystemDataModel {
     public private(set) var isOpen = false
     /// The block pressed: a cause's id, `otherID` or `unexplainedID`. Nil: none.
     public var selected: String?
+    /// The block under the pointer (or focused, or rested on), for the detail line under the picture. Set only when
+    /// it changes, so the line is drawn again only then.
+    public var hovered: String?
     /// Where a press of "Open Junk" or "Open Apps" goes.
     public var onTab: ((Tab) -> Void)?
     private let services: Services

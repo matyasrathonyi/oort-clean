@@ -14,43 +14,11 @@ public enum MapHit {
     public static let slop: CGFloat = 6
 
     /// The block a press or the pointer at `p` means, or nil outside every block. `labelled` says whether a block is
-    /// drawn with its own label.
+    /// drawn with its own label. The view keeps a `MapHitIndex` while the Map rests, so the pointer does not build
+    /// one per move; this builds one for a single question.
     public static func target(_ blocks: [LiveBlock], at p: CGPoint, labelled: (MapID) -> Bool,
                               slop: CGFloat = slop) -> LiveBlock? {
-        // Blocks are in drawing order, level by level, so a parent always comes before what is inside it.
-        let live = blocks.filter { !$0.leaving && $0.block.level >= 1 && $0.opacity > 0.5 }
-        guard !live.isEmpty else { return nil }
-        var byID: [MapID: LiveBlock] = [:]
-        for b in live { byID[b.block.id] = b }
-        func ancestors(_ b: LiveBlock) -> [LiveBlock] {
-            var out: [LiveBlock] = []
-            var cur = b
-            while let p = byID[cur.block.parent], p.block.id != cur.block.id, p.block.level >= 1 { out.append(p); cur = p }
-            return out
-        }
-        func isInside(_ b: LiveBlock, _ a: LiveBlock) -> Bool { ancestors(b).contains { $0.block.id == a.block.id } }
-
-        // The deepest block that holds the point, and the nearest of it and its ancestors with a label.
-        let strict = live.last { $0.rect.contains(p) }
-        var base: LiveBlock?
-        if let s = strict {
-            base = ([s] + ancestors(s)).first { labelled($0.block.id) } ?? ([s] + ancestors(s)).last
-        }
-        // A press in a gap, or on an unlabelled part of a block, near the edge of a labelled block inside it (or
-        // near a top block, when the point is in no block at all) means that block.
-        var best: (LiveBlock, CGFloat)?
-        for b in live where labelled(b.block.id) && b.block.id != base?.block.id {
-            if let base, !isInside(b, base) { continue }
-            let d = distance(p, b.rect)
-            guard d <= slop else { continue }
-            // Nearest first; on a tie, the deeper block.
-            if best == nil || d < best!.1 - 0.001 || (abs(d - best!.1) <= 0.001 && b.block.level > best!.0.block.level) {
-                best = (b, d)
-            }
-        }
-        // The point is on the base itself (its label strip, its padding, a gap between its children) or on an
-        // unlabelled sliver inside it: a labelled block inside it within the slop wins.
-        return best?.0 ?? base
+        MapHitIndex(blocks, labelled: labelled, slop: slop).target(at: p)
     }
 
     /// The distance from a point to a rectangle, 0 inside it.
@@ -77,5 +45,76 @@ public enum MapHit {
         if b.hasChildren { return .zoom(b.id) }
         if pick(b.id) { return .picked }
         return b.parent != focus && b.level > 1 ? .zoom(b.parent) : .nothing
+    }
+}
+
+/// The blocks a point can mean, found through a grid of cells, so a question about one point looks at the few blocks
+/// near it instead of every block on the Map. Built once per layout at rest; the answers are `MapHit.target`'s.
+public struct MapHitIndex {
+    private struct Cell: Hashable { var x: Int32; var y: Int32 }
+    /// Blocks that can be meant, in drawing order: not leaving, under the focus, at least half shown.
+    private let live: [LiveBlock]
+    private let labelled: [Bool]
+    private let byID: [MapID: Int]
+    private var cells: [Cell: [Int32]] = [:]
+    private let slop: CGFloat
+    static let cell: CGFloat = 32 // off-scale: the grid's cell
+
+    public init(_ blocks: [LiveBlock], labelled isLabelled: (MapID) -> Bool, slop: CGFloat = MapHit.slop) {
+        let live = blocks.filter { !$0.leaving && $0.block.level >= 1 && $0.opacity > 0.5 }
+        self.live = live
+        self.slop = slop
+        labelled = live.map { isLabelled($0.block.id) }
+        var byID: [MapID: Int] = [:]
+        byID.reserveCapacity(live.count)
+        for (i, b) in live.enumerated() { byID[b.block.id] = i }
+        self.byID = byID
+        // Every block goes in each cell its rectangle, grown by the slop, touches: a block holding the point, or
+        // within the slop of it, is always in the point's cell.
+        for (i, b) in live.enumerated() {
+            let r = b.rect.insetBy(dx: -slop, dy: -slop)
+            guard r.width.isFinite, r.height.isFinite else { continue }
+            let x0 = Int32((r.minX / Self.cell).rounded(.down)), x1 = Int32((r.maxX / Self.cell).rounded(.down))
+            let y0 = Int32((r.minY / Self.cell).rounded(.down)), y1 = Int32((r.maxY / Self.cell).rounded(.down))
+            for x in x0...x1 { for y in y0...y1 { cells[Cell(x: x, y: y), default: []].append(Int32(i)) } }
+        }
+    }
+
+    public var isEmpty: Bool { live.isEmpty }
+
+    public func target(at p: CGPoint) -> LiveBlock? {
+        guard p.x.isFinite, p.y.isFinite,
+              let near = cells[Cell(x: Int32((p.x / Self.cell).rounded(.down)), y: Int32((p.y / Self.cell).rounded(.down)))]
+        else { return nil }
+        func ancestors(_ i: Int) -> [Int] {
+            var out: [Int] = []
+            var cur = i
+            while let p = byID[live[cur].block.parent], p != cur, live[p].block.level >= 1 { out.append(p); cur = p }
+            return out
+        }
+        // The deepest block that holds the point (blocks are in drawing order, a parent before what is inside it),
+        // and the nearest of it and its ancestors with a label.
+        var base: Int?
+        if let s = near.last(where: { live[Int($0)].rect.contains(p) }).map(Int.init) {
+            let chain = [s] + ancestors(s)
+            base = chain.first { labelled[$0] } ?? chain.last
+        }
+        // A press in a gap, or on an unlabelled part of a block, near the edge of a labelled block inside it (or near
+        // a top block, when the point is in no block at all) means that block.
+        var best: (Int, CGFloat)?
+        for j in near {
+            let i = Int(j)
+            guard labelled[i], i != base else { continue }
+            if let base, !ancestors(i).contains(base) { continue }
+            let d = MapHit.distance(p, live[i].rect)
+            guard d <= slop else { continue }
+            // Nearest first; on a tie, the deeper block.
+            if best == nil || d < best!.1 - 0.001 || (abs(d - best!.1) <= 0.001 && live[i].block.level > live[best!.0].block.level) {
+                best = (i, d)
+            }
+        }
+        // The point is on the base itself (its label strip, its padding, a gap between its children) or on an
+        // unlabelled sliver inside it: a labelled block inside it within the slop wins.
+        return (best?.0 ?? base).map { live[$0] }
     }
 }
