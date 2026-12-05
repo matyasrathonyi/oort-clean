@@ -1,0 +1,214 @@
+// oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+// Licensed under the GNU General Public License version 3 or later. See LICENSE.
+//
+// The menu bar part (docs/MENU-BAR.md): its readers give sane values on this Mac, its schedule reads only what the
+// state of the menu needs, the bar is redrawn only when its text changes, and its sources stay small: AppKit,
+// Foundation and its own module, nothing that cleans, nothing private.
+
+import Darwin
+import Foundation
+import OortCleanCore
+import OortCleanMenu
+import Testing
+
+@Suite struct MenuReadersTests {
+    @Test func freeSpaceIsOneStatfsAndMatchesWhatTheAppShows() throws {
+        let home = NSHomeDirectory()
+        let d = try #require(DiskReader.read(home))
+        #expect(d.total > 0 && d.free > 0 && d.free <= d.total)
+        // The app's Overview shows `volumeAvailableCapacity`: the same figure, give or take what changed meanwhile.
+        let v = try URL(fileURLWithPath: home).resourceValues(forKeys: [.volumeAvailableCapacityKey, .volumeTotalCapacityKey])
+        let avail = Int64(try #require(v.volumeAvailableCapacity))
+        #expect(abs(avail - d.free) < 512_000_000, "statfs \(d.free), Foundation \(avail)")
+        #expect(Int64(try #require(v.volumeTotalCapacity)) == d.total)
+        #expect(DiskReader.read("/no/such/folder") == nil)
+    }
+
+    @Test func memoryAndPressureRead() throws {
+        let m = try #require(MemoryReader.read())
+        #expect(m.total == Int64(ProcessInfo.processInfo.physicalMemory))
+        #expect(m.used > 0 && m.used <= m.total)
+        #expect(MemoryPressure.read() != nil)
+    }
+
+    @Test func cpuShareIsTheBusyTicksBetweenTwoReadings() {
+        #expect(CPUReader.share(from: nil, to: .init(busy: 10, all: 100)) == nil)
+        #expect(CPUReader.share(from: .init(busy: 10, all: 100), to: .init(busy: 35, all: 200)) == 0.25)
+        // No time passed: no figure rather than a division by zero.
+        #expect(CPUReader.share(from: .init(busy: 10, all: 100), to: .init(busy: 10, all: 100)) == nil)
+        var r = CPUReader()
+        let first = r.sample()
+        #expect(first == nil, "the first reading has nothing to compare with")
+        var spin = 0.0
+        let until = MenuClock.seconds() + 0.05
+        while MenuClock.seconds() < until { spin += 1 }
+        if let s = r.sample() { #expect(s >= 0 && s <= 1) }
+        r.reset()
+        let afterReset = r.sample()
+        #expect(afterReset == nil)
+    }
+
+    @Test func networkRateCountsAcrossACounterWrapAndSkipsNewInterfaces() {
+        let a = NetworkReader.Counts(byInterface: ["en0": (UInt32.max - 99, 1000)], at: 10)
+        let b = NetworkReader.Counts(byInterface: ["en0": (900, 3000), "utun9": (5_000_000, 5_000_000)], at: 12)
+        let r = NetworkReader.rate(from: a, to: b)
+        #expect(r == .init(inPerSecond: 500, outPerSecond: 1000))
+        #expect(NetworkReader.rate(from: nil, to: b) == nil)
+        #expect(NetworkReader.counts() != nil)
+    }
+
+    @Test func batteryFromAPowerSourceDescription() {
+        let d: [String: Any] = ["Current Capacity": 42, "Max Capacity": 100, "Is Charging": true, "Power Source State": "AC Power"]
+        #expect(Battery.from(d) == Battery(percent: 42, charging: true, onPower: true, charged: false))
+        #expect(Battery.from(["Current Capacity": 1]) == nil)
+        // A Mac with no battery (this server, a guest) reads nil, and the line is hidden.
+        _ = Battery.read()
+    }
+}
+
+@Suite struct MenuScheduleTests {
+    @Test func theMenuOpenReadsEverythingOnceASecond() {
+        let p = Poll.plan(menuOpen: true, figureInBar: false)
+        #expect(p.interval == 1 && p.readsAll)
+        #expect(Poll.plan(menuOpen: true, figureInBar: true) == p)
+    }
+
+    @Test func theMenuClosedReadsOnlyTheFreeSpaceOnceAMinuteOrNothing() {
+        let figure = Poll.plan(menuOpen: false, figureInBar: true)
+        #expect(figure.interval == 60 && !figure.readsAll && figure.tolerance > 0)
+        let icon = Poll.plan(menuOpen: false, figureInBar: false)
+        #expect(icon.interval == nil, "an icon alone needs no timer")
+    }
+
+    @Test func theBarIsRedrawnOnlyWhenItsTextChanges() {
+        var bar = BarText()
+        func set(_ t: String?) -> Bool { bar.change(to: t) }
+        #expect(set("118 GB"))
+        #expect(!set("118 GB"))
+        #expect(!set(MenuFormat.barFigure(118_900_000_000)), "118.9 GB still reads 118 GB")
+        #expect(set("117 GB"))
+        #expect(set(nil))
+        #expect(!set(nil))
+    }
+
+    @Test func theBarFigureChangesRarely() {
+        #expect(MenuFormat.barFigure(118_400_000_000) == "118 GB")
+        #expect(MenuFormat.barFigure(9_870_000_000) == "9.8 GB")
+        #expect(MenuFormat.barFigure(1_234_000_000_000) == "1.2 TB")
+        #expect(MenuFormat.barFigure(512_000_000) == "512 MB")
+        #expect(MenuFormat.barFigure(-1) == "0 MB")
+    }
+
+    @Test func theMenuLinesReadPlainly() {
+        let l = MenuLines.make(disk: DiskSpace(free: 118_000_000_000, total: 994_000_000_000),
+                               memory: MemoryUse(used: 21_000_000_000, total: 32_000_000_000), pressure: .warning, cpu: 0.084,
+                               heat: .serious, battery: Battery(percent: 84, charging: false, onPower: false, charged: false),
+                               network: .init(inPerSecond: 1_200_000, outPerSecond: 40_000))
+        #expect(l.disk == "\(MenuFormat.bytes(118_000_000_000)) free of \(MenuFormat.bytes(994_000_000_000))")
+        #expect(l.memory.hasSuffix(", pressure high"))
+        #expect(l.cpu == "8%, running hot")
+        #expect(l.battery == "84%, on battery")
+        #expect(l.network == "In \(MenuFormat.bytes(1_200_000))/s, out \(MenuFormat.bytes(40_000))/s")
+        let first = MenuLines.make(disk: nil, memory: nil, pressure: nil, cpu: nil, heat: .nominal, battery: nil, network: nil)
+        #expect(first.cpu == MenuLines.reading && first.network == MenuLines.reading && first.battery == nil)
+    }
+
+    @Test func aQuietNetworkReadsZeroNotAWord() {
+        #expect(MenuFormat.rate(0) == "0 KB/s")
+        #expect(MenuFormat.rate(300) == "1 KB/s")
+        #expect(MenuFormat.rate(40_000) == "\(MenuFormat.bytes(40_000))/s")
+    }
+
+    @Test func theSameBytesAsTheApp() {
+        for b: Int64 in [0, 999, 1_500_000, 118_400_000_000] {
+            #expect(MenuFormat.bytes(b) == ByteCountFormatter.string(fromByteCount: b, countStyle: .file))
+        }
+    }
+}
+
+@Suite struct MenuSharedTests {
+    @Test func theKeysAreTheAppsOwn() {
+        #expect(MenuKeys.menuBar == Prefs.menuBar.key)
+        #expect(MenuKeys.freeSpaceInBar == Prefs.menuBarFreeSpace.key)
+        #expect(MenuKeys.showOortOffer == Prefs.showOortOffer.key)
+        #expect(MenuOwner.released.bundleId == Prefs.appDomain)
+        #expect(MenuOwner.released.supportFolder == "oort clean")
+    }
+
+    @Test func theSummaryRoundTripsAndAnOversizedOneIsNotRead() throws {
+        let dir = NSTemporaryDirectory() + "oortclean-menu-" + UUID().uuidString
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        let path = dir + "/sub/" + MenuSummary.fileName
+        let s = MenuSummary(savedAt: 1, canGo: 3_200_000_000, ownFilesOffer: nil)
+        try s.write(path)
+        #expect(MenuSummary.read(path) == s)
+        #expect(s.sameFigures(MenuSummary(savedAt: 99, canGo: 3_200_000_000, ownFilesOffer: nil)))
+        #expect(!s.sameFigures(nil))
+        try Data(repeating: 0x20, count: MenuSummary.maxBytes + 1).write(to: URL(fileURLWithPath: path))
+        #expect(MenuSummary.read(path) == nil)
+        #expect(MenuSummary.read(dir + "/none.json") == nil)
+    }
+
+    @Test func theMenuLinesFromTheAppsLastLook() {
+        #expect(MenuText.junk(nil) == "Look for junk…")
+        #expect(MenuText.junk(0) == "Junk: nothing to clean")
+        #expect(MenuText.junk(3_200_000_000) == "Junk: \(MenuFormat.bytes(3_200_000_000)) can go…")
+        // The offer: only when the app shows it, and never with its switch off.
+        #expect(MenuText.offer(nil, offerSwitch: true) == nil)
+        #expect(MenuText.offer(400_000_000_000, offerSwitch: false) == nil)
+        #expect(MenuText.offer(400_000_000_000, offerSwitch: true)?.contains(MenuFormat.bytes(400_000_000_000)) == true)
+    }
+
+    @Test func theOwnerIsTheAppAroundTheAgent() throws {
+        let dir = NSTemporaryDirectory() + "oortclean-menu-" + UUID().uuidString
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        let app = URL(fileURLWithPath: dir + "/oort clean Dev.app")
+        try FileManager.default.createDirectory(at: app.appendingPathComponent("Contents/Library/LoginItems"), withIntermediateDirectories: true)
+        let info: NSDictionary = ["CFBundleIdentifier": "com.oortdrive.clean.dev", "OortCleanSupportFolder": "oort clean Dev",
+                                  "CFBundleURLTypes": [["CFBundleURLSchemes": ["oortclean-dev"]]]]
+        try info.write(to: app.appendingPathComponent("Contents/Info.plist"))
+        let agent = app.appendingPathComponent("Contents/Library/LoginItems/oort clean Dev Menu.app")
+        let o = MenuOwner.from(agentBundle: agent)
+        #expect(o.bundleId == "com.oortdrive.clean.dev" && o.scheme == "oortclean-dev" && o.supportFolder == "oort clean Dev")
+        #expect(o.appURL?.path == app.path)
+        #expect(o.link("junk").absoluteString == "oortclean-dev://junk")
+        #expect(o.summaryPath(home: "/h") == "/h/Library/Application Support/oort clean Dev/menu-summary.json")
+        #expect(o.notice.rawValue == "com.oortdrive.clean.dev.menu-changed")
+        // Run on its own, from a build folder: the released app's names.
+        #expect(MenuOwner.from(agentBundle: URL(fileURLWithPath: dir + "/oort clean Menu.app")) == .released)
+    }
+}
+
+/// The menu bar part's sources: small, public API only, and nothing that removes or registers anything.
+@Suite struct MenuAgentSourceTests {
+    static let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent()
+
+    static func sources(_ folder: String) throws -> [(String, String)] {
+        let dir = repo.appendingPathComponent("Sources/" + folder)
+        return try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.hasSuffix(".swift") }.sorted().map {
+            ($0, try String(contentsOf: dir.appendingPathComponent($0), encoding: .utf8))
+        }
+    }
+
+    @Test func itLinksOnlyAppKitFoundationAndItsOwnModule() throws {
+        let allowed: Set<String> = ["AppKit", "Foundation", "Darwin", "IOKit.ps", "OortCleanMenu"]
+        let files = try Self.sources("OortCleanMenuApp") + Self.sources("OortCleanMenu")
+        #expect(files.count >= 5)
+        for (name, code) in files {
+            for line in code.split(separator: "\n") where line.hasPrefix("import ") {
+                let module = String(line.dropFirst(7)).trimmingCharacters(in: .whitespaces)
+                #expect(allowed.contains(module), "\(name) imports \(module)")
+            }
+        }
+    }
+
+    @Test func itNeverRemovesRegistersOrReadsPrivately() throws {
+        let words = ["removeItem", "trashItem", "unlink(", "rmdir(", "RemovalEngine", "Matcher", "SMAppService", "SwiftUI",
+                     "IOReport", "AppleSMC", "IOHIDEventSystem", "dlopen", "Process(", "posix_spawn", "UserDefaults.standard.set",
+                     "CFPreferencesSetAppValue"]
+        for (name, code) in try Self.sources("OortCleanMenuApp") + Self.sources("OortCleanMenu") {
+            for w in words { #expect(!code.contains(w), "\(name) names \(w)") }
+        }
+    }
+}

@@ -21,6 +21,8 @@
 #                                   "elevation": allowed once the elevation file exists, since only it can bring it in
 #   forbid-plist-key <key>          never in the app's Info.plist; a trailing * matches any end
 #   allow-url <url>                 the only URLs the Swift sources and the binary may name (SPEC section 7)
+#   allow-in <app|agent> <entry>    a forbid-symbol, forbid-framework or forbid-string entry that binary may have
+#   forbid-agent <text>             never in the menu bar part's binary, by symbol, library or text
 
 # Sizes. 1 MB = 1,000,000 bytes.
 limit	dmg-bytes	3500000
@@ -33,6 +35,15 @@ limit	executables	1
 limit	login-items	1
 limit	privileged-parts	0
 limit	entitlements	0
+# The menu bar part (docs/MENU-BAR.md), in Contents/Library/LoginItems: not counted in executables above.
+limit	agent-bytes	1000000
+limit	agent-executables	1
+# Measured with the agent's own --measure-usage flag (scripts/budgets.sh --agent): 10 s to settle, then 60 s with
+# the menu closed and the free space in the bar. CPU in thousandths of a percent of one core, wakeups in hundredths
+# per second, memory in MB (proc_pid_rusage's footprint).
+limit	agent-memory-mb	15
+limit	agent-cpu-millipercent	50
+limit	agent-wakeups-centi	50
 
 # The way to the first Map frame. A new mark before it is new work at launch.
 mark	did finish launching
@@ -70,6 +81,7 @@ forbid-in-elevation	chown	could hand a file to root
 forbid-in-elevation	SMAppService	registers a background item
 # A login item or a background item: only behind a switch the person turns on, in the file an allow-source names.
 forbid-source	SMAppService	a login item, launch agent or daemon
+allow-source	SMAppService	Sources/OortCleanUI/Model/MenuAgentControl.swift
 forbid-source	SMLoginItemSetEnabled	a login item
 forbid-source	LSSharedFileList	the old login items list
 # No new prompt at first launch.
@@ -159,3 +171,13 @@ forbid-plist-key	LSUIElement
 allow-url	https://oortdrive.com/?from=oortclean
 # The source, opened in the browser from Settings, About.
 allow-url	https://github.com/matyasrathonyi/oort-clean
+
+# The app registers the menu bar part from Settings' switch, so its binary names the login item API. Nothing else may.
+allow-in	app	_OBJC_CLASS_$_SMAppService
+allow-in	app	ServiceManagement
+allow-in	app	SMAppService
+# The menu bar part links AppKit, Foundation and its own module: no view framework, no scan engine, no rules.
+forbid-agent	SwiftUI
+forbid-agent	OortCleanCore
+forbid-agent	OortCleanUI
+forbid-agent	RemovalEngine

@@ -37,7 +37,7 @@ import Testing
             case "elevation-file": b.elevationFiles.append(f[1])
             case "forbid-elevation": b.elevation.append((f[1], f.count > 2 ? f[2] : ""))
             case "forbid-in-elevation": b.neverInElevation.append((f[1], f.count > 2 ? f[2] : ""))
-            case "forbid-symbol", "forbid-framework", "forbid-string", "forbid-plist-key": break
+            case "forbid-symbol", "forbid-framework", "forbid-string", "forbid-plist-key", "allow-in", "forbid-agent": break
             default: Issue.record("budgets.tsv: unknown entry \(f[0])")
             }
         }
@@ -107,12 +107,19 @@ import Testing
     @Test func theDataFileHasEveryLimit() throws {
         let b = try Self.load()
         for name in ["dmg-bytes", "app-bytes", "memory-map-mb", "first-map-frame-ms", "executables", "login-items",
-                     "privileged-parts", "entitlements"] {
+                     "privileged-parts", "entitlements", "agent-bytes", "agent-executables", "agent-memory-mb",
+                     "agent-cpu-millipercent", "agent-wakeups-centi"] {
             #expect(b.limits[name] != nil, "budgets.tsv has no limit \(name)")
         }
         #expect(b.limits["privileged-parts"] == 0)
         #expect(b.limits["entitlements"] == 0)
         #expect((b.limits["login-items"] ?? 99) <= 1)
+        // The menu bar part's budgets (docs/MENU-BAR.md): 15 MB, 0.05 % of one core, 0.5 wakeups a second.
+        #expect((b.limits["agent-memory-mb"] ?? 99) <= 15)
+        #expect((b.limits["agent-cpu-millipercent"] ?? 999) <= 50)
+        #expect((b.limits["agent-wakeups-centi"] ?? 999) <= 50)
+        // The login item API is named in one file, Settings' switch.
+        #expect(b.allowed["SMAppService"] == "Sources/OortCleanUI/Model/MenuAgentControl.swift")
         #expect(b.marks.contains("did finish launching"))
     }
 

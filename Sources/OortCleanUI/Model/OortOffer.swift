@@ -8,6 +8,7 @@
 import AppKit
 import Foundation
 import OortCleanCore
+import OortCleanMenu
 
 public enum OortOffer {
     /// oort's website, tagged so its own count can tell a visit came from here. The one place the address lives.
@@ -57,6 +58,15 @@ extension AppModel {
         guard files.offerShows, junk.step == .none, junk.phase == .ready, access.screen == .none,
               !overview.firstEverScan, let used = overview.overview?.used, let tree = map.tree else { return nil }
         return OortOffer.ownFilesLine(in: tree, canGo: junk.total, used: used)
+    }
+}
+
+extension AppModel {
+    /// What the menu bar part shows from this look (`MenuSummary`), while its switch is on, Junk's read is finished
+    /// and no clean runs. Nil otherwise, and nothing is saved.
+    public var menuFigures: MenuSummary? {
+        guard settings.menuBar, junk.phase == .ready, junk.step == .none else { return nil }
+        return MenuSummary(savedAt: 0, canGo: junk.total, ownFilesOffer: ownFilesOffer)
     }
 }
 

@@ -180,10 +180,16 @@ public enum Prefs {
     /// "Show the offer of oort next to your own files" (SPEC section 7).
     public static let showOortOffer = Preference.bool("OortCleanShowOortOffer", true)
 
+    // Menu bar (docs/MENU-BAR.md). The menu bar part reads these; it never writes them.
+    /// "Show in the menu bar": registers the menu bar part as a login item. Off: it is unregistered.
+    public static let menuBar = Preference.bool("OortCleanMenuBar", false)
+    /// "Show the free space in the menu bar": text beside the icon, checked once a minute, set only when it changes.
+    public static let menuBarFreeSpace = Preference.bool("OortCleanMenuBarFreeSpace", false)
+
     /// Every key, for the tests: no two preferences share one.
     public static let allKeys = [keepRemoved.key, junkTicks.key, askBeforeClean.key, largeMinMB.key, oldAfterDays.key,
                                  duplicatesMinMB.key, listHidden.key, scanAtOpen.key, keepSavedMap.key, appearance.key,
-                                 agentsAnswer.key, showOortOffer.key]
+                                 agentsAnswer.key, showOortOffer.key, menuBar.key, menuBarFreeSpace.key]
 }
 
 /// Which Junk rules a person may tick by default, and the report as the person's defaults tick it.

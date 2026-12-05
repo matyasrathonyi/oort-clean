@@ -24,6 +24,7 @@ hardened runtime and no entitlements.
 | `docs/PERFORMANCE.md` | How fast it scans and feels: method, numbers, what was tried |
 | `docs/RELEASE.md` | Building and signing a release on a Mac, and the steps not done yet |
 | `docs/DEV.md` | The Dev build: dummy mode, scenarios, the dev window, `scripts/dev-app.sh` |
+| `docs/MENU-BAR.md` | The menu bar part: an off-by-default login item, what it reads and how often, its budgets |
 | `docs/MCP.md` | `oortclean mcp`, the read-only MCP server: its tools and threat model |
 | `docs/AGENTS-USE.md` | Connecting an AI agent: the MCP server in one line of config, and installing the skills |
 | `skills/` | Agent skills (Agent Skills format) that explain a full disk with the read-only tools |

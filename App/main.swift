@@ -1,7 +1,8 @@
 // oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 
-// The AppKit shell: one window with the SwiftUI content. No menu bar item, no login item, no helper.
+// The AppKit shell: one window with the SwiftUI content. No helper. The menu bar part is a separate login item in
+// Contents/Library/LoginItems, registered only from Settings' switch (docs/MENU-BAR.md).
 
 import AppKit
 import OortCleanCore
@@ -171,15 +172,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppMenu.Target {
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
-    /// `oortclean://junk` and the like (AppLink.swift): the window comes forward at that tab. Nothing else happens.
+    /// `oortclean://junk` and the like (AppLink.swift): the window comes forward at that tab, or at Settings. Nothing
+    /// else happens.
     func application(_ application: NSApplication, open urls: [URL]) {
         #if OORTCLEAN_DEV
         let scheme = "oortclean-dev"
         #else
         let scheme = "oortclean"
         #endif
-        guard let url = urls.last, let tab = AppLink.tab(url, scheme: scheme) else { return }
-        model?.tab = tab
+        guard let url = urls.last, let place = AppLink.place(url, scheme: scheme) else { return }
+        switch place {
+        case .tab(let tab): model?.closeSettings(); model?.tab = tab
+        case .settings: model?.openSettings()
+        }
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate()
     }

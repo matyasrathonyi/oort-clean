@@ -9,6 +9,7 @@ import AppKit
 import Foundation
 import Observation
 import OortCleanCore
+import OortCleanMenu
 import Security
 
 @MainActor @Observable
@@ -23,6 +24,14 @@ public final class SettingsModel {
     public private(set) var keepSavedMap: Bool
     public private(set) var appearance: Int
     public private(set) var agentsAnswer: Bool
+    public private(set) var menuBar: Bool
+    public private(set) var menuBarFreeSpace: Bool
+    /// The login item's state as macOS reports it, read when Settings shows (never at launch). Nil until read.
+    public private(set) var menuAgentState: MenuAgentControl.State?
+    /// What macOS answered when it refused to register the menu bar part, until the next change.
+    public private(set) var menuBarRefusal: String?
+    /// The summary last saved for the menu bar part, so an unchanged one is not written again.
+    @ObservationIgnored var savedMenuSummary: MenuSummary?
     /// The offer's counts as last read, so the page follows "Set to zero".
     public private(set) var counts: [OfferEvent: Int] = [:]
     /// One line after "Forget what was scanned" or a change that deletes, until the next.
@@ -45,6 +54,8 @@ public final class SettingsModel {
         keepSavedMap = s.prefs.get(Prefs.keepSavedMap)
         appearance = s.prefs.get(Prefs.appearance)
         agentsAnswer = s.prefs.get(Prefs.agentsAnswer)
+        menuBar = s.prefs.get(Prefs.menuBar)
+        menuBarFreeSpace = s.prefs.get(Prefs.menuBarFreeSpace)
         duplicatesMin = s.prefs.get(Prefs.duplicatesMinMB)
         readCounts()
         // A change reaches the Overview, Junk and Files at once, without a relaunch.
@@ -243,6 +254,124 @@ public final class SettingsModel {
     public func copy(_ text: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    // MARK: Menu bar (docs/MENU-BAR.md)
+
+    /// "Show in the menu bar". On: the switch is saved first, so the menu bar part finds it on when it starts, then
+    /// macOS registers it as a login item, which starts it now and at every login. Off: it is told, quits, and is
+    /// unregistered. Nothing of this happens before the person turns the switch on.
+    public func setMenuBar(_ v: Bool) {
+        let agent = services.menuAgent
+        menuBarRefusal = nil
+        if v {
+            prefs.set(Prefs.menuBar, true)
+            menuBar = true
+            do {
+                try agent.set(true)
+                saveMenuSummary(force: true)
+                // macOS starts it now; reading at once could find it not started yet, so look again shortly.
+                menuAgentState = .on
+                lookAgain(after: 3)
+                return
+            } catch {
+                prefs.set(Prefs.menuBar, false)
+                menuBar = false
+                menuBarRefusal = "macOS did not add it: \(error.localizedDescription)"
+            }
+        } else {
+            prefs.set(Prefs.menuBar, false)
+            menuBar = false
+            agent.tell()
+            do { try agent.set(false) } catch { menuBarRefusal = "macOS did not remove it: \(error.localizedDescription)" }
+            removeMenuSummary()
+        }
+        readMenuAgent()
+    }
+
+    /// "Show the free space beside the icon": the running menu bar part follows at once.
+    public func setMenuBarFreeSpace(_ v: Bool) {
+        prefs.set(Prefs.menuBarFreeSpace, v)
+        menuBarFreeSpace = v
+        services.menuAgent.tell()
+    }
+
+    public var menuBarChanged: Bool {
+        menuBar != Prefs.menuBar.defaultValue || menuBarFreeSpace != Prefs.menuBarFreeSpace.defaultValue
+    }
+
+    public func resetMenuBar() {
+        setMenuBarFreeSpace(Prefs.menuBarFreeSpace.defaultValue)
+        if menuBar != Prefs.menuBar.defaultValue { setMenuBar(Prefs.menuBar.defaultValue) }
+    }
+
+    /// Reads the login item's state from macOS. Called when Settings shows, so nothing new runs at launch.
+    public func readMenuAgent() {
+        let agent = services.menuAgent
+        menuAgentState = menuBar ? agent.state() : nil
+    }
+
+    public func openLoginItems() { services.menuAgent.openLoginItems() }
+
+    /// The fix the problem line offers: Login Items when macOS turned it off there, else register it afresh (off,
+    /// then on), which starts it again. When the app was replaced since it was registered, macOS keeps the old
+    /// record, refuses one start, and drops the record about 10 s later; so if it is still not running then, it is
+    /// registered afresh once more, without a second press.
+    public func fixMenuAgent() {
+        if menuAgentState == .needsApproval { openLoginItems(); return }
+        reRegister()
+        menuAgentRetry?.cancel()
+        menuAgentRetry = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.menuAgentRetryAfter))
+            guard let self, !Task.isCancelled, self.menuBar else { return }
+            self.readMenuAgent()
+            if self.menuAgentState == .stopped { self.reRegister() }
+        }
+    }
+
+    /// Seconds before "Start again" tries once more; macOS dropped a stale record after about 10 s in a guest.
+    nonisolated static let menuAgentRetryAfter: Double = 12
+    @ObservationIgnored private var menuAgentRetry: Task<Void, Never>?
+
+    private func reRegister() {
+        try? services.menuAgent.set(false)
+        setMenuBar(true)
+    }
+
+    private func lookAgain(after seconds: Double) {
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard let self, self.menuBar else { return }
+            self.readMenuAgent()
+        }
+    }
+
+    /// A line under the switch when what macOS reports differs from the switch, with what the person can do.
+    public var menuBarProblem: (text: String, fix: String?)? {
+        if let menuBarRefusal { return (menuBarRefusal, nil) }
+        guard menuBar, let s = menuAgentState else { return nil }
+        switch s {
+        case .on: return nil
+        case .needsApproval: return ("Turned off in System Settings, Login Items.", "Open Login Items")
+        case .off: return ("Not set to start at login.", "Turn on again")
+        case .stopped: return ("Not running now.", "Start again")
+        case .missing: return ("This copy of oort clean has no menu bar part.", nil)
+        }
+    }
+
+    /// Saves the figures the menu bar part shows, while its switch is on and only when they changed.
+    func saveMenuSummary(force: Bool = false) {
+        guard menuBar, let path = services.menuSummaryPath, let f = app.menuFigures else { return }
+        if !force && f.sameFigures(savedMenuSummary) { return }
+        let s = MenuSummary(savedAt: services.now().timeIntervalSince1970, canGo: f.canGo, ownFilesOffer: f.ownFilesOffer)
+        guard RealHomeGuard.allows(path) else { return }
+        do { try s.write(path); savedMenuSummary = s } catch { log.error("menu summary not saved: \(error.localizedDescription, privacy: .public)") }
+    }
+
+    func removeMenuSummary() {
+        guard let path = services.menuSummaryPath, RealHomeGuard.allows(path) else { return }
+        unlink(path)
+        savedMenuSummary = nil
     }
 
     // MARK: oort

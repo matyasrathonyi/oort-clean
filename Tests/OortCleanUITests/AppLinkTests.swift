@@ -28,4 +28,15 @@ import Testing
         #expect(tab("oortclean-dev://junk") == nil)
         #expect(tab("https://junk") == nil)
     }
+
+    @Test func settingsIsAPlaceAndNothingMore() {
+        func place(_ s: String) -> Place? { AppLink.place(URL(string: s)!, scheme: "oortclean") }
+        #expect(place("oortclean://settings") == .settings)
+        #expect(place("oortclean://junk") == .tab(.junk))
+        #expect(place("oortclean://settings?menu=1") == nil)
+        #expect(place("oortclean://settings/x") == nil)
+        #expect(place("oortclean-dev://settings") == nil)
+        // A tab link stays a tab link: "settings" is not a tab an agent's hand_to_person can name.
+        #expect(tab("oortclean://settings") == nil)
+    }
 }
