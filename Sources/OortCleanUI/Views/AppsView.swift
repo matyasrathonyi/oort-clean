@@ -166,9 +166,11 @@ struct AppsView: View {
 
     private var controls: some View {
         HStack(spacing: Space.xs) {
-            SearchField(text: Binding(get: { model.search }, set: { model.search = $0 }))
+            SearchField(text: Binding(get: { model.search }, set: { model.search = $0 }),
+                        wantsFocus: Binding(get: { model.wantsSearchFocus }, set: { model.wantsSearchFocus = $0 }))
             ForEach(AppsModel.Sort.allCases, id: \.self) { s in
                 Chip(title: sortTitle(s), symbol: model.sort == s ? "checkmark" : nil) { model.sort = s }
+                    .accessibilityAddTraits(model.sort == s ? .isSelected : [])
             }
             Spacer(minLength: 0)
         }
@@ -414,13 +416,20 @@ struct AppsGridLayout: Layout {
 /// A quiet search field.
 struct SearchField: View {
     @Binding var text: String
+    /// Command-F: true puts the cursor in the field, which sets it back.
+    var wantsFocus: Binding<Bool> = .constant(false)
     @Environment(\.live) private var live
+    @FocusState private var focused: Bool
 
     var body: some View {
         HStack(spacing: Space.xxs) {
             Image(systemName: "magnifyingglass").foregroundStyle(Palette.secondaryText)
             if live {
                 TextField("Search apps", text: $text).textFieldStyle(.plain).font(TypeStyle.body)
+                    .focused($focused)
+                    .onChange(of: wantsFocus.wrappedValue, initial: true) { _, want in
+                        if want { focused = true; wantsFocus.wrappedValue = false }
+                    }
             } else {
                 // An AppKit text field does not draw off screen; the renders show its placeholder.
                 Text(text.isEmpty ? "Search apps" : text).font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
@@ -501,7 +510,7 @@ struct AppPageButtons: View {
     var app: AppEntry
 
     var body: some View {
-        QuietButton(title: "Back") { model.closePage() }.keyboardShortcut(.cancelAction)
+        QuietButton(title: "Back") { model.closePage() }
         // oort clean never quits an app: the person quits it, then looks again.
         if app.running { QuietButton(title: "Look again") { Task { await model.scan() } } }
         Spacer()
@@ -605,7 +614,7 @@ struct LeftoversButtons: View {
     var back: () -> Void
 
     var body: some View {
-        QuietButton(title: "Back") { back() }.keyboardShortcut(.cancelAction)
+        QuietButton(title: "Back") { back() }
         Spacer()
         FilledButton(title: model.leftoverTickedFrees > 0 ? "Remove \(Format.bytes(model.leftoverTickedFrees))" : "Remove",
                      enabled: !model.leftoverTicked.isEmpty) { Task { await model.askToRemoveLeftovers() } }

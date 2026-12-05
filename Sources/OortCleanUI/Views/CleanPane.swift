@@ -230,8 +230,8 @@ struct CleanQuiet: View {
     var body: some View {
         switch parts.step {
         case .confirming:
+            // Escape cancels through the window's one Back (AppCommands.swift).
             QuietButton(title: "Cancel") { parts.flow.cancel() }
-                .keyboardShortcut(.cancelAction)
         case .cleaned(let o) where !o.moved.isEmpty:
             QuietButton(title: showList ? "Hide the list" : "See what was moved") { showList.toggle() }
             if let f = o.cleanFolder, let held = parts.flow.held.first(where: { $0.folder == f }) {

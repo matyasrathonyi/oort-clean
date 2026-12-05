@@ -58,13 +58,6 @@ struct MapSection: View {
                 }
             }
             Spacer(minLength: Space.m)
-            // Escape goes back from anywhere in the window, unless a step of a clean is open.
-            Button("Back") { map.zoomOut() }
-                .keyboardShortcut(.escape, modifiers: [])
-                .disabled(t.count < 2 || app.junk.step != .none)
-                .opacity(0)
-                .frame(width: 0, height: 0)
-                .accessibilityHidden(true)
             // The way back, one level per press (Escape and a swipe right too); the trail's first step goes home.
             if t.count > 1 {
                 TrailButton(title: "Back") { map.zoomOut() }
@@ -187,7 +180,12 @@ struct TrailButton: View {
             Text(title).font(TypeStyle.medium).foregroundStyle(Palette.press).lineLimit(1)
                 .opacity(hover ? 0.8 : 1)
                 .animation(Motion.curve(Motion.hover), value: hover)
+                // At least 24 pt high and a little wider than its word, so the pointer does not have to aim.
+                .padding(.horizontal, Space.xxs)
+                .frame(minHeight: 24)
+                .contentShape(Rectangle())
         }
+        .helpIfAny(title)
         .onHover { hover = $0 }
     }
 }

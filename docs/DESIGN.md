@@ -519,3 +519,34 @@ judgement call, the conventional Mac behaviour wins. `InteractionTests.swift` fa
   screen, an appearance change); they mirror in a right-to-left layout. The title bar is only the panel's top strip,
   so a click at the stage's top reaches the page. `WindowButtonsInsideThePanel` reads their frames in a hosted window
   at the least and default sizes. Not seen on a real screen by the builder.
+
+### Keyboard and the menu bar
+
+- Escape goes back one layer in the shown tab, whatever has the focus: the exact list to where it came from, System
+  Data or a rule to the Map or the pile, a zoomed Map up one level, duplicates, the offer, an app's page or leftovers
+  to their stage, a search to empty, Details to the simple page. At a tab's top layer and during a clean it does
+  nothing. It is one Back for the window (`AppModel.back()`, `AppCommands.swift`), also View > Back (Command-[); no
+  view binds Escape itself, so two bindings never compete.
+- Return presses the stage's filled button (`FilledButton`), except Junk's and the Overview's Clean, which remove at
+  once with no list before them (the owner's one-press clean of PR 37). Every other filled button that removes opens
+  the exact list first, whose own button Return presses.
+- The menu bar (`AppMenu`): Settings (Command-comma), Hide, Hide Others, Quit; Undo, Redo, Cut, Copy, Paste, Select All
+  (Command-A ticks a list), Find (Command-F, Apps' search, opening Details); View: the four tabs (Command-1 to 4, the
+  same as a press on the sidebar), Back (Command-[), Scan Again (Command-R), Enter Full Screen (Control-Command-F);
+  Window: Minimize, Zoom, Close (Command-W), Bring All to Front; Help last. An item that does not apply is off. No key
+  removes anything by itself: Delete in the Map goes up a level.
+
+### Targets, feedback and text
+
+- Every pressable thing shows hover, press and disabled states. A row that opens something (a rule's header, a
+  held clean) is a `PlateButton`: the whole row, the same plate as a tick row. The sidebar's rows show a quiet plate on
+  hover. The pointer stays the arrow everywhere, as on the Mac's own controls.
+- No target under 24 pt for the pointer: the trail's steps are 24 pt high, the Files list's segments 24 pt in a 30 pt
+  track.
+- The stage's header and the band above it are the window's title bar: a drag moves the window and a double click
+  does what System Settings says (zoom, minimise or nothing) (`WindowDrag.swift`). Its words take no press.
+- A name or a path cut short shows whole on hover (`ItemRow`, the Files list's cells, the keep list). Paths truncate
+  at the head, so the last component stays.
+- In the Files list a double click shows the file in the Finder; its context menu has Quick Look, Show in Finder and
+  Copy Path. A double click does nothing else anywhere.
+- A put-back that leaves something held says so in the stage, in Junk as in Files and Apps.

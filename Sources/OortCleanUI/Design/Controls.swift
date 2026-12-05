@@ -73,10 +73,12 @@ struct QuietButton: View {
     }
 }
 
-/// The one filled blue button of a screen.
+/// The one filled blue button of a screen. Return presses it (DESIGN.md section 9), except where one press removes
+/// files at once with no list before it (Junk's and the Overview's Clean): there `returnKey` is false.
 struct FilledButton: View {
     var title: String
     var enabled = true
+    var returnKey = true
     var action: () -> Void
     @State private var hover = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -100,6 +102,7 @@ struct FilledButton: View {
         .focusEffectDisabled()
         .disabled(!enabled)
         .onHover { hover = $0 }
+        .keyboardShortcut(returnKey && enabled ? .defaultAction : nil)
     }
 }
 
@@ -213,6 +216,8 @@ struct Page<Actions: View, Content: View, Footer: View>: View {
             .padding(.horizontal, Space.xxl)
             .padding(.top, Space.s)
             .frame(maxWidth: .infinity)
+            // The title row is the window's title bar: drag to move, double click to zoom (WindowDrag.swift).
+            .background { if live { WindowDragArea() } }
             .layoutPriority(1)
             .probed(probe, .header)
             Group {
@@ -265,6 +270,8 @@ struct ItemRow<Leading: View, Trailing: View>: View {
             trailing
         }
         .frame(minHeight: detail == nil ? Size.textRow : Size.row + Space.xs)
+        // A name or a place cut short shows whole on hover.
+        .help([title, detail].compactMap { $0 }.joined(separator: "\n"))
     }
 }
 

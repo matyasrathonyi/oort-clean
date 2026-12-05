@@ -447,7 +447,7 @@ struct Segments<T: Hashable>: View {
             Text(title).font(TypeStyle.medium).monospacedDigit()
                 .foregroundStyle(Palette.text)
                 .padding(.horizontal, Space.s)
-                .frame(height: Size.control - 2 * Radius.barInset)
+                .frame(height: 24) // the least target for the pointer; the track grows to 30
                 .background { if on { Capsule().fill(Palette.quietFillBox).matchedGeometryEffect(id: "on", in: ns) } }
                 .contentShape(Capsule())
         }
@@ -474,10 +474,6 @@ struct FilesTrail: View {
                 }
             }
             Spacer(minLength: Space.m)
-            Button("Back") { model.map.zoomOut() }
-                .keyboardShortcut(.escape, modifiers: [])
-                .disabled(t.count < 2)
-                .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
             Text(t.count > 1 ? "Press a file to select it." : "Press a folder to go inside, a file to select it")
                 .font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
             // The way back, one level per press (Escape too); the trail's first step goes home.
@@ -551,7 +547,7 @@ struct OfferPane: View {
 
     /// "Back", in the stage's quiet place at the lower left.
     static func quiet(_ model: FilesModel) -> some View {
-        QuietButton(title: "Back") { model.closeOffer() }.keyboardShortcut(.cancelAction)
+        QuietButton(title: "Back") { model.closeOffer() }
     }
 
     /// The offer's one button, at the lower right.

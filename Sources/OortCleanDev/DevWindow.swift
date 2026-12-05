@@ -346,6 +346,8 @@ struct LastInputView: View {
         let menu = NSMenu(title: "Dev")
         menu.addItem(withTitle: "Dev settings", action: #selector(show), keyEquivalent: "D").target = self
         item.submenu = menu
-        main.addItem(item)
+        // Before Help, which stays the last menu.
+        let help = main.items.firstIndex { $0.submenu?.title == "Help" } ?? main.numberOfItems
+        main.insertItem(item, at: help)
     }
 }

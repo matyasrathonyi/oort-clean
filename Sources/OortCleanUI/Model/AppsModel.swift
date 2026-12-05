@@ -23,6 +23,8 @@ public final class AppsModel: CleanFlow {
     /// Ticked leftovers, by part id. Nothing is ticked by default.
     public var leftoverTicked: Set<String> = []
     public var search = ""
+    /// Command-F asks the search field for the cursor; the field takes it and sets this back (AppCommands.swift).
+    public var wantsSearchFocus = false
     public var sort: Sort = .size
     public var step: JunkModel.Step = .none
     /// True while and after a clean that frees its space at once (the Settings switch, read when the clean starts).

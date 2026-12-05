@@ -98,6 +98,7 @@ struct SidebarRow: View {
     var model: AppModel
     var action: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hover = false
 
     var body: some View {
         let t = tab
@@ -123,8 +124,13 @@ struct SidebarRow: View {
             }
             .padding(.horizontal, Space.xxs + 1) // the squircle sits as far from the row's edge as from its text
             .frame(height: Size.sidebarRow)
+            // Hover: a quiet plate under a row that is not the selected one (the selection block is its own).
+            .background(RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
+                .fill(Palette.text).opacity(hover && model.tab != t ? 0.05 : 0)
+                .animation(Motion.curve(Motion.hover), value: hover))
             .contentShape(Rectangle())
         }
+        .onHover { hover = $0 }
         .environment(\.pressFilmID, "tab-\(t.rawValue)")
         .accessibilityLabel(t == .junk && model.junk.total > 0 ? "Junk, \(Format.bytes(model.junk.total)) can go" : t.title)
         .accessibilityAddTraits(model.tab == t ? .isSelected : [])

@@ -56,7 +56,11 @@ struct FilesTable: NSViewRepresentable {
         let menu = NSMenu()
         menu.addItem(withTitle: "Quick Look", action: #selector(Coordinator.quickLook), keyEquivalent: " ").target = coordinator
         menu.addItem(withTitle: "Show in Finder", action: #selector(Coordinator.showInFinder), keyEquivalent: "").target = coordinator
+        menu.addItem(withTitle: "Copy Path", action: #selector(Coordinator.copyPath), keyEquivalent: "").target = coordinator
         table.menu = menu
+        // A double click shows the file in the Finder: the one thing a double click does in every list of the app.
+        table.target = coordinator
+        table.doubleAction = #selector(Coordinator.showInFinder)
         coordinator.table = table
         let scroll = NSScrollView()
         scroll.documentView = table
@@ -162,6 +166,12 @@ struct FilesTable: NSViewRepresentable {
         @objc func quickLook() {
             guard let p = QLPreviewPanel.shared() else { return }
             if p.isVisible { p.orderOut(nil) } else { p.makeKeyAndOrderFront(nil) }
+        }
+
+        @objc func copyPath() {
+            guard !previewPaths.isEmpty else { return }
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(previewPaths.joined(separator: "\n"), forType: .string)
         }
 
         @objc func showInFinder() {
@@ -330,6 +340,8 @@ final class FilesCell: NSTableCellView {
         symbolView.isHidden = symbol == nil
         if let symbol { symbolView.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) }
         titleField.alignment = right ? .right : .left
+        // A name or a folder cut short shows whole on hover.
+        toolTip = detail.map { "\(title)\n\($0)" } ?? title
         // A cell serves one column, whose shape never changes, so its constraints are made once.
         guard installed.isEmpty else { return }
         let lead = symbol == nil ? leadingAnchor : symbolView.trailingAnchor

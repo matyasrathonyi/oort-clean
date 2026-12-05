@@ -98,7 +98,8 @@ struct OverviewView: View {
                 CleanFilled(parts: parts)
             } else {
                 // One press cleans what Junk ticked, the orange blocks of the Map (the owner, 2026-12-05).
-                FilledButton(title: app.junk.total > 0 ? "Clean \(Format.bytes(app.junk.total))" : "Clean", enabled: app.junk.canClean) {
+                FilledButton(title: app.junk.total > 0 ? "Clean \(Format.bytes(app.junk.total))" : "Clean", enabled: app.junk.canClean,
+                             returnKey: false) {
                     Task { await app.junk.clean(from: .overview) }
                 }
             }
