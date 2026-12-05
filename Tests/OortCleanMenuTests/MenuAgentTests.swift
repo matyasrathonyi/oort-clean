@@ -160,8 +160,8 @@ import Testing
         #expect(ReminderText.cleanButton == "Clean junk")
     }
 
-    /// The notification's buttons only choose where the app opens. "Clean junk" opens Junk ready, with the Clean
-    /// button in focus; it never cleans (the person presses Clean in the window). Dismissing does nothing.
+    /// The notification's buttons only choose where the app opens. "Clean junk" opens Junk ready;
+    /// it never cleans (the person presses Clean in the window). Dismissing does nothing.
     @Test func eachPressOnlyChoosesAPlace() {
         #expect(ReminderAction.place(for: ReminderAction.openJunk) == "junk")
         #expect(ReminderAction.place(for: ReminderAction.cleanJunk) == "junk-ready")

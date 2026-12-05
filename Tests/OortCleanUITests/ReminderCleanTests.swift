@@ -2,7 +2,7 @@
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 //
 // The low-disk reminder's "Clean junk" (docs/MENU-BAR.md): its press brings the app forward at Junk, ready, with only
-// the ticked rebuildable rules and the Clean button in focus. The link it uses cannot clean, tick or review anything:
+// the ticked rebuildable rules. The link it uses cannot clean, tick or review anything:
 // only the person's own press in the window starts the clean.
 
 import Foundation
@@ -34,7 +34,7 @@ import Testing
     }
 
     /// Arriving from the reminder: Junk, its top layer, nothing cleaned, history unticked even if the person had
-    /// ticked it, the rebuildable ticks kept, and the Clean button asked to take focus.
+    /// ticked it, the rebuildable ticks kept. The Clean button is not given keyboard focus.
     @Test func arrivingReadyCleansNothingAndLeavesOnlyRebuildableTicks() async throws {
         let t = home()
         let m = AppModel(services: try services(t))

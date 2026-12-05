@@ -4,7 +4,7 @@
 // The low-disk reminder (docs/MENU-BAR.md): the one file allowed to name the notification API (scripts/budgets.tsv).
 // It exists only while "Remind me when the disk is nearly full" is on: the menu bar part makes it then, so macOS asks
 // for notifications only after the person turned the switch on. One notification per fall below the threshold
-// (`LowDiskWatch`). Its buttons open the app at Junk, or at Junk ready with the Clean button in focus ("Clean junk",
+// (`LowDiskWatch`). Its buttons open the app at Junk, or at Junk ready ("Clean junk",
 // `ReminderAction`); nothing is cleaned until the person presses Clean there. The press reaches the app only as a
 // link, which any app or web page could open too, so the link can never clean. A notification is never an offer of
 // oort.
