@@ -89,7 +89,7 @@ func sentence(_ r: [String: Any]) -> String { ((r["content"] as! [[String: Any]]
         #expect((send(s, ["jsonrpc": "2.0", "id": 2, "method": "ping"])!["result"] as? [String: Any])?.isEmpty == true)
         let list = send(s, ["jsonrpc": "2.0", "id": 3, "method": "tools/list"])!["result"] as! [String: Any]
         let names = (list["tools"] as! [[String: Any]]).map { $0["name"] as! String }
-        #expect(names == ["overview", "junk", "apps", "large_files", "duplicates", "recently_removed", "propose_clean", "proposal_status"])
+        #expect(names == ["overview", "system_data", "junk", "apps", "large_files", "duplicates", "recently_removed", "propose_clean", "proposal_status"])
         #expect(list["resultType"] == nil)
     }
 
@@ -377,7 +377,7 @@ extension Dictionary where Key == String, Value == Any {
         }
     }
 
-    @Test func theToolsAreTheEightAndOnlyOneWrites() {
+    @Test func theToolsAreTheNineAndOnlyOneWrites() {
         let defs = MCPTools(config: MCPConfig(home: "/dev/null/x")).definitions()
         let writers = defs.filter { (($0["annotations"] as? [String: Any])?["readOnlyHint"] as? Bool) != true }.map { $0["name"] as! String }
         #expect(writers == ["propose_clean"])

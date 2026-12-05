@@ -58,6 +58,7 @@ public enum SystemDataBuilder {
         var causeBytes = [Int64?](repeating: nil, count: catalog.count)
         var causePaths = [[String]](repeating: [], count: catalog.count)
         var causeUnread = [[SystemDataPlace]](repeating: [], count: catalog.count)
+        var yourFilesUnread: [SystemDataPlace] = []
         var yourFiles: Int64 = 0, apps: Int64 = 0
         var unexplainedPlaces: [(depth: Int, place: SystemDataPlace)] = []
         var counts: [String: Int] = [:]
@@ -170,7 +171,8 @@ public enum SystemDataBuilder {
 
             for (k, e) in entries.enumerated() {
                 switch e.owner {
-                case .yourFiles: yourFiles += max(0, own[k])
+                case .yourFiles:
+                    if let p = e.unread { yourFilesUnread.append(p) } else { yourFiles += max(0, own[k]) }
                 case .apps: apps += max(0, own[k])
                 case .cause(let i):
                     if let p = e.unread { causeUnread[i].append(p); continue }
@@ -228,16 +230,21 @@ public enum SystemDataBuilder {
         let other = max(0, named - yourFiles - apps - causesBytes)
         unexplainedPlaces.sort { $0.depth != $1.depth ? $0.depth < $1.depth : $0.place.path < $1.place.path }
 
-        return SystemDataReport(
+        var report = SystemDataReport(
             volumeUsed: used, otherVolumes: max(0, volume.containerUsed - used), yourFiles: yourFiles, apps: apps,
             total: max(0, used - yourFiles - apps), causes: causes, other: other, unexplained: unexplained,
             unexplainedNotLookedAt: Array(unexplainedPlaces.prefix(SystemDataReport.notLookedAtLimit).map(\.place)),
             notLookedAtCounts: counts, namedExceedsUsed: exceeds, purgeable: volume.purgeable, swapUsed: inputs.swapUsed,
             fullDiskAccess: inputs.fullDiskAccess,
-            storageSettingsNote: "Storage settings works out System Data privately, so its figure will differ. These are the parts oort clean can name, and what it cannot.")
+            storageSettingsNote: storageSettingsNote)
+        report.yourFilesNotLookedAt = yourFilesUnread
+        report.largeFilesSharedNotCounted = max(0, scan.totals.sharedLargeBytesCountedOnce)
+        return report
     }
 
-    static func snapshotCause(_ c: SystemDataCauseSpec, _ inputs: SystemDataInputs) -> SystemDataCause {
+    public static let storageSettingsNote = "Storage settings works out System Data privately, so its figure will differ. These are the parts oort clean can name, and what it cannot."
+
+    public static func snapshotCause(_ c: SystemDataCauseSpec, _ inputs: SystemDataInputs) -> SystemDataCause {
         var names = Set<String>()
         var readable = false
         if inputs.snapshots.readable { readable = true; names.formUnion(inputs.snapshots.names) }

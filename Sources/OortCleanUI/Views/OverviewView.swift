@@ -20,6 +20,20 @@ struct OverviewView: View {
     static let detailMapHeight: CGFloat = 260 // off-scale: the Map above the details
 
     var body: some View {
+        // System Data is a state of this stage, never on top of a clean's steps.
+        Group {
+            if app.systemData.isOpen && !CleanPaneState(app.junk.step).isActive {
+                SystemDataView(app: app)
+                    .transition(.opacity)
+            } else {
+                overviewStage
+                    .transition(.opacity)
+            }
+        }
+        .animation(Motion.reveal(reduceMotion: reduceMotion), value: app.systemData.isOpen)
+    }
+
+    @ViewBuilder private var overviewStage: some View {
         let step = app.junk.step
         let pane = CleanPaneState(step)
         let active = pane.isActive
@@ -67,6 +81,11 @@ struct OverviewView: View {
                 }
                 if model.detail {
                     QuietButton(title: "Scan again", enabled: !model.isScanning) { Task { await model.scan() } }
+                    if model.overview?.systemData != nil {
+                        QuietButton(title: "What is in System Data") {
+                            withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { app.systemData.open() }
+                        }
+                    }
                 }
             }
         } filled: {

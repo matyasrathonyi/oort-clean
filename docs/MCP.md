@@ -38,6 +38,7 @@ Implemented directly in Swift with Foundation (`Sources/OortCleanMCP/`); no thir
 | Tool | What it returns |
 |---|---|
 | `overview` | The disk's size, free space and the four bands, as the app saved them at its last scan. Reads no folder. |
+| `system_data` | System Data by cause, as the app saved it with its last Overview: each cause with its true size or "not measured", what it is, whether macOS frees it by itself, the one safe action and the access that was missing (`docs/SYSTEM-DATA.md`). Reads no folder and never scans. |
 | `junk` | What the rules match now, each item with its rule, reasons, whether a person could tick it, and an id. |
 | `apps` | Installed apps with their true size and parts, and removed apps' leftovers. Apps cannot be proposed. |
 | `large_files` | The largest files of the folders the person chose in Files, from the app's saved read, with ids. |

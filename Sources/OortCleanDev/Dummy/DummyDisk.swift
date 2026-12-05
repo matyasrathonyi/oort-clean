@@ -256,8 +256,14 @@ public final class DummyDisk: @unchecked Sendable {
         let adminParts = ["/private/var/db", "/private/var/folders", "/.Spotlight-V100", "/private/var/log"].map {
             OverviewPart(path: $0, bytes: nil, dealtWith: "macOS manages this. oort clean does not remove it.", partlyRefused: true)
         }
-        let o = Make.overview(volume: vol, used: named + notVisible, named: named, parts: parts, fullDiskAccessParts: fdaParts,
+        var o = Make.overview(volume: vol, used: named + notVisible, named: named, parts: parts, fullDiskAccessParts: fdaParts,
                               adminParts: adminParts, refused: scenario.hidden.count * 37, scanSeconds: 2.9)
+        o.snapshots = SnapshotList(readable: true, names: scenario.snapshots, note: o.snapshots.note)
+        // The holding folder is in Application Support, so its bytes are app support files, as on a real Mac.
+        o.systemData = DummySystemData.report(
+            volume: vol, leaves: all.map { ($0.path, $0.bytes) } + [(Self.heldParent + "/oort clean/Held", held)], named: named,
+            notVisible: notVisible, fullDiskAccess: fda, fullDiskAccessPlaces: scenario.fullDiskAccessPlaces.map(\.path),
+            snapshots: scenario.snapshots, home: Self.home)
         return (o, MapFolders(groups: groups, home: Self.home))
     }
 

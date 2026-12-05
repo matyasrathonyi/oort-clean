@@ -313,7 +313,7 @@ final class Opened: @unchecked Sendable {
             #expect(r.groups.contains { $0.items.isEmpty && !$0.refused.isEmpty })
         }
         // Nothing but the made-up home and the volume's own folders.
-        for l in s.leaves { #expect(l.path.hasPrefix(DummyDisk.home + "/") || ["/Applications", "/Library", "/private", "/opt"].contains { under(l.path, $0) }) }
+        for l in s.leaves { #expect(l.path.hasPrefix(DummyDisk.home + "/") || ["/Applications", "/Library", "/private", "/opt", "/System"].contains { under(l.path, $0) }) }
     }
 
     @Test func aTypicalMacIsNearlyFull() {

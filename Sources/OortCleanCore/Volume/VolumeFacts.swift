@@ -124,6 +124,10 @@ public struct SnapshotList: Codable, Sendable, Equatable {
     public var names: [String]
     public var note: String
 
+    public init(readable: Bool, names: [String], note: String) {
+        self.readable = readable; self.names = names; self.note = note
+    }
+
     /// Runs `/usr/bin/tmutil listlocalsnapshots <mountPoint>` through the runner. Read-only.
     public static func read(mountPoint: String, runner: CommandRunner, home: String) -> SnapshotList {
         do {

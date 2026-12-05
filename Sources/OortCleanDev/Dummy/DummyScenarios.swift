@@ -73,6 +73,7 @@ public struct DummyScenario: Sendable {
     public enum Kind: String, CaseIterable, Sendable, Identifiable {
         case typical256, big2TB, ownFiles, developer, firstLaunch, nothingLeft, partlyHidden, skippedAndFailed
         case accessChoice, accessOneRefused, accessAllRefused
+        case systemSnapshots, systemUpdate, systemUnexplained
         public var id: String { rawValue }
         public var title: String {
             switch self {
@@ -87,6 +88,9 @@ public struct DummyScenario: Sendable {
             case .accessChoice: "First launch: the access choice, everything allowed"
             case .accessOneRefused: "First launch: folder by folder, Documents refused"
             case .accessAllRefused: "First launch: every request refused"
+            case .systemSnapshots: "System Data: 60 GB of local snapshots"
+            case .systemUpdate: "System Data: a macOS update waiting"
+            case .systemUnexplained: "System Data: most not looked at, no full access"
             }
         }
     }
@@ -127,6 +131,8 @@ public struct DummyScenario: Sendable {
     /// The first-launch choice and how macOS answers. Nil: the scenario starts after the choice, as it says in
     /// `fullDiskAccess`.
     public var access: DummyAccess?
+    /// Local snapshots, by name. macOS gives no size: their space is in `notVisible`.
+    public var snapshots: [String] = []
 
     public static func make(_ k: Kind) -> DummyScenario {
         var b = Builder(kind: k)
@@ -137,6 +143,9 @@ public struct DummyScenario: Sendable {
         case .developer: b.developer()
         case .nothingLeft: b.nothingLeft()
         case .partlyHidden: b.partlyHidden()
+        case .systemSnapshots: b.systemSnapshots()
+        case .systemUpdate: b.systemUpdate()
+        case .systemUnexplained: b.systemUnexplained()
         }
         switch k {
         case .accessChoice: b.s.access = DummyAccess(grantAfter: 4)
@@ -445,6 +454,43 @@ public struct DummyScenario: Sendable {
             top(.system, "/private", filler: 3.6)
             fullDiskAccessPlace(.apps, "~/Library/Containers", 5.2)
             s.chosenFolders = [p("~/Downloads")]
+        }
+
+        /// Sets the capacity so that `notVisible` GB are what no scan sees and the free space stays as set.
+        mutating func fitCapacity(notVisible gb: Double) {
+            let named = s.leaves.reduce(0) { $0 + $1.bytes } + s.held.flatMap(\.leaves).reduce(0) { $0 + $1.bytes }
+            s.notVisible = Self.b(gb)
+            s.capacity = s.otherVolumes + named + s.notVisible + Self.b(free)
+        }
+
+        /// A Mac whose System Data is mostly local snapshots: listed, never sized, inside what no scan sees.
+        mutating func systemSnapshots() {
+            typical256()
+            free = 18
+            s.snapshots = (0..<24).map { String(format: "com.apple.TimeMachine.2026-12-04-%02d0000.local", $0) }
+                + ["com.apple.os.update-5C7A41F0B0E2"]
+            s.purgeable = Self.b(58.6)
+            fitCapacity(notVisible: 61.8)
+        }
+
+        /// A Mac with a macOS update downloaded and waiting to install.
+        mutating func systemUpdate() {
+            typical256()
+            free = 12
+            top(.system, "/System", filler: 0.4)
+            folder("/System/Library")
+            folder("/System/Library/AssetsV2")
+            folder("/System/Library/AssetsV2/com_apple_MobileAsset_MacSoftwareUpdate", filler: 12.7)
+            folder("/Library/Updates", filler: 0.6)
+            fitCapacity(notVisible: 6.3)
+        }
+
+        /// No full access: most of System Data is in places the scan did not enter.
+        mutating func systemUnexplained() {
+            partlyHidden()
+            s.hidden = []
+            s.snapshots = ["com.apple.TimeMachine.2026-12-05-090000.local"]
+            fitCapacity(notVisible: s.notVisible > 0 ? Double(s.notVisible) / 1e9 + 14 : 52)
         }
 
         mutating func partlyHidden() {

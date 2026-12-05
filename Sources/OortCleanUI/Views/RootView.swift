@@ -39,6 +39,8 @@ public final class AppModel {
     public let access: AccessModel
     /// Cleans an agent proposed, waiting for the person (SPEC section 5; ProposalsModel.swift).
     public let proposals: ProposalsModel
+    /// "What is in System Data", a state of the Overview (SystemDataModel.swift).
+    public let systemData: SystemDataModel
 
     public init(services: Services) {
         access = AccessModel(services: services)
@@ -48,7 +50,9 @@ public final class AppModel {
         files = FilesModel(services: services)
         apps = AppsModel(services: services)
         proposals = ProposalsModel(services: services)
+        systemData = SystemDataModel(services: services)
         wireProposals()
+        wireSystemData()
         let map = map
         overview.onSavedTree = { t in if map.tree == nil { map.set(t, arrival: .instant) } }
         let files = files
@@ -63,7 +67,17 @@ public final class AppModel {
         files = FilesModel(services: overview.services)
         apps = AppsModel(services: overview.services)
         proposals = ProposalsModel(services: overview.services)
+        systemData = SystemDataModel(services: overview.services)
         wireProposals()
+        wireSystemData()
+    }
+
+    /// The Map's hatched block opens System Data (it has nothing inside to zoom into), and System Data's "Open
+    /// Junk" and "Open Apps" change the tab.
+    private func wireSystemData() {
+        let sd = systemData
+        map.onPick = { id in if id == MapAdapter.remainderID { sd.open() } }
+        sd.onTab = { [weak self] t in self?.tab = t }
     }
 
     private func wireProposals() {
