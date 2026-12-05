@@ -157,6 +157,29 @@ import Testing
             #expect(!(ReminderText.title + body).localizedCaseInsensitiveContains(w), "the notification names \(w)")
         }
         #expect(ReminderText.button == "Open Junk")
+        #expect(ReminderText.cleanButton == "Clean junk")
+    }
+
+    /// The notification's buttons only choose where the app opens. "Clean junk" opens Junk ready, with the Clean
+    /// button in focus; it never cleans (the person presses Clean in the window). Dismissing does nothing.
+    @Test func eachPressOnlyChoosesAPlace() {
+        #expect(ReminderAction.place(for: ReminderAction.openJunk) == "junk")
+        #expect(ReminderAction.place(for: ReminderAction.cleanJunk) == "junk-ready")
+        #expect(ReminderAction.place(for: "com.apple.UNNotificationDefaultActionIdentifier") == "junk")
+        #expect(ReminderAction.place(for: "com.apple.UNNotificationDismissActionIdentifier") == nil)
+        #expect(ReminderAction.place(for: "clean") == nil)
+        #expect(MenuOwner.released.link("junk-ready").absoluteString == "oortclean://junk-ready")
+    }
+
+    /// A press on the notification never posts another and never touches the fall it told: one notification per
+    /// fall stays true. The response handler only opens a place.
+    @Test func aPressDoesNotRepeatTheNotification() throws {
+        let code = try String(contentsOf: MenuAgentSourceTests.repo.appendingPathComponent("Sources/OortCleanMenuApp/Reminder.swift"), encoding: .utf8)
+        let start = try #require(code.range(of: "didReceive response: UNNotificationResponse"))
+        let rest = String(code[start.upperBound...])
+        let body = rest.range(of: "\n    }\n").map { String(rest[..<$0.lowerBound]) } ?? rest
+        for w in ["post(", "check(", "watch", "told", "UserDefaults", "add("] { #expect(!body.contains(w), "the press names \(w)") }
+        #expect(body.contains("ReminderAction.place"))
     }
 }
 

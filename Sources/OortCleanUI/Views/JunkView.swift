@@ -22,6 +22,8 @@ struct JunkView: View {
     @State private var openHeld: Set<String> = []
     @State private var progress = 1.0
     @State private var showList = false
+    /// The Clean button's keyboard focus, given when the low-disk reminder's "Clean junk" brought the app forward.
+    @FocusState private var cleanFocused: Bool
     static let tileBar: CGFloat = 200 // off-scale: a tile's bar at the largest group's size
 
     var body: some View {
@@ -50,6 +52,8 @@ struct JunkView: View {
         }
         .cleanRoll(step, progress: $progress)
         .onChange(of: step) { showList = false }
+        // From the reminder's "Clean junk": the Clean button takes focus. The person's press cleans; nothing else does.
+        .onChange(of: model.readyFromReminder, initial: true) { _, ready in if ready { cleanFocused = true } }
         // After a clean, the rows that went leave and the rest close up; the totals roll to the new figures.
         .animation(Motion.curve(Motion.glide), value: model.found)
         .animation(Motion.curve(Motion.glide), value: model.held.map(\.id))
@@ -126,6 +130,7 @@ struct JunkView: View {
         FilledButton(title: model.total > 0 ? "Clean \(Format.bytes(model.total))" : "Clean", enabled: model.canClean, returnKey: false) {
             Task { await model.clean(from: .junk) }
         }
+        .focused($cleanFocused)
     }
 
     /// What is open below the pile: the exact list, one rule's items, every item, or what a clean moved.
@@ -167,7 +172,10 @@ struct JunkView: View {
     private var largestGroup: Int64 { model.report?.groups.map(model.foundBytes).max() ?? 0 }
 
     private var simpleLine: String {
-        model.found == 0 ? "Nothing the rules name was found." : "Only what rebuilds by itself is ticked."
+        if model.found == 0 { return "Nothing the rules name was found." }
+        // Brought here by the low-disk reminder's "Clean junk": the page says why, and the press is the person's.
+        if model.readyFromReminder { return "Your disk is nearly full. Only what rebuilds by itself is ticked. Press Clean to free it." }
+        return "Only what rebuilds by itself is ticked."
     }
 
     private var summaryLine: String {

@@ -51,11 +51,24 @@ off.
   50 GB in Settings. It checks at every reading it makes anyway (once a minute with the figure in the bar, every
   second with the menu open) and at least once an hour.
 - One notification per fall: "Your disk is nearly full" and "8.2 GB free. Open Junk in oort clean to see what can
-  go.", with one button, "Open Junk". Then none again until the free space is back 2 GB above the threshold and
+  go.", with two buttons, "Open Junk" and "Clean junk". Then none again until the free space is back 2 GB above the threshold and
   falls again. Whether this fall was told is kept in the menu bar part's own preferences
   (`com.oortdrive.clean.menu`, `LowDiskTold`), so a log out and in does not tell again.
-- The button and a press on the notification open the app at Junk. Nothing is cleaned until the person presses
-  Clean there (SPEC section 5). A notification is never an offer of oort.
+- "Open Junk" and a press on the notification open the app at Junk. "Clean junk" (added 2026-12-05) opens Junk ready
+  (`oortclean://junk-ready`): its top layer, the sentence "Your disk is nearly full. Only what rebuilds by itself is
+  ticked. Press Clean to free it.", browser history unticked if the person had ticked it, and keyboard focus on the
+  Clean button. Nothing is cleaned until the person presses Clean in the window (SPEC section 5). A press never posts
+  another notification and never changes the fall that was told (`ReminderAction`), so there is still one
+  notification per fall. A notification is never an offer of oort.
+- Why the press does not clean by itself (decided by the builder 2026-12-05, revertible): the press reaches the menu
+  bar part, which can hand it to the app only through a channel such as the app's link, a distributed notice, an
+  Apple Event or a file, and any app on the Mac can use each of those, a link even any web page. A check of the
+  sender's code signature on an XPC channel could narrow that to the menu bar part, but the builds are ad-hoc signed
+  today, so there is no team to check, and it would add a listener. So the link only brings the window forward, as
+  every other link. What a forged `junk-ready` link can do: bring the window forward at Junk with history unticked
+  and the Clean button focused. With macOS's keyboard navigation turned on, a Space press then presses Clean, as for
+  any focused button; the clean takes only the ticked rules that rebuild by themselves. Who it affects: a person with
+  keyboard navigation on. Close by: after release (suggested).
 - macOS asks whether "oort clean Menu" may send notifications once, when the reminder is turned on, and never
   before. `UNUserNotificationCenter` is named only in `Sources/OortCleanMenuApp/Reminder.swift`, which the menu bar
   part makes only while the switch is on (`scripts/budgets.tsv`, `allow-source`). The app's own binary still links

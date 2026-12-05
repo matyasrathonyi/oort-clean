@@ -172,19 +172,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppMenu.Target {
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
-    /// `oortclean://junk` and the like (AppLink.swift): the window comes forward at that tab, or at Settings. Nothing
-    /// else happens.
+    /// `oortclean://junk` and the like (AppLink.swift): the window comes forward at that tab, at Settings, or at Junk
+    /// ready to clean (`AppModel.arrive`). Nothing else happens: no link cleans.
     func application(_ application: NSApplication, open urls: [URL]) {
         #if OORTCLEAN_DEV
         let scheme = "oortclean-dev"
         #else
         let scheme = "oortclean"
         #endif
-        guard let url = urls.last, let place = AppLink.place(url, scheme: scheme) else { return }
-        switch place {
-        case .tab(let tab): model?.closeSettings(); model?.tab = tab
-        case .settings: model?.openSettings()
-        }
+        guard let url = urls.last, let target = AppLink.target(url, scheme: scheme) else { return }
+        model?.arrive(target)
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate()
     }

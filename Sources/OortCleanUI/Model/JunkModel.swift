@@ -159,6 +159,9 @@ public final class JunkModel {
     /// it changes, so the line is drawn again only then.
     public var hovered: String?
     public var openRule: String?
+    /// True after the low-disk reminder's "Clean junk" brought the app forward (`AppModel.arrive(.junkReady)`): the page
+    /// says the disk is nearly full and the Clean button takes focus. Over once a clean starts or the page is left.
+    public var readyFromReminder = false
     public private(set) var held: [HeldClean] = []
     public private(set) var heldError: String?
     /// Held cleans freed while the app ran, so the Map can take their items out of the places the scan saw.
@@ -342,6 +345,12 @@ public final class JunkModel {
         services.rules.rule(ruleId)?.ownData == true || report?.groups.first { $0.ruleId == ruleId }?.ownData == true
     }
 
+    /// Takes the ticks off the person's own data (browser history): Junk ready from the reminder cleans only what
+    /// rebuilds by itself. Nothing else changes.
+    public func untickOwnData() {
+        for g in report?.groups ?? [] where isOwnData(g.ruleId) { for i in g.items { ticked.remove(Self.key(i)) } }
+    }
+
     /// True when a plan takes some of the person's own data: its list is shown first, as for Files.
     public func takesOwnData(_ plan: CleanPlan) -> Bool { plan.items.contains { isOwnData($0.ruleId) } }
 
@@ -492,6 +501,7 @@ public final class JunkModel {
 
     /// Runs a plan: freed at once, or held for 7 days when the person keeps removed things (Settings).
     func run(_ plan: CleanPlan) async {
+        readyFromReminder = false
         let frees = !services.keepsRemoved
         freesAtOnce = frees
         freeingBytes = bytes(of: plan)
