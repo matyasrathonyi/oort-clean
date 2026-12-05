@@ -4,7 +4,7 @@
 #
 # Sends 50,000 cheap requests to `oortclean mcp` over stdio, against a temporary home folder, and fails when the
 # process's resident memory ends above the ceiling. The mix: tools/list, server/discover, a line that does not parse,
-# tools/call of proposal_status with a bad id and of overview (most calls past 60 a minute are refused by the rate
+# tools/call of hand_to_person with a bad tab and of overview (most calls past 60 a minute are refused by the rate
 # limit, which is a path too). Removes nothing outside the temporary folder, which it deletes at the end.
 #
 # usage: scripts/mcp-memory.py [path to oortclean]   (default .build/release/oortclean)
@@ -25,7 +25,7 @@ def msg(i):
     if k == 0: m = {"method": "tools/list", "params": {"_meta": meta}}
     elif k == 1: m = {"method": "server/discover", "params": {"_meta": meta}}
     elif k == 2: return b"{not json\n"
-    elif k == 3: m = {"method": "tools/call", "params": {"_meta": meta, "name": "proposal_status", "arguments": {"proposalId": "x"}}}
+    elif k == 3: m = {"method": "tools/call", "params": {"_meta": meta, "name": "hand_to_person", "arguments": {"tab": "x"}}}
     else: m = {"method": "tools/call", "params": {"_meta": meta, "name": "overview", "arguments": {}}}
     m.update({"jsonrpc": "2.0", "id": i})
     return (json.dumps(m) + "\n").encode()

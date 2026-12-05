@@ -18,7 +18,7 @@ import Testing
         let support = lib + "/" + "Application Support"
         // Only oort clean's own places: other apps change the shared folders above them at any time.
         var out = [support + "/oort clean", support + "/oort clean/Agents", support + "/oort clean/Agents/chosen-folders.json",
-                   support + "/oort clean/Proposals", support + "/oort clean/Index", support + "/oort clean/Held",
+                   support + "/oort clean/Index", support + "/oort clean/Held",
                    support + "/oort clean Dev"]
         out += ["oortclean-shots", "com.oortdrive.clean", "xctest", "swiftpm-testing-helper"].map { lib + "/Preferences/" + $0 + ".plist" }
         return out
@@ -44,7 +44,7 @@ import Testing
     }
 
     /// The renderer's setup (a real home read, its own files in a temporary folder, choices in memory) and the
-    /// tests' setup (a temporary home): choosing folders, the Files read, the proposals folder, flags, the access
+    /// tests' setup (a temporary home): choosing folders, the Files read, flags, the access
     /// choice, the keep list and the offer's counts. The real folders' modification times do not change.
     @Test func storeSetupLeavesTheRealLibraryAlone() async throws {
         let before = Self.stamps()
@@ -55,7 +55,6 @@ import Testing
         for s in [try Services.live(home: RealHomeGuard.realHome, support: support, preferences: .memory, openSettings: { _ in }),
                   try Services.live(home: t.home, preferences: .memory, openSettings: { _ in })] {
             let m = AppModel(services: s)
-            await m.proposals.start()
             m.files.detail = true
             s.access.save(AccessRecord(choice: .folders, answers: [:]))
             try s.personalLists.save(try PersonalLists(keep: [t.home + "/Movies/keep"]))

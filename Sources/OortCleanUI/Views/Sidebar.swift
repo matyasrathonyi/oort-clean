@@ -59,8 +59,6 @@ struct Sidebar: View {
             VStack(alignment: .leading, spacing: Space.xxs) {
                 ForEach(Tab.allCases) { t in row(t) }
                 Spacer(minLength: 0)
-                // A clean an agent proposed, waiting for the person (SPEC section 5).
-                ProposalLine(app: model)
             }
         }
         .padding(.horizontal, Space.xs)

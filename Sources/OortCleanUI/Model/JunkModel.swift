@@ -120,11 +120,7 @@ public final class JunkModel {
     public var ticked: Set<String> = []
     public var tickedCommands: Set<String> = []
     public var expanded: Set<String> = []
-    public var step: Step = .none { didSet { proposalStepChanged(from: oldValue) } }
-    /// A clean an agent proposed, while its review or its clean is shown (JunkModel+Proposal.swift).
-    public internal(set) var proposal: ProposalShown?
-    @ObservationIgnored var ticksBeforeProposal: (Set<String>, Set<String>)?
-    @ObservationIgnored public var onProposal: (@MainActor (String, ProposalStatus) -> Void)?
+    public var step: Step = .none
     /// The rule whose review is open on the stage, from a press on its block of the pile. Nil: the pile.
     public var openRule: String?
     public private(set) var held: [HeldClean] = []
@@ -339,7 +335,6 @@ public final class JunkModel {
     public func confirmClean() async {
         guard case .confirming(let plan) = step else { return }
         step = .cleaning
-        proposalCleanStarted(plan)
         let make = services.engine
         let result = await Task.detached(priority: .userInitiated) { () -> Result<RemovalReport, Error> in
             Result {
@@ -347,7 +342,6 @@ public final class JunkModel {
                 return e.run(plan, mode: .remove)
             }
         }.value
-        proposalCleanEnded(plan, report: try? result.get())
         switch result {
         case .failure(let e):
             step = .failed("Nothing was removed. \(e)")

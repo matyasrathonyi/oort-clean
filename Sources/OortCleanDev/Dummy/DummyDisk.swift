@@ -94,10 +94,6 @@ public final class DummyDisk: @unchecked Sendable {
     /// True once a scan finished: a later scan in the same run replays instead of walking.
     private var scanned = false
     private var chosen: [ChosenFolder]
-    /// What the person did with each made-up agent's proposal, by id.
-    private var proposalStates: [String: ProposalStatus] = [:]
-    /// The made-up proposal's id, the same for the life of the disk.
-    let proposalId = UUID().uuidString
     /// Full access now, in the scenarios of the first-launch choice (`DummyScenario.access`). It can appear while the
     /// app runs, as it does when the person turns it on in System Settings.
     private var fullAccess: Bool
@@ -297,33 +293,6 @@ public final class DummyDisk: @unchecked Sendable {
     func markScanned() { lock.lock(); scanned = true; lock.unlock() }
 
     // MARK: Junk
-
-    // MARK: an agent's proposal
-
-    /// In the 256 GB scenarios, a made-up agent proposes the two largest user caches that can go. It waits until the
-    /// person reviews, cleans, cancels or dismisses it.
-    func proposals() -> [Proposal] {
-        guard scenario.kind == .typical256 else { return [] }
-        lock.lock()
-        let state = proposalStates[proposalId]
-        lock.unlock()
-        guard state == nil || state?.state == .opened else { return [] }
-        let r = junkReport()
-        let caches = r.groups.first { $0.ruleId == "user-caches" }?.items.filter { $0.blockers.isEmpty }.prefix(2) ?? []
-        guard !caches.isEmpty else { return [] }
-        let items = caches.map { i in
-            Proposal.Item(id: AgentItemID.junk(ruleId: i.ruleId, path: i.path, identity: i.identity), ruleId: i.ruleId, path: i.path,
-                          allocated: i.allocated, frees: i.allocated)
-        }
-        return [Proposal(id: proposalId, createdAt: Date().addingTimeInterval(-600), kind: .junk,
-                         client: .init(name: "Sample Agent", version: "1.0"),
-                         note: "These two caches are large and rebuild by themselves.", items: items)]
-    }
-
-    func recordProposal(_ id: String, _ s: ProposalStatus) {
-        lock.lock(); proposalStates[id] = s; lock.unlock()
-        notice("Dummy mode. The proposal is \(s.state.rawValue).")
-    }
 
     func junkReport() -> JunkReport {
         lock.lock()

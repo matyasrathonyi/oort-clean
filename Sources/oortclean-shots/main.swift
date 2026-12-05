@@ -257,23 +257,6 @@ if args.contains("--system-data-only") {
     exit(0)
 }
 
-// MARK: an agent's proposal, in dummy mode: the line in the sidebar and the review it opens. Touches no file.
-
-if args.contains("--proposals-only") {
-    for dark in [false, true] {
-        let sfx = dark ? "dark" : "light"
-        let disk = DummyDisk(DummyScenario.make(.typical256), clock: DummyClock(.instant))
-        let m = AppModel(services: disk.services())
-        m.tab = .junk
-        await m.junk.scan()
-        await m.proposals.start()
-        render(window(m), "proposal-line-\(sfx)", dark: dark, height: 660)
-        if let p = m.proposals.waiting.first { await m.review(p) }
-        render(window(m), "proposal-review-\(sfx)", dark: dark, height: 760)
-    }
-    exit(0)
-}
-
 // MARK: the Map from sample trees: filmstrips of each transition
 
 func writePNG(_ cg: CGImage, _ name: String) {
@@ -415,9 +398,9 @@ let realHome = NSHomeDirectory()
 let sampler = Sampler(realHome: realHome)
 let noop: @Sendable (URL) -> Void = { _ in }
 
-/// Every Services the renderer uses goes through here: nothing it chooses, ticks or proposes is written on this
+/// Every Services the renderer uses goes through here: nothing it chooses or ticks is written on this
 /// Mac. The stores that `Services.live` points at the app's preferences and at the support folder under ~/Library
-/// (chosen folders, proposals, access, keep lists, flags, the offer counter) become stores in memory, seeded with
+/// (chosen folders, access, keep lists, flags, the offer counter) become stores in memory, seeded with
 /// what they read.
 func sealed(_ s: Services) -> Services {
     var s = s
@@ -426,9 +409,6 @@ func sealed(_ s: Services) -> Services {
     s.personalLists = .memory((try? s.personalLists.load()) ?? PersonalLists())
     s.chosenFolders = .memory(s.chosenFolders.load())
     s.offerCounter = MemoryOfferCounter()
-    s.loadProposals = nil
-    s.recordProposal = { _, _ in }
-    s.proposalsFolder = nil
     return s
 }
 
@@ -666,27 +646,6 @@ if args.contains("--files-only") {
         m.files.askToRemoveDuplicates()
         render(window(m), "files-duplicates-review-\(sfx)", dark: dark, height: 660)
         m.files.cancel()
-        // An agent's proposals, reviewed in Files: copies of duplicates (each naming the copy that stays), then other
-        // files. Each opens the same review; nothing is removed here.
-        if let g = m.files.dupes?.report?.groups.first, let c = g.copies.last, let k = g.copies.first {
-            let client = Proposal.Client(name: "Sample Agent", version: "1")
-            let copyPaths = Set((m.files.dupes?.report?.groups ?? []).flatMap { $0.copies.map(\.path) })
-            let copies = Proposal(createdAt: Date(), kind: .files, client: client, note: "Copies of the same video. One copy of each stays.",
-                                  items: [.init(id: AgentItemID.duplicate(path: c.path, identity: c.identity), ruleId: "own-files", path: c.path,
-                                                allocated: c.allocated, frees: c.frees, keeps: KeptCopy(path: k.path, identity: k.identity))])
-            await m.review(copies)
-            render(window(m), "files-proposal-copies-review-\(sfx)", dark: dark, height: 660)
-            m.files.cancel()
-            let idx = m.files.index!
-            let big = idx.files.indices.filter { !copyPaths.contains(idx.path(file: $0)) }
-                .sorted { idx.files[$0].allocated > idx.files[$1].allocated }.prefix(2)
-            let plain = Proposal(createdAt: Date(), kind: .files, client: client, note: "The two largest files.",
-                                 items: big.map { i in .init(id: AgentItemID.file(path: idx.path(file: i), identity: idx.files[i].identity), ruleId: "own-files",
-                                                             path: idx.path(file: i), allocated: idx.files[i].allocated, frees: idx.files[i].allocated) })
-            await m.review(plain)
-            render(window(m), "files-proposal-review-\(sfx)", dark: dark, height: 660)
-            m.files.cancel()
-        }
         m.files.closeDuplicates()
         m.files.show = .old
         m.files.detail = true

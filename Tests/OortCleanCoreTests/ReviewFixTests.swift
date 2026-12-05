@@ -1,87 +1,13 @@
 // oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 //
-// The safety review of 2026-12-05, in the core: the last-copy rule for agents' plans (finding 3), one removal at a
-// time (finding 4), resource forks are contents (finding 7), the keep list when held items are freed (finding 8).
+// The safety review of 2026-12-05, in the core: one removal at a time (finding 4), resource forks are contents (finding 7), the keep list when held items are freed (finding 8).
 // Temporary folders only.
 
 import Darwin
 import Foundation
 import Testing
 @testable import OortCleanCore
-
-@Suite struct AgentLastCopy {
-    func engine(_ s: DupSandbox, lists: PersonalListsStore = .memory()) throws -> RemovalEngine {
-        var e = RemovalEnvironment(allowedRoots: [s.home + "/Movies"], holdingRoot: s.holding, home: s.home,
-                                   rules: try RuleLoader.loadBundled(), denyList: s.deny, liveState: FakeLiveState(), runner: FakeRunner())
-        e.scope = .chosenFolders
-        e.personal = lists
-        return try RemovalEngine(e)
-    }
-
-    func item(_ p: String, keeps k: String? = nil) -> PlanItem {
-        let st = lstatItem(p)!
-        return PlanItem(ruleId: "own-files", path: p, identity: ItemIdentity(st), allocated: Int64(st.st_blocks) * 512,
-                        keeps: k.map { KeptCopy(path: $0, identity: ItemIdentity(lstatItem($0)!)) })
-    }
-
-    func plan(_ s: DupSandbox, _ items: [PlanItem], proposal: String? = UUID().uuidString) -> CleanPlan {
-        CleanPlan(rulesVersion: "t", denyListVersion: s.deny.listVersion, home: s.home, items: items, commands: [], proposalId: proposal)
-    }
-
-    func copies() -> (DupSandbox, String, String, String) {
-        let s = DupSandbox()
-        let x = s.write("Movies/x.mov", bytes: 2 * DupSandbox.mb, seed: 1)
-        let y = s.write("Movies/y.mov", bytes: 2 * DupSandbox.mb, seed: 1)
-        let other = s.write("Movies/other.mov", bytes: 2 * DupSandbox.mb, seed: 2)
-        return (s, x, y, other)
-    }
-
-    /// Review R-M1 at the engine: both copies of a file as plain items of one agent's plan. Neither goes.
-    @Test func bothCopiesInOnePlanStay() throws {
-        let (s, x, y, other) = copies()
-        let rep = try engine(s).run(plan(s, [item(x), item(y), item(other)]), mode: .remove)
-        #expect(rep.items.filter { $0.path != other }.allSatisfy { $0.status == .skipped && $0.reasons.contains { $0.code == "agentLastCopy" } })
-        #expect(rep.items.first { $0.path == other }?.status == .moved)
-        #expect(exists(x) && exists(y) && !exists(other))
-    }
-
-    /// The same, split across two proposals: the copy held from the first clean protects the second.
-    @Test func theOtherCopyOfAHeldOneStays() throws {
-        let (s, x, y, _) = copies()
-        let e = try engine(s)
-        #expect(e.run(plan(s, [item(x)]), mode: .remove).items.map(\.status) == [.moved])
-        let rep = e.run(plan(s, [item(y)]), mode: .remove)
-        #expect(rep.items.map(\.status) == [.skipped])
-        #expect(rep.items[0].reasons.map(\.code).contains("agentLastCopy"))
-        #expect(exists(y))
-    }
-
-    /// A copy that names the copy that stays goes.
-    @Test func aNamedCopyThatStaysLetsItGo() throws {
-        let (s, x, y, _) = copies()
-        let rep = try engine(s).run(plan(s, [item(y, keeps: x)]), mode: .remove)
-        #expect(rep.items.map(\.status) == [.moved])
-        #expect(exists(x) && !exists(y))
-    }
-
-    /// A person's own plan in Files is not held to the agent rule: removing two identical files by hand is their
-    /// choice (SPEC section 5 states the limit).
-    @Test func aPersonsOwnPlanIsNot() throws {
-        let (s, x, y, _) = copies()
-        let rep = try engine(s).run(plan(s, [item(x), item(y)], proposal: nil), mode: .remove)
-        #expect(rep.items.map(\.status) == [.moved, .moved])
-    }
-
-    /// The receipt names the proposal its plan came from.
-    @Test func theReceiptNamesTheProposal() throws {
-        let (s, _, _, other) = copies()
-        let e = try engine(s)
-        let pid = UUID().uuidString
-        let rep = e.run(plan(s, [item(other)], proposal: pid), mode: .remove)
-        #expect(try e.receipt(cleanFolder: rep.holdingFolder!).proposalId == pid)
-    }
-}
 
 @Suite struct OneRemovalAtATime {
     /// Review R-U3 at the engine: while one removal holds the lock, another run, put-back or free changes nothing.

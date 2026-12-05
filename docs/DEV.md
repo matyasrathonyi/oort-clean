@@ -78,7 +78,7 @@ The clean, put-back, free and Apps timings are not measured; they are set to fee
 
 | Scenario | What it shows |
 |---|---|
-| A 256 GB Mac, nearly full (default) | about 9 GB free, 12 GB of junk, a clean held 2 days ago, Downloads and Movies chosen in Files with two groups of duplicates, five apps (Video Editor open) and two removed apps' leftovers, and a made-up agent's proposal of two caches (`docs/MCP.md`). Junk is over 5 percent of the used space, so the Overview shows no line offering oort (SPEC section 7) |
+| A 256 GB Mac, nearly full (default) | about 9 GB free, 12 GB of junk, a clean held 2 days ago, Downloads and Movies chosen in Files with two groups of duplicates, five apps (Video Editor open) and two removed apps' leftovers. Junk is over 5 percent of the used space, so the Overview shows no line offering oort (SPEC section 7) |
 | A 2 TB Mac with little junk | 940 GB free, under 1 GB of junk, large films and virtual machines |
 | A full Mac of photos and films, little junk | about 6 GB free of 256 GB, about 0.6 GB of junk, own files the largest part: the Overview shows the line offering oort (SPEC section 7) |
 | A developer's Mac | 70 GB of build leftovers, owner commands, a clean past its 7 days that is freed at launch |

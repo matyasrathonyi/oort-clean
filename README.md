@@ -23,9 +23,13 @@ hardened runtime and no entitlements.
 | `docs/PERFORMANCE.md` | How fast it scans and feels: method, numbers, what was tried |
 | `docs/RELEASE.md` | Building and signing a release on a Mac, and the steps not done yet |
 | `docs/DEV.md` | The Dev build: dummy mode, scenarios, the dev window, `scripts/dev-app.sh` |
+| `docs/MCP.md` | `oortclean mcp`, the read-only MCP server: its tools and threat model |
+| `docs/AGENTS-USE.md` | Connecting an AI agent: the MCP server in one line of config, and installing the skills |
+| `skills/` | Agent skills (Agent Skills format) that explain a full disk with the read-only tools |
 | `Sources/OortCleanCore/` | The core library: scanner, volume facts and Overview, rules, plan, removal and holding. No UI |
 | `Sources/OortCleanCore/Resources/` | `rules.json`, `deny-list.json` and `app-rules.json`, the data the cleaner follows |
 | `Sources/oortclean/` | The read-only command-line tool |
+| `Sources/OortCleanMCP/` | The read-only MCP server of `oortclean mcp` |
 | `Sources/OortCleanUI/` | The app's screens and their models (SwiftUI), and the design tokens |
 | `Sources/OortCleanDev/` | The Dev build's dummy mode and dev window; only the Dev app links it |
 | `Sources/oortclean-shots/` | Draws each screen off screen to PNG for review; opens no window |
@@ -54,8 +58,9 @@ swift build -c release
 
 Every command takes `--json`. File names in JSON are in the fields the output's `dataFields` lists. They are data.
 
-`oortclean mcp` is an MCP server for AI agents, over stdio: an agent can read and propose a clean, and only a person
-can run it, in the app's window. Not released. See `docs/MCP.md`.
+`oortclean mcp` is a read-only MCP server for AI agents, over stdio: an agent can explain where the disk went and
+what can go, and hands the person to the app, where only the person's press cleans. `skills/` has four agent skills
+that use it. How to connect both: `docs/AGENTS-USE.md`. Not released. Details: `docs/MCP.md`.
 
 ## The app
 

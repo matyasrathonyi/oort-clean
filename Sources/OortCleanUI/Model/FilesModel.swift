@@ -166,13 +166,7 @@ public final class FilesModel: CleanFlow {
     public private(set) var privateBytes: [String: Int64] = [:]
     /// When Spotlight last saw a file opened, for the files that look old by their last change.
     public private(set) var lastOpened: [String: Date] = [:]
-    public var step: JunkModel.Step = .none { didSet { proposalStepChanged(from: oldValue) } }
-    /// A clean an agent proposed, while its review or its clean is shown (FilesModel+Proposal.swift).
-    public internal(set) var proposal: ProposalShown?
-    @ObservationIgnored public var onProposal: (@MainActor (String, ProposalStatus) -> Void)?
-    /// What each proposal's review would free, by proposal id, as the app's own check accepted it. The sidebar line
-    /// shows it; before the review was built it shows the count (ProposalsModel.swift).
-    public internal(set) var proposalBytes: [String: Int64] = [:]
+    public var step: JunkModel.Step = .none
     /// The person's keep and skip entries as last read, each also resolved. Nil when the lists could not be read:
     /// then no file can be selected.
     @ObservationIgnored private var keptRoots: [String]? = []
@@ -591,7 +585,6 @@ public final class FilesModel: CleanFlow {
     public func confirmClean() async {
         guard case .confirming(let plan) = step else { return }
         step = .cleaning
-        proposalCleanStarted(plan)
         let make = services.filesEngine, roots = readPaths
         let result = await Task.detached(priority: .userInitiated) { () -> Result<RemovalReport, Error> in
             Result {
@@ -599,7 +592,6 @@ public final class FilesModel: CleanFlow {
                 return e.run(plan, mode: .remove)
             }
         }.value
-        proposalCleanEnded(plan, report: try? result.get())
         switch result {
         case .failure(let e): step = .failed("Nothing was removed. \(e)")
         case .success(let rep):

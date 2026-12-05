@@ -37,8 +37,6 @@ public final class AppModel {
     public let apps: AppsModel
     /// What the app may see, and the first-launch choice (SPEC section 8).
     public let access: AccessModel
-    /// Cleans an agent proposed, waiting for the person (SPEC section 5; ProposalsModel.swift).
-    public let proposals: ProposalsModel
     /// "What is in System Data", a state of the Overview (SystemDataModel.swift).
     public let systemData: SystemDataModel
 
@@ -49,9 +47,7 @@ public final class AppModel {
         map = MapModel(services: services)
         files = FilesModel(services: services)
         apps = AppsModel(services: services)
-        proposals = ProposalsModel(services: services)
         systemData = SystemDataModel(services: services)
-        wireProposals()
         wireSystemData()
         let map = map
         overview.onSavedTree = { t in if map.tree == nil { map.set(t, arrival: .instant) } }
@@ -66,9 +62,7 @@ public final class AppModel {
         map = MapModel(services: overview.services)
         files = FilesModel(services: overview.services)
         apps = AppsModel(services: overview.services)
-        proposals = ProposalsModel(services: overview.services)
         systemData = SystemDataModel(services: overview.services)
-        wireProposals()
         wireSystemData()
     }
 
@@ -78,12 +72,6 @@ public final class AppModel {
         let sd = systemData
         map.onPick = { id in if id == MapAdapter.remainderID { sd.open() } }
         sd.onTab = { [weak self] t in self?.tab = t }
-    }
-
-    private func wireProposals() {
-        let p = proposals
-        junk.onProposal = { id, s in p.record(id, s) }
-        files.onProposal = { id, s in p.record(id, s) }
     }
 
     /// What the Map is built from. When it changes, the Map is built again and the free space read again.
@@ -171,7 +159,6 @@ public struct RootView: View {
         // Controls draw no focus ring; the pointer and the default button are how they are used.
         .focusEffectDisabled()
         .task(id: model.mapInputs) { await model.refreshMap() }
-        .task { await model.proposals.start() }
     }
 
     @ViewBuilder private func page(_ tab: Tab) -> some View {

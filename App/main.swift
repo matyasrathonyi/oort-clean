@@ -173,6 +173,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
+    /// `oortclean://junk` and the like (AppLink.swift): the window comes forward at that tab. Nothing else happens.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        #if OORTCLEAN_DEV
+        let scheme = "oortclean-dev"
+        #else
+        let scheme = "oortclean"
+        #endif
+        guard let url = urls.last, let tab = AppLink.tab(url, scheme: scheme) else { return }
+        model?.tab = tab
+        window?.makeKeyAndOrderFront(nil)
+        NSApp.activate()
+    }
+
     private func buildMenu() {
         let main = NSMenu()
         let appItem = NSMenuItem()
