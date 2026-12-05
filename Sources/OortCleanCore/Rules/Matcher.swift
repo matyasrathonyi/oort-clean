@@ -64,6 +64,8 @@ public struct JunkGroup: Codable, Sendable, Equatable {
     public var notLookedAt: [String]? = nil
     /// What the person waits for after a clean (`Rule.afterwards`).
     public var afterwards: String? = nil
+    /// The person's own data that does not come back (`Rule.ownData`). Nil for everything else.
+    public var ownData: Bool? = nil
 }
 
 public struct JunkReport: Codable, Sendable {
@@ -134,6 +136,8 @@ public struct Matcher: Sendable {
             items = projectArtifacts(r, &refused)
         case .foldersMatching:
             items = foldersMatching(r, &refused)
+        case .filesMatching:
+            items = filesMatching(r, &refused)
         case .none:
             command = ownerCommand(r)
         case .chosenFiles:
@@ -175,7 +179,7 @@ public struct Matcher: Sendable {
                          mustBeClosed: r.mustBeClosed.map(\.name), tickedByDefault: r.tickedByDefault, items: items,
                          command: command, allocated: alloc, tickedAllocated: tickedAlloc, refused: refused,
                          keptByYou: kept.isEmpty ? nil : kept.sorted(), notLookedAt: notLookedAt.isEmpty ? nil : notLookedAt,
-                         afterwards: r.afterwards)
+                         afterwards: r.afterwards, ownData: r.ownData == true ? true : nil)
     }
 
     // MARK: targets
@@ -334,6 +338,34 @@ public struct Matcher: Sendable {
     /// The folders a `foldersMatching` rule names: each pattern is walked one part at a time, entering only real
     /// folders on the same volume, never a symlink. Each match is one item, sized whole.
     func foldersMatching(_ r: Rule, _ refused: inout [String]) -> [JunkItem] {
+        let found = walkPatterns(r, wantFiles: false, &refused)
+        let others = rules.pathsNamed(home: home, except: r.id)
+        let scanner = Scanner(options: scanOptions(keepIndex: false))
+        var out: [JunkItem] = []
+        for path in found {
+            if others.contains(where: { isSameOrUnder($0, path) }) { continue }
+            guard let st = lstatItem(path) else { continue }
+            let scan = scanner.scan(path)
+            var item = makeItem(r, path: path, st: st, allocated: scan.totals.allocated)
+            if scan.totals.refused > 0 { item.cautions.append(Finding("partlyUnread", "Part of this folder could not be read, so its size is a lower bound.")) }
+            out.append(item)
+        }
+        return out
+    }
+
+    /// The files a `filesMatching` rule names (browser history): the folders on the way are walked as for
+    /// `foldersMatching`, and the last part takes only a regular file on the same volume, never a folder or a link.
+    func filesMatching(_ r: Rule, _ refused: inout [String]) -> [JunkItem] {
+        walkPatterns(r, wantFiles: true, &refused).compactMap { path in
+            guard let st = lstatItem(path), st.st_mode & S_IFMT == S_IFREG else { return nil }
+            return makeItem(r, path: path, st: st, allocated: Int64(st.st_blocks) * 512)
+        }
+    }
+
+    /// The places a rule's patterns name, sorted: each part is matched alone with `fnmatch(3)` (a wildcard never
+    /// matches a leading dot), every folder on the way is a real folder on the base's volume, and the last part is a
+    /// folder, or with `wantFiles` a regular file.
+    func walkPatterns(_ r: Rule, wantFiles: Bool, _ refused: inout [String]) -> [String] {
         guard let base = r.target.base, let pats = r.target.patterns else { return [] }
         let dir = homePath(base)
         guard let bst = lstatItem(dir), bst.st_mode & S_IFMT == S_IFDIR else {
@@ -348,14 +380,18 @@ public struct Matcher: Sendable {
         defer { refused += unread.filter { personal.isSkipped($0) } }
         for p in pats {
             var frontier = [dir]
-            for part in p.split(separator: "/").map(String.init) {
+            let parts = p.split(separator: "/").map(String.init)
+            for (i, part) in parts.enumerated() {
+                let last = i == parts.count - 1
                 var next: [String] = []
                 for d in frontier {
                     guard let names = listNames(d, &unread) else { continue }
                     for n in names where fnmatch(part, n, FNM_PERIOD) == 0 {
                         let path = d + "/" + n
-                        guard let st = lstatItem(path), st.st_mode & S_IFMT == S_IFDIR, st.st_dev == bst.st_dev,
+                        guard let st = lstatItem(path), st.st_dev == bst.st_dev,
                               st.st_flags & (sfDataless | sfFirmlink) == 0 else { continue }
+                        let type = st.st_mode & S_IFMT
+                        guard type == (last && wantFiles ? S_IFREG : S_IFDIR) else { continue }
                         next.append(path)
                     }
                 }
@@ -363,18 +399,7 @@ public struct Matcher: Sendable {
             }
             for f in frontier where !found.contains(f) { found.append(f) }
         }
-        let others = rules.pathsNamed(home: home, except: r.id)
-        let scanner = Scanner(options: scanOptions(keepIndex: false))
-        var out: [JunkItem] = []
-        for path in found.sorted() {
-            if others.contains(where: { isSameOrUnder($0, path) }) { continue }
-            guard let st = lstatItem(path) else { continue }
-            let scan = scanner.scan(path)
-            var item = makeItem(r, path: path, st: st, allocated: scan.totals.allocated)
-            if scan.totals.refused > 0 { item.cautions.append(Finding("partlyUnread", "Part of this folder could not be read, so its size is a lower bound.")) }
-            out.append(item)
-        }
-        return out
+        return found.sorted()
     }
 
     func ownerCommand(_ r: Rule) -> JunkCommand? {
@@ -405,7 +430,8 @@ public struct Matcher: Sendable {
     func makeItem(_ r: Rule, path: String, st: stat, allocated: Int64) -> JunkItem {
         var item = JunkItem(ruleId: r.id, path: path, identity: ItemIdentity(st), allocated: allocated, privateBytes: nil,
                             ownerBundleId: nil, blockers: [], cautions: [], ticked: false)
-        if let d = denyList.denial(for: path, home: home) {
+        // Only Junk's own rule may be let through a deny entry's file exception (browser history), never another.
+        if let d = denyList.denial(for: path, home: home, forRule: r.id) {
             item.blockers.append(Finding("denied", "On the deny list: \(d.reason)", data: [d.pattern]))
         }
         if isAvoided(path) || (!enterLibraries && path.split(separator: "/").contains { ProtectedPlaces.isLibrary(name: $0) }) {

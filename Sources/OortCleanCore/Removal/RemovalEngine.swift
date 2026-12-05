@@ -253,10 +253,12 @@ public final class RemovalEngine: @unchecked Sendable {
             if r.target.kind == .chosenFiles, let f = chosenFileCheck(canonical: canonical, root: root) { why.append(f) }
             rule = r
         }
-        // Rule 2: the deny list.
+        // Rule 2: the deny list. Only Junk's engine names the rule, so a deny entry's file exception (browser
+        // history) lets its exact files through for that one rule and for no other engine.
         let allowance: DenyAllowance = env.scope == .chosenFolders ? .ownFiles : env.scope == .apps ? .apps : .none
+        let forRule = env.scope == .rules ? rule?.id : nil
         for p in Set([item.path, canonical]) {
-            if let d = env.denyList.denial(for: p, home: home, allowing: allowance) {
+            if let d = env.denyList.denial(for: p, home: home, allowing: allowance, forRule: forRule) {
                 why.append(Finding("denied", "On the deny list: \(d.reason)", data: [d.pattern])); break
             }
         }
@@ -340,6 +342,24 @@ public final class RemovalEngine: @unchecked Sendable {
             }
             for o in env.rules.pathsNamed(home: home, except: r.id) where isSameOrUnder(resolvedPath(o) ?? o, canonical) {
                 return Finding("otherRule", "Another rule deals with this folder.", data: [canonical])
+            }
+            return nil
+        case .filesMatching:
+            // A regular file under the rule's base that one of its patterns names; never a folder or a link.
+            guard let b = base, canonical != b, isSameOrUnder(canonical, b),
+                  r.target.matches(relative: String(canonical.dropFirst(b.count + 1))) else {
+                return Finding("notNamedByRule", "The rule does not name this path.", data: [canonical])
+            }
+            guard let st = lstatItem(canonical), st.st_mode & S_IFMT == S_IFREG else {
+                return Finding("notNamedByRule", "The rule names files only.", data: [canonical])
+            }
+            for o in env.rules.pathsNamed(home: home, except: r.id) where isSameOrUnder(resolvedPath(o) ?? o, canonical) {
+                return Finding("otherRule", "Another rule deals with this folder.", data: [canonical])
+            }
+            // SQLite repairs a database from a journal it has not finished with, so a journal goes only once its
+            // database is gone (taken earlier in the same clean, `runPlan` orders them so), never alone.
+            if leaf.hasSuffix(Self.journalSuffix), lstatItem(String(canonical.dropLast(Self.journalSuffix.count))) != nil {
+                return Finding("journalWithoutDatabase", "Its database is still there, so the journal stays with it.", data: [canonical])
             }
             return nil
         case .none:
@@ -574,9 +594,12 @@ public final class RemovalEngine: @unchecked Sendable {
         var cleanDir: String? = nil
         let planPaths = Set(plan.items.flatMap { [$0.path, resolvedPath($0.path) ?? $0.path] })
         let lists = Result { try env.personal.load() }
-        for item in plan.items {
+        // A database's journal comes after the database, so it can go once the database is gone (`ruleNames`).
+        let journals = plan.items.filter { isJournal($0) }
+        for item in plan.items.filter({ !isJournal($0) }) + journals {
             var (checked, why) = check(item)
             if let k = item.keeps, let f = keptCopyCheck(item, keeps: k, planPaths: planPaths) { why.append(f) }
+            if let c = checked, let f = journalLeftBehind(item, canonical: c.canonical, planPaths: planPaths) { why.append(f) }
             if let f = keptCheck(item.path, canonical: checked?.canonical, lists: lists) { why.append(f) }
             guard let c = checked, why.isEmpty else {
                 report.items.append(ItemOutcome(ruleId: item.ruleId, path: item.path, status: .skipped, reasons: why, allocated: item.allocated))
@@ -626,6 +649,23 @@ public final class RemovalEngine: @unchecked Sendable {
         }
         report.availableAfter = availableBytes(holding)
         return report
+    }
+
+    /// A database a `filesMatching` rule names goes only with its journal when the journal holds anything: a journal
+    /// with content may be one SQLite has not finished with, and a new database must never meet an old journal.
+    func journalLeftBehind(_ item: PlanItem, canonical: String, planPaths: Set<String>) -> Finding? {
+        guard !isJournal(item), env.rules.rule(item.ruleId)?.target.kind == .filesMatching else { return nil }
+        let j = canonical + Self.journalSuffix
+        guard let st = lstatItem(j), st.st_size > 0, !planPaths.contains(j), !planPaths.contains(item.path + Self.journalSuffix) else { return nil }
+        return Finding("journalLeftBehind", "Its journal holds data and is not in the same clean, so the database stays with it.", data: [j])
+    }
+
+    /// The name end of a SQLite rollback journal (`History-journal`).
+    static let journalSuffix = "-journal"
+
+    /// True for an item a `filesMatching` rule plans that is a database's journal.
+    func isJournal(_ item: PlanItem) -> Bool {
+        item.path.hasSuffix(Self.journalSuffix) && env.rules.rule(item.ruleId)?.target.kind == .filesMatching
     }
 
     func makeCleanFolder(planId: String) throws -> (String, Receipt) {

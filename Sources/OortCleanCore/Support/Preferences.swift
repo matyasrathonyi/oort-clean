@@ -201,18 +201,19 @@ public enum Prefs {
 /// Which Junk rules a person may tick by default, and the report as the person's defaults tick it.
 public enum JunkTickDefaults {
     /// Why a rule is never ticked by default, whatever the person chose: its items are the person's own files, which
-    /// are removed only after their list was shown (SPEC promise 3). Nil for every other rule.
-    public static func fixedReason(ruleId: String) -> String? {
+    /// are removed only after their list was shown (SPEC promise 3), or the person's own data that does not come back
+    /// (`Rule.ownData`, browser history). Nil for every other rule.
+    public static func fixedReason(ruleId: String, ownData: Bool = false) -> String? {
         switch ruleId {
-        case "own-files": "Your own files are removed only from Files, after you saw the list."
-        case "old-installers": "Installers in Downloads are your own files, so they are never ticked until you tick them."
-        default: nil
+        case "own-files": return "Your own files are removed only from Files, after you saw the list."
+        case "old-installers": return "Installers in Downloads are your own files, so they are never ticked until you tick them."
+        default: return ownData ? "Your browser history does not come back, so it is never ticked until you tick it." : nil
         }
     }
 
     /// Whether a rule is ticked by default for this person.
-    public static func ticks(ruleId: String, ruleDefault: Bool, overrides: [String: Bool]) -> Bool {
-        if fixedReason(ruleId: ruleId) != nil { return false }
+    public static func ticks(ruleId: String, ruleDefault: Bool, overrides: [String: Bool], ownData: Bool = false) -> Bool {
+        if fixedReason(ruleId: ruleId, ownData: ownData) != nil { return false }
         return overrides[ruleId] ?? ruleDefault
     }
 }
@@ -225,8 +226,9 @@ extension JunkReport {
         var r = self
         for gi in r.groups.indices {
             let g = r.groups[gi]
-            let want = JunkTickDefaults.ticks(ruleId: g.ruleId, ruleDefault: g.tickedByDefault, overrides: overrides)
-            guard want != g.tickedByDefault || JunkTickDefaults.fixedReason(ruleId: g.ruleId) != nil else { continue }
+            let own = g.ownData == true
+            let want = JunkTickDefaults.ticks(ruleId: g.ruleId, ruleDefault: g.tickedByDefault, overrides: overrides, ownData: own)
+            guard want != g.tickedByDefault || JunkTickDefaults.fixedReason(ruleId: g.ruleId, ownData: own) != nil else { continue }
             r.groups[gi].tickedByDefault = want
             for ii in r.groups[gi].items.indices {
                 let i = r.groups[gi].items[ii]

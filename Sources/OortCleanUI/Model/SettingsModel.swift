@@ -78,14 +78,20 @@ public final class SettingsModel {
         /// The rule's own default, before the person's choice.
         public var ruleDefault: Bool
         public var why: String
+        /// The person's own data (`Rule.ownData`): never ticked by default, whatever is chosen here.
+        public var ownData: Bool = false
+        /// Why this rule's default cannot be changed, or nil.
+        public var fixedReason: String? { JunkTickDefaults.fixedReason(ruleId: id, ownData: ownData) }
     }
 
     /// The rules Junk offers, in the order of `rules.json`, grouped as the rules group them. A dummy Mac has no rule
     /// set: its rules come from Junk's own read, with the same ids.
     public var junkRules: [(group: String, rules: [RuleChoice])] {
-        var list = services.rules.rules.map { RuleChoice(id: $0.id, group: $0.group, title: $0.title, ruleDefault: $0.tickedByDefault, why: $0.whyItRebuilds) }
+        var list = services.rules.rules.map { RuleChoice(id: $0.id, group: $0.group, title: $0.title, ruleDefault: $0.tickedByDefault,
+                                                         why: $0.whyItRebuilds, ownData: $0.ownData == true) }
         if list.isEmpty, let r = app.junk.baseReport {
-            list = r.groups.map { RuleChoice(id: $0.ruleId, group: $0.group, title: $0.title, ruleDefault: $0.tickedByDefault, why: $0.whyItRebuilds) }
+            list = r.groups.map { RuleChoice(id: $0.ruleId, group: $0.group, title: $0.title, ruleDefault: $0.tickedByDefault,
+                                             why: $0.whyItRebuilds, ownData: $0.ownData == true) }
         }
         var out: [(group: String, rules: [RuleChoice])] = []
         for r in list {
@@ -95,7 +101,7 @@ public final class SettingsModel {
     }
 
     public func ticksByDefault(_ r: RuleChoice) -> Bool {
-        JunkTickDefaults.ticks(ruleId: r.id, ruleDefault: r.ruleDefault, overrides: junkTicks)
+        JunkTickDefaults.ticks(ruleId: r.id, ruleDefault: r.ruleDefault, overrides: junkTicks, ownData: r.ownData)
     }
 
     public func setTicksByDefault(_ r: RuleChoice, _ on: Bool) {

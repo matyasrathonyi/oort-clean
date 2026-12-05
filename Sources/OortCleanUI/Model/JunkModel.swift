@@ -247,9 +247,10 @@ public final class JunkModel {
     public func needsAccess(_ g: JunkGroup) -> Bool { g.items.isEmpty && g.command == nil && !g.refused.isEmpty }
 
     /// An item's name in a list: its folder's name, and for a rule that takes the same folder from several profiles
-    /// (`foldersMatching`, the browser caches) the folder above it too, "Default / Cache".
+    /// (`foldersMatching`, the browser caches; `filesMatching`, their history) the folder above it too, "Default / Cache".
     public func title(_ i: JunkItem) -> String {
-        guard services.rules.rule(i.ruleId)?.target.kind == .foldersMatching else { return Format.name(i.path) }
+        let k = services.rules.rule(i.ruleId)?.target.kind
+        guard k == .foldersMatching || k == .filesMatching else { return Format.name(i.path) }
         let parent = Format.name((i.path as NSString).deletingLastPathComponent)
         return parent + " / " + Format.name(i.path)
     }
@@ -318,8 +319,53 @@ public final class JunkModel {
     public func toggle(_ i: JunkItem) {
         guard canTick(i) else { return }
         let k = Self.key(i)
-        if ticked.contains(k) { ticked.remove(k) } else { ticked.insert(k) }
+        let on = !ticked.contains(k)
+        if on { ticked.insert(k) } else { ticked.remove(k) }
+        // A database and its journal are one choice (browser history): the engine takes a journal only with its
+        // database, so they are ticked and unticked together.
+        for c in companions(of: i) where canTick(c) {
+            if on { ticked.insert(Self.key(c)) } else { ticked.remove(Self.key(c)) }
+        }
     }
+
+    /// The other half of a database and its journal, for a rule that names files (`filesMatching`).
+    func companions(of i: JunkItem) -> [JunkItem] {
+        guard services.rules.rule(i.ruleId)?.target.kind == .filesMatching || isOwnData(i.ruleId),
+              let g = report?.groups.first(where: { $0.ruleId == i.ruleId }) else { return [] }
+        let s = "-journal"
+        let other = i.path.hasSuffix(s) ? String(i.path.dropLast(s.count)) : i.path + s
+        return g.items.filter { $0.path == other }
+    }
+
+    /// True for a rule whose items are the person's own data that does not come back (`Rule.ownData`).
+    public func isOwnData(_ ruleId: String) -> Bool {
+        services.rules.rule(ruleId)?.ownData == true || report?.groups.first { $0.ruleId == ruleId }?.ownData == true
+    }
+
+    /// True when a plan takes some of the person's own data: its list is shown first, as for Files.
+    public func takesOwnData(_ plan: CleanPlan) -> Bool { plan.items.contains { isOwnData($0.ruleId) } }
+
+    // MARK: history kept elsewhere
+
+    /// A browser whose history oort clean does not remove, and that is on this Mac: Safari keeps it in a place
+    /// macOS guards, and Firefox and Zen keep it in the same file as bookmarks (docs/RULES.md, "Browser history").
+    public struct HistoryElsewhere: Equatable, Sendable {
+        public var name: String
+        public var bundleId: String
+        public var app: URL
+    }
+
+    static let elsewhere: [(name: String, bundleId: String)] = [
+        ("Safari", "com.apple.Safari"), ("Firefox", "org.mozilla.firefox"), ("Zen", "app.zen-browser.zen"),
+    ]
+
+    /// The browsers of `elsewhere` that are installed, in that order. Looked up when Review shows them.
+    public var historyElsewhere: [HistoryElsewhere] {
+        Self.elsewhere.compactMap { b in services.appURL(b.bundleId).map { HistoryElsewhere(name: b.name, bundleId: b.bundleId, app: $0) } }
+    }
+
+    /// Opens the browser, where the person clears its history. Nothing else.
+    public func openBrowser(_ b: HistoryElsewhere) { services.openURL(b.app) }
 
     public enum GroupTick { case none, some, all }
 
@@ -384,7 +430,8 @@ public final class JunkModel {
     /// Settings: whether a rule is ticked by default for this person (`Prefs.junkTicks`). Applied at once: the
     /// current read's items of that rule are ticked or unticked as the new default says; other ticks stay.
     public func setDefaultTick(_ ruleId: String, _ on: Bool, ruleDefault: Bool) {
-        guard JunkTickDefaults.fixedReason(ruleId: ruleId) == nil else { return }
+        let own = services.rules.rule(ruleId)?.ownData == true || baseReport?.groups.first { $0.ruleId == ruleId }?.ownData == true
+        guard JunkTickDefaults.fixedReason(ruleId: ruleId, ownData: own) == nil else { return }
         var o = services.prefs.get(Prefs.junkTicks)
         o[ruleId] = on == ruleDefault ? nil : on
         services.prefs.set(Prefs.junkTicks, o)
@@ -421,6 +468,8 @@ public final class JunkModel {
         // "Ask before every clean" in Settings: the press shows the exact list first, as a state of the same page.
         if services.prefs.get(Prefs.askBeforeClean) { askToClean(from: tab); return }
         guard canClean, let p = plan() else { return }
+        // The person's own data (browser history they ticked): the exact list first, as for Files (SPEC rule 8).
+        if takesOwnData(p) { askToClean(from: tab); return }
         origin = tab
         await run(p)
     }

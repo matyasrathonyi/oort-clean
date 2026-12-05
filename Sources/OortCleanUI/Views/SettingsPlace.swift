@@ -273,7 +273,7 @@ struct CleaningSection: View {
                 .frame(height: Size.textRow, alignment: .bottom)
                 .accessibilityAddTraits(.isHeader)
             ForEach(g.rules) { r in
-                let fixed = JunkTickDefaults.fixedReason(ruleId: r.id)
+                let fixed = r.fixedReason
                 TickRow(id: "settings-rule-\(r.id)", state: model.ticksByDefault(r) ? .on : .off, refusal: fixed,
                         label: "\(r.title), ticked by default", alignment: .top,
                         toggle: { model.setTicksByDefault(r, !model.ticksByDefault(r)) }) {

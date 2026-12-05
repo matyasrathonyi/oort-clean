@@ -55,4 +55,9 @@ public enum Format {
 
     /// "1 item", "3 items".
     public static func count(_ n: Int, _ one: String, _ many: String) -> String { "\(n) \(n == 1 ? one : many)" }
+
+    /// Names as words: "Chrome", "Chrome and Edge", "Chrome, Edge and Brave".
+    public static func list(_ names: [String]) -> String {
+        names.count <= 2 ? names.joined(separator: " and ") : names.dropLast().joined(separator: ", ") + " and " + names.last!
+    }
 }

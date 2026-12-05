@@ -26,6 +26,20 @@ public struct DenyEntry: Codable, Sendable, Equatable {
     /// through: each is one cache folder a rule names on purpose (Safari's `WebKitCache` under `Library/Caches/
     /// com.apple.*`). The entry still denies every folder above them and everything else it covers. Home scope only.
     public var except: [String]?
+    /// Files under `pattern` that one Junk rule, and only it, may take (browser history, added 2026-12-05). Each path
+    /// is relative to the home folder; its last part is a plain name and the parts between the pattern and it may use
+    /// wildcards (`Profile */History`). It lets through only a regular file at exactly that place, asked for that
+    /// rule: never a folder, a link, anything inside the path, any other rule or any other engine. Home scope and a
+    /// pattern without wildcards only.
+    public var exceptFiles: [FileException]?
+}
+
+/// The exact files one rule may take from inside a denied place (`DenyEntry.exceptFiles`).
+public struct FileException: Codable, Sendable, Equatable {
+    /// The id of the one rule these files are let through for.
+    public var rule: String
+    /// Relative to the home folder.
+    public var paths: [String]
 }
 
 /// Which marked entries let a path inside them through, for one engine.
@@ -114,6 +128,25 @@ public struct DenyList: Codable, Sendable, Equatable {
                 }
             }
         }
+        for e in list.entries {
+            for x in e.exceptFiles ?? [] {
+                let pc = e.pattern.split(separator: "/").map(String.init)
+                let wild = CharacterSet(charactersIn: "*?[]\\")
+                guard e.scope == .home, e.apps != true, e.ownFiles != true, e.pattern.rangeOfCharacter(from: wild) == nil,
+                      x.rule.range(of: "^[a-z0-9]+(-[a-z0-9]+)*$", options: .regularExpression) != nil, !x.paths.isEmpty else {
+                    throw DenyLoadError.invalid("\(e.pattern): file exception for \(x.rule) is not narrow")
+                }
+                for path in x.paths {
+                    // Strictly inside the pattern, plain relative parts, and a plain name last, so it names files and
+                    // never a whole folder of them.
+                    let xc = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+                    guard RuleLoader.isSafeRelative(path), xc.count > pc.count, Array(xc.prefix(pc.count)) == pc,
+                          xc.allSatisfy(RuleLoader.isSafeName), xc.last!.rangeOfCharacter(from: wild) == nil else {
+                        throw DenyLoadError.invalid("\(e.pattern): file exception \(path) is not a plain file inside it")
+                    }
+                }
+            }
+        }
         for (p, s) in required where !list.entries.contains(where: { $0.pattern == p && $0.scope == s }) {
             throw DenyLoadError.invalid("required entry \(p) is missing")
         }
@@ -131,6 +164,12 @@ public struct DenyList: Codable, Sendable, Equatable {
     /// With `.apps`, entries marked `apps` do not deny a path inside them. They still deny their own folder and every
     /// folder above it.
     public func denial(for path: String, home: String, allowing: DenyAllowance) -> DenyEntry? {
+        denial(for: path, home: home, allowing: allowing, forRule: nil)
+    }
+
+    /// With `forRule`, an entry's file exceptions for that rule let its exact files through (`DenyEntry.exceptFiles`).
+    /// Junk's matcher and engine pass the rule an item is planned under; nothing else does.
+    public func denial(for path: String, home: String, allowing: DenyAllowance = .none, forRule: String?) -> DenyEntry? {
         var forms = [path]
         if let r = resolvedPath(path), r != path { forms.append(r) }
         var homes = [home]
@@ -149,12 +188,25 @@ public struct DenyList: Codable, Sendable, Equatable {
                         if allowing == .ownFiles && e.ownFiles == true && rel.count > pat.count { continue }
                         if allowing == .apps && e.apps == true && rel.count > pat.count { continue }
                         if let ex = e.except, ex.contains(where: { Self.startsWith(rel, folder: $0) }) { continue }
+                        if let rule = forRule, allowing == .none, Self.isExceptedFile(e, rel: rel, path: p, rule: rule) { continue }
                         if Self.overlaps(rel, pat) { return e }
                     }
                 }
             }
         }
         return nil
+    }
+
+    /// True when `rel` is exactly one of the files `e` lets through for `rule`, and `path` is a regular file there now
+    /// (not a link, not a folder). Each part is matched alone; a wildcard never matches a name with a leading dot.
+    static func isExceptedFile(_ e: DenyEntry, rel: [String], path: String, rule: String) -> Bool {
+        guard let xs = e.exceptFiles?.filter({ $0.rule == rule }), !xs.isEmpty else { return false }
+        let hit = xs.flatMap(\.paths).contains { x in
+            let xc = x.split(separator: "/").map(String.init)
+            return xc.count == rel.count && zip(xc, rel).allSatisfy { fnmatch($0, $1, FNM_PERIOD) == 0 }
+        }
+        guard hit, let st = lstatItem(path) else { return false }
+        return st.st_mode & S_IFMT == S_IFREG
     }
 
     /// True when the components of `item` start with those of the plain relative path `folder`.

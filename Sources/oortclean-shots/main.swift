@@ -122,6 +122,13 @@ if args.contains("--browsers-only") {
     await browsersPass()
     exit(0)
 }
+if args.contains("--history-only") {
+    // Dummy Macs only: Junk with Chrome's and Edge's history added, unticked: the Review with the history group open
+    // and the rows that open Safari and Firefox, then the list shown first once history is ticked. Light and dark,
+    // at 800x520, 960x640 and 1440x900.
+    await historyPass()
+    exit(0)
+}
 if args.contains("--settings-only") {
     // Dummy Macs only: nothing on this Mac is read. Settings at three sizes, light and dark, scrolled to each section.
     await settingsPass()
@@ -1742,4 +1749,59 @@ func resolved(_ p: String) -> String {
     }
     report = m.junk.report ?? report
     print("browser groups: \(report.groups.filter { $0.ruleId.hasSuffix("-cache") && $0.group.hasSuffix(" cache") }.map(\.group))")
+}
+
+/// Browser history in Junk (docs/RULES.md, "Browser history"), on a dummy Mac: Chrome's history in two profiles and
+/// Edge's, unticked, in the group "Browser history" with the rows for Safari and Firefox; then the list a clean shows
+/// first once the person ticked Chrome's history.
+@MainActor func historyPass() async {
+    let sizes: [(CGFloat, CGFloat)] = [(800, 520), (960, 640), (1440, 900)]
+    guard let rules = try? RuleLoader.loadBundled() else { print("no rules"); return }
+    let files: [(String, [(String, Int64)])] = [
+        ("chrome-history", [("Library/Application Support/Google/Chrome/Default/History", 48_300_000),
+                            ("Library/Application Support/Google/Chrome/Default/History-journal", 0),
+                            ("Library/Application Support/Google/Chrome/Profile 1/History", 6_100_000)]),
+        ("edge-history", [("Library/Application Support/Microsoft Edge/Default/History", 2_900_000)]),
+    ]
+    for state in ["review", "list"] {
+        var cells: [(CGImage, String)] = []
+        for dark in [false, true] {
+            for (w, h) in sizes {
+                guard let m = try? await dummyApp(.typical256), var r = m.junk.report else { print("no dummy Mac"); return }
+                var added: [JunkGroup] = []
+                for (id, list) in files {
+                    guard let rule = rules.rule(id), var g = r.groups.first else { continue }
+                    let items = list.map { rel, bytes -> JunkItem in
+                        let json = #"{"ruleId":"\#(id)","path":"\#(r.home)/\#(rel)","identity":{"device":1,"inode":\#(abs(rel.hashValue % 100000)),"type":"file","size":\#(bytes),"mtimeNanos":0},"allocated":\#(bytes),"blockers":[],"cautions":[],"ticked":false}"#
+                        return try! JSONDecoder().decode(JunkItem.self, from: Data(json.utf8))
+                    }
+                    g.ruleId = id; g.group = rule.group; g.title = rule.title; g.what = rule.what; g.whyItRebuilds = rule.whyItRebuilds
+                    g.mustBeClosed = rule.mustBeClosed.map(\.name); g.tickedByDefault = false; g.items = items; g.command = nil
+                    g.allocated = items.reduce(0) { $0 + $1.allocated }; g.tickedAllocated = 0; g.refused = []
+                    g.keptByYou = nil; g.notLookedAt = nil; g.afterwards = rule.afterwards; g.ownData = true
+                    added.append(g)
+                }
+                r.groups = added + r.groups
+                m.junk.apply(r, privateSizes: [:])
+                m.junk.tickedCommands = []
+                if state == "review" {
+                    m.junk.detail = true
+                    m.junk.expanded = ["chrome-history"]
+                } else {
+                    if let g = m.junk.report?.groups.first(where: { $0.ruleId == "chrome-history" }) { m.junk.toggleGroup(g) }
+                    await m.junk.clean(from: .junk)
+                }
+                let view = AppRoot(model: m).drawnOffscreen().environment(\.appIcons, SampleAppIcons.source)
+                    .environment(\.colorScheme, dark ? .dark : .light).frame(width: w, height: h)
+                let rr = ImageRenderer(content: view)
+                rr.scale = 1
+                rr.proposedSize = ProposedViewSize(width: w, height: h)
+                guard let cg = rr.cgImage else { print("could not draw history \(state)"); continue }
+                let tag = "\(Int(w))x\(Int(h))-\(dark ? "dark" : "light")"
+                writePNG(cg, "junk-history-\(state)-\(tag)")
+                cells.append((cg, tag))
+            }
+        }
+        sheet(cells, columns: sizes.count, "sheet-junk-history-\(state)")
+    }
 }
