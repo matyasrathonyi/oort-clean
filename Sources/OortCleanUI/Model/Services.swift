@@ -108,6 +108,9 @@ public struct Services: Sendable {
     public var backgroundControl: (any BackgroundControlling)? = nil
     /// Shows a path in the Finder. Only ever on the person's press.
     public var reveal: @Sendable (String) -> Void = { _ in }
+    /// The app with this bundle id on this Mac, or nil. Junk's Review asks it for the browsers whose history is
+    /// cleared in the browser itself (Safari, Firefox, Zen); opening one goes through `openURL`.
+    public var appURL: @Sendable (String) -> URL? = { _ in nil }
 
     // Tune up (TuneUpModel.swift).
     /// Runs a Tune up task. Nil: nothing runs, and a press says so. Only `TuneUpModel.press`, from a button in the
@@ -344,6 +347,7 @@ public struct Services: Sendable {
         // Tune up's tools act on the whole Mac, not on a folder: only for the real home folder, never from a test, a
         // render or the Dev build's dummy mode.
         s.tuneUp = RealHomeGuard.isTestProcess || RealHomeGuard.mode != .off || home != userHome ? nil : TuneUpRunner()
+        s.appURL = { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
         s.reveal = { p in
             DispatchQueue.main.async { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: p)]) }
         }

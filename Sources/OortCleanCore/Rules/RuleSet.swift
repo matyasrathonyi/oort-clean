@@ -30,6 +30,10 @@ public enum TargetKind: String, Codable, Sendable {
     /// whose parts may use `fnmatch(3)` wildcards, except its last part, which is a plain name: `*/Cache` matches the
     /// `Cache` folder of every browser profile, never a profile itself. Added 2026-12-05 for browser caches.
     case foldersMatching
+    /// Regular files under `base` that match one of `patterns`, each file one item, with the same pattern form as
+    /// `foldersMatching`: `Default/History` and `Profile */History` take each profile's `History` database and never
+    /// a folder, a link or anything else in the profile. Added 2026-12-05 for browser history.
+    case filesMatching
     /// No paths. Used by rules whose action is an owner's command.
     case none
 }
@@ -44,13 +48,13 @@ public struct RuleTarget: Codable, Sendable, Equatable {
     public var artifacts: [ArtifactKind]?
     /// Folders, relative to home, whose size is shown for a command rule. They are never removed by path.
     public var sizeFrom: [String]?
-    /// `foldersMatching` only: relative to `base`, see `TargetKind.foldersMatching`.
+    /// `foldersMatching` and `filesMatching` only: relative to `base`, see `TargetKind.foldersMatching`.
     public var patterns: [String]? = nil
 
-    /// For `foldersMatching`: whether `relative` (a path below `base`, without a leading slash) is one of the
-    /// folders a pattern names. Each part is matched alone, so a wildcard never spans a slash.
+    /// For `foldersMatching` and `filesMatching`: whether `relative` (a path below `base`, without a leading slash)
+    /// is one of the places a pattern names. Each part is matched alone, so a wildcard never spans a slash.
     public func matches(relative: String) -> Bool {
-        guard kind == .foldersMatching else { return false }
+        guard kind == .foldersMatching || kind == .filesMatching else { return false }
         let parts = relative.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
         guard !parts.isEmpty, !parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }) else { return false }
         return (patterns ?? []).contains { p in
@@ -101,6 +105,10 @@ public struct Rule: Codable, Sendable, Equatable, Identifiable {
     public var evidence: [String]? = nil
     /// What the person waits for after a clean, in words: a download, a rebuild, nothing.
     public var afterwards: String? = nil
+    /// True for the person's own data that does not come back (browser history). Never ticked by default, whatever
+    /// Settings say, and a clean that takes it shows its exact list first with "This cannot be undone." unless
+    /// removed things are kept (SPEC section 3, rule 8). Added 2026-12-05.
+    public var ownData: Bool? = nil
 }
 
 public struct RuleSet: Codable, Sendable, Equatable {
@@ -197,9 +205,10 @@ public enum RuleLoader {
                 // A person's own files are never ticked by default (SPEC section 2).
                 guard !r.tickedByDefault else { throw bad("\(r.id): chosenFiles is never ticked by default") }
                 guard r.action.kind == .moveToHolding else { throw bad("\(r.id): chosenFiles moves to the holding folder") }
-            case .foldersMatching:
+            case .foldersMatching, .filesMatching:
+                let k = r.target.kind.rawValue
                 guard r.target.base != nil, let pats = r.target.patterns, !pats.isEmpty else {
-                    throw bad("\(r.id): foldersMatching needs base and patterns")
+                    throw bad("\(r.id): \(k) needs base and patterns")
                 }
                 for p in pats {
                     let parts = p.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
@@ -207,11 +216,15 @@ public enum RuleLoader {
                         throw bad("\(r.id): pattern \(p) must be relative, with a plain name as its last part")
                     }
                 }
-                guard r.action.kind == .moveToHolding else { throw bad("\(r.id): foldersMatching moves to the holding folder") }
+                guard r.action.kind == .moveToHolding else { throw bad("\(r.id): \(k) moves to the holding folder") }
             case .none:
                 break
             }
-            if r.target.kind != .foldersMatching && r.target.patterns != nil { throw bad("\(r.id): patterns needs foldersMatching") }
+            if r.target.kind != .foldersMatching && r.target.kind != .filesMatching && r.target.patterns != nil {
+                throw bad("\(r.id): patterns needs foldersMatching or filesMatching")
+            }
+            // The person's own data is never ticked by default (SPEC section 2).
+            if r.ownData == true && r.tickedByDefault { throw bad("\(r.id): ownData is never ticked by default") }
             switch r.action.kind {
             case .moveToHolding:
                 guard r.target.kind != .none else { throw bad("\(r.id): moveToHolding needs a path target") }
@@ -272,13 +285,14 @@ enum StrictKeys {
     static let allowed: [String: Set<String>] = [
         "RuleSet": ["schemaVersion", "rulesVersion", "rules"],
         "Rule": ["id", "group", "title", "what", "whyItRebuilds", "mustBeClosed", "ownerFromFolderName", "tickedByDefault",
-                 "minAgeDays", "keepNewest", "requireGitIgnored", "target", "action", "evidence", "afterwards"],
+                 "minAgeDays", "keepNewest", "requireGitIgnored", "target", "action", "evidence", "afterwards", "ownData"],
         "CloseRequirement": ["name", "bundleIds", "processNames"],
         "RuleTarget": ["kind", "base", "extensions", "searchRoots", "maxDepth", "artifacts", "sizeFrom", "patterns"],
         "ArtifactKind": ["folderName", "markers"],
         "RuleAction": ["kind", "executableCandidates", "arguments"],
         "DenyList": ["schemaVersion", "listVersion", "entries"],
-        "DenyEntry": ["pattern", "scope", "reason", "ownFiles", "apps", "except"],
+        "DenyEntry": ["pattern", "scope", "reason", "ownFiles", "apps", "except", "exceptFiles"],
+        "FileException": ["rule", "paths"],
     ]
 
     static func check(_ obj: Any, _ type: Any.Type) throws {
@@ -295,7 +309,10 @@ enum StrictKeys {
             }
         } else if type == DenyList.self {
             let d = try dict(obj, "DenyList")
-            for e in (d["entries"] as? [Any]) ?? [] { _ = try dict(e, "DenyEntry") }
+            for e in (d["entries"] as? [Any]) ?? [] {
+                let ed = try dict(e, "DenyEntry")
+                for x in (ed["exceptFiles"] as? [Any]) ?? [] { _ = try dict(x, "FileException") }
+            }
         }
     }
 

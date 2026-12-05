@@ -32,6 +32,7 @@ Each rule:
 | `action` | `moveToHolding`, or `ownerCommand` with `executableCandidates` (absolute paths, first found is used) and fixed `arguments`. |
 | `evidence` | Optional, required for rules added from 2026-12-05: the tool's own documentation or source, each as `https://... (read YYYY-MM-DD)`. Any other form does not load. |
 | `afterwards` | Optional, required for rules added from 2026-12-05: what the person waits for after a clean (a download, a rebuild, nothing). Shown in Junk's group as `afterwards`. |
+| `ownData` | Optional. True for the person's own data that does not come back (browser history). Such a rule cannot be ticked by default (a rule with both does not load), Settings cannot tick it by default, and a clean that takes any of it shows its exact list first, with "This cannot be undone." unless removed things are kept (SPEC section 3, rule 8). Added 2026-12-05. |
 
 Targets. Every path is relative to the home folder, with no leading slash, no `.` or `..`, and never inside
 `Library/Mobile Documents` or `Library/CloudStorage`.
@@ -42,6 +43,7 @@ Targets. Every path is relative to the home folder, with no leading slash, no `.
 | `filesIn` | Each regular file directly in `base` whose extension is in `extensions`. |
 | `projectArtifacts` | Folders named in `artifacts` under `searchRoots`, at most `maxDepth` deep, each with one of its `markers` next to it. Age is the newest of the folder, its parent and the marker. |
 | `foldersMatching` | Folders under `base` that one of `patterns` names, each folder whole one item. A pattern is relative to `base`; each of its parts may use `fnmatch(3)` wildcards, except the last, which must be a plain name, so `*/Cache` takes every profile's `Cache` folder and never a profile. A wildcard never spans a slash and never matches a name starting with a dot. Only real folders on the base's volume are entered or taken, never a link. `moveToHolding` only. Added 2026-12-05 for browser caches. |
+| `filesMatching` | Regular files under `base` that one of `patterns` names, each file one item, with the pattern form of `foldersMatching` (the last part a plain name). Every part on the way is a real folder on the base's volume; the last part takes only a regular file, never a folder or a link. `moveToHolding` only. A file named `<name>-journal` goes only once its database `<name>` is gone, and a database goes only with its journal when the journal holds anything (`journalWithoutDatabase`, `journalLeftBehind`). Added 2026-12-05 for browser history. |
 | `chosenFiles` | Regular files inside the folders a person chose in the Files tab. Names no folder and takes no other target field; never ticked by default; `moveToHolding` only. Only the Files tab's engine accepts it, and Junk never lists it. |
 | `none` | No paths. For `ownerCommand` rules. `sizeFrom` names folders whose size is shown; the rule is listed only when one exists. |
 
@@ -118,7 +120,7 @@ list (below). When it was unclear whether a folder holds sign-in state, it was d
 each browser's whole profile in a temporary home, cleans the whole of Junk's ticked list there and finds only the
 cache folders gone; it also plans each kept file, and each folder above it, directly and finds the engine refuses
 every one. One Junk group per browser, ticked by default. Afterwards: pages load a little slower the first time;
-nobody is signed out. History is not cleaned (a later step).
+nobody is signed out. History is its own group, unticked (below).
 
 | Rule | Folders (home) | Must be closed | Evidence |
 |---|---|---|---|
@@ -169,6 +171,73 @@ data). `Library/Caches/Google` left the deny list: `chrome-cache` names its cach
 names is no other rule's, so App caches no longer lists `Google`, `Firefox`, `Microsoft Edge`, `BraveSoftware`,
 `Vivaldi`, `Arc`, `zen`, `com.operasoftware.Opera` or Orion's folder.
 
+## Browser history (added 2026-12-05)
+
+The owner's rule still holds: a clean never signs anyone out and never touches bookmarks, passwords, cookies, site
+storage, sessions or extensions. History is the person's own data, so it is its own Junk group, "Browser history",
+never ticked by default and never part of the one-press Clean unless the person ticked it in Review; then the clean
+shows its exact list first, with "This cannot be undone." (or, with "Keep removed things for 7 days" on, that it can
+be put back). Ticking a profile's `History` ticks its journal with it. Each rule acts only while its browser is closed.
+
+| Rule | Files (home) | Must be closed |
+|---|---|---|
+| `chrome-history` | `Library/Application Support/Google/Chrome/` + `Default/History`, `Default/History-journal`, `Profile */History`, `Profile */History-journal` | `com.google.Chrome` |
+| `edge-history` | the same under `Library/Application Support/Microsoft Edge` | `com.microsoft.edgemac` |
+| `brave-history` | the same under `Library/Application Support/BraveSoftware/Brave-Browser` | `com.brave.Browser` |
+| `vivaldi-history` | the same under `Library/Application Support/Vivaldi` | `com.vivaldi.Vivaldi` |
+| `arc-history` | the same under `Library/Application Support/Arc/User Data` | `company.thebrowser.Browser` |
+
+Evidence: Chromium's `history_constants.cc` (`kHistoryFilename` is `History`), `chrome_constants.h` (the first profile
+is `Default`, the others `Profile ` and a number), `user_data_dir.md`, and SQLite's "How To Corrupt" page (a journal
+must stay with its database, so the engine moves them together).
+
+Seen in a macOS 27.2 test guest on 2026-12-05 (Chrome 158.0.8127.108, Edge, Brave, Vivaldi and Arc, each opened on a
+test page and quit): each keeps `History` and `History-journal` in `Default` under the folder above. Chrome's
+`History` holds the visited pages, the downloads list (`downloads`) and the visited-link table (`visited_links`), so
+no `Visited Links` file exists beside it; no `History Provider Cache` file was there either. After a clean quit the
+journal was empty (0 bytes), so it frees nothing and stays; a journal that holds data goes only with its database.
+
+macOS guards some of these folders. In the guest, Chrome's, Edge's and Brave's data folders carried macOS's
+`com.apple.macl` mark and oort clean, without Full Disk Access, could not list them: their history groups found
+nothing and showed nothing, with no prompt and no notice (the guest's notification list held none for oort clean).
+Vivaldi's and Arc's folders had no such mark and were listed. So Chrome, Edge and Brave history show only with Full
+Disk Access, like Safari's cache.
+
+The real clean in that guest (the release build, no Full Disk Access, Vivaldi closed after it visited a test site
+that set a persistent cookie and a Local Storage value, and after a page was bookmarked): with "Vivaldi history"
+ticked in Review, the Clean button showed the list first, "Your browser history in Vivaldi is deleted for good. This
+cannot be undone.", and `History` was still there; the second press removed it. The empty `History-journal`,
+`Bookmarks`, `Cookies`, `Login Data`, `Preferences`, `Top Sites`, `Favicons` and `Sessions` stayed, and so did
+Chrome's history (not ticked). Relaunched, Vivaldi opened the test site signed in with its Local Storage value, showed
+no message about a damaged profile, and after it quit its new `History` held only the page opened after the clean,
+passed SQLite's integrity check, and the bookmark and the cookie were there. Chrome's history was not cleaned there:
+granting Full Disk Access needs the administrator's password in System Settings, which the guest's driver does not
+type.
+
+What was looked at and left out:
+
+| File | Why it stays |
+|---|---|
+| `Top Sites` | Holds the most visited sites, taken from History. In the guest, Chrome started with `History` gone and emptied `Top Sites` of the visited test page by itself, so it is not needed. |
+| `Favicons` | Bookmarks use the same icons. |
+| `Shortcuts`, `Network Action Predictor` | What was typed in the address bar. Not only history; left until a source says what each holds. |
+| `Sessions`, `Current Session` | Open tabs: a person would lose them. On the deny list. |
+| `Web Data`, `Login Data`, `Cookies`, `Bookmarks`, `Preferences` | Autofill, passwords, sign-ins, bookmarks, settings. Never. |
+| Opera's history | Opera's installer could not be completed in the guest, so where Opera keeps its profile was not seen. Left out (not confirmed). |
+
+Safari, Firefox and Zen: no removal. Safari's history is in `Library/Safari`, which macOS guards; Firefox and Zen keep
+history and bookmarks in one file, `places.sqlite`. Junk's Review shows, in the "Browser history" section, one
+sentence and one row per one of them that is installed, with a quiet button that opens that browser, where the
+person clears history from its History menu.
+
+How the deny list lets it through: each Chromium browser's data entry carries `exceptFiles` naming the rule and the
+exact files above. Nothing else of the entry changes: the profile folders, every other file in them, a folder or a
+link named `History`, and the same files asked for by any other rule (the cache rule, App caches) or by the Files or
+Apps engine stay denied. `BrowserHistoryTests` builds each browser's profile in a temporary home, cleans the whole
+history group there, and finds only `History` and its journal gone; it also plans every other file of the profile,
+and each folder above it, under the history rule, and the engine refuses every one. `BrowserCachesTests` still
+cleans Junk's ticked list with history present and finds it untouched.
+
 ## `deny-list.json`
 
 Top level: `schemaVersion` (1), `listVersion`, `entries`. Each entry has `pattern`, `scope` (`home`: relative to the
@@ -186,6 +255,12 @@ An entry with `home` scope may also have `except`: plain paths (no wildcard), re
 strictly inside the pattern. A path that is one of them or lies inside one is not denied by that entry; the entry
 still denies everything else it covers and every folder above the exception. Only one is used:
 `Library/Caches/com.apple.Safari/WebKitCache` on `Library/Caches/com.apple.*`, for `safari-cache` (added 2026-12-05).
+
+An entry with `home` scope and a pattern without wildcards may also have `exceptFiles`: a list of `{ "rule", "paths" }`.
+Each path is relative to the home folder, strictly inside the pattern, its last part a plain name; the parts between
+may use wildcards (`Profile */History`). It lets through only a regular file at exactly such a path (not a folder,
+not a link, nothing inside it), and only when Junk's matcher or engine asks for that one rule. Every other rule, the
+Files and Apps engines and every other caller are denied as before. Added 2026-12-05 for browser history (above).
 
 A path is denied when it equals an entry, lies inside one, or holds one. So the home folder itself, and every folder
 above a denied place, is denied too. The list must hold `Library/Mobile Documents` and `Library/CloudStorage`, or it

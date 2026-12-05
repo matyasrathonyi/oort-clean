@@ -22,7 +22,8 @@ Written 2026-12-04. This is the product's contract. A change to a rule here is a
 
 Order of building: Overview and Junk first, then Files, then Apps.
 
-Not in the app: malware scan, privacy items, "speed up" tasks (Tune up below is not one: it promises no speed), login items, an app updater, cloud or email cleanup,
+Not in the app: malware scan, privacy items (one exception: browser history of the Chromium family, unticked, in Junk,
+2026-12-05, below), "speed up" tasks (Tune up below is not one: it promises no speed), login items, an app updater, cloud or email cleanup,
 language-file removal, thinning of app binaries.
 
 A menu bar part, off by default (the owner chose "a small login item", 2026-12-05; it replaces "no menu bar monitor"
@@ -260,7 +261,18 @@ Built 2026-12-04.
   place. Changed 2026-12-04 from a few tiles with size bars. Every item with its tick and its reason is behind
   "Review", one step away. Decided by the owner 2026-12-04. The Clean button goes straight to work: Junk holds only
   what rebuilds by itself, and "Review" shows the list for a person who wants it (the owner, 2026-12-05, "as
-  CleanMyMac does"; it replaces "The Clean button always shows the exact list first").
+  CleanMyMac does"; it replaces "The Clean button always shows the exact list first"). One exception: when the
+  person ticked browser history in Review, the press shows the exact list first (rule 8).
+- Browser history (added 2026-12-05, `docs/RULES.md`, "Browser history"): its own group, "Browser history", never
+  ticked by default, whatever Settings say. For Chrome, Edge, Brave, Vivaldi and Arc it takes each profile's
+  `History` database and its journal, only while that browser is closed; nothing else of the profile. Safari,
+  Firefox and Zen are not cleaned: Review shows one row for each that is installed, with a button that opens it, and
+  says to clear history there. Known limits: on macOS 27.2 Chrome's, Edge's and Brave's data folders are guarded
+  (`com.apple.macl`), so their history shows only with Full Disk Access; without it the group shows nothing and
+  nothing asks. A real clean was seen in a test guest for Vivaldi only (signed in, bookmarks kept, history empty);
+  Chrome's needs Full Disk Access there, which the guest's driver cannot grant, so it is not tested; Edge, Brave and
+  Arc were seen, not cleaned. Opera is left out, its profile not seen. Who it affects: everyone who uses these
+  browsers. Close by: before testers (suggested).
 
 ### Junk, first groups
 
@@ -326,8 +338,8 @@ leaves its profile. Close by: before testers (suggested).
    holding folder on the same volume and checks it there, then deletes it (`RemovalEngine.runAndFree`, one hold of
    the lock for the whole clean), so a failure midway leaves the item whole. What could not be deleted is put back
    where it was, and the person is told; what can be neither deleted nor put back stays held and shows in Recently
-   removed. When nothing stays held, the clean leaves no folder behind. A person's own files, copies and an app with
-   its parts always show their exact list first, with the sentence that this cannot be undone; rebuildable Junk does
+   removed. When nothing stays held, the clean leaves no folder behind. A person's own files, copies, an app with
+   its parts and browser history the person ticked in Junk always show their exact list first, with the sentence that this cannot be undone; rebuildable Junk does
    not. Settings has one switch for this, "Keep removed things for 7 days", off by default. On, a clean holds what it removed
    for 7 days and says so, with "Put back" and "Free now"; "Recently removed" exists. Off, Recently removed and its
    entries are hidden unless something is still held from before (then they show until emptied, with "Free now").
@@ -615,7 +627,7 @@ tab under it stays as it was. How it looks: `docs/DESIGN.md` section 10.
 |---|---|---|---|
 | Cleaning | Keep removed things for 7 days (rule 8). On, it also shows what is held from every tab and "Free now" | `OortCleanKeepRemoved` | off |
 | Cleaning | Ask before every clean: Junk's and the Overview's Clean show the exact list first, where it was pressed | `OortCleanAskBeforeClean` | off |
-| Cleaning | What Junk ticks by default: one tick per rule of `rules.json`, grouped as the rules group them. Stored only where it differs from the rule's own default. A change ticks or unticks that rule's items of the current read at once; other ticks stay. A blocked or cautioned item is never ticked by default either way. Old installers in Downloads and the person's own files are never ticked by default, whatever is stored, and the row says why (promise 3) | `OortCleanJunkTicks` | each rule's `tickedByDefault` |
+| Cleaning | What Junk ticks by default: one tick per rule of `rules.json`, grouped as the rules group them. Stored only where it differs from the rule's own default. A change ticks or unticks that rule's items of the current read at once; other ticks stay. A blocked or cautioned item is never ticked by default either way. Old installers in Downloads, the person's own files and browser history are never ticked by default, whatever is stored, and the row says why (promise 3) | `OortCleanJunkTicks` | each rule's `tickedByDefault` |
 | Never touch | The keep list and the skip list (rule 11): Add through the open panel, drop files and folders from the Finder on the list (the skip list takes folders only), or "Never Touch This" in the menu of any row with a path (Junk, the review list, an app's parts, leftovers, duplicates, the Files list) | `OortCleanPersonalLists` | empty |
 | Access | No preference: the real state of Full Disk Access and of Desktop, Documents and Downloads, read at every launch (section 8), with "Change", "Open System Settings" and "Allow in System Settings" | | |
 | Files | Large means: the largest list shows files of this size and more (1 MB, 10 MB, 100 MB, 1 GB). The Map is not changed | `OortCleanLargeMinMB` | 1 MB |

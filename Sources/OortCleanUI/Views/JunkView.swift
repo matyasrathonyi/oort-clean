@@ -142,7 +142,12 @@ struct JunkView: View {
         case .detail:
             scroll {
                 VStack(alignment: .leading, spacing: Space.xl) {
-                    ForEach(model.sections, id: \.name) { s in section(s.name, s.groups).transition(.leaving) }
+                    let elsewhere = model.historyElsewhere
+                    ForEach(model.sections, id: \.name) { s in section(s.name, s.groups, elsewhere: elsewhere).transition(.leaving) }
+                    // Safari or Firefox and no Chromium history found: the section holds only their rows.
+                    if !elsewhere.isEmpty && !model.sections.contains(where: { $0.name == JunkView.historyGroup }) {
+                        section(JunkView.historyGroup, [], elsewhere: elsewhere)
+                    }
                     if !model.held.isEmpty || !model.freedAtLaunch.isEmpty || model.keptAtLaunch > 0 { recentlyRemoved }
                 }
             }
@@ -174,7 +179,10 @@ struct JunkView: View {
 
     // MARK: groups
 
-    private func section(_ name: String, _ groups: [JunkGroup]) -> some View {
+    /// The group of the browser history rules (`rules.json`).
+    static let historyGroup = "Browser history"
+
+    private func section(_ name: String, _ groups: [JunkGroup], elsewhere: [JunkModel.HistoryElsewhere] = []) -> some View {
         VStack(alignment: .leading, spacing: Space.s) {
             SectionHeading(title: name) {
                 if groups.contains(where: { !$0.items.isEmpty }) {
@@ -185,9 +193,33 @@ struct JunkView: View {
             Box {
                 VStack(alignment: .leading, spacing: Space.xxs) {
                     ForEach(groups, id: \.ruleId) { g in rule(g).transition(.leaving) }
+                    if name == Self.historyGroup && !elsewhere.isEmpty { historyElsewhere(elsewhere, below: !groups.isEmpty) }
                 }
             }
         }
+    }
+
+    /// Safari, Firefox and Zen: oort clean does not remove their history (Safari's is in a place macOS guards,
+    /// Firefox's and Zen's share a file with bookmarks). One sentence, then one row per installed browser whose quiet
+    /// button opens it.
+    private func historyElsewhere(_ list: [JunkModel.HistoryElsewhere], below: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Clear history in these browsers themselves, from their History menu.")
+                .font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(minHeight: Size.textRow, alignment: .leading)
+            ForEach(list, id: \.bundleId) { b in
+                HStack(spacing: Space.m) {
+                    Text(b.name).font(TypeStyle.body).foregroundStyle(Palette.text)
+                    Spacer(minLength: Space.m)
+                    QuietButton(title: "Open \(b.name)") { model.openBrowser(b) }
+                        .fixedSize()
+                        .accessibilityHint("Opens \(b.name), where you clear its history.")
+                }
+                .frame(minHeight: Size.row)
+            }
+        }
+        .padding(.top, below ? Space.xs : 0)
     }
 
     private func tickState(_ g: JunkGroup) -> CheckBox.State {

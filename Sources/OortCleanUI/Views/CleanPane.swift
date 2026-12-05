@@ -49,10 +49,19 @@ extension CleanFlow {
 extension JunkModel: CleanFlow {
     var cleanVerb: String { "Clean" }
     func reviewSentence(_ plan: CleanPlan) -> String {
-        let n = plan.items.count, tools = plan.commands.count
-        var s = n == 0 ? "" : willFree
+        let own = plan.items.filter { isOwnData($0.ruleId) }
+        let n = plan.items.count - own.count, tools = plan.commands.count
+        var s = ""
+        if !own.isEmpty {
+            // Browser history: the person's own data, so the sentence says it does not come back (SPEC rule 8).
+            let names = Array(Set(own.compactMap { i in report?.groups.first { $0.ruleId == i.ruleId }?.mustBeClosed.first })).sorted()
+            let whose = names.isEmpty ? "Your browser history" : "Your browser history in \(Format.list(names))"
+            s = willFree ? "\(whose) is deleted for good. This cannot be undone."
+                : "\(whose) moves to Recently removed and is kept 7 days, so you can put it back, unless you free the space."
+        }
+        s += n == 0 ? "" : (s.isEmpty ? "" : " ") + (willFree
             ? "\(Format.count(n, "item is", "items are")) deleted for good. \(n == 1 ? "It rebuilds" : "They rebuild") by \(n == 1 ? "itself" : "themselves")."
-            : "\(Format.count(n, "item moves", "items move")) to Recently removed. \(n == 1 ? "It" : "They") can be put back until the space is freed."
+            : "\(Format.count(n, "item moves", "items move")) to Recently removed. \(n == 1 ? "It" : "They") can be put back until the space is freed.")
         if tools > 0 {
             s += (s.isEmpty ? "" : " ") + (tools == 1 ? "1 tool runs its own cleanup, which cannot be put back." : "\(tools) tools run their own cleanup, which cannot be put back.")
         }

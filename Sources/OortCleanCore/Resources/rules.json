@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "rulesVersion": "2026-12-05.2",
+  "rulesVersion": "2026-12-05.3",
   "rules": [
     {
       "id": "xcode-derived-data",
@@ -695,6 +695,131 @@
         "https://raw.githubusercontent.com/WebKit/WebKit/main/Source/WebKit/UIProcess/WebsiteData/Cocoa/WebsiteDataStoreCocoa.mm (read 2026-12-05)"
       ],
       "afterwards": "Pages load a little slower the first time. Nobody is signed out."
+    },
+    {
+      "id": "chrome-history",
+      "group": "Browser history",
+      "title": "Chrome history",
+      "what": "The pages Chrome remembers you visited, and its list of downloads, for every profile (its History database and that database's journal). Bookmarks, sign-ins, cookies, site storage, passwords, autofill, open tabs, extensions and settings are in other files and never touched.",
+      "whyItRebuilds": "It does not come back. Chrome starts a new, empty history.",
+      "mustBeClosed": [
+        { "name": "Chrome", "bundleIds": ["com.google.Chrome"], "processNames": ["Google Chrome"] }
+      ],
+      "ownerFromFolderName": false,
+      "tickedByDefault": false,
+      "ownData": true,
+      "minAgeDays": 0,
+      "keepNewest": 0,
+      "requireGitIgnored": false,
+      "target": { "kind": "filesMatching", "base": "Library/Application Support/Google/Chrome", "patterns": ["Default/History", "Default/History-journal", "Profile */History", "Profile */History-journal"] },
+      "action": { "kind": "moveToHolding" },
+      "evidence": [
+        "https://raw.githubusercontent.com/chromium/chromium/main/components/history/core/browser/history_constants.cc (read 2026-12-05)",
+        "https://chromium.googlesource.com/chromium/src/+/main/docs/user_data_dir.md (read 2026-12-05)",
+        "https://raw.githubusercontent.com/chromium/chromium/main/chrome/common/chrome_constants.h (read 2026-12-05)",
+        "https://www.sqlite.org/howtocorrupt.html (read 2026-12-05)"
+      ],
+      "afterwards": "Nothing to wait for. Visited pages and the downloads list are gone; bookmarks and sign-ins stay."
+    },
+    {
+      "id": "edge-history",
+      "group": "Browser history",
+      "title": "Edge history",
+      "what": "The pages Edge remembers you visited, and its list of downloads, for every profile (its History database and that database's journal). Bookmarks, sign-ins, cookies, site storage, passwords, autofill, open tabs, extensions and settings are in other files and never touched.",
+      "whyItRebuilds": "It does not come back. Edge starts a new, empty history.",
+      "mustBeClosed": [
+        { "name": "Edge", "bundleIds": ["com.microsoft.edgemac"], "processNames": ["Microsoft Edge"] }
+      ],
+      "ownerFromFolderName": false,
+      "tickedByDefault": false,
+      "ownData": true,
+      "minAgeDays": 0,
+      "keepNewest": 0,
+      "requireGitIgnored": false,
+      "target": { "kind": "filesMatching", "base": "Library/Application Support/Microsoft Edge", "patterns": ["Default/History", "Default/History-journal", "Profile */History", "Profile */History-journal"] },
+      "action": { "kind": "moveToHolding" },
+      "evidence": [
+        "https://raw.githubusercontent.com/chromium/chromium/main/components/history/core/browser/history_constants.cc (read 2026-12-05)",
+        "https://chromium.googlesource.com/chromium/src/+/main/docs/user_data_dir.md (read 2026-12-05)",
+        "https://raw.githubusercontent.com/chromium/chromium/main/chrome/common/chrome_constants.h (read 2026-12-05)",
+        "https://www.sqlite.org/howtocorrupt.html (read 2026-12-05)"
+      ],
+      "afterwards": "Nothing to wait for. Visited pages and the downloads list are gone; bookmarks and sign-ins stay."
+    },
+    {
+      "id": "brave-history",
+      "group": "Browser history",
+      "title": "Brave history",
+      "what": "The pages Brave remembers you visited, and its list of downloads, for every profile (its History database and that database's journal). Bookmarks, sign-ins, cookies, site storage, passwords, autofill, open tabs, extensions and settings are in other files and never touched.",
+      "whyItRebuilds": "It does not come back. Brave starts a new, empty history.",
+      "mustBeClosed": [
+        { "name": "Brave", "bundleIds": ["com.brave.Browser"], "processNames": ["Brave Browser"] }
+      ],
+      "ownerFromFolderName": false,
+      "tickedByDefault": false,
+      "ownData": true,
+      "minAgeDays": 0,
+      "keepNewest": 0,
+      "requireGitIgnored": false,
+      "target": { "kind": "filesMatching", "base": "Library/Application Support/BraveSoftware/Brave-Browser", "patterns": ["Default/History", "Default/History-journal", "Profile */History", "Profile */History-journal"] },
+      "action": { "kind": "moveToHolding" },
+      "evidence": [
+        "https://raw.githubusercontent.com/chromium/chromium/main/components/history/core/browser/history_constants.cc (read 2026-12-05)",
+        "https://chromium.googlesource.com/chromium/src/+/main/docs/user_data_dir.md (read 2026-12-05)",
+        "https://raw.githubusercontent.com/chromium/chromium/main/chrome/common/chrome_constants.h (read 2026-12-05)",
+        "https://www.sqlite.org/howtocorrupt.html (read 2026-12-05)"
+      ],
+      "afterwards": "Nothing to wait for. Visited pages and the downloads list are gone; bookmarks and sign-ins stay."
+    },
+    {
+      "id": "vivaldi-history",
+      "group": "Browser history",
+      "title": "Vivaldi history",
+      "what": "The pages Vivaldi remembers you visited, and its list of downloads, for every profile (its History database and that database's journal). Bookmarks, sign-ins, cookies, site storage, passwords, autofill, open tabs, extensions and settings are in other files and never touched.",
+      "whyItRebuilds": "It does not come back. Vivaldi starts a new, empty history.",
+      "mustBeClosed": [
+        { "name": "Vivaldi", "bundleIds": ["com.vivaldi.Vivaldi"], "processNames": ["Vivaldi"] }
+      ],
+      "ownerFromFolderName": false,
+      "tickedByDefault": false,
+      "ownData": true,
+      "minAgeDays": 0,
+      "keepNewest": 0,
+      "requireGitIgnored": false,
+      "target": { "kind": "filesMatching", "base": "Library/Application Support/Vivaldi", "patterns": ["Default/History", "Default/History-journal", "Profile */History", "Profile */History-journal"] },
+      "action": { "kind": "moveToHolding" },
+      "evidence": [
+        "https://raw.githubusercontent.com/chromium/chromium/main/components/history/core/browser/history_constants.cc (read 2026-12-05)",
+        "https://chromium.googlesource.com/chromium/src/+/main/docs/user_data_dir.md (read 2026-12-05)",
+        "https://raw.githubusercontent.com/chromium/chromium/main/chrome/common/chrome_constants.h (read 2026-12-05)",
+        "https://www.sqlite.org/howtocorrupt.html (read 2026-12-05)"
+      ],
+      "afterwards": "Nothing to wait for. Visited pages and the downloads list are gone; bookmarks and sign-ins stay."
+    },
+    {
+      "id": "arc-history",
+      "group": "Browser history",
+      "title": "Arc history",
+      "what": "The pages Arc remembers you visited, and its list of downloads, for every profile (its History database and that database's journal). Bookmarks, sign-ins, cookies, site storage, passwords, autofill, open tabs, extensions and settings are in other files and never touched.",
+      "whyItRebuilds": "It does not come back. Arc starts a new, empty history.",
+      "mustBeClosed": [
+        { "name": "Arc", "bundleIds": ["company.thebrowser.Browser"], "processNames": ["Arc"] }
+      ],
+      "ownerFromFolderName": false,
+      "tickedByDefault": false,
+      "ownData": true,
+      "minAgeDays": 0,
+      "keepNewest": 0,
+      "requireGitIgnored": false,
+      "target": { "kind": "filesMatching", "base": "Library/Application Support/Arc/User Data", "patterns": ["Default/History", "Default/History-journal", "Profile */History", "Profile */History-journal"] },
+      "action": { "kind": "moveToHolding" },
+      "evidence": [
+        "https://raw.githubusercontent.com/chromium/chromium/main/components/history/core/browser/history_constants.cc (read 2026-12-05)",
+        "https://chromium.googlesource.com/chromium/src/+/main/docs/user_data_dir.md (read 2026-12-05)",
+        "https://raw.githubusercontent.com/chromium/chromium/main/chrome/common/chrome_constants.h (read 2026-12-05)",
+        "https://www.sqlite.org/howtocorrupt.html (read 2026-12-05)"
+      ],
+      "afterwards": "Nothing to wait for. Visited pages and the downloads list are gone; bookmarks and sign-ins stay."
     },
     {
       "id": "user-caches",
