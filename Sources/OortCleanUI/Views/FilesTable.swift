@@ -57,6 +57,9 @@ struct FilesTable: NSViewRepresentable {
         menu.addItem(withTitle: "Quick Look", action: #selector(Coordinator.quickLook), keyEquivalent: " ").target = coordinator
         menu.addItem(withTitle: "Show in Finder", action: #selector(Coordinator.showInFinder), keyEquivalent: "").target = coordinator
         menu.addItem(withTitle: "Copy Path", action: #selector(Coordinator.copyPath), keyEquivalent: "").target = coordinator
+        menu.addItem(.separator())
+        // Joins Settings' keep list: never offered and never removed (SPEC section 3, rule 11).
+        menu.addItem(withTitle: "Never Touch This", action: #selector(Coordinator.neverTouch), keyEquivalent: "").target = coordinator
         table.menu = menu
         // A double click shows the file in the Finder: the one thing a double click does in every list of the app.
         table.target = coordinator
@@ -172,6 +175,10 @@ struct FilesTable: NSViewRepresentable {
             guard !previewPaths.isEmpty else { return }
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(previewPaths.joined(separator: "\n"), forType: .string)
+        }
+
+        @objc func neverTouch() {
+            for p in previewPaths { model.neverTouch?(p) }
         }
 
         @objc func showInFinder() {

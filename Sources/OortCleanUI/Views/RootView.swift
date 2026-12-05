@@ -48,6 +48,8 @@ public final class AppModel {
     public let access: AccessModel
     /// "What is in System Data", a state of the Overview (SystemDataModel.swift).
     public let systemData: SystemDataModel
+    /// Settings: the preferences and the keep and skip lists (SettingsModel.swift).
+    public private(set) var settings: SettingsModel!
 
     /// The Settings switch "Keep removed things for 7 days" (`Services.keepsRemoved`), off by default.
     public var keepsRemoved: Bool {
@@ -72,6 +74,8 @@ public final class AppModel {
         let files = files
         overview.onFirstEverScan = { files.firstLaunch = true }
         access.onGained = { [weak self] in await self?.readAgain() }
+        settings = SettingsModel(app: self)
+        files.neverTouch = { [weak self] p in self?.neverTouch(p) }
     }
 
     public init(overview: OverviewModel, junk: JunkModel, tab: Tab = .overview) {
@@ -83,6 +87,8 @@ public final class AppModel {
         systemData = SystemDataModel(services: overview.services)
         wireSystemData()
         keepsRemovedShown = overview.services.keepsRemoved
+        settings = SettingsModel(app: self)
+        files.neverTouch = { [weak self] p in self?.neverTouch(p) }
     }
 
     /// A press on a tab's row in the sidebar (the owner, 2026-12-05: "when i press on the tab it should take me back
@@ -93,6 +99,8 @@ public final class AppModel {
         settingsOpen = false
         topLayer(t)
         tab = t
+        // Junk not read yet (Settings' "Scan when the app opens" off): it reads when its tab is shown.
+        if t == .junk, junk.phase == .idle { let j = junk; Task { await j.scan() } }
     }
 
     /// Settings, from its row in the sidebar, Command-comma or the app menu's "Settings…". Opening it changes nothing
@@ -101,6 +109,10 @@ public final class AppModel {
 
     /// Leaves Settings for the tab that was shown before.
     public func closeSettings() { settingsOpen = false }
+
+    /// "Never Touch This" from a row's menu: the path joins the keep list in Settings, and every tab follows at once
+    /// (SPEC section 3, rule 11).
+    public func neverTouch(_ path: String) { settings.lists.addKeep(path) }
 
     /// Puts a tab back at its top layer: the whole Map, no Details, no System Data, no rule, review, duplicates,
     /// offer, app page or leftovers. A clean's result stays until it is answered, ticks stay as they are, and while a
@@ -182,7 +194,9 @@ public final class AppModel {
         await access.refresh()
         // The Overview first and at once: the saved Map does not wait for expired cleans or Junk's rules.
         async let b: Void = overview.start()
-        async let a: Void = { await self.junk.freeExpired(); await self.junk.scan() }()
+        // Settings' "Scan when the app opens" off: Junk reads when its tab is first shown, or on "Scan again".
+        let readJunk = junk.services.prefs.get(Prefs.scanAtOpen)
+        async let a: Void = { await self.junk.freeExpired(); if readJunk { await self.junk.scan() } }()
         async let c: Void = { if await self.access.askRemaining() { await self.readAgain() } }()
         _ = await (a, b, c)
     }
@@ -245,6 +259,8 @@ public struct RootView: View {
         // No system focus ring: the controls that take the keyboard's focus draw their own, with continuous corners
         // (DESIGN.md section 9).
         .focusEffectDisabled()
+        // "Never Touch This" in every row's menu that has a path: the path joins Settings' keep list.
+        .environment(\.neverTouch, { [model] p in model.neverTouch(p) })
         .task(id: model.mapInputs) { await model.refreshMap() }
     }
 

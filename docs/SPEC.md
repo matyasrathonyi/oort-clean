@@ -16,7 +16,7 @@ Written 2026-12-04. This is the product's contract. A change to a rule here is a
 | Tab | Shows | Removes | Ticked by default |
 |---|---|---|---|
 | Overview | where the disk went: the Map, and System Data in four bands | nothing itself; its Clean button shows Junk's exact list, with Junk's ticks, as a state of the Overview's pane | nothing |
-| Junk | caches, logs, developer leftovers, agent and AI-tool leftovers, Trash, old installers | yes | only what rebuilds by itself |
+| Junk | caches, logs, developer leftovers, agent and AI-tool leftovers, Trash, old installers | yes | only what rebuilds by itself, unless the person chose otherwise per rule in Settings (section 9) |
 | Files | large and old files in the folders the person chose, and duplicates there | yes, a file at a time, and the offer "Keep in oort" | nothing |
 | Apps | apps with true size; leftovers of removed apps | yes, an app with what its evidence ties to it, and leftovers the person ticks | on an app's page, what its evidence ties to it alone; never a part shared with another app, a folder that only shares its name, or a leftover |
 
@@ -213,7 +213,7 @@ another rule. The sessions, transcripts, memories, settings and credentials of a
    where it was, and the person is told; what can be neither deleted nor put back stays held and shows in Recently
    removed. When nothing stays held, the clean leaves no folder behind. A person's own files, copies and an app with
    its parts always show their exact list first, with the sentence that this cannot be undone; rebuildable Junk does
-   not. Settings has one switch, "Keep removed things for 7 days", off by default. On, a clean holds what it removed
+   not. Settings has one switch for this, "Keep removed things for 7 days", off by default. On, a clean holds what it removed
    for 7 days and says so, with "Put back" and "Free now"; "Recently removed" exists. Off, Recently removed and its
    entries are hidden unless something is still held from before (then they show until emptied, with "Free now").
    Items held before this change stay held and reachable, and are freed when their 7 days are over.
@@ -285,7 +285,7 @@ another rule. The sessions, transcripts, memories, settings and credentials of a
   `oortclean keep list`, and cannot change them.
 - An MCP server, `oortclean mcp`, built 2026-12-05 (`docs/MCP.md`): a subcommand of the command-line tool over
   stdio, not run by the app, so nothing listens on a port. It only reads. Only a person, in the app's own window,
-  can run a clean. No setting turns that off. A test reads the server's sources and fails if they name a way to
+  can run a clean. No setting turns that off. A Settings switch turns the server's answers off (section 9). A test reads the server's sources and fails if they name a way to
   remove, move, write, start a program or open a connection, and another calls every tool and finds the home
   folder unchanged.
 - Agents get a read-only server and skills, no proposals (decided by the owner 2026-12-05, after using the Dev app:
@@ -334,7 +334,8 @@ The scanner reads directories in bulk with `getattrlistbulk` on one thread per c
 - The app counts three events with no identifier: the oort offer was shown, was pressed, led to a purchase. It says
   so in the app. It sends nothing else. As built (2026-12-04): the counts stay in the app's preferences on this Mac
   and are sent nowhere; Settings shows them. A purchase is not counted, because the app cannot see one.
-- Settings has one switch that hides the offer everywhere.
+- Settings has one switch that hides the offer everywhere, and shows the counts as plain words ("Shown 3 times,
+  pressed once.") with "Set to zero".
 - "Learn about oort" opens `https://oortdrive.com/?from=oortclean` in the browser, or opens oort when it is
   installed. Nothing else leaves the Mac.
 
@@ -430,17 +431,37 @@ tab under it stays as it was. How it looks: `docs/DESIGN.md` section 10.
 
 - Every choice applies at once and is kept in the app's own preferences on this Mac. Each preference has one
   definition (its key, its default and its type) in `Prefs` (`Sources/OortCleanCore/Support/Preferences.swift`). A
-  stored value that is missing, of another type or out of range reads as the default. Storing the default removes
-  the key. Each section that holds a choice has "Reset to defaults".
+  stored value that is missing, of another type, out of range or not one of the choices reads as the default.
+  Storing the default removes the key. Each section that holds a choice has "Reset to defaults".
 - The tests, the renders and the Dev build's dummy mode keep preferences in memory (`PreferenceStore.memory`), never
   in the real ones (section 5).
 - No preference weakens a safety rule of section 3: none turns off the review of a person's own files, the deny list,
-  the last-copy guard of duplicates or the identity check at removal.
+  the last-copy guard of duplicates or the identity check at removal. The removal code reads no preference, and a
+  test fails if it does (`SettingsEffectTests`); a new preference changes the test's list, this table and Settings
+  together.
+- The command-line tool and `oortclean mcp` read the released app's preferences where their output depends on them,
+  and never write them: Junk's ticks by default (`junk`, `plan`, the `junk` tool), the least size of a duplicate
+  (`duplicates` without `--min-mb`, the `duplicates` tool), and the agents' switch (`oortclean mcp`). The Dev build's
+  are read with `--dev` by `oortclean mcp` only.
 
 | Section | Preference | Key | Default |
 |---|---|---|---|
-| Cleaning | Keep removed things for 7 days (rule 8) | `OortCleanKeepRemoved` | off |
-| Never touch | The keep list and the skip list (rule 11) | `OortCleanPersonalLists` | empty |
+| Cleaning | Keep removed things for 7 days (rule 8). On, it also shows what is held from every tab and "Free now" | `OortCleanKeepRemoved` | off |
+| Cleaning | Ask before every clean: Junk's and the Overview's Clean show the exact list first, where it was pressed | `OortCleanAskBeforeClean` | off |
+| Cleaning | What Junk ticks by default: one tick per rule of `rules.json`, grouped as the rules group them. Stored only where it differs from the rule's own default. A change ticks or unticks that rule's items of the current read at once; other ticks stay. A blocked or cautioned item is never ticked by default either way. Old installers in Downloads and the person's own files are never ticked by default, whatever is stored, and the row says why (promise 3) | `OortCleanJunkTicks` | each rule's `tickedByDefault` |
+| Never touch | The keep list and the skip list (rule 11): Add through the open panel, drop files and folders from the Finder on the list (the skip list takes folders only), or "Never Touch This" in the menu of any row with a path (Junk, the review list, an app's parts, leftovers, duplicates, the Files list) | `OortCleanPersonalLists` | empty |
 | Access | No preference: the real state of Full Disk Access and of Desktop, Documents and Downloads, read at every launch (section 8), with "Change", "Open System Settings" and "Allow in System Settings" | | |
-| oort | Show the offer of oort next to your own files (section 7) | `OortCleanShowOortOffer` | on |
+| Files | Large means: the largest list shows files of this size and more (1 MB, 10 MB, 100 MB, 1 GB). The Map is not changed | `OortCleanLargeMinMB` | 1 MB |
+| Files | Old means: 6 months, a year, 2 years. Details' segments change the same preference | `OortCleanOldAfterDays` | a year |
+| Files | Duplicates from: copies smaller than this are not compared (1 MB, 10 MB, 100 MB, 1 GB) | `OortCleanDuplicatesMinMB` | 1 MB |
+| Files | List hidden files: a name with a leading dot, or inside such a folder, below the chosen folder. Off, they are left out of the list and the old files' figure; the Map shows their space either way | `OortCleanListHidden` | on |
+| Scanning | Scan when the app opens. Off: the Map saved by the last scan shows and nothing is read until "Scan again"; Junk reads when its tab is first shown. With nothing saved, the first launch reads all the same | `OortCleanScanAtOpen` | on |
+| Scanning | Keep the Map for an instant launch. Off: nothing is saved or read back from that moment, and the saved Map is deleted | `OortCleanKeepSavedMap` | on |
+| Scanning | "Scan again" (the Overview and Junk read afresh) and "Forget what was scanned" (deletes the saved Map and the saved Files read, in the app's own folder only) | | |
+| Appearance | Look: system, light or dark, for this app's windows only (`NSApp.appearance`). Reduce Motion follows the system's switch; the app has no switch of its own for it | `OortCleanAppearance` | system |
+| Agents | Answer agents on this Mac. Off: `oortclean mcp` answers every tool that the person turned it off, and reads nothing. The section also shows what the server is, the one line for Claude Code and for Codex with a Copy button, and where the skills are | `OortCleanAgentsAnswer` | on |
+| oort | Show the offer of oort next to your own files (section 7). The counts as plain words, with "Set to zero" | `OortCleanShowOortOffer` | on |
+| About | No preference: version and build, the licence (GPL-3.0 or later) and the font's (SIL Open Font License 1.1), "Open the source", "Check" the signature of this copy (who signed it and whether a notarisation ticket is there, read on this Mac with no network), and that the app does not update itself | | |
 
+Decided by the builder on 2026-12-05, revertible: the defaults keep the app as it was (1 MB, a year, 1 MB, hidden
+files listed, scan at launch, saved Map kept). Parked for the owner: whether hidden files should be off by default.

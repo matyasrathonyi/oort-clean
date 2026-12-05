@@ -25,6 +25,9 @@ public struct MCPConfig: Sendable {
     /// entry is listed, no skip folder is read, and if the lists cannot be read nothing of the home
     /// folder is.
     public var personal: PersonalListsStore = .preferences(domain: PersonalListsStore.appDomain)
+    /// The person's preferences, read only: the switch that turns this server's answers off (`Prefs.agentsAnswer`),
+    /// Junk's ticks by default and the least size of a duplicate. Never written here.
+    public var prefs: PreferenceStore = .reading(domain: Prefs.appDomain)
 
     /// The URL scheme of the app this server reads for: `oortclean`, or `oortclean-dev` for the Dev build. It only
     /// brings the app forward at a tab (`AppLink` in the app); it never starts anything.
@@ -108,6 +111,8 @@ public final class MCPTools {
         let now = config.now()
         calls = calls.filter { now.timeIntervalSince($0) < 60 } + [now]
         if calls.count > config.callsPerMinute { return Self.failure("Too many calls in a minute. Wait a little.") }
+        // The person turned agents' answers off in the app's Settings: every tool says so and reads nothing.
+        guard config.prefs.get(Prefs.agentsAnswer) else { return Self.failure(Self.turnedOff) }
         let known: Set<String> = ["limit", "tab"]
         if a.keys.contains(where: { !known.contains($0) }) { return Self.failure("An argument is not one this tool takes.") }
         switch name {
@@ -141,6 +146,9 @@ public final class MCPTools {
         return ["content": [["type": "text", "text": sentence], ["type": "text", "text": String(decoding: d, as: UTF8.self)]],
                 "structuredContent": obj, "isError": false]
     }
+
+    /// What every tool answers while the person has turned answers to agents off.
+    public static let turnedOff = "The person turned off answers to agents in oort clean's Settings on this Mac. Nothing was read. They can turn it back on in Settings, Agents."
 
     static func failure(_ sentence: String) -> [String: Any] {
         ["content": [["type": "text", "text": sentence]], "isError": true]
@@ -237,7 +245,7 @@ public final class MCPTools {
         m.threads = config.threads
         m.avoid = ProtectedPlaces.toAvoidForRules(home: config.home, fullDiskAccess: config.fullDiskAccess())
         m.enterLibraries = false
-        return (m.report(), rules, deny)
+        return (m.report().withDefaultTicks(config.prefs.get(Prefs.junkTicks)), rules, deny)
     }
 
     func junkOut() -> JunkOut? {
@@ -352,6 +360,7 @@ public final class MCPTools {
     func freshDuplicates() -> (DuplicateReport, [String], [String])? {
         guard let (idx, folders, guarded) = chosenRead() else { return nil }
         var f = DuplicateFinder(home: config.home, denyList: try? DenyList.loadBundled())
+        f.minSize = Int64(config.prefs.get(Prefs.duplicatesMinMB)) << 20
         f.threads = config.threads
         return (f.find(in: idx), folders, guarded)
     }

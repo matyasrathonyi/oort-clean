@@ -114,6 +114,8 @@ public final class OverviewModel {
             if skipFirst { skipFirst = false; continue }
             receive(r)
         }
+        // The stream ended by itself (Settings' "Scan when the app opens" off, or no watching): nothing is updating.
+        if session === s { updating = false }
     }
 
     /// Decoding the saved folders, and the saved Map's tree, happen off the main thread; the main thread only

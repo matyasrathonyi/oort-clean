@@ -70,6 +70,11 @@ struct SwitchMark: View {
     }
 }
 
+extension EnvironmentValues {
+    /// Set by the window: "Never Touch This" in a row's menu adds the row's path to Settings' keep list.
+    @Entry var neverTouch: (@MainActor (String) -> Void)? = nil
+}
+
 extension CheckBox.State {
     /// What VoiceOver says for the state.
     var spoken: String {
@@ -274,6 +279,7 @@ struct TickRow<Content: View>: View {
     @ViewBuilder var content: Content
 
     @Environment(\.tickList) private var list
+    @Environment(\.neverTouch) private var neverTouch
     @Environment(\.stageProbe) private var probe
     @Environment(\.rowStill) private var still
     @State private var hover = false
@@ -355,6 +361,11 @@ struct TickRow<Content: View>: View {
             Button("Copy Path") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(path, forType: .string)
+            }
+            if let neverTouch {
+                Divider()
+                // Joins Settings' keep list: never offered and never removed (SPEC section 3, rule 11).
+                Button("Never Touch This") { neverTouch(path) }
             }
         }
     }

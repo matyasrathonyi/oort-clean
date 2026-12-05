@@ -211,6 +211,9 @@ public final class JunkModel {
 
     /// Sets a report directly, with what is ticked by default. Used by `scan`, tests and the offscreen renderer.
     public func apply(_ r: JunkReport, privateSizes: [String: Int64?]) {
+        baseReport = r
+        // Ticked as the person's defaults in Settings tick it (`Prefs.junkTicks`).
+        let r = r.withDefaultTicks(services.prefs.get(Prefs.junkTicks))
         report = r
         privateBytes = privateSizes.compactMapValues { $0 }
         // An item that frees nothing (an empty cache folder, or one whose blocks are all shared) is never ticked:
@@ -357,6 +360,37 @@ public final class JunkModel {
 
     public var canClean: Bool { phase == .ready && !isWorking && (!ticked.isEmpty || !tickedCommands.isEmpty) }
 
+    /// The report as the rules ticked it, before the person's defaults: what a change of a default starts from.
+    public private(set) var baseReport: JunkReport?
+
+    /// Settings: whether a rule is ticked by default for this person (`Prefs.junkTicks`). Applied at once: the
+    /// current read's items of that rule are ticked or unticked as the new default says; other ticks stay.
+    public func setDefaultTick(_ ruleId: String, _ on: Bool, ruleDefault: Bool) {
+        guard JunkTickDefaults.fixedReason(ruleId: ruleId) == nil else { return }
+        var o = services.prefs.get(Prefs.junkTicks)
+        o[ruleId] = on == ruleDefault ? nil : on
+        services.prefs.set(Prefs.junkTicks, o)
+        reapplyDefault(ruleId)
+    }
+
+    /// Settings' "Reset to defaults" for Junk's ticks: every rule back to its own default.
+    public func resetDefaultTicks() {
+        let changed = Array(services.prefs.get(Prefs.junkTicks).keys)
+        services.prefs.reset(Prefs.junkTicks)
+        for id in changed { reapplyDefault(id) }
+    }
+
+    private func reapplyDefault(_ ruleId: String) {
+        guard let base = baseReport, !isWorking else { return }
+        let r = base.withDefaultTicks(services.prefs.get(Prefs.junkTicks))
+        report = r
+        guard let g = r.groups.first(where: { $0.ruleId == ruleId }) else { return }
+        let keys = Set(g.items.map(Self.key))
+        ticked.subtract(keys)
+        ticked.formUnion(g.items.filter { $0.ticked && canTick($0) }.map(Self.key))
+        if g.command?.ticked == true { tickedCommands.insert(ruleId) } else { tickedCommands.remove(ruleId) }
+    }
+
     /// True while the engine works. A finished clean's result is only shown, so a new clean may replace it.
     public var isWorking: Bool { step == .cleaning || step == .freeing }
 
@@ -366,15 +400,18 @@ public final class JunkModel {
     /// The Clean button: one press cleans what is ticked, the list the page and its Review show (the owner,
     /// 2026-12-05: Junk holds only what rebuilds by itself, so its press goes straight to work). Nothing else.
     public func clean(from tab: Tab = .junk) async {
+        // "Ask before every clean" in Settings: the press shows the exact list first, as a state of the same page.
+        if services.prefs.get(Prefs.askBeforeClean) { askToClean(from: tab); return }
         guard canClean, let p = plan() else { return }
         origin = tab
         await run(p)
     }
 
-    /// Shows the exact list before anything is removed. Only the Dev window and the renders use it for Junk.
-    public func askToClean() {
+    /// Shows the exact list before anything is removed: with "Ask before every clean" on, and in the Dev window and
+    /// the renders.
+    public func askToClean(from tab: Tab = .junk) {
         guard canClean, let p = plan() else { return }
-        origin = .junk
+        origin = tab
         step = .confirming(p)
     }
 
