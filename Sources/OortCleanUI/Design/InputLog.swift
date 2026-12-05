@@ -22,6 +22,9 @@ public final class InputLog {
     public private(set) var press = "None yet"
     /// The motion that followed the press.
     public private(set) var then = "None yet"
+    /// Whether the last contact (a click or a touch) ran a control's action: "yes", or "no" until one runs. A tap
+    /// that shows its press but leaves this at "no" is the failure of PR 31, visible at once.
+    public private(set) var action = "None yet"
     /// Plays the last press again as a press of zero length, as a tap on a touchscreen gives. Nil until a press.
     @ObservationIgnored public private(set) var replay: (@MainActor () -> Void)?
 
@@ -37,6 +40,7 @@ public final class InputLog {
         switch e.type {
         case .leftMouseDown:
             downAt = (e.timestamp, sub)
+            action = "no (none ran since this mouse down)"
             event = "Left mouse down, subtype \(sub), at \(place); waiting for up"
         case .leftMouseUp:
             if let d = downAt {
@@ -60,6 +64,7 @@ public final class InputLog {
         let now = CACurrentMediaTime()
         if phase == "down" {
             touchAt = now
+            action = "no (none ran since this touch)"
             touch = "\(type.capitalized) touch down at \(place); waiting for the lift"
         } else if let t = touchAt {
             touch = String(format: "%@ touch, %.0f ms from contact to lift (%@), at %@", type.capitalized, (now - t) * 1000, phase, place)
@@ -69,12 +74,24 @@ public final class InputLog {
         }
     }
 
-    /// A press's action ran (or was skipped after a peek). Keeps the replay and watches the press to its end.
+    /// A press's action ran (or was skipped after a peek or as the second path of one tap). Keeps the replay and
+    /// watches the press to its end.
     public func pressed(_ f: PressFeedback, ran: Bool, replay: @escaping @MainActor () -> Void) {
         guard recording else { return }
         self.replay = replay
-        if !ran { press = "A peek: the finger rested, the action did not run"; return }
+        if !ran {
+            // A tap the other path already ran leaves "yes" as it is.
+            if !action.hasPrefix("yes") { action = "no (a peek, or the same tap ran it already)" }
+            return
+        }
+        actionRan(true, via: "the control")
         watch(f)
+    }
+
+    /// A control's action ran, or was refused, outside `pressed`: the Map, the Dev build's replay.
+    public func actionRan(_ ran: Bool, via: String) {
+        guard recording else { return }
+        action = ran ? "yes (\(via))" : "no (\(via))"
     }
 
     /// Watches a press until it is at rest, then writes what was drawn.
@@ -93,6 +110,16 @@ public final class InputLog {
     public func setReplay(_ r: @escaping @MainActor () -> Void) {
         guard recording else { return }
         replay = r
+    }
+
+    /// Records the clicks the app receives through a local event monitor: it sees every mouse event AppKit sends,
+    /// including the click it emulates for a touch, and hands each on unchanged, so it can never take a click from
+    /// a control. Returns the monitor, to remove later.
+    public func monitorClicks() -> Any? {
+        NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp, .rightMouseDown]) { e in
+            MainActor.assumeIsolated { InputLog.shared.mouse(e, at: e.window?.title.isEmpty == false ? "window \"\(e.window!.title)\"" : "the window") }
+            return e
+        }
     }
 
     /// The motion a press started.
@@ -116,7 +143,7 @@ public final class InputLog {
     }
 
     /// The Dev line, one string.
-    public var line: String { "\(event). Touch: \(touch). Press: \(press). Then: \(then)." }
+    public var line: String { "\(event). Touch: \(touch). Press: \(press). Then: \(then). Action ran: \(action)." }
 }
 
 /// Watches direct touches, and the mouse events, that reach a view and the views inside it, without ever
@@ -203,8 +230,9 @@ public final class TouchObserver: NSGestureRecognizer, NSGestureRecognizerDelega
                                   shouldRecognizeSimultaneouslyWith otherGestureRecognizer: NSGestureRecognizer) -> Bool { true }
 }
 
-/// The Dev build's watch on the whole window: puts a `TouchObserver` on the window's content view, which records
-/// every touch and click the window receives in `InputLog`. Draws nothing and takes no input.
+/// The Dev build's watch on the whole window, with the touch experiment on only: puts a `TouchObserver` on the
+/// window's content view, which records every touch the window receives in `InputLog`. Draws nothing and takes no
+/// input. Clicks are recorded by `InputLog.monitorClicks`, which is not a gesture recognizer.
 public struct TouchProbe: NSViewRepresentable {
     public init() {}
 
@@ -222,7 +250,6 @@ public struct TouchProbe: NSViewRepresentable {
             guard let content = window?.contentView else { return }
             observer.onBegan = { _ in InputLog.shared.touch("down", place: "the window") }
             observer.onEnded = { _, cancelled in InputLog.shared.touch(cancelled ? "cancelled" : "lift", place: "the window") }
-            observer.onMouse = { e in InputLog.shared.mouse(e, at: "the window") }
             content.addGestureRecognizer(observer)
         }
     }

@@ -59,9 +59,10 @@ public final class DevSettings {
     public private(set) var lastFrame: MapFrameReport?
     public var appearance: DevAppearance = .system { didSet { applyAppearance() } }
     public var reduceMotion: DevReduceMotion = .system
-    /// The touch gestures of macOS 27 (a press from contact, a peek, larger areas for a finger). On by default, as
-    /// in the released app; off draws the window again without them, to compare on a touchscreen.
-    public var touchGestures = true {
+    /// The touch experiment of macOS 27 (a press from contact, a peek, larger areas for a finger, the lift running
+    /// the action). Off by default, as in the released app, where a finger reaches controls only through the click
+    /// AppKit emulates. Unconfirmed on a touchscreen; on draws the window again with it.
+    public var touchGestures = false {
         didSet {
             guard touchGestures != oldValue else { return }
             TouchInput.gestures = touchGestures
@@ -71,6 +72,7 @@ public final class DevSettings {
     }
     /// What the app last saw of an input and drew for it.
     public let input = InputLog.shared
+    @ObservationIgnored private var clickMonitor: Any?
     /// The last thing dummy mode did instead of something real.
     public private(set) var notice: String?
     public private(set) var busy = false
@@ -84,6 +86,7 @@ public final class DevSettings {
         mode = launch.mode
         scenario = launch.scenario
         InputLog.shared.recording = true
+        clickMonitor = InputLog.shared.monitorClicks()
         devLog.log("launch mode \(launch.mode.rawValue, privacy: .public), scenario \(launch.scenario.rawValue, privacy: .public)")
     }
 
