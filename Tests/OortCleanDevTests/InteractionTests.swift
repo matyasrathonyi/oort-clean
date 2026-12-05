@@ -405,3 +405,54 @@ import Testing
         #expect(faults.isEmpty, "buttons with no words and no accessibility label: \(faults)")
     }
 }
+
+/// Hover (docs/DESIGN.md section 9): nothing floats over a picture. The block pointed at is outlined and the detail
+/// line under the picture says its name, kind, one sentence when there is one, and size; VoiceOver reads the same
+/// words for the same block.
+@MainActor @Suite struct HoverTellsInTheDetailLine {
+    @Test func anAppsLineSaysLastOpenedOnlyWhenItIsKnown() async throws {
+        let m = try #require(await StageStates.all.first { $0.name == "apps" }?.model())
+        let a = try #require(m.apps.shown.first)
+        let unknown = AppTile.detail(a, lastUsed: nil)
+        #expect(unknown.sentence == nil)
+        #expect(unknown.name == a.bundle.name)
+        #expect(unknown.size == Format.bytes(a.trueSize))
+        let known = AppTile.detail(a, lastUsed: Date(timeIntervalSince1970: 1_780_000_000))
+        #expect(known.sentence?.hasPrefix("Last opened ") == true)
+        #expect(known.accessibilityLabel == "\(a.bundle.name), \(Format.bytes(a.trueSize))")
+    }
+
+    @Test func aPileLineNamesTheWholeRule() async throws {
+        let m = try #require(await StageStates.all.first { $0.name == "junk pile" }?.model())
+        let item = try #require(PileItem.items(m.junk).first)
+        let g = try #require(m.junk.report?.groups.first { $0.ruleId == item.id })
+        let d = try #require(PileItem.detail(m.junk, rule: item.id))
+        #expect(d.name == g.title)
+        #expect(d.size == Format.bytes(item.bytes))
+        #expect(d.kind == (item.ticked ? "Ticked" : "Not ticked"))
+        // "It does not." says nothing on its own: no sentence then.
+        #expect(PileItem.firstSentence("It does not. The person put these here.") == nil)
+        #expect(PileItem.firstSentence("Xcode builds them again the next time the project is built or opened.") != nil)
+    }
+
+    @Test func voiceOverReadsTheLinesWordsOnTheMap() throws {
+        let v = MapNSView(frame: CGRect(x: 0, y: 0, width: 864, height: 520))
+        let tree = MapSamples.synthetic(blocks: 300)
+        v.update(tree: tree, version: 1, arrival: .instant, focus: tree.id, dark: false, reduceMotion: false)
+        let tops = try #require(v.accessibilityChildren() as? [MapElement])
+        #expect(!tops.isEmpty)
+        for e in tops {
+            #expect(e.accessibilityLabel() == e.block.detail.accessibilityLabel)
+            #expect(e.accessibilityHelp() == e.block.detail.accessibilityHelp)
+        }
+    }
+
+    @Test func theMapsSentencesReadAsSentences() {
+        for k in [MapKind.yourFiles, .developer, .apps, .system, .canGo, .held, .notVisible] {
+            let s = MapFolders.place(k)
+            #expect(s.hasSuffix("."), "\(k): \(s)")
+            #expect(!s.contains(" tab"), "\(k): \(s) names a tab instead of saying where")
+        }
+        #expect(MapFolders.place(.developer) == "Build leftovers are in Junk.")
+    }
+}

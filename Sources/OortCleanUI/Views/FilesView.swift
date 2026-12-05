@@ -54,6 +54,9 @@ struct FilesView: View {
                         .stageBand(paneActive ? (model.offer != nil || model.dupes != nil || parts.plan != nil ? MapSection.reviewHeight
                                                  : parts.listBelow(showList: showList, capacity: capacity) ? MapSection.compactHeight : nil)
                                    : model.detail ? Self.detailMapHeight : nil, least: MapSection.leastHeight)
+                    // The detail line under the Map, always there while the Map is the whole picture. With Details
+                    // open the list shares the middle and the line gives it the room.
+                    if !paneActive && !model.detail { MapDetailLine(map: model.map) }
                     if let b = model.offer {
                         StageScroll(content: OfferPane(model: model, bytes: b))
                     } else if !active, let d = model.dupes {
@@ -210,9 +213,7 @@ struct FilesView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 MapCanvas(model: model.map)
-                if let h = model.map.hover, !paneActive { HoverCard(hover: h) }
             }
-            .animation(Motion.curve(Motion.hover), value: model.map.hover)
         }
     }
 

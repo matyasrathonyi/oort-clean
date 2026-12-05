@@ -125,3 +125,87 @@ import Testing
         #expect(zoomed == [mapID("pictures")])
     }
 }
+
+/// The pointer's path (docs/DESIGN.md section 9, "Hover"): the index the Map keeps at rest answers as a scan of every
+/// block does, and the page hears of a new block only when the block changes.
+@MainActor @Suite struct HoverPath {
+    /// The rule of `MapHit.target` as it was written before the index: every block looked at for every question.
+    static func scanAll(_ blocks: [LiveBlock], at p: CGPoint, labelled: (MapID) -> Bool, slop: CGFloat = MapHit.slop) -> LiveBlock? {
+        let live = blocks.filter { !$0.leaving && $0.block.level >= 1 && $0.opacity > 0.5 }
+        guard !live.isEmpty else { return nil }
+        var byID: [MapID: LiveBlock] = [:]
+        for b in live { byID[b.block.id] = b }
+        func ancestors(_ b: LiveBlock) -> [LiveBlock] {
+            var out: [LiveBlock] = []
+            var cur = b
+            while let p = byID[cur.block.parent], p.block.id != cur.block.id, p.block.level >= 1 { out.append(p); cur = p }
+            return out
+        }
+        func isInside(_ b: LiveBlock, _ a: LiveBlock) -> Bool { ancestors(b).contains { $0.block.id == a.block.id } }
+        let strict = live.last { $0.rect.contains(p) }
+        var base: LiveBlock?
+        if let s = strict { base = ([s] + ancestors(s)).first { labelled($0.block.id) } ?? ([s] + ancestors(s)).last }
+        var best: (LiveBlock, CGFloat)?
+        for b in live where labelled(b.block.id) && b.block.id != base?.block.id {
+            if let base, !isInside(b, base) { continue }
+            let d = MapHit.distance(p, b.rect)
+            guard d <= slop else { continue }
+            if best == nil || d < best!.1 - 0.001 || (abs(d - best!.1) <= 0.001 && b.block.level > best!.0.block.level) { best = (b, d) }
+        }
+        return best?.0 ?? base
+    }
+
+    @Test(arguments: [MapMetrics.standard, MapMetrics.dense])
+    func theIndexAnswersAsAScanOfEveryBlock(_ m: MapMetrics) {
+        let bounds = CGRect(x: 0, y: 0, width: 880, height: 420)
+        let tree = MapSamples.synthetic(blocks: 2_000)
+        let l = MapLayoutEngine.layout(root: tree, focus: tree.id, bounds: bounds, metrics: m)
+        let labels = MapLabels.images(for: l, dark: false, scale: 2)
+        let a = MapAnimator()
+        a.apply(l, snap: true)
+        a.finish()
+        let labelled: (MapID) -> Bool = { labels[$0] != nil }
+        let index = MapHitIndex(a.blocks, labelled: labelled)
+        var rng = SystemRandomNumberGenerator()
+        var points: [CGPoint] = []
+        // A grid over the Map and a little outside it, every edge and gap, and random points.
+        for x in stride(from: -8.0, through: 888, by: 3.5) { for y in stride(from: -8.0, through: 428, by: 7) { points.append(CGPoint(x: x, y: y)) } }
+        for _ in 0..<2_000 { points.append(CGPoint(x: .random(in: -10...890, using: &rng), y: .random(in: -10...430, using: &rng))) }
+        for b in a.blocks { points += [CGPoint(x: b.rect.minX - 2, y: b.rect.midY), CGPoint(x: b.rect.maxX + 3, y: b.rect.minY - 1)] }
+        var differ = 0
+        for p in points where index.target(at: p)?.block.id != Self.scanAll(a.blocks, at: p, labelled: labelled)?.block.id { differ += 1 }
+        #expect(differ == 0, "\(differ) of \(points.count) points answered differently")
+    }
+
+    @Test func thePageHearsOnlyWhenTheBlockChanges() {
+        let v = MapNSView(frame: CGRect(x: 0, y: 0, width: 880, height: 420))
+        v.metrics = .dense
+        let tree = MapSamples.synthetic(blocks: 2_000)
+        v.update(tree: tree, version: 1, arrival: .instant, focus: tree.id, dark: false, reduceMotion: false)
+        var heard: [MapID?] = []
+        v.onHover = { heard.append($0?.id) }
+        var expected: [MapID?] = []
+        var previous: MapID?
+        for i in 0..<600 {
+            let p = CGPoint(x: 2 + Double(i) * 1.45, y: 3 + Double(i) * 0.69)
+            let id = v.target(at: p)?.block.id
+            if id != previous { expected.append(id); previous = id }
+            v.pointerMoved(to: p)
+        }
+        // Six hundred moves; the page heard once per block crossed, nothing more.
+        #expect(heard == expected)
+        #expect(heard.count >= 3 && heard.count < 60, "heard \(heard.count), blocks \(v.animator.blocks.count)")
+        #expect(v.hovered == v.target(at: CGPoint(x: 2 + 599 * 1.45, y: 3 + 599 * 0.69))?.block.id)
+        // What lights up is exactly what a press would act on, and the line says the same block's words.
+        let p = CGPoint(x: 300, y: 200)
+        v.pointerMoved(to: p)
+        let t = v.target(at: p)
+        #expect(v.hovered == t?.block.id)
+        var said: MapHover?
+        v.onHover = { said = $0 }
+        v.pointerMoved(to: CGPoint(x: -50, y: -50))
+        v.pointerMoved(to: p)
+        #expect(said?.detail == t?.block.detail)
+        #expect(said?.detail.name == t?.block.name)
+    }
+}

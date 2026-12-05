@@ -94,14 +94,18 @@ struct AppsView: View {
                 // The grid fills the room the stage gives it, like the Map and the pile: the tiles grow together with
                 // the window, each still sized by its true size. When they cannot all fit at their least size, the
                 // grid scrolls.
-                GeometryReader { g in
-                    scroll {
-                        VStack(alignment: .leading, spacing: Space.l) {
-                            if model.detail { controls }
-                            grid(room: CGSize(width: g.size.width, height: g.size.height - (model.detail ? Size.control + Space.l : 0)))
-                            if model.detail { details }
+                VStack(alignment: .leading, spacing: Space.m) {
+                    GeometryReader { g in
+                        scroll {
+                            VStack(alignment: .leading, spacing: Space.l) {
+                                if model.detail { controls }
+                                grid(room: CGSize(width: g.size.width, height: g.size.height - (model.detail ? Size.control + Space.l : 0)))
+                                if model.detail { details }
+                            }
                         }
                     }
+                    // The detail line under the grid, there while the grid is: the app pointed at, or the hint.
+                    if !model.shown.isEmpty { AppsDetailLine(model: model) }
                 }
             }
         } quiet: {
@@ -140,9 +144,9 @@ struct AppsView: View {
             let k = AppsGridLayout.fill(model.shown.map { AppTile.side($0.trueSize, largest: largest) }, in: room, spacing: Space.xs)
             AppsGridLayout(spacing: Space.xs) {
                 ForEach(Array(model.shown.enumerated()), id: \.element.id) { i, a in
-                    AppTile(app: a, side: (AppTile.side(a.trueSize, largest: largest) * k).rounded(), lastUsed: model.lastUsed[a.bundle.path]) {
-                        Task { await model.openPage(a) }
-                    }
+                    AppTile(app: a, side: (AppTile.side(a.trueSize, largest: largest) * k).rounded(), lastUsed: model.lastUsed[a.bundle.path],
+                            action: { Task { await model.openPage(a) } },
+                            hovering: { inside in HoverTarget.update(&model.hovered, id: a.bundle.path, inside: inside) })
                     .transition(reduceMotion ? .opacity
                                 : .scale(scale: 0.2).combined(with: .opacity)
                                     .animation(Motion.curve(Motion.glide).delay(SceneMotion.delay(rank: i))))
@@ -259,19 +263,22 @@ struct AppsView: View {
 struct AppTile: View {
     var app: AppEntry
     var side: CGFloat
-    /// When Spotlight saw the app last opened, if it knows. Shown on hover.
+    /// When Spotlight saw the app last opened, if it knows. Said by the detail line and VoiceOver.
     var lastUsed: Date? = nil
     var action: (() -> Void)?
+    /// The pointer came onto the tile (true) or left it, or the keyboard focused it, or a finger rested on it.
+    var hovering: ((Bool) -> Void)? = nil
     @Environment(\.appIcons) private var icons
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.stillHover) private var stillHover
     @State private var hover = false
+    @FocusState private var focused: Bool
     @State private var feedback = PressFeedback()
 
     static let minSide: CGFloat = 64   // off-scale: the smallest tile still shows its icon whole
     static let maxSide: CGFloat = 168  // off-scale: the largest app's tile
     static let paneSide: CGFloat = 112 // off-scale: the tile in the pane while it is removed, with its name
     static let radius: CGFloat = 14    // off-scale: the tile's corner, continuous; the icon's own shape sits inside
-    static let cardWidth: CGFloat = 200 // off-scale: the hover card
 
     static func side(_ size: Int64, largest: Int64) -> CGFloat {
         guard largest > 0 else { return minSide }
@@ -286,8 +293,10 @@ struct AppTile: View {
     static let label = Tone(Category.label(on: fillHex.0), Category.label(on: fillHex.1))
 
     var body: some View {
-        // Hover, or a finger resting on the tile, lifts it and shows its card.
-        let lifted = hover || feedback.peeking
+        // Hover, the keyboard's focus or a finger resting on the tile outline it inside its edge. Nothing grows past the
+        // tile, so the grid's scroll view never clips it, in the first row and column or the last. The detail line
+        // under the grid tells about it.
+        let lit = action != nil && (hover || focused || feedback.peeking || (stillHover != nil && stillHover == app.bundle.path))
         let tile = ZStack {
             RoundedRectangle(cornerRadius: Self.radius, style: .continuous).fill(Self.fill)
             VStack(spacing: Space.xxs) {
@@ -306,48 +315,48 @@ struct AppTile: View {
             .padding(.horizontal, Space.xs)
         }
         .frame(width: side, height: side)
-        // Hover lifts the tile a little and shows its card; a press gives (PressStyle).
-        .scaleEffect(lifted && !reduceMotion ? 1.03 : 1)
-        .animation(Motion.curve(Motion.hover), value: lifted)
-        .overlay(alignment: .top) {
-            if lifted && action != nil { card.offset(y: -Space.xs).alignmentGuide(.top) { d in d[.bottom] }.transition(.opacity) }
-        }
-        .zIndex(lifted ? 1 : 0)
+        .blockHighlight(lit, radius: Self.radius, ink: Self.label)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(app.bundle.name), \(Format.bytes(app.trueSize))" + (lastUsed.map { ", last opened \(Format.day($0))" } ?? ""))
+        .accessibilityLabel(Self.detail(app, lastUsed: lastUsed).accessibilityLabel)
+        .accessibilityHint(Self.detail(app, lastUsed: lastUsed).accessibilityHelp)
         if let action {
+            // A press gives (PressStyle), inward, so it is never clipped either.
             PressButton(feedback: feedback, target: .none, action: action) {
                 tile.contentShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
             }
-            .focusEffectDisabled().onHover { hover = $0 }
+            .focusEffectDisabled()
+            .focused($focused)
+            .onHover { hover = $0; hovering?($0) }
+            .onChange(of: focused) { _, f in hovering?(f) }
+            .onChange(of: feedback.peeking) { _, p in hovering?(p) }
+            .onDisappear { hovering?(false) }
             .environment(\.pressFilmID, "app-\(app.bundle.path)")
         } else {
             tile
         }
     }
 
-    /// The card above a tile under the pointer: name, true size and when it was last opened.
-    private var card: some View {
-        VStack(alignment: .leading, spacing: Space.xxs) {
-            HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
-                Text(app.bundle.name).font(TypeStyle.emphasis).lineLimit(1).truncationMode(.tail)
-                Spacer(minLength: Space.xs)
-                Text(Format.bytes(app.trueSize)).font(TypeStyle.amount)
-            }
-            Text(lastUsed.map { "Last opened \(Format.day($0))" } ?? "Last opened: not known")
-                .font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
-        }
-        .foregroundStyle(Palette.text)
-        .padding(Space.s)
-        .frame(width: Self.cardWidth, alignment: .leading)
-        .background(Palette.lifted, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
-        .shadow(color: .black.opacity(0.16), radius: Space.xs, y: Space.xxs) // off-scale: a shadow
-        .fixedSize()
-        .allowsHitTesting(false)
+    /// What the detail line and VoiceOver say about an app: its name, its true size, and when it was last opened
+    /// only when Spotlight knows.
+    static func detail(_ app: AppEntry, lastUsed: Date?) -> DetailInfo {
+        DetailInfo(id: app.bundle.path, name: app.bundle.name, kind: "App",
+                   sentence: lastUsed.map { "Last opened \(Format.day($0))." }, size: Format.bytes(app.trueSize),
+                   chip: Tone(Category.fill(.apps, step: 0, dark: false), Category.fill(.apps, step: 0, dark: true)))
     }
 
     private var iconSide: CGFloat {
         side >= 112 ? side * 0.56 : side >= 84 ? side * 0.56 : side * 0.74
+    }
+}
+
+/// The detail line under the Apps grid.
+struct AppsDetailLine: View {
+    var model: AppsModel
+
+    var body: some View {
+        let app = model.hovered.flatMap { p in model.apps.first { $0.bundle.path == p } }
+        DetailLine(info: app.map { AppTile.detail($0, lastUsed: model.lastUsed[$0.bundle.path]) },
+                   hint: "Point at an app to see what it is")
     }
 }
 

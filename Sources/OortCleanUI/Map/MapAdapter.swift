@@ -48,15 +48,16 @@ public struct MapFolders: Sendable {
         case .notVisible: "Not visible to this scan"
         }
     }
+    /// The detail line's sentence for a block of each category: where to deal with it, in words a person reads once.
     static func place(_ k: MapKind) -> String {
         switch k {
-        case .yourFiles: "Files tab"
-        case .developer: "Files tab. Build leftovers are in Junk."
-        case .apps: "Apps tab"
+        case .yourFiles: "Go through your own files in Files."
+        case .developer: "Build leftovers are in Junk."
+        case .apps: "Each app's size and parts are in Apps."
         case .system: "macOS manages most of this. Caches and logs are in Junk."
-        case .canGo: "Junk tab. It rebuilds by itself."
-        case .held: "Junk tab, Recently removed. Put it back, or free the space now."
-        case .notVisible: "Folders that need Full Disk Access or an administrator, and space no app can see. Press it to see what is in System Data."
+        case .canGo: "It rebuilds by itself. Clean it in Junk."
+        case .held: "Put it back or free the space in Junk."
+        case .notVisible: "Press it to see what is in System Data."
         }
     }
 

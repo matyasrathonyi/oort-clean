@@ -150,8 +150,9 @@ struct Stage<Picture: View, Quiet: View, Filled: View>: View {
 /// Where a stage's header and button row were laid out, in the hosting view's coordinates. Tests put one in the
 /// environment to check that both stay inside the window at every size; the app has none.
 @MainActor public final class StageProbe {
-    /// The header, the anchored button row, the middle's room, and what the middle's content took of it.
-    public enum Part: Sendable { case header, buttons, picture, pictureContent }
+    /// The header, the anchored button row, the middle's room, what the middle's content took of it, and the detail
+    /// line under the picture.
+    public enum Part: Sendable { case header, buttons, picture, pictureContent, detail }
     public private(set) var frames: [Part: CGRect] = [:]
     /// Every tick row drawn, by its id: its frame, and whether it can be ticked (TickRow.swift).
     public private(set) var rows: [String: (frame: CGRect, enabled: Bool)] = [:]

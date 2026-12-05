@@ -15,6 +15,9 @@ public final class AppsModel: CleanFlow {
     public private(set) var phase: Phase = .idle
     public private(set) var report: AppsReport?
     /// The app whose page is open, by its path. Nil: the grid.
+    /// The app's tile (its path) under the pointer (or focused, or rested on), for the detail line under the picture. Set only when
+    /// it changes, so the line is drawn again only then.
+    public var hovered: String?
     public var open: String?
     /// The leftovers of removed apps are open in the pane.
     public var leftoversOpen = false

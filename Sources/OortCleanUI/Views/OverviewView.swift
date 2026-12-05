@@ -53,16 +53,9 @@ struct OverviewView: View {
                     .stageBand(listBelow ? MapSection.mapHeight(pane) : !active && model.detail ? Self.detailMapHeight : nil,
                                least: MapSection.leastHeight)
                 if !active {
-                    if AccessLine.shows(app.access) {
-                        // Part of the disk not looked at: one sentence and the way back to the choice (SPEC section 8).
-                        AccessLine(access: app.access)
-                            // The line keeps its own side padding from the earlier layout; the stage's edge is the column's.
-                            .padding(.horizontal, -Space.m)
-                    } else if let own = app.ownFilesOffer {
-                        // The person's own files fill the disk: one quiet line offering oort (SPEC section 7).
-                        OwnFilesLine(app: app, bytes: own)
-                            .transition(.opacity)
-                    }
+                    // The detail line, always there while the Map is: the block under the pointer, or the access
+                    // line, the offer of oort or the hint in its place.
+                    OverviewDetailLine(app: app)
                 }
                 if active {
                     below(parts)

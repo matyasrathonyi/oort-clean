@@ -153,6 +153,9 @@ public final class JunkModel {
     /// clean; elsewhere a running clean shows only as the sidebar's figure changing.
     public var origin: Tab = .junk
     /// The rule whose review is open on the stage, from a press on its block of the pile. Nil: the pile.
+    /// The pile's block (a rule's id) under the pointer (or focused, or rested on), for the detail line under the picture. Set only when
+    /// it changes, so the line is drawn again only then.
+    public var hovered: String?
     public var openRule: String?
     public private(set) var held: [HeldClean] = []
     public private(set) var heldError: String?

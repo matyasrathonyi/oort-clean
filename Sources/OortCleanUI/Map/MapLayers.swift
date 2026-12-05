@@ -103,23 +103,27 @@ public final class MapLayers {
 
     public let root = CALayer()
     private var blocks: [UInt64: Block] = [:]
-    private let hover = CALayer()
+    /// The highlight on the block under the pointer: an inner outline in the block's text colour. Two layers made
+    /// once and reused, so moving between blocks cross-fades (the old one fades out where it was, the new one in on
+    /// its block) and no layer is made or removed while the pointer moves.
+    private let hovers = [CALayer(), CALayer()]
+    private var hoverSlot = 0
+    private var hoverID: MapID?
     private let ring = CALayer()
     /// Layer properties set in the last sync, for the benchmark.
     public private(set) var lastSets = 0
 
     public init() {
         root.masksToBounds = false
-        for l in [hover, ring] {
+        for l in hovers + [ring] {
             l.anchorPoint = .zero
             l.cornerCurve = .continuous
             l.isHidden = true
-            l.zPosition = 10
+            l.zPosition = 100
+            root.addSublayer(l)
         }
         ring.borderWidth = 2
-        hover.zPosition = 100; ring.zPosition = 100
-        root.addSublayer(hover)
-        root.addSublayer(ring)
+        for l in hovers { l.borderWidth = DetailLineMetrics.highlightWidth }
     }
 
     /// Makes the layers match the animator. With `reorder`, after a new layout, layers are created, removed and put
@@ -174,13 +178,43 @@ public final class MapLayers {
                 if m.isHidden { m.isHidden = false }
             } else if let m = x.mark, !m.isHidden { m.isHidden = true }
         }
-        place(hover, live, hovered) { l, b in
-            l.backgroundColor = CGColor(srgbRed: 1, green: 1, blue: 1, alpha: dark ? 0.08 : 0.14)
-        }
+        if hovered != hoverID { moveHover(to: hovered, live, dark: dark, animated: false) }
+        // The highlight follows its block while the Map moves.
+        place(hovers[hoverSlot], live, hoverID) { l, b in l.borderColor = MapTones.outline(b.block, dark: dark) }
         place(ring, live, keyFocus) { l, _ in
             l.borderColor = dark ? MapTones.color(0xFFFFFF) : MapTones.color(0x1D1D1F)
         }
         lastSets = sets
+    }
+
+    /// Moves the highlight to the block `id` (nil: none). The outline that was showing fades out where it is and the
+    /// other one fades in on the new block, in the detail line's cross-fade time; without `animated` (Reduce Motion)
+    /// it swaps at once. Sets only these two layers.
+    public func moveHover(to id: MapID?, _ live: [LiveBlock], dark: Bool, animated: Bool) {
+        guard id != hoverID else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        let old = hovers[hoverSlot]
+        if !old.isHidden {
+            if animated { Self.fadeHighlight(old, to: 0) } else { old.removeAnimation(forKey: "fade"); old.isHidden = true }
+        }
+        hoverID = id
+        hoverSlot = 1 - hoverSlot
+        let new = hovers[hoverSlot]
+        new.removeAnimation(forKey: "fade")
+        place(new, live, id) { l, b in l.borderColor = MapTones.outline(b.block, dark: dark) }
+        if !new.isHidden && animated { Self.fadeHighlight(new, from: 0, to: new.opacity) }
+    }
+
+    private static func fadeHighlight(_ l: CALayer, from: Float? = nil, to: Float) {
+        let a = CABasicAnimation(keyPath: "opacity")
+        a.fromValue = from ?? (l.presentation()?.opacity ?? l.opacity)
+        a.toValue = to
+        a.duration = DetailLineMetrics.crossfade * Motion.slowdown
+        a.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1)
+        l.opacity = to
+        l.add(a, forKey: "fade")
     }
 
     private func place(_ l: CALayer, _ live: [LiveBlock], _ id: MapID?, _ style: (CALayer, LiveBlock) -> Void) {

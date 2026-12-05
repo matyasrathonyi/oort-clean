@@ -3,7 +3,8 @@
 
 import SwiftUI
 
-/// The Overview's picture: the trail when the Map is inside a block (or in Details), and the Map with its hover card.
+/// The Overview's picture: the trail when the Map is inside a block (or in Details), and the Map. Nothing floats over
+/// the Map: the block under the pointer lights up and the detail line under it tells about it (`MapDetailLine`).
 /// It is the same view in every state of the Overview's stage, so the Map's own motion carries a clean.
 struct MapSection: View {
     var app: AppModel
@@ -16,7 +17,6 @@ struct MapSection: View {
     private var map: MapModel { app.map }
 
     var body: some View {
-        let pane = CleanPaneState(app.junk.step)
         VStack(alignment: .leading, spacing: Space.s) {
             if showTrail { trail.transition(.opacity) }
             ZStack(alignment: .topLeading) {
@@ -25,9 +25,7 @@ struct MapSection: View {
                               ? "Reading the disk." : "Nothing to draw.")
                 }
                 MapCanvas(model: map)
-                if let h = map.hover, !pane.isActive { HoverCard(hover: h) }
             }
-            .animation(Motion.curve(Motion.hover), value: map.hover)
         }
     }
 
@@ -132,7 +130,7 @@ struct OwnFilesLine: View {
     }
 }
 
-/// The legend's short names. The hover card and VoiceOver use the long ones.
+/// The legend's short names. The detail line and VoiceOver use the long ones.
 func legendText(_ k: MapKind) -> String {
     switch k {
     case .developer: "Developer"
@@ -190,37 +188,47 @@ struct TrailButton: View {
     }
 }
 
-/// The card beside the pointer: the block's name, size, and where to deal with it.
-struct HoverCard: View {
-    var hover: MapHover
-    static let width: CGFloat = 240 // off-scale: the card's width
+/// The detail line under a Map: the block under the pointer, or the hint. It reads the Map's hover itself, so a new
+/// block draws this row again and nothing else of the page.
+struct MapDetailLine<Rest: View>: View {
+    var map: MapModel
+    @ViewBuilder var rest: Rest
 
     var body: some View {
-        GeometryReader { geo in
-            VStack(alignment: .leading, spacing: Space.xxs) {
-                HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
-                    Text(hover.name).font(TypeStyle.emphasis).lineLimit(1).truncationMode(.middle)
-                    Spacer(minLength: Space.xs)
-                    Text(hover.size).font(TypeStyle.amount)
-                }
-                HStack(spacing: Space.xs) {
-                    Swatch(kind: hover.kind)
-                    Text(kindText(hover.kind)).font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
-                }
-                if !hover.place.isEmpty {
-                    Text(hover.place).font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+        DetailLine(info: map.hover?.detail) { rest }
+    }
+}
+
+extension MapDetailLine where Rest == DetailHint {
+    init(map: MapModel) {
+        self.init(map: map) { DetailHint(text: map.tree == nil ? nil : MapDetailLine.hint) }
+    }
+}
+
+extension MapDetailLine {
+    static var hint: String { "Point at a block to see what it is" }
+}
+
+/// The row under the Overview's Map, in the place of the access line and the offer of oort: while a block is pointed
+/// at it tells about the block; otherwise it shows the access line or the offer when one applies, else the hint.
+/// One height whichever shows, so nothing on the stage moves.
+struct OverviewDetailLine: View {
+    var app: AppModel
+
+    var body: some View {
+        MapDetailLine(map: app.map) {
+            if AccessLine.shows(app.access) {
+                // Part of the disk not looked at: one sentence and the way back to the choice (SPEC section 8).
+                AccessLine(access: app.access)
+                    // The line keeps its own side padding from the earlier layout; the stage's edge is the column's.
+                    .padding(.horizontal, -Space.m)
+            } else if let own = app.ownFilesOffer {
+                // The person's own files fill the disk: one quiet line offering oort (SPEC section 7).
+                OwnFilesLine(app: app, bytes: own)
+                    .transition(.opacity)
+            } else {
+                DetailHint(text: app.map.tree == nil ? nil : MapDetailLine<DetailHint>.hint)
             }
-            .padding(Space.s)
-            .frame(width: Self.width, alignment: .leading)
-            .background(Palette.lifted, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
-            .shadow(color: .black.opacity(0.16), radius: Space.xs, y: Space.xxs) // off-scale: a shadow
-            .offset(x: min(max(0, hover.point.x + Space.m), geo.size.width - Self.width),
-                    y: hover.point.y + Space.m + 120 > geo.size.height ? max(0, hover.point.y - 120) : hover.point.y + Space.m)
-            .allowsHitTesting(false)
-            .transition(.opacity)
-            .id(hover.id)
         }
     }
 }
