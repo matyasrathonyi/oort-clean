@@ -337,7 +337,8 @@ The scanner reads directories in bulk with `getattrlistbulk` on one thread per c
 - Settings has one switch that hides the offer everywhere, and shows the counts as plain words ("Shown 3 times,
   pressed once.") with "Set to zero".
 - "Learn about oort" opens `https://oortdrive.com/?from=oortclean` in the browser, or opens oort when it is
-  installed. Nothing else leaves the Mac.
+  installed. Settings, About has "Open the source", which opens `https://github.com/matyasrathonyi/oort-clean` in the
+  browser. Nothing else leaves the Mac.
 
 ## 8. Permissions
 

@@ -102,7 +102,9 @@ public struct ProcessCommandRunner: CommandRunner {
         let group = DispatchGroup()
         for (fd, box) in [(outFds[0], out), (errFds[0], err)] {
             group.enter()
-            DispatchQueue.global().async {
+            // A thread of its own, not the shared pool: on a busy Mac the pool can be full, the read would start
+            // late, and a tool that ended in time would be reported as timed out.
+            Thread.detachNewThread {
                 box.set(FileHandle(fileDescriptor: fd, closeOnDealloc: true).readDataToEndOfFile())
                 group.leave()
             }

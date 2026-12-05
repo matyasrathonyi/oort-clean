@@ -137,3 +137,5 @@ forbid-plist-key	LSBackgroundOnly
 forbid-plist-key	LSUIElement
 
 allow-url	https://oortdrive.com/?from=oortclean
+# The source, opened in the browser from Settings, About.
+allow-url	https://github.com/matyasrathonyi/oort-clean

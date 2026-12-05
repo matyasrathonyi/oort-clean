@@ -481,7 +481,7 @@ forbidden API. Every pull request that adds a feature runs the script and states
 | Login or background items | at most 1, and only behind a switch the person turns on (an `allow-source` line names the one file that may use `SMAppService`) | 0 | the script and the source test; `--self-test` plants one and must fail |
 | Entitlements | 0 | 0 | the script, anywhere |
 | New prompts at first launch: Info.plist usage keys, notification, Automation, Accessibility, screen, camera, location, contacts, calendars, photos | none | none | the script and the source test |
-| Network use beyond SPEC section 7 (the browser opens oort's page) | none | none: no socket, URL session, Network framework or web view; the only URL is `https://oortdrive.com/?from=oortclean` | the script and the source test |
+| Network use beyond SPEC section 7 (the browser opens oort's page) | none | none: no socket, URL session, Network framework or web view; the only URLs are `https://oortdrive.com/?from=oortclean` and the source's page, `https://github.com/matyasrathonyi/oort-clean`, each opened in the browser | the script and the source test |
 | Memory with the window open and the Map shown | 70 MB | not measured by the script yet; 66 MB on the server iMac (2026-12-04) and 62 MB in a Tart guest (2026-12-05), above | `--runtime`, in a guest or on the iMac only |
 | Launch to the first Map frame, from the saved Map | 300 ms, and no launch mark before it beyond the six listed | not measured by the script yet; 270 ms on the server iMac (2026-12-04), above | `--runtime`, in a guest or on the iMac only |
 
