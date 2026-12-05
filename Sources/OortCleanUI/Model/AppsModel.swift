@@ -25,6 +25,8 @@ public final class AppsModel: CleanFlow {
     public var search = ""
     public var sort: Sort = .size
     public var step: JunkModel.Step = .none
+    /// True while and after a clean that frees its space at once (the Settings switch, read when the clean starts).
+    public private(set) var freesAtOnce = true
     public private(set) var held: [HeldClean] = []
     /// What removing each part gives back, by path, read when an app's page opens.
     public private(set) var privateBytes: [String: Int64] = [:]
@@ -152,6 +154,9 @@ public final class AppsModel: CleanFlow {
 
     func reviewSentence(_ plan: CleanPlan) -> String {
         let n = plan.items.count
+        if !services.keepsRemoved {
+            return "\(Format.count(n, "item is", "items are")) deleted for good: the app and what belongs to it. This cannot be undone."
+        }
         return "\(Format.count(n, "item moves", "items move")) to Recently removed and \(n == 1 ? "is" : "are") kept 7 days, so you can put \(n == 1 ? "it" : "them") back, unless you free the space. Nothing else is touched."
     }
 
@@ -191,12 +196,14 @@ public final class AppsModel: CleanFlow {
 
     public func confirmClean() async {
         guard case .confirming(let plan) = step else { return }
+        let frees = !services.keepsRemoved
+        freesAtOnce = frees
         step = .cleaning
         let make = services.appsEngine
         let result = await Task.detached(priority: .userInitiated) { () -> Result<RemovalReport, Error> in
             Result {
                 guard let e = try make(true) else { throw CocoaError(.fileNoSuchFile) }
-                return e.run(plan, mode: .remove)
+                return frees ? e.runAndFree(plan) : e.run(plan, mode: .remove)
             }
         }.value
         switch result {
@@ -204,13 +211,17 @@ public final class AppsModel: CleanFlow {
         case .success(let rep):
             let shown = Dictionary(plan.items.map { ($0.path, $0.privateBytes ?? $0.allocated) }, uniquingKeysWith: { a, _ in a })
             let moved = rep.items.filter { $0.status == .moved }
-            step = .cleaned(CleanOutcome(moved: moved, notMoved: rep.items.filter { $0.status != .moved }, commands: [],
-                                         movedBytes: moved.reduce(0) { $0 + (shown[$1.path] ?? $1.allocated) },
-                                         cleanFolder: rep.holdingFolder,
-                                         gained: zip2(rep.availableBefore, rep.availableAfter).map { $1 - $0 }))
-            // What moved leaves the report at once, so the grid has no tile for a removed app.
+            if frees {
+                step = .freed(FreeOutcome(freedAtOnce: rep, shown: shown))
+            } else {
+                step = .cleaned(CleanOutcome(moved: moved, notMoved: rep.items.filter { $0.status != .moved }, commands: [],
+                                             movedBytes: moved.reduce(0) { $0 + (shown[$1.path] ?? $1.allocated) },
+                                             cleanFolder: rep.holdingFolder,
+                                             gained: zip2(rep.availableBefore, rep.availableAfter).map { $1 - $0 }))
+            }
+            // What left leaves the report at once, so the grid has no tile for a removed app.
             if var r = report {
-                let gone = Set(moved.map(\.path))
+                let gone = Set(rep.gone.map(\.path))
                 r.apps = r.apps.compactMap { a in
                     if gone.contains(a.bundle.path) { return nil }
                     var a = a; a.parts.removeAll { gone.contains($0.path) }; return a
@@ -224,8 +235,6 @@ public final class AppsModel: CleanFlow {
         }
         await loadHeld()
     }
-
-    public func keep() async { step = .none; removing = nil; open = nil; await scan() }
 
     public func loadHeld() async {
         let make = services.appsEngine

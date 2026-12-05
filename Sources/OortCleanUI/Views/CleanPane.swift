@@ -1,8 +1,9 @@
 // oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 
-// A clean is one pane that changes state in place: the exact list before anything moves, then what the clean did
-// with the question of SPEC rule 8, then what freeing the space gave back. Nothing is put on top of the page: the
+// A clean is one pane that changes state in place: the work, then what freeing the space gave back (the owner,
+// 2026-12-05: a clean frees the space). A person's own files, copies and apps show their exact list first. With
+// "Keep removed things for 7 days" on in Settings, the clean holds what it removed and says so instead. Nothing is put on top of the page: the
 // result of an action is a state of the pane (docs/DESIGN.md, section 5). Each tab keeps its own picture on the
 // stage through every step (the Overview's Map, Junk's pile and meter, the Files Map, the app's tile), so its own
 // motion carries the moment.
@@ -16,10 +17,13 @@ extension EnvironmentValues {
     @Entry var stillProgress: Double?
 }
 
-/// What a pane of a clean needs from its model. Junk and Files both run a clean through the same engine, holding
-/// folder and question, so they share these views.
+/// What a pane of a clean needs from its model. Junk, Files and Apps run a clean through the same engine, so they
+/// share these views.
 @MainActor protocol CleanFlow: AnyObject {
     var step: JunkModel.Step { get }
+    var services: Services { get }
+    /// True while and after a clean that frees its space at once.
+    var freesAtOnce: Bool { get }
     var home: String { get }
     var held: [HeldClean] { get }
     func bytes(of plan: CleanPlan) -> Int64
@@ -29,7 +33,6 @@ extension EnvironmentValues {
     func reviewSentence(_ plan: CleanPlan) -> String
     func cancel()
     func confirmClean() async
-    func keep() async
     func putBackFromResult(_ clean: HeldClean) async
     func freeNowAfterClean() async
     func done() async
@@ -39,13 +42,17 @@ extension EnvironmentValues {
 
 extension CleanFlow {
     func commandTitle(_ c: PlanCommand) -> String? { nil }
+    /// True when a clean started now frees at once: what the review says before the press.
+    var willFree: Bool { !services.keepsRemoved }
 }
 
 extension JunkModel: CleanFlow {
     var cleanVerb: String { "Clean" }
     func reviewSentence(_ plan: CleanPlan) -> String {
         let n = plan.items.count, tools = plan.commands.count
-        var s = n == 0 ? "" : "\(Format.count(n, "item moves", "items move")) to Recently removed. \(n == 1 ? "It" : "They") can be put back until the space is freed."
+        var s = n == 0 ? "" : willFree
+            ? "\(Format.count(n, "item is", "items are")) deleted for good. \(n == 1 ? "It rebuilds" : "They rebuild") by \(n == 1 ? "itself" : "themselves")."
+            : "\(Format.count(n, "item moves", "items move")) to Recently removed. \(n == 1 ? "It" : "They") can be put back until the space is freed."
         if tools > 0 {
             s += (s.isEmpty ? "" : " ") + (tools == 1 ? "1 tool runs its own cleanup, which cannot be put back." : "\(tools) tools run their own cleanup, which cannot be put back.")
         }
@@ -92,8 +99,8 @@ enum CleanPaneState: Equatable {
 
     var title: String {
         switch step {
-        case .confirming: "Before anything moves"
-        case .cleaning: "Moving the items"
+        case .confirming: flow.willFree ? "Before anything is removed" : "Before anything moves"
+        case .cleaning: flow.freesAtOnce ? "Freeing the space" : "Moving the items"
         case .cleaned(let o): o.moved.isEmpty ? "Nothing was moved" : "Moved to Recently removed"
         case .freeing: "Freeing the space"
         case .freed: "Space freed"
@@ -128,12 +135,14 @@ enum CleanPaneState: Equatable {
     var sentence: String? {
         switch step {
         case .confirming(let p): return flow.reviewSentence(p)
-        case .cleaning: return "Each item is checked again before it moves."
+        case .cleaning:
+            return flow.freesAtOnce ? "Each item is checked again, then deleted for good." : "Each item is checked again before it moves."
         case .freeing: return "Deleting the held items for good."
         case .cleaned(let o):
             guard !o.moved.isEmpty else { return "Nothing on the list could be moved." }
-            return "\(Format.count(o.moved.count, "item is", "items are")) held and can be put back. Keep them for 7 days, or free the space now?"
+            return "\(Format.count(o.moved.count, "item is", "items are")) held for 7 days and can be put back. The space is freed after 7 days, or when you say."
         case .freed(let o):
+            guard o.freedItems > 0 || o.removed.count > 0 else { return "Nothing on the list could be removed." }
             return "The disk gained \(Format.bytes(o.gained ?? 0)), read before and after. \(Format.count(o.freedItems, "item was", "items were")) deleted for good."
         case .failed(let why): return why
         case .none: return nil
@@ -143,7 +152,7 @@ enum CleanPaneState: Equatable {
     var problem: Bool {
         switch step {
         case .cleaned(let o): !o.notMoved.isEmpty || o.commands.contains { $0.status != .ran }
-        case .freed(let o): !o.failed.isEmpty
+        case .freed(let o): !o.failed.isEmpty || !o.putBack.isEmpty || !o.notRemoved.isEmpty || o.commands.contains { $0.status != .ran }
         case .failed: true
         default: false
         }
@@ -163,7 +172,14 @@ enum CleanPaneState: Equatable {
             let kept = o.failed.filter { $0.reasons.contains { $0.code == "keptByYou" } }.count
             let other = o.failed.count - kept
             if kept > 0 { s += (s.isEmpty ? "" : " ") + "\(Format.count(kept, "item is", "items are")) on your keep list, so \(kept == 1 ? "it was" : "they were") not freed and \(kept == 1 ? "stays" : "stay") held. You can put \(kept == 1 ? "it" : "them") back." }
-            if other > 0 { s += (s.isEmpty ? "" : " ") + "\(Format.count(other, "item was", "items were")) not freed and stay held." }
+            if other > 0 { s += (s.isEmpty ? "" : " ") + "\(Format.count(other, "item", "items")) could not be deleted or put back. \(other == 1 ? "It stays" : "They stay") in Recently removed." }
+            if !o.putBack.isEmpty {
+                s += (s.isEmpty ? "" : " ") + "\(Format.count(o.putBack.count, "item", "items")) could not be deleted, so \(o.putBack.count == 1 ? "it was" : "they were") put back where \(o.putBack.count == 1 ? "it was" : "they were")."
+            }
+            if !o.notRemoved.isEmpty {
+                s += (s.isEmpty ? "" : " ") + "\(Format.count(o.notRemoved.count, "item was", "items were")) not removed, because \(o.notRemoved.count == 1 ? "it" : "they") changed or \(o.notRemoved.count == 1 ? "is" : "are") in use."
+            }
+            for c in o.commands where c.status != .ran { s += (s.isEmpty ? "" : " ") + "\(Format.name(c.executable)) did not run." }
             return s.isEmpty ? nil : s
         default: return nil
         }
@@ -220,6 +236,7 @@ struct CleanQuiet: View {
             QuietButton(title: showList ? "Hide the list" : "See what was moved") { showList.toggle() }
             if let f = o.cleanFolder, let held = parts.flow.held.first(where: { $0.folder == f }) {
                 QuietButton(title: "Put back") { Task { await parts.flow.putBackFromResult(held) } }
+                QuietButton(title: "Free now") { Task { await parts.flow.freeNowAfterClean() } }
             }
         case .freed:
             QuietButton(title: showList ? "Hide the list" : "See what was removed") { showList.toggle() }
@@ -229,7 +246,7 @@ struct CleanQuiet: View {
     }
 }
 
-/// The one filled button of a clean's step, at the lower right, with the other answer to the question beside it.
+/// The one filled button of a clean's step, at the lower right.
 struct CleanFilled: View {
     var parts: CleanParts
 
@@ -240,9 +257,6 @@ struct CleanFilled: View {
             let b = parts.flow.bytes(of: p)
             FilledButton(title: b > 0 ? "\(parts.flow.cleanVerb) \(Format.bytes(b))" : parts.flow.cleanVerb) { Task { await parts.flow.confirmClean() } }
                 .keyboardShortcut(.defaultAction)
-        case .cleaned(let o) where !o.moved.isEmpty:
-            QuietButton(title: "Free the space now") { Task { await parts.flow.freeNowAfterClean() } }
-            FilledButton(title: "Keep for 7 days") { Task { await parts.flow.keep() } }
         case .cleaning, .freeing:
             FilledButton(title: "Done", enabled: false) {}
         default:
@@ -295,7 +309,7 @@ struct CleanReviewList: View {
         let commands = parts.commandRows
         StageScroll(content: VStack(alignment: .leading, spacing: Space.s) {
             if !parts.rows.isEmpty {
-                CleanBox(rows: parts.rows, swatch: true, heading: commands.isEmpty ? nil : "Moves to Recently removed")
+                CleanBox(rows: parts.rows, swatch: true, heading: commands.isEmpty ? nil : parts.flow.willFree ? "Deleted for good" : "Moves to Recently removed")
             }
             if !commands.isEmpty { ToolCleanupBox(rows: commands) }
         })

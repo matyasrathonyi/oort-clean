@@ -448,7 +448,23 @@ public final class RemovalEngine: @unchecked Sendable {
     /// runs on this holding folder, in this process or another, nothing moves and every item says so.
     public func run(_ plan: CleanPlan, mode: RemovalMode = .dryRun) -> RemovalReport {
         if mode == .dryRun { return runPlan(plan, mode: mode) }
-        let lock = withRemovalLock { runPlan(plan, mode: mode) }
+        return lockedPlan(plan, mode: mode) { runPlan(plan, mode: mode) }
+    }
+
+    /// Runs a plan and frees its space in one go, under one hold of the lock (the owner's decision of 2026-12-05: a
+    /// clean frees the space; SPEC section 3, rule 8). Every item is checked and moved into the holding folder exactly
+    /// as `run` does, so a failure midway leaves it whole; then the clean's held items are deleted for good. An item
+    /// that could not be deleted is put back where it was (status `putBack`, with the reason); one that can be neither
+    /// deleted nor put back stays held (status `moved`, with the reason) and shows in Recently removed. When nothing
+    /// stays held, the clean's folder and receipt are removed, so the holding folder keeps nothing of it.
+    public func runAndFree(_ plan: CleanPlan) -> RemovalReport {
+        lockedPlan(plan, mode: .remove) { runPlanAndFree(plan) }
+    }
+
+    /// `body`'s report under the one-removal lock, or every item and command skipped with the reason the lock was
+    /// not taken.
+    func lockedPlan(_ plan: CleanPlan, mode: RemovalMode, _ body: () -> RemovalReport) -> RemovalReport {
+        let lock = withRemovalLock(body)
         if case .success(let r) = lock { return r }
         let why: Finding = { if case .failure(let f) = lock { return f.finding }; return Self.busy }()
         var report = RemovalReport(mode: mode, planId: plan.id, items: [], commands: [], holdingFolder: nil,
@@ -457,6 +473,57 @@ public final class RemovalEngine: @unchecked Sendable {
         report.commands = plan.commands.map { CommandOutcome(ruleId: $0.ruleId, executable: $0.executable, arguments: $0.arguments,
                                                              status: .skipped, reasons: [why], exitStatus: nil) }
         return report
+    }
+
+    static let notFreedPutBack = Finding("notFreedPutBack", "It could not be deleted, so it was put back where it was.")
+    static let notFreedHeld = Finding("notFreedHeld", "It could not be deleted or put back, so it stays in Recently removed.")
+
+    func runPlanAndFree(_ plan: CleanPlan) -> RemovalReport {
+        var rep = runPlan(plan, mode: .remove)
+        guard let dir = rep.holdingFolder, let receipt = try? receipt(cleanFolder: dir) else { return rep }
+        // The receipt lists the moved items in the order they moved.
+        let movedAt = rep.items.indices.filter { rep.items[$0].status == .moved }
+        var reportIndex: [String: Int] = [:]
+        for (k, e) in receipt.entries.enumerated() where k < movedAt.count { reportIndex[e.heldName] = movedAt[k] }
+        let heldByPath = Dictionary(receipt.entries.map { ($0.originalPath, $0.heldName) }, uniquingKeysWith: { a, _ in a })
+
+        let free = freeHeld(cleanFolder: dir, mode: .remove)
+        var freed = Set<String>()
+        var why: [String: [Finding]] = [:]
+        for o in free.items {
+            guard let h = heldByPath[o.path] else { continue }
+            if o.status == .freed { freed.insert(h) } else { why[h] = o.reasons }
+        }
+        // A free refused whole (something unknown in the items folder, unreadable lists) names no entry.
+        let whole = free.items.filter { heldByPath[$0.path] == nil }.flatMap(\.reasons)
+        let notFreed = Set(receipt.entries.map(\.heldName)).subtracting(freed)
+        var back = Set<String>()
+        if !notFreed.isEmpty {
+            for o in putBackHeld(cleanFolder: dir, only: notFreed, mode: .remove).items where o.status == .putBack {
+                if let h = heldByPath[o.path] { back.insert(h) }
+            }
+        }
+        for e in receipt.entries {
+            guard let i = reportIndex[e.heldName] else { continue }
+            if freed.contains(e.heldName) {
+                rep.items[i].status = .freed
+            } else if back.contains(e.heldName) {
+                rep.items[i].status = .putBack
+                rep.items[i].reasons += (why[e.heldName] ?? whole) + [Self.notFreedPutBack]
+            } else {
+                rep.items[i].reasons += (why[e.heldName] ?? whole) + [Self.notFreedHeld]
+            }
+        }
+        // Nothing stays held: the clean leaves no folder behind. Only its receipt and its empty items folder.
+        let itemsDir = dir + "/" + Receipt.itemsFolder
+        if freed.union(back).count == receipt.entries.count,
+           ((try? FileManager.default.contentsOfDirectory(atPath: itemsDir)) ?? ["?"]).isEmpty {
+            unlink(dir + "/" + Receipt.fileName)
+            rmdir(itemsDir)
+            if rmdir(dir) == 0 { rep.holdingFolder = nil; rep.receiptPath = nil }
+        }
+        rep.availableAfter = availableBytes(holding)
+        return rep
     }
 
     static let busy = Finding("anotherRemovalRuns", "Another clean, put-back or free runs now, so nothing was changed.")

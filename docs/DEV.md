@@ -131,14 +131,15 @@ Four groups, top to bottom:
 1. Give the tab's model its data through `Services`, as the other tabs do. Anything that reads the disk or acts on
    it is a closure or a protocol there, never a direct call to the core from the model.
 2. Add what the tab shows to `DummyDisk`: leaves with a new `DummyLeaf.Role` if the tab removes things, so a removal
-   moves them into a held clean like every other removal, and the Map and the free space follow.
+   goes through the same dummy engine as every other removal (freed at once, or held when the Settings switch keeps
+   removed things), and the Map and the free space follow.
 3. Fill the closure in `DummyDisk.services()` with an answer from the disk and a delay from the clock.
 4. Add the tab's data to the scenarios in `DummyScenarios.swift`, and a jump in `DevJump` if it has a state worth
    reaching at once.
 5. Add the new core types to the forbidden list in `Tests/OortCleanDevTests` if they read or change the disk.
 
 The Apps tab shows the made-up apps of `/Applications`, each with its support files and caches named by its
-identifier, and the leftovers of removed apps. Removing an app or a leftover moves its folders into a held clean of
-the Apps tab, like any other removal. A made-up app has no bundle on disk, so the system would draw its generic document icon: in dummy
+identifier, and the leftovers of removed apps. Removing an app or a leftover frees its folders like any other
+removal (held as a clean of the Apps tab when the Settings switch keeps removed things). A made-up app has no bundle on disk, so the system would draw its generic document icon: in dummy
 mode each shows a sample icon instead, a glyph on a continuous plate in a palette tint (`SampleAppIcons.swift`). With
 real files each app shows its own icon.

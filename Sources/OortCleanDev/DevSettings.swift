@@ -35,13 +35,13 @@ public enum DevReduceMotion: String, CaseIterable, Identifiable, Sendable {
 
 /// A state the dev window can jump to, in dummy mode.
 public enum DevJump: String, CaseIterable, Identifiable, Sendable {
-    case review, keepOrFree, freed, recentlyRemoved, oortOffer
+    case freed, kept, filesReview, recentlyRemoved, oortOffer
     public var id: String { rawValue }
     public var title: String {
         switch self {
-        case .review: "Review"
-        case .keepOrFree: "Keep or free"
         case .freed: "Result"
+        case .kept: "Kept 7 days"
+        case .filesReview: "Files review"
         case .recentlyRemoved: "Recently removed"
         case .oortOffer: "oort offer"
         }
@@ -207,20 +207,24 @@ public final class DevSettings {
         d.clock.timing = .instant
         defer { d.clock.timing = was; busy = false }
         switch j {
-        case .review:
-            await review(m)
-        case .keepOrFree:
-            if await review(m) { await m.junk.confirmClean() }
         case .freed:
-            if await review(m) {
-                await m.junk.confirmClean()
-                await m.junk.freeNowAfterClean()
-            }
+            // A clean as the Settings switch says: freed at once unless removed things are kept.
+            if await ready(m) { await m.junk.clean(from: m.tab) }
+        case .kept:
+            // The Settings switch's path: the clean holds what it removed for 7 days. The switch is as it was after.
+            if await ready(m) { await keeping(m) { await m.junk.clean(from: m.tab) } }
+        case .filesReview:
+            m.tab = .files
+            await m.files.appear()
+            if m.files.index == nil || m.files.rows.isEmpty { await m.files.choose(DummyDisk.home + "/Downloads") }
+            m.files.cancel()
+            m.files.selection = Set(m.files.rows.prefix(3))
+            m.files.askToRemove()
         case .recentlyRemoved:
             m.tab = .junk
-            if m.junk.held.isEmpty, await review(m) {
-                await m.junk.confirmClean()
-                await m.junk.keep()
+            if m.junk.held.isEmpty, await ready(m) {
+                await keeping(m) { await m.junk.clean(from: .junk) }
+                await m.junk.done()
             }
             m.junk.detail = true
         case .oortOffer:
@@ -235,9 +239,8 @@ public final class DevSettings {
         }
     }
 
-    /// The exact list before a clean, in Junk's pane. False when nothing can go.
-    @discardableResult
-    private func review(_ m: AppModel) async -> Bool {
+    /// Junk read and something ticked, with no clean shown. False when nothing can go.
+    private func ready(_ m: AppModel) async -> Bool {
         if m.tab != .overview && m.tab != .junk { m.tab = .overview }
         m.junk.cancel()
         if m.junk.phase != .ready { await m.junk.scan() }
@@ -245,8 +248,15 @@ public final class DevSettings {
             show("Nothing is ticked in this scenario. Tick an item in Junk, or pick another scenario.")
             return false
         }
-        m.junk.askToClean()
         return true
+    }
+
+    /// Runs `body` with "Keep removed things for 7 days" on, then sets the switch back.
+    private func keeping(_ m: AppModel, _ body: () async -> Void) async {
+        let was = m.keepsRemoved
+        m.keepsRemoved = true
+        await body()
+        m.keepsRemoved = was
     }
 
     // MARK: the last animation

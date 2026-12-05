@@ -6,7 +6,10 @@ Written 2026-12-04. This is the product's contract. A change to a rule here is a
 
 1. Wholly free. No paywall, no account, no trial, no newsletter box.
 2. True numbers. One total that is the same on every screen. "Frees" means bytes the disk gets back.
-3. Undo. Everything the app removes can be put back until the person frees the space.
+3. Free in one press, with care. A clean frees the space; nothing is removed that the person did not see on a list
+   or tick, and the person's own files and apps are removed only after their list said it cannot be undone. A
+   setting keeps removed things for 7 days instead, so they can be put back. (The owner, 2026-12-05; this replaces
+   "Undo. Everything the app removes can be put back until the person frees the space.")
 
 ## 2. Tabs
 
@@ -27,9 +30,12 @@ menu bar monitor, language-file removal, thinning of app binaries.
 - The Map: the volume's used space as blocks, bigger block for more space, orange for what Junk's ticks would remove,
   hatched for what no app can see inside. Free space is not drawn. Decided by the owner 2026-12-04; how it looks and
   moves is in `docs/DESIGN.md`.
-- The Clean button removes nothing itself. It shows the same exact list as Junk (rule 7), as a state of the pane
-  with the Map beside it. The steps of a clean and their results are states of the pane, never an element on top of
-  it (decided by the owner 2026-12-04; `docs/DESIGN.md` section 5).
+- The Clean button cleans what Junk ticked, the orange blocks of the Map, in one press (the owner, 2026-12-05; it
+  replaces the rule that it first shows Junk's exact list). The steps of a clean and their results are states of the
+  pane, never an element on top of it (decided by the owner 2026-12-04; `docs/DESIGN.md` section 5). Each tab shows
+  only the clean it started: a clean started in Junk never shows its headline on the Overview, nor the reverse; a
+  clean running elsewhere shows at most as the sidebar's figure changing (2026-12-05, after the owner saw the
+  Overview say "Moved to Recently removed" over the Map while a Junk clean waited).
 - At launch the Map and the Overview saved by the last scan are shown at once and marked as from that scan. They are
   never a basis for a removal: Junk's list comes only from its own fresh read.
 - It opens simple (`docs/DESIGN.md` section 7): the Map, the free space, one sentence and the Clean button. The bar,
@@ -94,8 +100,9 @@ sources: `docs/SYSTEM-DATA.md`.
   and the libraries of Photos, Music and TV are refused with the reason.
 - The page opens simple (`docs/DESIGN.md` section 7): what the files not opened in a year take, the Map of the
   chosen folders, "Review" and the offer. The list of the largest and old files is in Details.
-- A person selects files on the Map or in the list. "Remove" shows the exact list, then moves the files through the
-  same engine, holding folder and 7-day question as Junk (rule 8), under the rule `own-files`.
+- A person selects files on the Map or in the list. "Remove" always shows the exact list first, with the sentence
+  that this cannot be undone, then removes the files through the same engine as Junk (rule 8), under the rule
+  `own-files`. With "Keep removed things for 7 days" on, the sentence says they can be put back instead.
 
 ### Duplicates in Files
 
@@ -116,8 +123,8 @@ Built 2026-12-04.
   11) is always the copy that stays and cannot be ticked; a second kept copy in the group is not shown.
 - The figure each copy shows, and the button, is what removing it frees (section 4). A copy that is a clone of another says
   "Already shares its space" and shows what it really frees, which is little or nothing.
-- "Remove" shows the exact list, then moves the ticked copies through the Files engine, holding folder, undo and
-  pane states, under `own-files`. Every copy in the plan names the copy that stays (`PlanItem.keeps`). The engine
+- "Remove" shows the exact list and that it cannot be undone, then removes the ticked copies through the Files
+  engine and pane states, under `own-files`. Every copy in the plan names the copy that stays (`PlanItem.keeps`). The engine
   refuses a copy when that copy is gone, changed, outside the chosen folders, the same file, different at its first
   and last 64 KB, or in the same plan, so a group never loses its last copy (`DuplicateRemoval` tests).
 - Not built, parked for the owner: replacing duplicates with clones.
@@ -151,8 +158,9 @@ Built 2026-12-04.
 - It opens simple (`docs/DESIGN.md` section 7): what can go, the pile (one block per rule that found something, sized
   by what it frees; `docs/DESIGN.md` section 8), and the Clean button. Pressing a block opens that rule's items in
   place. Changed 2026-12-04 from a few tiles with size bars. Every item with its tick and its reason is behind
-  "Review", one step away. The Clean button always shows the exact list first (rule 7). Decided by the owner
-  2026-12-04.
+  "Review", one step away. Decided by the owner 2026-12-04. The Clean button goes straight to work: Junk holds only
+  what rebuilds by itself, and "Review" shows the list for a person who wants it (the owner, 2026-12-05, "as
+  CleanMyMac does"; it replaces "The Clean button always shows the exact list first").
 
 ### Junk, first groups
 
@@ -197,8 +205,19 @@ another rule. The sessions, transcripts, memories, settings and credentials of a
 6. Check live state before removal: the owning app is not running, and no process has the item open.
 7. Remove only the plan the person saw. At removal, re-check each item's identity (device, inode, type, size,
    modification time). An item that changed is skipped and reported.
-8. Undo. Removed items move into a holding folder on the same volume. After each clean the app asks: keep these for
-   7 days, or free the space now. Held items can be put back to their exact place. A put-back never overwrites.
+8. Free, and recoverable midway. A clean frees the space without asking (the owner, 2026-12-05: "i think freeing
+   space should be the main and only action ... so the keep for 7 days makes little to no sense"; it replaces his
+   earlier "Ask each time": keep these for 7 days, or free the space now). The engine still moves each item into a
+   holding folder on the same volume and checks it there, then deletes it (`RemovalEngine.runAndFree`, one hold of
+   the lock for the whole clean), so a failure midway leaves the item whole. What could not be deleted is put back
+   where it was, and the person is told; what can be neither deleted nor put back stays held and shows in Recently
+   removed. When nothing stays held, the clean leaves no folder behind. A person's own files, copies and an app with
+   its parts always show their exact list first, with the sentence that this cannot be undone; rebuildable Junk does
+   not. Settings has one switch, "Keep removed things for 7 days", off by default. On, a clean holds what it removed
+   for 7 days and says so, with "Put back" and "Free now"; "Recently removed" exists. Off, Recently removed and its
+   entries are hidden unless something is still held from before (then they show until emptied, with "Free now").
+   Items held before this change stay held and reachable, and are freed when their 7 days are over.
+   Held items can be put back to their exact place. A put-back never overwrites.
    The holding folder is `~/Library/Application Support/oort clean/Held`, readable by this user only (decided
    2026-12-04). It is on the home folder's volume, outside every allowed root, outside iCloud Drive and every File
    Provider folder, and not on the deny list. Each clean has its own folder with the items and a receipt. At
@@ -222,7 +241,7 @@ another rule. The sessions, transcripts, memories, settings and credentials of a
    `Library/Containers` and `Library/Group Containers` stay on the deny list for every other engine (`apps` in
    `deny-list.json`). One of its places, `Library/Application Support`, holds the holding folder, so every engine
    refuses the holding folder and the folders above it as an item. Its cleans use the same holding folder, receipt,
-   7 days and put-back. Owner commands act on the whole Mac, so they run only when the engine's home is
+   freeing, and with the switch on, 7 days and put-back. Owner commands act on the whole Mac, so they run only when the engine's home is
    this user's real home folder.
 9. Never run as root. No helper daemon, no login item, no menu bar item by default. An administrator's approval is
    asked per action, only where macOS requires it.

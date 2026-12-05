@@ -15,6 +15,9 @@ public protocol CleanEngine: AnyObject, Sendable {
     func receipt(cleanFolder: String) throws -> Receipt
     func putBack(cleanFolder: String, only: Set<String>?, mode: RemovalMode) -> RemovalReport
     func freeNow(cleanFolder: String, mode: RemovalMode) -> RemovalReport
+    /// A clean that frees its space at once: moved and checked, then deleted; what could not be deleted is put back
+    /// (`RemovalEngine.runAndFree`).
+    func runAndFree(_ plan: CleanPlan) -> RemovalReport
 }
 
 extension RemovalEngine: CleanEngine {}

@@ -141,9 +141,11 @@ func filesServices(_ t: TempHome, live: FakeLive = FakeLive(), counter: OfferCou
         #expect(m.refusal(t.home + "/Documents") == nil)
     }
 
+    /// With "Keep removed things for 7 days" on: held, put back, freed.
     @Test func removeKeepPutBackAndFreeThroughTheEngine() async throws {
         let t = seeded()
         let m = FilesModel(services: try filesServices(t, chosen: ["Documents", "Movies"]))
+        m.services.keepsRemoved = true
         await m.appear()
         let idx = try #require(m.index)
         let mov = Int32(try #require(idx.files.firstIndex { $0.name == "Holiday.mov" }))
@@ -161,7 +163,7 @@ func filesServices(_ t: TempHome, live: FakeLive = FakeLive(), counter: OfferCou
         #expect(!t.exists("Movies/Holiday.mov") && !t.exists("Documents/Report.pdf"))
         #expect(m.held.count == 1)
         // Keep 7 days, then put one back.
-        await m.keep()
+        await m.done()
         let h = try #require(m.held.first)
         await m.putBack(h, only: try #require(h.entries.first { $0.originalPath.hasSuffix("Report.pdf") }))
         #expect(t.exists("Documents/Report.pdf"))
@@ -176,6 +178,7 @@ func filesServices(_ t: TempHome, live: FakeLive = FakeLive(), counter: OfferCou
     @Test func junkDoesNotListFilesCleans() async throws {
         let t = seeded()
         let s = try filesServices(t, chosen: ["Movies"])
+        s.keepsRemoved = true
         let m = FilesModel(services: s)
         await m.appear()
         m.selection = [0]
@@ -259,4 +262,32 @@ final class Locked<T>: @unchecked Sendable {
     init(_ v: T) { self.v = v }
     var value: T { lock.lock(); defer { lock.unlock() }; return v }
     func with(_ f: (inout T) -> Void) { lock.lock(); f(&v); lock.unlock() }
+}
+
+@MainActor @Suite struct OwnFilesReview {
+    func seeded() -> TempHome {
+        let t = TempHome()
+        t.write("Movies/Holiday.mov", bytes: 6 << 20)
+        return t
+    }
+
+    /// A person's own files always pass their review before the irreversible press (SPEC rule 8): no press removes
+    /// them without the review shown, and the review says once that this cannot be undone.
+    @Test func ownFilesAlwaysPassTheReview() async throws {
+        let t = seeded()
+        let m = FilesModel(services: try filesServices(t, chosen: ["Movies"]))
+        await m.appear()
+        let row = try #require(m.rows.first)
+        let p = m.path(row: row)
+        m.selection = [row]
+        await m.confirmClean()
+        #expect(m.step == .none && FileManager.default.fileExists(atPath: p))
+        m.askToRemove()
+        guard case .confirming(let plan) = m.step else { Issue.record("no review: \(m.step)"); return }
+        #expect(m.reviewSentence(plan).hasSuffix("This cannot be undone."))
+        await m.confirmClean()
+        guard case .freed(let o) = m.step else { Issue.record("not freed: \(m.step)"); return }
+        #expect(o.freedItems == 1 && !FileManager.default.fileExists(atPath: p))
+        #expect(m.held.isEmpty)
+    }
 }

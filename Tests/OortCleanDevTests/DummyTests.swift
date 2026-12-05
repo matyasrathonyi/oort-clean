@@ -102,9 +102,48 @@ final class Opened: @unchecked Sendable {
         #expect(o.named == o.bands[0].parts.reduce(0) { $0 + ($1.bytes ?? 0) })
     }
 
+    /// The default (the owner, 2026-12-05): one press frees the space, and nothing more is held.
+    @MainActor @Test func aCleanFreesAtOnce() async throws {
+        let d = DummyDisk(DummyScenario.make(.typical256), clock: DummyClock(.instant))
+        let m = AppModel(services: d.services())
+        await m.junk.loadHeld()
+        let held0 = d.heldBytes, heldCount = m.junk.held.count
+        await m.junk.scan()
+        m.junk.tickedCommands = []
+        let total = m.junk.total, free0 = d.available
+        #expect(total > 0)
+        await m.junk.clean(from: .junk)
+        guard case .freed(let o) = m.junk.step else { Issue.record("not freed: \(m.junk.step)"); return }
+        #expect(o.expected == total && o.gained == total)
+        #expect(d.available == free0 + total)
+        #expect(d.heldBytes == held0 && m.junk.held.count == heldCount)
+        checkMap(d)
+    }
+
+    /// Each tab shows only its own clean (the owner's screenshot of 2026-12-05 showed the Overview saying "Moved to
+    /// Recently removed" over the Map while a Junk clean waited): a clean started in Junk is no state of the Overview,
+    /// and the reverse.
+    @MainActor @Test func eachTabShowsOnlyItsOwnClean() async throws {
+        let d = DummyDisk(DummyScenario.make(.typical256), clock: DummyClock(.instant))
+        let m = AppModel(services: d.services())
+        await m.junk.scan()
+        m.junk.tickedCommands = []
+        await m.junk.clean(from: .junk)
+        #expect(m.junk.step(on: .junk) != .none)
+        #expect(m.junk.step(on: .overview) == .none)
+        await m.junk.done()
+        m.junk.toggleGroup(try #require(m.junk.report?.groups.first { m.junk.foundBytes($0) > 0 }))
+        #expect(m.junk.canClean)
+        await m.junk.clean(from: .overview)
+        #expect(m.junk.step(on: .overview) != .none)
+        #expect(m.junk.step(on: .junk) == .none)
+    }
+
+    /// The Settings switch on: the clean holds, then frees or puts back.
     @MainActor @Test func cleanKeepFreeAndPutBack() async throws {
         let d = DummyDisk(DummyScenario.make(.typical256), clock: DummyClock(.instant))
         let m = AppModel(services: d.services())
+        m.keepsRemoved = true
         checkMap(d)
         await m.junk.loadHeld()
         let heldAtStart = d.heldBytes
@@ -128,7 +167,7 @@ final class Opened: @unchecked Sendable {
         #expect(m.junk.held.count == 2)
         checkMap(d)
         // Keep: Junk scans again and no longer finds what moved.
-        await m.junk.keep()
+        await m.junk.done()
         #expect(m.junk.found == found0 - total)
         // Free the newest clean: the space comes back, exactly.
         let newest = try #require(m.junk.held.first)
@@ -153,6 +192,7 @@ final class Opened: @unchecked Sendable {
     @MainActor @Test func filesRemoveAndPutBack() async throws {
         let d = DummyDisk(DummyScenario.make(.typical256), clock: DummyClock(.instant))
         let m = AppModel(services: d.services())
+        m.keepsRemoved = true
         await m.files.appear()
         #expect(Set(m.files.index?.roots ?? []) == [DummyDisk.home + "/Downloads", DummyDisk.home + "/Movies"])
         let first = try #require(m.files.rows.first)
@@ -208,11 +248,10 @@ final class Opened: @unchecked Sendable {
         m.junk.ticked = []
         m.junk.tickedCommands = ["simulators-unavailable"]
         let free0 = d.available
-        m.junk.askToClean()
-        await m.junk.confirmClean()
-        guard case .cleaned(let o) = m.junk.step else { Issue.record("no result"); return }
+        await m.junk.clean(from: .junk)
+        guard case .freed(let o) = m.junk.step else { Issue.record("no result: \(m.junk.step)"); return }
         #expect(o.commands.map(\.status) == [.ran])
-        #expect(o.moved.isEmpty)
+        #expect(o.freedItems == 0)
         #expect(o.gained == d.available - free0)
         #expect(d.available > free0)
         checkMap(d)
@@ -221,6 +260,7 @@ final class Opened: @unchecked Sendable {
     @MainActor @Test func removeAnAppAndPutItBack() async throws {
         let d = DummyDisk(DummyScenario.make(.typical256), clock: DummyClock(.instant))
         let m = AppModel(services: d.services())
+        m.keepsRemoved = true
         let apps = m.apps
         await apps.scan()
         let r = try #require(apps.report)
@@ -250,14 +290,14 @@ final class Opened: @unchecked Sendable {
         let d = DummyDisk(DummyScenario.make(.skippedAndFailed), clock: DummyClock(.instant))
         let m = AppModel(services: d.services())
         await m.junk.scan()
-        m.junk.askToClean()
-        await m.junk.confirmClean()
-        guard case .cleaned(let o) = m.junk.step else { Issue.record("no result"); return }
-        #expect(o.notMoved.contains { $0.status == .skipped })
-        #expect(o.notMoved.contains { $0.status == .failed })
-        #expect(!o.moved.isEmpty)
-        // What did not move is still in its place.
-        for i in o.notMoved { #expect(d.contains(i.path)) }
+        await m.junk.clean(from: .junk)
+        guard case .freed(let o) = m.junk.step else { Issue.record("no result: \(m.junk.step)"); return }
+        #expect(o.notRemoved.contains { $0.status == .skipped })
+        #expect(o.notRemoved.contains { $0.status == .failed })
+        #expect(o.freedItems > 0)
+        // What was not removed is still in its place, and the result says so.
+        for i in o.notRemoved { #expect(d.contains(i.path)) }
+        #expect(CleanParts(flow: m.junk, step: m.junk.step, progress: 1).note?.contains("not removed") == true)
         checkMap(d)
     }
 

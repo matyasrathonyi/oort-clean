@@ -167,6 +167,8 @@ public final class FilesModel: CleanFlow {
     /// When Spotlight last saw a file opened, for the files that look old by their last change.
     public private(set) var lastOpened: [String: Date] = [:]
     public var step: JunkModel.Step = .none
+    /// True while and after a clean that frees its space at once (the Settings switch, read when the clean starts).
+    public private(set) var freesAtOnce = true
     /// The person's keep and skip entries as last read, each also resolved. Nil when the lists could not be read:
     /// then no file can be selected.
     @ObservationIgnored private var keptRoots: [String]? = []
@@ -561,6 +563,9 @@ public final class FilesModel: CleanFlow {
         // "One copy of each file stays" only when every item names the copy that stays: the engine refuses to move a
         // copy whose kept copy is gone, changed or in the same plan, so then it is true.
         if !plan.items.isEmpty && plan.items.allSatisfy({ $0.keeps != nil }) { return duplicatesReviewSentence(plan) }
+        if !services.keepsRemoved {
+            return "These are your own files. \(Format.count(plan.items.count, "file is", "files are")) deleted for good. This cannot be undone."
+        }
         return "These are your own files. \(Format.count(plan.items.count, "file moves", "files move")) to Recently removed and \(plan.items.count == 1 ? "is" : "are") kept 7 days, so you can put \(plan.items.count == 1 ? "it" : "them") back, unless you free the space. Nothing else is touched."
     }
 
@@ -588,12 +593,14 @@ public final class FilesModel: CleanFlow {
 
     public func confirmClean() async {
         guard case .confirming(let plan) = step else { return }
+        let frees = !services.keepsRemoved
+        freesAtOnce = frees
         step = .cleaning
         let make = services.filesEngine, roots = readPaths
         let result = await Task.detached(priority: .userInitiated) { () -> Result<RemovalReport, Error> in
             Result {
                 guard let e = try make(roots, true) else { throw CocoaError(.fileNoSuchFile) }
-                return e.run(plan, mode: .remove)
+                return frees ? e.runAndFree(plan) : e.run(plan, mode: .remove)
             }
         }.value
         switch result {
@@ -601,12 +608,16 @@ public final class FilesModel: CleanFlow {
         case .success(let rep):
             let shown = Dictionary(plan.items.map { ($0.path, $0.privateBytes ?? $0.allocated) }, uniquingKeysWith: { a, _ in a })
             let moved = rep.items.filter { $0.status == .moved }
-            step = .cleaned(CleanOutcome(moved: moved, notMoved: rep.items.filter { $0.status != .moved }, commands: [],
-                                         movedBytes: moved.reduce(0) { $0 + (shown[$1.path] ?? $1.allocated) },
-                                         cleanFolder: rep.holdingFolder,
-                                         gained: zip2(rep.availableBefore, rep.availableAfter).map { $1 - $0 }))
-            // The moved files leave the Map: their blocks fold away and the rest close over the room.
-            let gone = Set(moved.map(\.path))
+            if frees {
+                step = .freed(FreeOutcome(freedAtOnce: rep, shown: shown))
+            } else {
+                step = .cleaned(CleanOutcome(moved: moved, notMoved: rep.items.filter { $0.status != .moved }, commands: [],
+                                             movedBytes: moved.reduce(0) { $0 + (shown[$1.path] ?? $1.allocated) },
+                                             cleanFolder: rep.holdingFolder,
+                                             gained: zip2(rep.availableBefore, rep.availableAfter).map { $1 - $0 }))
+            }
+            // The files that left leave the Map: their blocks fold away and the rest close over the room.
+            let gone = Set(rep.gone.map(\.path))
             dupesRemoved(gone)
             if var idx = index {
                 selection = selection.filter { !gone.contains(idx.path(file: Int($0))) }
@@ -617,8 +628,6 @@ public final class FilesModel: CleanFlow {
         }
         await loadHeld()
     }
-
-    public func keep() async { step = .none; await scan() }
 
     public func loadHeld() async {
         let make = services.filesEngine, roots = chosenPaths

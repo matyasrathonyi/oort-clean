@@ -22,7 +22,7 @@ struct OverviewView: View {
     var body: some View {
         // System Data is a state of this stage, never on top of a clean's steps.
         Group {
-            if app.systemData.isOpen && !CleanPaneState(app.junk.step).isActive {
+            if app.systemData.isOpen && !CleanPaneState(app.junk.step(on: .overview)).isActive {
                 SystemDataView(app: app)
                     .transition(.opacity)
             } else {
@@ -34,7 +34,8 @@ struct OverviewView: View {
     }
 
     @ViewBuilder private var overviewStage: some View {
-        let step = app.junk.step
+        // Only the clean this page started; a clean started in Junk shows here only as the sidebar's figure changing.
+        let step = app.junk.step(on: .overview)
         let pane = CleanPaneState(step)
         let active = pane.isActive
         let parts = CleanParts(flow: app.junk, step: step, progress: still ?? progress)
@@ -96,8 +97,9 @@ struct OverviewView: View {
             if active {
                 CleanFilled(parts: parts)
             } else {
+                // One press cleans what Junk ticked, the orange blocks of the Map (the owner, 2026-12-05).
                 FilledButton(title: app.junk.total > 0 ? "Clean \(Format.bytes(app.junk.total))" : "Clean", enabled: app.junk.canClean) {
-                    app.junk.askToClean()
+                    Task { await app.junk.clean(from: .overview) }
                 }
             }
         }

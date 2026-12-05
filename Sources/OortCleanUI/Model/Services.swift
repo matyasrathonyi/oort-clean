@@ -68,6 +68,13 @@ public struct Services: Sendable {
     public var relaunch: @Sendable () -> Void = {}
     /// Small choices remembered between launches, such as the detail level of a page.
     public var flags: FlagStore = .memory()
+    /// The Settings switch "Keep removed things for 7 days", off by default (the owner, 2026-12-05). Off: a clean frees
+    /// the space at once (`CleanEngine.runAndFree`). On: it holds what it removed for 7 days, to be put back.
+    public var keepsRemoved: Bool {
+        get { flags.load(Self.keepRemovedKey) }
+        nonmutating set { flags.save(Self.keepRemovedKey, newValue) }
+    }
+    public static let keepRemovedKey = "OortCleanKeepRemoved"
     public var denyList: DenyList?
     /// True when iCloud keeps a folder (Desktop and Documents in iCloud Drive, for example). Reads one attribute.
     public var isCloudFolder: @Sendable (String) -> Bool = { _ in false }

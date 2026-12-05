@@ -888,10 +888,64 @@ for dark in [false, true] {
 /// A clean as a scene, each film one dummy Mac from start to end, so every figure is one chain: the plan, what
 /// moved, what the disk gained and the sidebar. Big gain: a nearly full 256 GB Mac. Small gain: a 2 TB Mac with
 /// little junk, where the slice needs its lens.
+/// The default clean (the owner, 2026-12-05): the pile, one press, the ticked blocks leave into the disk, the slice
+/// opens, the figure. Then the person's own files' review, the Settings switch, and the flow with the switch on. At
+/// 960 by 640, the window's opening size. Dummy Macs only.
+@MainActor func freeFlow(dark: Bool) async {
+    let sfx = dark ? "dark" : "light"
+    let w: CGFloat = 960, h: CGFloat = 640
+    guard let m = try? await dummyApp(.typical256) else { print("no dummy"); return }
+    render(StageFilm.window(m, dark: dark), "free-1-pile-\(sfx)", dark: dark, height: h, scale: 1, width: w)
+    m.junk.origin = .junk
+    m.junk.step = .cleaning
+    var frames: [(CGImage?, String)] = [(frame(StageFilm.window(m, dark: dark)), "pile")]
+    for ms in [60, 150, 300] {
+        frames.append((frame(StageFilm.window(m, junkFrom: .pile, t: Double(ms) / 1000, progress: 0, dark: dark)), "freeing \(ms) ms"))
+    }
+    render(StageFilm.window(m, junkFrom: .pile, t: 0.15, progress: 0, dark: dark), "free-2-freeing-\(sfx)", dark: dark, height: h, scale: 1, width: w)
+    m.junk.step = .none
+    await m.junk.clean(from: .junk)
+    guard case .freed(let fr) = m.junk.step else { print("not freed: \(m.junk.step)"); return }
+    print("free flow: gained \(Format.bytes(fr.gained ?? 0)), free \(Format.bytes(fr.freeBefore ?? 0)) to \(Format.bytes(fr.freeAfter ?? 0))")
+    for p in [0.3, 0.7, 1.0] {
+        frames.append((frame(StageFilm.window(m, junkFrom: .freeing, t: 0.3, progress: p, dark: dark)), "freed \(Int(p * Motion.roll * 1250)) ms"))
+    }
+    strip(frames, "film-free-\(sfx)", dark: dark)
+    render(StageFilm.window(m, junkFrom: .freeing, t: 1, progress: 1, dark: dark), "free-3-freed-\(sfx)", dark: dark, height: h, scale: 1, width: w)
+    // The Overview never shows Junk's clean: its own page, with the sidebar's figure changed.
+    m.tab = .overview
+    render(StageFilm.window(m, dark: dark), "free-4-overview-after-junk-\(sfx)", dark: dark, height: h, scale: 1, width: w)
+    // A person's own files: the review, with the sentence that this cannot be undone.
+    m.tab = .files
+    await m.files.appear()
+    m.files.selection = Set(m.files.rows.prefix(2))
+    m.files.askToRemove()
+    render(StageFilm.window(m, dark: dark), "free-5-files-review-\(sfx)", dark: dark, height: h, scale: 1, width: w)
+    m.files.cancel()
+    // Settings, with the switch off.
+    render(SettingsView(app: m).frame(width: 520).padding(Space.l).background(Palette.windowGround).drawnOffscreen(),
+           "free-6-settings-\(sfx)", dark: dark, scale: 1, width: 568)
+    // The switch on: the clean holds what it removed, says so, and offers Put back and Free now quietly.
+    guard let k = try? await dummyApp(.typical256) else { return }
+    k.keepsRemoved = true
+    await k.junk.clean(from: .junk)
+    render(StageFilm.window(k, junkFrom: .folding, t: 1, progress: 1, dark: dark), "free-7-kept-\(sfx)", dark: dark, height: h, scale: 1, width: w)
+    await k.junk.done()
+    k.junk.detail = true
+    render(StageFilm.window(k, dark: dark), "free-8-recently-removed-\(sfx)", dark: dark, height: h, scale: 1, width: w)
+}
+
+if args.contains("--free-flow-only") {
+    for dark in [false, true] { await freeFlow(dark: dark) }
+    exit(0)
+}
+
 @MainActor func cleanFilms(dark: Bool) async {
     let sfx = dark ? "dark" : "light"
     for (label, kind) in [("big", DummyScenario.Kind.typical256), ("small", .big2TB)] {
         guard let m = try? await dummyApp(kind) else { print("no dummy \(kind)"); continue }
+        // The film of the held path: the Settings switch on.
+        m.keepsRemoved = true
         var frames: [(CGImage?, String)] = []
         var moved: [(CGImage?, String)] = [], freeing: [(CGImage?, String)] = []
         frames.append((frame(StageFilm.window(m, dark: dark)), "pile"))
@@ -986,6 +1040,7 @@ if args.contains("--stage-only") { exit(0) }
         do {
             let m = AppModel(overview: OverviewModel(services: sample, overview: ov), junk: JunkModel(services: sample), tab: .overview)
             m.map.set(held)
+            m.junk.origin = .overview
             m.junk.step = .freed(outcome)
             let size = PaneFilm.mapSize(step: m.junk.step)
             let a = MapAnimator()
@@ -1025,6 +1080,7 @@ if args.contains("--stage-only") { exit(0) }
     ]
     let plan = CleanPlan(rulesVersion: "sample", denyListVersion: "sample", home: "/Users/sample",
                          items: samples.map { PlanItem(ruleId: $0.0, path: $0.1, identity: id, allocated: $0.2) }, commands: [])
+    m.junk.origin = .overview
     m.junk.step = .confirming(plan)
     if let img = pane(m, progress: 1, dark: false) { writePNG(img, "pane-review-light") }
     m.map.set(held)
@@ -1060,21 +1116,26 @@ seed()
 
 var sandbox = sealed(try Services.live(home: resolved(home), preferences: .memory, openSettings: noop))
 sandbox.flags = .memory()
-for (dark, stage) in [(false, 0), (true, 1)] {
+for dark in [false, true] {
     let suffix = dark ? "dark" : "light"
-    seed()
-    let m = AppModel(overview: OverviewModel(services: sandbox, overview: ov), junk: JunkModel(services: sandbox), tab: .junk)
-    await m.junk.scan()
-    // Owner commands act on the whole Mac. They are refused here anyway; untick them so the card shows none.
-    m.junk.tickedCommands = []
-    m.junk.askToClean()
-    if stage == 0 { render(window(m), "clean-confirm-\(suffix)", dark: dark, height: 660) }
-    await m.junk.confirmClean()
-    if stage == 0 { render(window(m), "clean-moved-\(suffix)", dark: dark, height: 660) }
-    await m.junk.keep()
-    if stage == 1 { render(window(m), "recently-removed-\(suffix)", dark: dark) }
-    if let h = m.junk.held.first { await m.junk.freeNow(h.folder) }
-    if stage == 1 { render(window(m), "clean-freed-\(suffix)", dark: dark, height: 660) }
+    // The default: one press frees the space. Then the Settings switch on: the clean holds what it removed.
+    for keep in [false, true] {
+        seed()
+        let m = AppModel(overview: OverviewModel(services: sandbox, overview: ov), junk: JunkModel(services: sandbox), tab: .junk)
+        m.keepsRemoved = keep
+        await m.junk.scan()
+        // Owner commands act on the whole Mac. They are refused here anyway; untick them so the card shows none.
+        m.junk.tickedCommands = []
+        await m.junk.clean(from: .junk)
+        render(window(m), (keep ? "clean-kept-" : "clean-freed-") + suffix, dark: dark, height: 660)
+        if keep {
+            await m.junk.done()
+            m.junk.detail = true
+            render(window(m), "recently-removed-\(suffix)", dark: dark)
+            if let h = m.junk.held.first { await m.junk.freeNow(h.folder) }
+            m.keepsRemoved = false
+        }
+    }
 }
 
 try? FileManager.default.removeItem(atPath: tmp)
