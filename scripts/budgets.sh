@@ -6,8 +6,9 @@
 #
 #   scripts/budgets.sh                          build the released app (scripts/check-release.sh), check it
 #   scripts/budgets.sh --app <app> [--dmg <dmg>]   check an app built earlier, and a DMG if given
-#   scripts/budgets.sh --self-test              plant a daemon, a login item, a prompt key and forbidden words in
-#                                               copies, and prove each check fails on them
+#   scripts/budgets.sh --self-test              plant a daemon, a login item, a prompt key, forbidden words and every
+#                                               known way around the elevation pin in copies, and prove each check
+#                                               fails on them
 #   scripts/budgets.sh --runtime --app <app>    launch the app, read the first Map frame and its memory, quit it.
 #                                               Opens a window: run it only in a VM guest or on the server iMac,
 #                                               never on a development Mac. Needs a saved Map (launch once before).
@@ -39,7 +40,7 @@ while [ $# -gt 0 ]; do
     --self-test) mode=selftest ;;
     --agent) mode=agent ;;
     --settle) settle="${2:?--settle needs seconds}"; shift ;;
-    -h|--help) sed -n '5,24p' "$0"; exit 0 ;;
+    -h|--help) sed -n '5,25p' "$0"; exit 0 ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
   shift
@@ -69,7 +70,7 @@ check_sources() { # check_sources <root>: Sources/, App/ and project.yml under r
   for p in Sources App project.yml; do [ -e "$root/$p" ] && places+=("$root/$p"); done
   while IFS=$'\t' read -r word why; do
     allowed="$(entries allow-source | awk -F'\t' -v w="$word" '$1 == w { print $2 }')"
-    hits="$(grep -r -n -w -F -e "$word" "${places[@]}" 2>/dev/null || true)"
+    hits="$(find_word "$word" "${places[@]}")"
     if [ -n "$allowed" ]; then
       hits="$(printf '%s\n' "$hits" | grep -v -F "$root/$allowed:" || true)"
     fi
@@ -79,27 +80,59 @@ check_sources() { # check_sources <root>: Sources/, App/ and project.yml under r
       n=$((n + 1))
     fi
   done < <(entries forbid-source)
-  # Elevation (SPEC section 3, rule 9): an administrator's approval only in the one elevation file, which runs fixed
-  # commands and never installs a persistent privileged part.
-  local elev
-  elev="$(entries elevation-file)"
-  if [ "$(printf '%s\n' "$elev" | grep -c .)" != 1 ]; then
-    fail "budgets.tsv must name exactly one elevation-file"; n=$((n + 1)); elev="(none)"
+  # Elevation (SPEC section 3, rule 9): an administrator's approval only in the one elevation file, whose SHA-256 is
+  # pinned here, so any change to it is a change to a budget line. It runs three fixed lines and installs nothing.
+  local elev pin line
+  line="$(entries elevation-file)"
+  if [ "$(printf '%s\n' "$line" | grep -c .)" != 1 ]; then
+    fail "budgets.tsv must name exactly one elevation-file"; n=$((n + 1)); line="(none)"
   fi
+  elev="$(printf '%s' "$line" | cut -f1)"
+  pin="$(printf '%s' "$line" | cut -f2 -s)"
   while IFS=$'\t' read -r word why; do
-    hits="$(grep -r -n -w -F -e "$word" "${places[@]}" 2>/dev/null | grep -v -F "$root/$elev:" || true)"
+    hits="$(find_word "$word" "${places[@]}" | grep -v -F "$root/$elev:" || true)"
     if [ -n "$hits" ]; then
       fail "source names \"$word\" outside $elev ($why):"
       printf '%s\n' "$hits" | sed "s|^$root/|        |" | head -5
       n=$((n + 1))
     fi
   done < <(entries forbid-elevation)
+  # The elevation file's own names, in code (comments and literals taken out): only inside its folder.
+  local folder f
+  while IFS=$'\t' read -r word folder why; do
+    while IFS= read -r -d '' f; do
+      case "${f#"$root/"}" in "$folder"*) continue ;; esac
+      if code_only "$f" | grep -q -E -e "$(word_pattern "$word")"; then
+        fail "${f#"$root/"} names \"$word\" outside $folder ($why)"; n=$((n + 1))
+      fi
+    done < <(find "${places[@]}" -name '*.swift' -type f -print0 2>/dev/null)
+  done < <(entries confine)
   if [ -f "$root/$elev" ]; then
+    local sum code
+    sum="$(shasum -a 256 "$root/$elev" | cut -d' ' -f1)"
+    if [ "$sum" != "$pin" ]; then
+      fail "$elev changed: its SHA-256 is $sum, budgets.tsv pins ${pin:-nothing}. Read the change, then pin the new sum"
+      n=$((n + 1))
+    fi
     while IFS=$'\t' read -r word why; do
-      if grep -q -w -F -e "$word" "$root/$elev"; then fail "$elev names \"$word\" ($why)"; n=$((n + 1)); fi
+      if [ -n "$(find_word "$word" "$root/$elev")" ]; then fail "$elev names \"$word\" ($why)"; n=$((n + 1)); fi
     done < <(entries forbid-in-elevation)
-    if grep -q -F -e '\(' "$root/$elev"; then
-      fail "$elev builds a string from a value (string interpolation); its commands must be fixed"; n=$((n + 1))
+    if grep -q -F -e '\' "$root/$elev"; then
+      fail "$elev has a backslash: string interpolation (\\( or \\#( in a raw string) or an escape; its lines must be fixed"
+      n=$((n + 1))
+    fi
+    code="$(code_only "$root/$elev")"
+    while IFS=$'\t' read -r word why; do
+      if grep -q -F -e "$word" <<< "$code"; then fail "$elev code has \"$word\" ($why)"; n=$((n + 1)); fi
+    done < <(entries forbid-in-elevation-code)
+    # Exactly the listed number of script lines, each one constant of its own: a private let, one raw literal.
+    local want got shaped
+    want="$(entries elevation-lines | head -1)"
+    got="$(grep -v -E '^[[:space:]]*//' "$root/$elev" | grep -o -F 'do shell script' | grep -c . || true)"
+    shaped="$(grep -c -E '^    private static let [A-Za-z]+Script = #"do shell script "/usr/bin/env -i [^"]*" with prompt "[^"]*" with administrator privileges"#$' "$root/$elev" || true)"
+    if [ "$got" != "$want" ] || [ "$shaped" != "$want" ]; then
+      fail "$elev holds $got script lines, $shaped of them a private constant of the fixed shape; budgets.tsv allows $want"
+      n=$((n + 1))
     fi
   fi
   # URLs in Swift sources: only the ones listed.
@@ -108,11 +141,33 @@ check_sources() { # check_sources <root>: Sources/, App/ and project.yml under r
     [ -n "$u" ] || continue
     if ! entries allow-url | grep -q -x -F -e "$u"; then fail "source names a URL not in allow-url: $u"; n=$((n + 1)); fi
   done <<< "$urls"
-  [ "$n" -gt 0 ] || pass "sources: no forbidden API, no elevation outside $elev, no URL beyond allow-url"
+  [ "$n" -gt 0 ] || pass "sources: no forbidden API, no elevation outside $elev (pinned, unchanged), no URL beyond allow-url"
 }
 
-# True when the elevation file exists, so the release binary may hold what only it brings in (an "elevation" entry).
-elevation_present() { local f; f="$(entries elevation-file | head -1)"; [ -n "$f" ] && [ -f "$f" ]; }
+# A word as grep -E reads it: whole word; a trailing * matches any word that starts with it (Authorization*).
+word_pattern() {
+  local w="${1%\*}" e
+  e="$(printf '%s' "$w" | sed 's/[][\.^$*+?(){}|]/\\&/g')"
+  if [ "$w" != "$1" ]; then printf '(^|[^A-Za-z0-9_])%s' "$e"; else printf '(^|[^A-Za-z0-9_])%s($|[^A-Za-z0-9_])' "$e"; fi
+}
+# find_word <word> <paths...>: file:line:text of every line that names the word.
+find_word() {
+  local w="$1"; shift
+  grep -r -n -E -e "$(word_pattern "$w")" "$@" 2>/dev/null || true
+}
+
+# A Swift file's code without its comments and string literals.
+code_only() {
+  perl -0777 -pe 's{(#+)"(?:.|\n)*?"\1}{""}g; s{"""(?:.|\n)*?"""}{""}g; s{"(?:\\.|[^"\\\n])*"}{""}g; s{/\*(?:.|\n)*?\*/}{}g; s{//[^\n]*}{}g' "$1"
+}
+
+# True when the elevation file exists, so the app binary may hold what it uses (an allow-elevation line).
+elevation_present() { local f; f="$(entries elevation-file | head -1 | cut -f1)"; [ -n "$f" ] && [ -f "$f" ]; }
+# True when an "elevation" entry may be in this binary: the app's, with the elevation file there, and named in
+# allow-elevation. Every other elevation entry stays forbidden, and the menu bar part may hold none of them.
+elevation_allows() { # elevation_allows <app|agent> <entry>
+  [ "$1" = app ] && elevation_present && entries allow-elevation | grep -q -x -F -e "$2"
+}
 
 check_bundle() { # check_bundle <app>
   local a="$1" bin info kb bytes execs n priv logins ents keys k pat sym fw s url
@@ -193,17 +248,17 @@ check_binary() { # check_binary <binary> <app|agent>: imports, frameworks, strin
   libs="$(otool -L "$bin" | tail -n +2)"
   strs="$(strings -a "$bin")"
   while IFS=$'\t' read -r sym tag; do
-    [ "$tag" = elevation ] && elevation_present && continue
+    [ "$tag" = elevation ] && elevation_allows "$who" "$sym" && continue
     allowed_in "$who" "$sym" && continue
     if grep -q -x -F -e "$sym" <<< "$imports"; then fail "$who binary imports $sym"; n=$((n + 1)); fi
   done < <(entries forbid-symbol)
   while IFS=$'\t' read -r fw tag; do
-    [ "$tag" = elevation ] && elevation_present && continue
+    [ "$tag" = elevation ] && elevation_allows "$who" "$fw" && continue
     allowed_in "$who" "$fw" && continue
     if grep -q -F -e "/$fw.framework/" <<< "$libs"; then fail "$who binary links $fw.framework"; n=$((n + 1)); fi
   done < <(entries forbid-framework)
   while IFS=$'\t' read -r s tag; do
-    [ "$tag" = elevation ] && elevation_present && continue
+    [ "$tag" = elevation ] && elevation_allows "$who" "$s" && continue
     allowed_in "$who" "$s" && continue
     if grep -q -F -e "$s" <<< "$strs"; then fail "$who binary contains the text \"$s\""; n=$((n + 1)); fi
   done < <(entries forbid-string)
@@ -393,26 +448,147 @@ selftest() {
   mkdir -p "$t/src/Sources/X"
   printf 'import ServiceManagement\nlet ok = SMJobBless(nil, nil, nil, nil)\n' > "$t/src/Sources/X/a.swift"
   printf 'let u = URL(string: "https://example.com/track")!\n' > "$t/src/Sources/X/b.swift"
-  printf 'let s = "do shell script \\"x\\" with administrator privileges"\n' > "$t/src/Sources/X/c.swift"
   expect "SMJobBless in a source" 'source names "SMJobBless"' check_sources_only "$t/src"
   expect "an unlisted URL in a source" "URL not in allow-url: https://example.com/track" check_sources_only "$t/src"
-  expect "osascript's administrator dialog outside the elevation file" 'source names "with administrator privileges" outside' check_sources_only "$t/src"
   printf 'let s = SMAppService.daemon(plistName: "com.example.planted.plist")\n' > "$t/src/Sources/X/d.swift"
   expect "SMAppService.daemon in a source" 'source names "daemon(plistName"' check_sources_only "$t/src"
-  # The elevation file: elevation is allowed there, with fixed commands only and nothing that installs.
-  local elev
-  elev="$(entries elevation-file)"
-  mkdir -p "$t/ok/Sources/X" "$(dirname "$t/ok/$elev")"
-  printf 'let purge = "do shell script \\"/usr/sbin/purge\\" with administrator privileges"\nlet tool = "/usr/bin/osascript"\n' > "$t/ok/$elev"
-  allowed "a fixed elevated command in the elevation file" "sources: no forbidden API, no elevation outside" check_sources_only "$t/ok"
-  printf 'let other = "do shell script \\"/usr/sbin/purge\\" with administrator privileges"\n' > "$t/ok/Sources/X/a.swift"
-  expect "the same elevation in any other file" 'source names "with administrator privileges" outside' check_sources_only "$t/ok"
-  rm "$t/ok/Sources/X/a.swift"
-  printf 'let load = "do shell script \\"/bin/launchctl bootstrap system /Library/LaunchDaemons/x.plist\\" with administrator privileges"\n' >> "$t/ok/$elev"
-  expect "a launch daemon installed by the elevation file" 'names "/Library/LaunchDaemons"' check_sources_only "$t/ok"
-  expect "launchctl in the elevation file" 'names "launchctl"' check_sources_only "$t/ok"
-  printf 'func run(_ p: String) -> String { "do shell script \\"rm -rf \\(p)\\" with administrator privileges" }\n' >> "$t/ok/$elev"
-  expect "a command built from a value in the elevation file" "string interpolation" check_sources_only "$t/ok"
+
+  # The elevation file. A copy of the real tree's file passes: the pin matches and its three lines have the fixed shape.
+  local elev base
+  elev="$(entries elevation-file | cut -f1)"
+  base="$t/elev-base"
+  mkdir -p "$base/Sources/X" "$(dirname "$base/$elev")"
+  cp "$elev" "$base/$elev"
+  allowed "the real elevation file, pinned" "sources: no forbidden API, no elevation outside" check_sources_only "$base"
+  # plant <name>: a fresh copy of that tree in $t/<name>, for one bypass.
+  plant() { rm -rf "$t/$1"; ditto "$base" "$t/$1"; }
+  P="Sources/X/Extra.swift"
+
+  # A changed elevation file with its pin unchanged: even a harmless comment fails.
+  plant pin; printf '// a harmless line\n' >> "$t/pin/$elev"
+  expect "a changed elevation file with an unchanged pin" "changed: its SHA-256 is" check_sources_only "$t/pin"
+
+  # Review: a second root path in another file through the elevation file's own constants, and the admin clause
+  # spelled without "with".
+  plant p1
+  cat > "$t/p1/$P" <<'EOF'
+public func extraRoot(runner: CommandRunner) throws -> CommandResult {
+    try runner.run(executable: Elevation.tool, arguments: ["-e", #"do shell script "/usr/bin/true" administrator privileges true"#], environment: Elevation.environment)
+}
+EOF
+  expect "the admin clause as 'administrator privileges true' in another file" 'source names "administrator privileges" outside' check_sources_only "$t/p1"
+  expect "the elevation file's type named in another folder" 'names "Elevation\*" outside Sources/OortCleanCore/TuneUp/' check_sources_only "$t/p1"
+  plant badm
+  printf 'let s = #"do shell script "/usr/bin/true" given %sclass badm%s:true"#\n' '«' '»' > "$t/badm/$P"
+  expect "the admin clause as its raw code, given class badm" 'source names "badm" outside' check_sources_only "$t/badm"
+  plant osa
+  printf 'let t = "/usr/bin/osascript"\nlet c = "/usr/bin/osacompile"\n' > "$t/osa/$P"
+  expect "osascript in another file" 'source names "osascript" outside' check_sources_only "$t/osa"
+  expect "osacompile in another file" 'source names "osacompile" outside' check_sources_only "$t/osa"
+  plant nsa
+  printf 'let s = NSAppleScript(source: "return 1")\n' > "$t/nsa/$P"
+  expect "NSAppleScript in another file" 'source names "NSAppleScript" outside' check_sources_only "$t/nsa"
+
+  # Review: macOS's other ways to the same dialog.
+  plant p2
+  cat > "$t/p2/$P" <<'EOF'
+public func extraRoot2(runner: CommandRunner) throws -> CommandResult {
+    try runner.run(executable: "/usr/bin/security", arguments: ["execute-with-privileges", "/bin/sh", "-c", "true"], environment: [:])
+}
+public func extraRoot3(runner: CommandRunner) throws -> CommandResult {
+    try runner.run(executable: "/usr/libexec/authopen", arguments: ["-c", "-w", "/etc/sudoers.d/x"], environment: [:])
+}
+EOF
+  expect "security execute-with-privileges" 'source names "execute-with-privileges" outside' check_sources_only "$t/p2"
+  expect "authopen" 'source names "authopen" outside' check_sources_only "$t/p2"
+  plant auth
+  printf 'var r: AuthorizationRef?\nlet s = AuthorizationCreate(nil, nil, [], &r)\nlet x = AuthorizationExecuteWithPrivileges\n' > "$t/auth/$P"
+  expect "the Authorization family in another file" 'source names "Authorization\*" outside' check_sources_only "$t/auth"
+
+  # Review: strings built at run time in another file, and a lookup by name.
+  plant p3
+  cat > "$t/p3/$P" <<'EOF'
+import Foundation
+enum Planted {
+    static let fn = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "Authorization" + "ExecuteWithPrivileges")
+    static let runner = "/usr/bin/" + "osa" + "script"
+    static let words = "with admin" + "istrator privileges"
+}
+EOF
+  expect "a dlsym lookup with a name built at run time" 'source names "dlsym"' check_sources_only "$t/p3"
+  expect "a part of an Authorization name built at run time" 'source names "Authorization\*" outside' check_sources_only "$t/p3"
+  plant dyn
+  printf 'let h = dlopen("/x", 0)\nlet c: AnyClass? = NSClassFromString("NS" + "Task")\nlet s = NSSelectorFromString("x")\n' > "$t/dyn/$P"
+  expect "dlopen" 'source names "dlopen" outside' check_sources_only "$t/dyn"
+  expect "NSClassFromString" 'source names "NSClassFromString" outside' check_sources_only "$t/dyn"
+  expect "NSSelectorFromString" 'source names "NSSelectorFromString" outside' check_sources_only "$t/dyn"
+  plant sudo
+  printf 'let s = "/usr/bin/sudo"\n' > "$t/sudo/$P"
+  expect "sudo in another file" 'source names "sudo" outside' check_sources_only "$t/sudo"
+
+  # Review: a value joined into a root line with a raw string's interpolation.
+  plant p4
+  cat >> "$t/p4/$elev" <<'EOF'
+extension Elevation {
+    static func joined(_ path: String) -> String { #"do shell script "/usr/bin/env -i /bin/rm -rf \#(path)" with administrator privileges"# }
+}
+EOF
+  expect "a raw string's interpolation in the elevation file" "has a backslash" check_sources_only "$t/p4"
+  expect "a fourth script line" "holds 4 script lines" check_sources_only "$t/p4"
+  plant interp
+  printf 'func run(_ p: String) -> String { "do shell script \\"rm -rf \\(p)\\" with administrator privileges" }\n' >> "$t/interp/$elev"
+  expect "a plain interpolation in the elevation file" "has a backslash" check_sources_only "$t/interp"
+
+  # Review: a lasting root part with no word the old list named: a setuid copy and a login hook.
+  plant p5
+  cat >> "$t/p5/$elev" <<'EOF'
+extension Elevation {
+    private static let keepScript = #"do shell script "/usr/bin/env -i /usr/bin/install -o root -m 4755 /Users/Shared/t /usr/local/bin/t && /usr/bin/env -i /usr/bin/defaults write /Library/Preferences/com.apple.loginwindow LoginHook /Users/Shared/h" with prompt "x" with administrator privileges"#
+}
+EOF
+  expect "a setuid install in the elevation file" 'names "install"' check_sources_only "$t/p5"
+  expect "a login hook in the elevation file" 'names "LoginHook"' check_sources_only "$t/p5"
+  expect "defaults write in the elevation file" 'names "defaults"' check_sources_only "$t/p5"
+  expect "a fourth line of the fixed shape" "holds 4 script lines, 4 of them" check_sources_only "$t/p5"
+
+  # Review: in the elevation file, launchd parts built at run time.
+  plant built
+  cat >> "$t/built/$elev" <<'EOF'
+extension Elevation {
+    static let dir = "/Library/Launch" + "Daemons"
+    static let tool = "/bin/launch" + "ctl"
+    static let args = ["boot" + "strap", "system", dir + "/x.plist"].joined(separator: " ")
+}
+EOF
+  expect "a string joined with + in the elevation file" 'code has "+"' check_sources_only "$t/built"
+  expect "a string joined with joined in the elevation file" 'code has "joined"' check_sources_only "$t/built"
+  plant daemon
+  printf 'let load = #"do shell script "/bin/launchctl bootstrap system /Library/LaunchDaemons/x.plist" with administrator privileges"#\n' >> "$t/daemon/$elev"
+  expect "a launch daemon put in place by the elevation file" 'names "/Library/LaunchDaemons"' check_sources_only "$t/daemon"
+  expect "launchctl in the elevation file" 'names "launchctl"' check_sources_only "$t/daemon"
+  plant value
+  printf 'let e = ProcessInfo.processInfo.environment\nlet r = CommandLine.arguments\n' >> "$t/value/$elev"
+  expect "a value read from outside in the elevation file" 'code has "Process"' check_sources_only "$t/value"
+  expect "the arguments read in the elevation file" 'code has "CommandLine"' check_sources_only "$t/value"
+  # A + or a word in a comment or a literal is not code.
+  plant lit
+  printf '// a + b, joined\n' >> "$t/lit/$elev"
+  expect "a comment line, which still changes the pin" "changed: its SHA-256 is" check_sources_only "$t/lit"
+  if check_sources_only "$t/lit" 2>&1 | grep -q 'code has'; then
+    echo "FAIL  self-test: a + in a comment of the elevation file is read as code"; selftest_fails=$((selftest_fails + 1))
+  else echo "ok    self-test: a + in a comment of the elevation file is not read as code"; fi
+
+  # The binary (a plain file stands in for it, so strings reads all of it): with the elevation file there, the app
+  # may hold only what allow-elevation names; the menu bar part none of it.
+  printf '\0do shell script\0with administrator privileges\0' > "$t/bin-ok"
+  allowed "the elevation file's texts in the app binary" "app binary: no forbidden" check_binary_only "$t/bin-ok" app
+  expect "the elevation file's texts in the menu bar part's binary" 'agent binary contains the text "do shell script"' check_binary_only "$t/bin-ok" agent
+  local s
+  for s in osascript /usr/bin/sudo execute-with-privileges authopen security_authtrampoline osacompile LoginHook; do
+    printf '\0%s\0' "$s" > "$t/bin-x"
+    expect "\"$s\" in the app binary beside the elevation file" "app binary contains the text \"$s\"" check_binary_only "$t/bin-x" app
+  done
+
   # A DMG over the limit.
   mkfile -n "$(( $(limit dmg-bytes) + 1 ))" "$t/big.dmg"
   expect "a DMG over the limit" "over $(limit dmg-bytes)" check_dmg_only "$t/big.dmg"
@@ -420,6 +596,7 @@ selftest() {
 }
 check_bundle_only() { fails=0; check_bundle "$1"; }
 check_sources_only() { fails=0; check_sources "$1"; }
+check_binary_only() { fails=0; check_binary "$1" "$2"; }
 check_dmg_only() { fails=0; check_dmg "$1" planted; }
 
 # --- main -------------------------------------------------------------------------------------------------------

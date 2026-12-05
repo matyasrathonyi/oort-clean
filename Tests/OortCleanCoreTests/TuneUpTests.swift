@@ -149,46 +149,118 @@ final class RecordingRunner: CommandRunner, @unchecked Sendable {
     }
 }
 
+/// Records every ask and answers as told. Never asks macOS.
+final class RecordingAsker: ElevationAsking, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _asked: [ElevatedTask] = []
+    var asked: [ElevatedTask] { lock.lock(); defer { lock.unlock() }; return _asked }
+    var answer = ElevationAnswer(errorNumber: nil, message: "")
+    var gate: DispatchSemaphore?
+    func ask(_ t: ElevatedTask) -> ElevationAnswer {
+        lock.lock(); _asked.append(t); lock.unlock()
+        gate?.wait()
+        return answer
+    }
+}
+
 @Suite struct ElevationTests {
-    /// The three scripts, exactly. Any change to what runs as root fails here first.
-    @Test func theElevatedArgumentsAreExactConstants() {
-        #expect(Elevation.tool == "/usr/bin/osascript")
-        #expect(Elevation.environment == ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin"])
-        #expect(Elevation.arguments(.flushDNS) == ["-e", #"do shell script "/usr/bin/env -i /usr/bin/dscacheutil -flushcache && /usr/bin/env -i /usr/bin/killall -HUP mDNSResponder" with prompt "oort clean asks for an administrator to flush the DNS cache." with administrator privileges"#])
-        #expect(Elevation.arguments(.emptyDiskCache) == ["-e", #"do shell script "/usr/bin/env -i /usr/sbin/purge" with prompt "oort clean asks for an administrator to empty the disk cache." with administrator privileges"#])
-        #expect(Elevation.arguments(.rebuildSpotlight) == ["-e", #"do shell script "/usr/bin/env -i /usr/bin/mdutil -E /System/Volumes/Data" with prompt "oort clean asks for an administrator to rebuild the Spotlight index." with administrator privileges"#])
+    static let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent().appendingPathComponent("Sources/OortCleanCore/TuneUp/Elevation.swift")
+    static func source() throws -> String { try String(contentsOf: file, encoding: .utf8) }
+
+    /// The three scripts, exactly, read from the file itself: they are private to it, so no other code can reach them.
+    /// Any change to what runs as root fails here and on the file's pin (BudgetsTests).
+    @Test func theElevatedScriptsAreExactConstants() throws {
+        let lines = try Self.source().split(separator: "\n").map(String.init).filter { $0.contains("do shell script") && !$0.hasPrefix("//") }
+        #expect(lines == [
+            ##"    private static let flushDNSScript = #"do shell script "/usr/bin/env -i /usr/bin/dscacheutil -flushcache && /usr/bin/env -i /usr/bin/killall -HUP mDNSResponder" with prompt "oort clean asks for an administrator to flush the DNS cache." with administrator privileges"#"##,
+            ##"    private static let emptyDiskCacheScript = #"do shell script "/usr/bin/env -i /usr/sbin/purge" with prompt "oort clean asks for an administrator to empty the disk cache." with administrator privileges"#"##,
+            ##"    private static let rebuildSpotlightScript = #"do shell script "/usr/bin/env -i /usr/bin/mdutil -E /System/Volumes/Data" with prompt "oort clean asks for an administrator to rebuild the Spotlight index." with administrator privileges"#"##,
+        ])
     }
 
     /// What each root line may hold: absolute tools under `env -i`, joined by `&&` only, no quote, no variable, no
     /// redirection, no subshell, nothing that installs.
     @Test func everyRootLineIsAbsoluteToolsUnderAnEmptyEnvironment() throws {
-        for t in ElevatedTask.allCases {
-            let s = Elevation.script(t)
-            let line = try #require(s.split(separator: "\"").dropFirst().first.map(String.init))
-            #expect(s.hasPrefix("do shell script \"") && s.hasSuffix(" with administrator privileges"))
-            for bad in ["$", "`", "'", ";", "|", ">", "<", "(", ")", "*", "?", "~", "\\", "&&&"] { #expect(!line.contains(bad), "\(t) has \(bad)") }
+        let lines = try Self.source().split(separator: "\n").filter { $0.contains("do shell script") && !$0.hasPrefix("//") }
+        #expect(lines.count == 3)
+        for s in lines {
+            let after = try #require(s.range(of: "do shell script \"")).upperBound
+            let line = String(s[after...].prefix { $0 != "\"" })
+            for bad in ["$", "`", "'", ";", "|", ">", "<", "(", ")", "*", "?", "~", "\\", "&&&"] { #expect(!line.contains(bad), "\(s) has \(bad)") }
             for part in line.components(separatedBy: " && ") {
                 let words = part.split(separator: " ").map(String.init)
-                #expect(words.count >= 3 && words[0] == "/usr/bin/env" && words[1] == "-i" && words[2].hasPrefix("/usr/"), "\(t): \(part)")
+                #expect(words.count >= 3 && words[0] == "/usr/bin/env" && words[1] == "-i" && words[2].hasPrefix("/usr/"), "\(part)")
             }
         }
     }
 
-    @Test func theRunnerIsCalledWithTheToolItsArgumentsItsEnvironmentAndATimeout() {
-        let r = RecordingRunner()
-        #expect(Elevation.run(.emptyDiskCache, runner: r) == .done)
-        #expect(r.calls == [.init(executable: "/usr/bin/osascript", arguments: Elevation.arguments(.emptyDiskCache),
-                                  environment: Elevation.environment, timeout: Elevation.timeout)])
+    /// Who can reach what. The compiler enforces these access levels; this checks they are still the ones written.
+    @Test func theScriptsAndTheWayToThemArePrivate() throws {
+        let s = try Self.source()
+        #expect(s.contains("\nenum Elevation {"), "Elevation must stay internal: no other module may name it")
+        #expect(!s.contains("public enum Elevation") && !s.contains("public static") && !s.contains("public func"))
+        for name in ["flushDNSScript", "emptyDiskCacheScript", "rebuildSpotlightScript"] {
+            #expect(s.contains("    private static let \(name) = "), "\(name) is not private")
+        }
+        for decl in ["private static func script(_ t: ElevatedTask) -> String", "private static func execute(_ source: String)",
+                     "private struct LiveAsker: ElevationAsking", "private static let serial"] {
+            #expect(s.contains(decl), "not private: \(decl)")
+        }
+        // The only public names are the task enum and its cases; nothing else of this file leaves the module.
+        let publics = s.split(separator: "\n").filter { $0.contains("public ") && !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
+        #expect(publics == ["public enum ElevatedTask: String, CaseIterable, Sendable {"])
+        // Only one place in the sources holds NSAppleScript, and no test reaches the live asker.
+        let tests = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let e = FileManager.default.enumerator(atPath: tests.path)
+        while let rel = e?.nextObject() as? String {
+            guard rel.hasSuffix(".swift") else { continue }
+            let t = try String(contentsOf: tests.appendingPathComponent(rel), encoding: .utf8)
+            #expect(!t.contains("Elevation" + ".live"), "\(rel) reaches the live asker")
+        }
     }
 
-    @Test func cancelInTheDialogIsNotAFailure() {
-        let r = RecordingRunner()
-        r.answer = { _ in CommandResult(status: 1, stdout: "", stderr: "0:197: execution error: User canceled. (-128)\n") }
-        #expect(Elevation.run(.flushDNS, runner: r) == .cancelled)
-        r.answer = { _ in CommandResult(status: 1, stdout: "", stderr: "0:197: execution error: Unable to purge disk buffers: Operation not permitted (1)\n") }
-        #expect(Elevation.run(.emptyDiskCache, runner: r) == .failed("Unable to purge disk buffers: Operation not permitted"))
-        r.answer = { _ in CommandResult(status: 1, stdout: "", stderr: "") }
-        #expect(Elevation.run(.emptyDiskCache, runner: r) == .failed("It ended before macOS answered."))
+    /// A test process never asks, even through a runner built without an asker.
+    @Test func aTestProcessNeverAsks() {
+        #expect(RealHomeGuard.isTestProcess)
+        #expect(TuneUpRunner().asker is NeverAsks)
+    }
+
+    @Test func theAskerIsCalledWithTheTaskOnly() async {
+        let a = RecordingAsker()
+        let out = await Task.detached { Elevation.run(.emptyDiskCache, asker: a) }.value
+        #expect(out == .done)
+        #expect(a.asked == [.emptyDiskCache])
+    }
+
+    /// On the main thread nothing is asked: the dialog would freeze the window.
+    @Test @MainActor func neverOnTheMainThread() {
+        let a = RecordingAsker()
+        guard case .failed = Elevation.run(.flushDNS, asker: a) else { Issue.record("it ran on the main thread"); return }
+        #expect(a.asked.isEmpty)
+    }
+
+    @Test func dontAllowInTheDialogIsNotAFailure() async {
+        let a = RecordingAsker()
+        func run(_ n: Int?, _ m: String) async -> ElevationOutcome {
+            a.answer = ElevationAnswer(errorNumber: n, message: m)
+            return await Task.detached { Elevation.run(.flushDNS, asker: a) }.value
+        }
+        #expect(await run(-128, "User canceled.") == .cancelled)
+        #expect(await run(1, "Unable to purge disk buffers: Operation not permitted") == .failed("Unable to purge disk buffers: Operation not permitted"))
+        #expect(await run(1, "") == .failed("It ended before macOS answered."))
+        #expect(await run(nil, "") == .done)
+    }
+
+    /// A root tool's words reach the row as one plain line: no control or format character, at most 300 characters.
+    @Test func aRootToolsWordsAreOnePlainLine() {
+        #expect(Elevation.plainWords("line one\nline two\r\n\tend") == "line one line two end")
+        #expect(Elevation.plainWords("red \u{1B}[31mtext\u{1B}[0m") == "red [31mtext [0m")
+        #expect(Elevation.plainWords("abc\u{202E}fed\u{200B}x\u{0}y\u{7F}z") == "abc fed x y z")
+        #expect(Elevation.plainWords("a\u{2028}b\u{2029}c\u{85}d") == "a b c d")
+        #expect(Elevation.plainWords(" \n\t ") == "It ended before macOS answered.")
+        #expect(Elevation.plainWords(String(repeating: "x", count: 500)).count == 300)
+        #expect(Elevation.plainWords("Unable to purge disk buffers: Operation not permitted") == "Unable to purge disk buffers: Operation not permitted")
     }
 }
 
@@ -201,11 +273,17 @@ final class RecordingRunner: CommandRunner, @unchecked Sendable {
         #expect(r.calls.allSatisfy { $0.environment == ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin"] && $0.timeout == 1800 })
     }
 
-    @Test func anAdministratorTaskGoesThroughElevationOnly() {
-        let r = RecordingRunner()
-        #expect(TuneUpRunner(runner: r).run(.rebuildSpotlight) == .done(nil))
-        #expect(r.calls.map(\.executable) == ["/usr/bin/osascript"])
-        #expect(r.calls.first?.arguments == Elevation.arguments(.rebuildSpotlight))
+    /// An administrator task asks through Elevation only, in this process: no tool is started for it.
+    @Test func anAdministratorTaskGoesThroughElevationOnly() async {
+        let r = RecordingRunner(), a = RecordingAsker()
+        var runner = TuneUpRunner(runner: r)
+        runner.asker = a
+        let tuneUp = runner
+        #expect(await Task.detached { tuneUp.run(.rebuildSpotlight) }.value == .done(nil))
+        #expect(a.asked == [.rebuildSpotlight])
+        #expect(r.calls.isEmpty)
+        a.answer = ElevationAnswer(errorNumber: -128, message: "User canceled.")
+        #expect(await Task.detached { tuneUp.run(.flushDNS) }.value == .cancelled)
     }
 
     @Test func aGuideRunsNothing() {
@@ -226,11 +304,14 @@ final class RecordingRunner: CommandRunner, @unchecked Sendable {
 
     /// No task runs twice at once: a second start while one runs is refused and starts nothing.
     @Test func oneTaskAtATime() async {
-        let r = RecordingRunner()
+        let a = RecordingAsker()
         let gate = DispatchSemaphore(value: 0)
-        r.gate = gate
-        let first = Task.detached { TuneUpRunner(runner: r).run(.emptyDiskCache) }
-        while r.calls.isEmpty { await Task.yield() }
+        a.gate = gate
+        var held = TuneUpRunner(runner: RecordingRunner())
+        held.asker = a
+        let tuneUp = held
+        let first = Task.detached { tuneUp.run(.emptyDiskCache) }
+        while a.asked.isEmpty { await Task.yield() }
         let other = RecordingRunner()
         guard case .failed(let why) = TuneUpRunner(runner: other).run(.restartDock) else { Issue.record("a second task ran"); gate.signal(); return }
         #expect(why.contains("Another task"))
