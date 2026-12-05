@@ -110,6 +110,9 @@ enum DetailLineMetrics {
     /// The highlight on the block pointed at: an inner outline this wide, in the block's text colour at this strength.
     static let highlightWidth: CGFloat = 1.5 // off-scale: the outline
     static let highlightOpacity: CGFloat = 0.55 // off-scale: the outline's strength against the block
+    /// The outline sits this far inside the block's edge, so a band of the block's own colour separates it from
+    /// whatever is around the block (a folder's tint on the Files Map is close to the outline's colour).
+    static let highlightInset: CGFloat = 2 // off-scale
 }
 
 /// One block's row: the colour chip, the name, the kind and the sentence, and the size at the right. When the row is
@@ -183,8 +186,10 @@ struct BlockHighlight: ViewModifier {
 
     func body(content: Content) -> some View {
         content.overlay {
-            RoundedRectangle(cornerRadius: radius, style: .continuous)
+            // Concentric with the block's corner: the radius less the inset.
+            RoundedRectangle(cornerRadius: max(0, radius - DetailLineMetrics.highlightInset), style: .continuous)
                 .strokeBorder(ink, lineWidth: DetailLineMetrics.highlightWidth)
+                .padding(DetailLineMetrics.highlightInset)
                 .opacity(on ? DetailLineMetrics.highlightOpacity : 0)
                 .animation(reduceMotion ? nil : Motion.curve(DetailLineMetrics.crossfade * Motion.slowdown), value: on)
                 .allowsHitTesting(false)

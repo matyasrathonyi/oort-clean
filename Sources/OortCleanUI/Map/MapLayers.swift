@@ -180,7 +180,7 @@ public final class MapLayers {
         }
         if hovered != hoverID { moveHover(to: hovered, live, dark: dark, animated: false) }
         // The highlight follows its block while the Map moves.
-        place(hovers[hoverSlot], live, hoverID) { l, b in l.borderColor = MapTones.outline(b.block, dark: dark) }
+        place(hovers[hoverSlot], live, hoverID, inset: DetailLineMetrics.highlightInset) { l, b in l.borderColor = MapTones.outline(b.block, dark: dark) }
         place(ring, live, keyFocus) { l, _ in
             l.borderColor = dark ? MapTones.color(0xFFFFFF) : MapTones.color(0x1D1D1F)
         }
@@ -203,7 +203,7 @@ public final class MapLayers {
         hoverSlot = 1 - hoverSlot
         let new = hovers[hoverSlot]
         new.removeAnimation(forKey: "fade")
-        place(new, live, id) { l, b in l.borderColor = MapTones.outline(b.block, dark: dark) }
+        place(new, live, id, inset: DetailLineMetrics.highlightInset) { l, b in l.borderColor = MapTones.outline(b.block, dark: dark) }
         if !new.isHidden && animated { Self.fadeHighlight(new, from: 0, to: new.opacity) }
     }
 
@@ -217,12 +217,14 @@ public final class MapLayers {
         l.add(a, forKey: "fade")
     }
 
-    private func place(_ l: CALayer, _ live: [LiveBlock], _ id: MapID?, _ style: (CALayer, LiveBlock) -> Void) {
+    /// Puts `l` on the block `id`, `inset` inside its edge with a concentric corner.
+    private func place(_ l: CALayer, _ live: [LiveBlock], _ id: MapID?, inset: CGFloat = 0, _ style: (CALayer, LiveBlock) -> Void) {
         guard let id, let b = live.first(where: { $0.block.id == id && !$0.leaving }) else { l.isHidden = true; return }
         l.isHidden = false
-        l.position = b.rect.origin
-        l.bounds = CGRect(origin: .zero, size: b.rect.size)
-        l.cornerRadius = max(0, min(b.r.value, b.rect.width / 2, b.rect.height / 2))
+        let r = b.rect.insetBy(dx: inset, dy: inset)
+        l.position = r.origin
+        l.bounds = CGRect(origin: .zero, size: CGSize(width: max(0, r.width), height: max(0, r.height)))
+        l.cornerRadius = max(0, min(b.r.value - inset, r.width / 2, r.height / 2))
         l.opacity = Float(b.opacity)
         style(l, b)
     }

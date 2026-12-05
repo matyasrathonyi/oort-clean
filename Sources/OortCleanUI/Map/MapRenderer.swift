@@ -175,13 +175,13 @@ public final class MapRenderer {
         // the label is never covered.
         if let h = s.hovered, let b = blocks.first(where: { $0.block.id == h && include($0) && !$0.leaving }) {
             let r = align(b.rect, s.scale)
-            let w = DetailLineMetrics.highlightWidth
+            let w = DetailLineMetrics.highlightWidth, inset = DetailLineMetrics.highlightInset
             let rad = max(0, min(b.r.value, r.width / 2, r.height / 2))
             ctx.setStrokeColor(MapTones.color(MapTones.label(b.block.kind, shade: b.block.depth, dark: s.dark, tint: b.block.tint),
                                               DetailLineMetrics.highlightOpacity * b.opacity))
             ctx.setLineWidth(w)
-            // Concentric with the block's corner: the radius less half the line.
-            ctx.addPath(blockPath(r.insetBy(dx: w / 2, dy: w / 2), max(0, rad - w / 2)))
+            // Inside the edge by the inset, concentric with the block's corner: the radius less the inset and half the line.
+            ctx.addPath(blockPath(r.insetBy(dx: inset + w / 2, dy: inset + w / 2), max(0, rad - inset - w / 2)))
             ctx.strokePath()
         }
     }

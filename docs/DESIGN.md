@@ -23,8 +23,9 @@ hover effect": the card was cut by the grid's scroll and repeated the tile's own
 Every picture (the Map, Junk's pile, the Apps grid, System Data, the Files Map) does the same two things, one component
 (`Design/DetailLine.swift`):
 
-- The block pointed at is outlined inside its own edge: 1.5 pt in the block's text colour at 55 %, continuous
-  corners, never over its label. Nothing grows: the lift on hover of the pile's blocks (1.5 %) and the app tiles (3 %)
+- The block pointed at is outlined inside its own edge: 1.5 pt in the block's text colour at 55 %, 2 pt in from the
+  edge with concentric continuous corners, never over its label. The 2 pt band of the block's own colour keeps the
+  outline apart from what is around the block (on the dark Files Map a folder's tint is nearly the outline's colour). Nothing grows: the lift on hover of the pile's blocks (1.5 %) and the app tiles (3 %)
   is gone, so no block is clipped by the scroll view or the picture's edge, first row, first column and last row
   included. A press still gives inward (section 4). On the Map the outline is on exactly the block a press would act
   on (`MapHit.target`).
@@ -54,7 +55,7 @@ Every picture (the Map, Junk's pile, the Apps grid, System Data, the Files Map) 
   pointer path of 240 frames at 120 Hz across a Map of 1,981 drawn blocks (a synthetic tree of 2,000, packed with the
   bench's dense measures), 11 block changes, the same harness on both versions, three runs each. Main-thread time per
   frame: before, median 0.179 to 0.183 ms, 99th percentile 0.72 to 0.79 ms, worst after the first draw 0.99 to 1.03 ms;
-  after, median 0.0004 ms, 99th percentile 0.45 to 0.47 ms, worst after the first draw 0.64 to 0.75 ms. The first
+  after, median 0.0004 ms, 99th percentile 0.43 to 0.47 ms, worst after the first draw 0.62 to 0.75 ms (four runs, the last on the head rebased onto PR 40). The first
   SwiftUI draw of a run costs 7 to 9 ms in both (fonts and caches warming, off screen). Not measured on a real 120 Hz
   screen, and the before figures count one move per frame: a trackpad that sent more moves per frame cost the old code
   that much more each frame.
