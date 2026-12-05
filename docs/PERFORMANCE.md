@@ -464,3 +464,43 @@ each: first Map frame 0.26 s after `open` from the saved Map, 0.30 s on a first-
 done after 7.30 s (6.44 to 8.15); a fresh Overview 0.31 s after `open` on a later launch; Junk's figure in the
 sidebar after 3.1 to 3.8 s; footprint with the Map on screen 62 MB, peak 63.5 MB. The Release app zipped
 (`ditto -c -k`) is 2,420,612 B.
+
+## Budgets (set 2026-12-05)
+
+The owner's rule for new features: the app stays snappy, light and small. The limits are in one data file,
+`scripts/budgets.tsv`, so a change to a limit is a visible diff. `scripts/budgets.sh` checks the release build and
+fails when one is passed; `Tests/OortCleanCoreTests/BudgetsTests.swift` fails `swift test` when a source names a
+forbidden API. Every pull request that adds a feature runs the script and states the numbers in its description.
+
+| Budget | Limit | Today | Checked by |
+|---|---:|---:|---|
+| Download (DMG) | 3,500,000 bytes | 2,898,798 bytes unsigned (made as `release-local.sh` makes it, from `main` at 4cf3284); the signed, notarised build 30 DMG: 2,667,034 bytes | the script, anywhere |
+| App on disk | 11,000,000 bytes | 9,712 KB (9,945,088 bytes), 11 files | the script, anywhere |
+| Executables in the bundle | 1 | 1 | the script, anywhere |
+| Privileged parts: a bundled daemon, a helper for `SMJobBless`, a system extension, `AuthorizationServices`, `osascript ... with administrator privileges`, `sudo` | 0 | 0 | the script (bundle, imports, strings) and the source test |
+| Login or background items | at most 1, and only behind a switch the person turns on (an `allow-source` line names the one file that may use `SMAppService`) | 0 | the script and the source test; `--self-test` plants one and must fail |
+| Entitlements | 0 | 0 | the script, anywhere |
+| New prompts at first launch: Info.plist usage keys, notification, Automation, Accessibility, screen, camera, location, contacts, calendars, photos | none | none | the script and the source test |
+| Network use beyond SPEC section 7 (the browser opens oort's page) | none | none: no socket, URL session, Network framework or web view; the only URL is `https://oortdrive.com/?from=oortclean` | the script and the source test |
+| Memory with the window open and the Map shown | 70 MB | not measured by the script yet; 66 MB on the server iMac (2026-12-04) and 62 MB in a Tart guest (2026-12-05), above | `--runtime`, in a guest or on the iMac only |
+| Launch to the first Map frame, from the saved Map | 300 ms, and no launch mark before it beyond the six listed | not measured by the script yet; 270 ms on the server iMac (2026-12-04), above | `--runtime`, in a guest or on the iMac only |
+
+The static checks run anywhere and open no window (about 6 s on the MacBook with the app built):
+
+```sh
+scripts/budgets.sh                                   # builds the released app, then checks it
+scripts/budgets.sh --app "build/DD/Build/Products/Release/oort clean.app" [--dmg <signed DMG>]
+scripts/budgets.sh --self-test --app "<app>"         # plants a daemon, a login item, a helper tool, a prompt key,
+                                                     # forbidden words and a URL in copies; each must be caught
+```
+
+The running app's figures need a window, so they are measured only in a VM guest or on the server iMac, never on a
+development Mac. Launch the app once and let its first scan finish (so a saved Map exists), quit it, then:
+
+```sh
+scripts/budgets.sh --runtime --app "/Applications/oort clean.app" [--settle 20]
+```
+
+It opens the app, reads the app's own log line `first map frame: ... ms after process start` (category `launch`),
+fails on a launch mark before that frame which `budgets.tsv` does not list, waits `--settle` seconds, reads
+`footprint` of the app with the Map shown, and quits it.

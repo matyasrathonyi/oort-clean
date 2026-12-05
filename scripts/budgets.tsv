@@ -1,0 +1,139 @@
+# oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+# Licensed under the GNU General Public License version 3 or later. See LICENSE.
+#
+# The budgets oort clean keeps: what it may weigh, use and ask for. Read by scripts/budgets.sh and by
+# Tests/OortCleanCoreTests/BudgetsTests.swift. A change to a line here is a change to a budget: say why in the pull
+# request. Today's figures: docs/PERFORMANCE.md, "Budgets".
+#
+# One entry per line, fields separated by one tab. Lines starting with # are comments.
+#
+#   limit <name> <number>           a ceiling the release build must stay under or at
+#   mark <name>                     a launch mark allowed before the first Map frame (category "launch")
+#   forbid-source <word> <why>      never in Sources/, App/ or project.yml, as a whole word
+#   allow-source <word> <file>      the one file where a forbidden word may appear (none today)
+#   forbid-symbol <symbol>          never imported by the release binary (nm -u)
+#   forbid-framework <name>         never linked by the release binary (otool -L)
+#   forbid-string <text>            never in the release binary's strings
+#   forbid-plist-key <key>          never in the app's Info.plist; a trailing * matches any end
+#   allow-url <url>                 the only URLs the Swift sources and the binary may name (SPEC section 7)
+
+# Sizes. 1 MB = 1,000,000 bytes.
+limit	dmg-bytes	3500000
+limit	app-bytes	11000000
+# Running app, measured in a guest or on the iMac only (scripts/budgets.sh --runtime). footprint's MB.
+limit	memory-map-mb	70
+limit	first-map-frame-ms	300
+# What the bundle holds.
+limit	executables	1
+limit	login-items	1
+limit	privileged-parts	0
+limit	entitlements	0
+
+# The way to the first Map frame. A new mark before it is new work at launch.
+mark	did finish launching
+mark	session started
+mark	saved Overview and Map received
+mark	map tree built
+mark	window ordered front
+mark	map view laid out
+
+# No privileged part.
+forbid-source	SMJobBless	a privileged helper tool
+forbid-source	SMJobSubmit	a launchd job submitted by the app
+forbid-source	AuthorizationCreate	an administrator's rights
+forbid-source	AuthorizationCopyRights	an administrator's rights
+forbid-source	AuthorizationExecuteWithPrivileges	a program run as root
+forbid-source	SFAuthorization	an administrator's rights
+forbid-source	with administrator privileges	osascript's password dialog
+forbid-source	osascript	a script runner, and the administrator dialog
+forbid-source	sudo	a program run as root
+forbid-source	sfltool	asks for an administrator's password
+# A login item or a background item: only behind a switch the person turns on, in the file an allow-source names.
+forbid-source	SMAppService	a login item, launch agent or daemon
+forbid-source	SMLoginItemSetEnabled	a login item
+forbid-source	LSSharedFileList	the old login items list
+# No new prompt at first launch.
+forbid-source	NSAppleScript	Automation prompt
+forbid-source	OSAScript	Automation prompt
+forbid-source	AEDeterminePermissionToAutomateTarget	Automation prompt
+forbid-source	UNUserNotificationCenter	notification prompt
+forbid-source	AXIsProcessTrustedWithOptions	Accessibility prompt
+forbid-source	CGRequestScreenCaptureAccess	Screen Recording prompt
+forbid-source	CGRequestListenEventAccess	Input Monitoring prompt
+forbid-source	IOHIDRequestAccess	Input Monitoring prompt
+forbid-source	AVCaptureDevice	camera or microphone prompt
+forbid-source	CLLocationManager	location prompt
+forbid-source	CNContactStore	Contacts prompt
+forbid-source	EKEventStore	Calendars or Reminders prompt
+forbid-source	PHPhotoLibrary	Photos prompt
+# No network use (SPEC section 7: only the browser opens oort's page).
+forbid-source	URLSession	network
+forbid-source	NSURLSession	network
+forbid-source	NSURLConnection	network
+forbid-source	NWConnection	network
+forbid-source	NWListener	network
+forbid-source	NWBrowser	network
+forbid-source	import Network	network
+forbid-source	CFSocket	network
+forbid-source	CFStreamCreatePairWithSocketToHost	network
+forbid-source	getaddrinfo	network
+forbid-source	WKWebView	a web view loads pages
+
+forbid-symbol	_SMJobBless
+forbid-symbol	_SMJobSubmit
+forbid-symbol	_SMLoginItemSetEnabled
+forbid-symbol	_OBJC_CLASS_$_SMAppService
+forbid-symbol	_AuthorizationCreate
+forbid-symbol	_AuthorizationCopyRights
+forbid-symbol	_AuthorizationExecuteWithPrivileges
+forbid-symbol	_LSSharedFileListCreate
+forbid-symbol	_OBJC_CLASS_$_NSAppleScript
+forbid-symbol	_OBJC_CLASS_$_NSUserAppleScriptTask
+forbid-symbol	_AEDeterminePermissionToAutomateTarget
+forbid-symbol	_OBJC_CLASS_$_UNUserNotificationCenter
+forbid-symbol	_AXIsProcessTrustedWithOptions
+forbid-symbol	_CGRequestScreenCaptureAccess
+forbid-symbol	_CGRequestListenEventAccess
+forbid-symbol	_IOHIDRequestAccess
+forbid-symbol	_OBJC_CLASS_$_AVCaptureDevice
+forbid-symbol	_OBJC_CLASS_$_CLLocationManager
+forbid-symbol	_OBJC_CLASS_$_CNContactStore
+forbid-symbol	_OBJC_CLASS_$_EKEventStore
+forbid-symbol	_OBJC_CLASS_$_PHPhotoLibrary
+forbid-symbol	_OBJC_CLASS_$_NSURLSession
+forbid-symbol	_OBJC_CLASS_$_NSURLConnection
+forbid-symbol	_OBJC_CLASS_$_WKWebView
+forbid-symbol	_socket
+forbid-symbol	_connect
+forbid-symbol	_getaddrinfo
+forbid-symbol	_CFSocketCreate
+forbid-symbol	_CFStreamCreatePairWithSocketToHost
+forbid-symbol	_nw_connection_create
+
+forbid-framework	ServiceManagement
+forbid-framework	SecurityFoundation
+forbid-framework	UserNotifications
+forbid-framework	Network
+forbid-framework	WebKit
+forbid-framework	AVFoundation
+forbid-framework	CoreLocation
+forbid-framework	Contacts
+forbid-framework	EventKit
+forbid-framework	Photos
+
+forbid-string	with administrator privileges
+forbid-string	osascript
+forbid-string	/usr/bin/sudo
+forbid-string	sfltool
+forbid-string	SMJobBless
+forbid-string	SMAppService
+forbid-string	NSURLSession
+forbid-string	NSAppleScript
+
+forbid-plist-key	SMPrivilegedExecutables
+forbid-plist-key	SMAuthorizedClients
+forbid-plist-key	NS*UsageDescription
+forbid-plist-key	LSBackgroundOnly
+forbid-plist-key	LSUIElement
+
+allow-url	https://oortdrive.com/?from=oortclean

@@ -44,4 +44,6 @@ The product is "oort clean", lowercase. This repository is public and GPL-3.0. S
 ## Pull requests
 
 - One pull request per builder. Say what was verified and what was not.
+- Every pull request that adds a feature runs `scripts/budgets.sh` and states its numbers in the description
+  (`docs/PERFORMANCE.md`, "Budgets"). A change to a limit in `scripts/budgets.tsv` says why.
 - A change to a rule in `docs/SPEC.md` is named in the pull request title.
