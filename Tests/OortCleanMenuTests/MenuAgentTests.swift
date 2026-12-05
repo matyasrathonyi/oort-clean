@@ -190,9 +190,71 @@ import Testing
         #expect(MenuText.junk(0) == "Junk: nothing to clean")
         #expect(MenuText.junk(3_200_000_000) == "Junk: \(MenuFormat.bytes(3_200_000_000)) can go…")
         // The offer: only when the app shows it, and never with its switch off.
-        #expect(MenuText.offer(nil, offerSwitch: true) == nil)
-        #expect(MenuText.offer(400_000_000_000, offerSwitch: false) == nil)
-        #expect(MenuText.offer(400_000_000_000, offerSwitch: true)?.contains(MenuFormat.bytes(400_000_000_000)) == true)
+        let full = DiskSpace(free: 5_000_000_000, total: 1_000_000_000_000)
+        let s = MenuSummary(savedAt: 0, canGo: 1_000_000_000, ownFilesOffer: 400_000_000_000)
+        #expect(MenuText.offer(nil, disk: full, nearlyFullGB: 10, offerSwitch: true) == nil)
+        #expect(MenuText.offer(s, disk: full, nearlyFullGB: 10, offerSwitch: false) == nil)
+        #expect(MenuText.offer(s, disk: full, nearlyFullGB: 10, offerSwitch: true)?.contains(MenuFormat.bytes(400_000_000_000)) == true)
+    }
+
+    /// Any process of this user can write the summary. The menu bar part's own reading of the disk bounds what it
+    /// shows: a figure above the space in use, a time in the future or long past, and an offer on a disk that is not
+    /// nearly full or with much to clean are not shown.
+    @Test func aForgedSummaryIsNotShown() {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        let disk = DiskSpace(free: 5_000_000_000, total: 1_000_000_000_000)
+        let ok = MenuSummary(savedAt: now.timeIntervalSince1970 - 60, canGo: 1_000_000_000, ownFilesOffer: 400_000_000_000)
+        #expect(ok.checked(now: now, disk: disk) == ok)
+        let forged = MenuSummary(savedAt: 0, canGo: 999_000_000_000_000, ownFilesOffer: 1)
+        #expect(forged.checked(now: now, disk: disk) == nil)
+        var s = ok; s.canGo = 999_000_000_000_000
+        #expect(s.checked(now: now, disk: disk) == nil)
+        s = ok; s.ownFilesOffer = 2_000_000_000_000
+        #expect(s.checked(now: now, disk: disk) == nil)
+        s = ok; s.canGo = -1
+        #expect(s.checked(now: now, disk: disk) == nil)
+        s = ok; s.savedAt = now.timeIntervalSince1970 + 3600
+        #expect(s.checked(now: now, disk: disk) == nil)
+        s = ok; s.savedAt = now.timeIntervalSince1970 - MenuSummary.maxAge - 1
+        #expect(s.checked(now: now, disk: disk) == nil)
+        #expect(ok.checked(now: now, disk: nil) == nil)
+        // The offer needs the agent's own reading: nearly full, and little to clean of the space in use.
+        #expect(MenuText.offer(ok, disk: disk, nearlyFullGB: 10, offerSwitch: true) != nil)
+        #expect(MenuText.offer(ok, disk: DiskSpace(free: 200_000_000_000, total: 1_000_000_000_000), nearlyFullGB: 10, offerSwitch: true) == nil)
+        s = ok; s.canGo = 60_000_000_000
+        #expect(MenuText.offer(s, disk: disk, nearlyFullGB: 10, offerSwitch: true) == nil)
+        s = ok; s.canGo = nil
+        #expect(MenuText.offer(s, disk: disk, nearlyFullGB: 10, offerSwitch: true) == nil)
+        #expect(MenuText.offer(MenuSummary(savedAt: 0, canGo: 0, ownFilesOffer: 1), disk: nil, nearlyFullGB: 10, offerSwitch: true) == nil)
+    }
+
+    /// The summary is read from the opened file itself: a link, a FIFO or a big file are not read, and nothing waits.
+    @Test func aLinkedFifoOrBigSummaryIsNotRead() throws {
+        let dir = NSTemporaryDirectory() + "oortclean-menu-" + UUID().uuidString
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        let summary = dir + "/" + MenuSummary.fileName
+        let good = dir + "/good.json"
+        try MenuSummary(savedAt: 1, canGo: 1, ownFilesOffer: nil).write(good)
+        #expect(MenuSummary.read(good) != nil)
+        var st = stat(); stat(good, &st)
+        #expect(st.st_mode & 0o777 == 0o600)
+        symlink(good, summary)
+        #expect(MenuSummary.read(summary) == nil, "a link is not followed")
+        try FileManager.default.removeItem(atPath: summary)
+        let big = dir + "/big"
+        let fd = open(big, O_CREAT | O_WRONLY, 0o600); ftruncate(fd, 256 * 1024 * 1024); close(fd)
+        symlink(big, summary)
+        var before = rusage(); getrusage(RUSAGE_SELF, &before)
+        #expect(MenuSummary.read(summary) == nil)
+        var after = rusage(); getrusage(RUSAGE_SELF, &after)
+        #expect(after.ru_maxrss - before.ru_maxrss < 32 << 20)
+        try FileManager.default.removeItem(atPath: summary)
+        #expect(mkfifo(summary, 0o600) == 0)
+        let t0 = Date()
+        #expect(MenuSummary.read(summary) == nil)
+        #expect(Date().timeIntervalSince(t0) < 1)
+        #expect(MenuFile.read(big, max: 10) == nil)
     }
 
     @Test func theOwnerIsTheAppAroundTheAgent() throws {

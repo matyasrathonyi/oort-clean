@@ -91,9 +91,7 @@ public final class ProcessSnapshot: LiveStateChecking, @unchecked Sendable {
     static func bundleId(forExecutable exe: String) -> String? {
         guard let r = exe.range(of: ".app/Contents/MacOS/", options: .backwards) else { return nil }
         let plist = String(exe[..<r.lowerBound]) + ".app/Contents/Info.plist"
-        guard let d = FileManager.default.contents(atPath: plist),
-              let obj = try? PropertyListSerialization.propertyList(from: d, format: nil) as? [String: Any] else { return nil }
-        return obj["CFBundleIdentifier"] as? String
+        return SmallFile.plist(plist, max: SmallFile.infoPlistMax)?["CFBundleIdentifier"] as? String
     }
 
     public func runningMatches(bundleIds: [String], processNames: [String]) -> [String]? {

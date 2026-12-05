@@ -10,32 +10,42 @@ import Darwin
 import Foundation
 import Security
 
-/// Who signed a program, read from its code signature without checking it.
+/// Who signed a program, from a code signature that macOS's Security framework checked.
 public struct CodeSigner: Codable, Sendable, Equatable {
-    /// The team identifier. Nil for Apple's own code and for unsigned or ad hoc code.
+    /// The team identifier. Nil for Apple's own code.
     public var teamId: String?
     /// The developer's name from the signing certificate ("Example Inc"), or "Apple", or "the App Store".
     public var name: String?
-    /// The leaf certificate is Apple's own software signing certificate, or the code is a platform binary.
+    /// The signature is Apple's own: it meets the requirement `anchor apple`.
     public var apple: Bool
 
     public init(teamId: String?, name: String?, apple: Bool) { self.teamId = teamId; self.name = name; self.apple = apple }
 
-    /// Reads the signature of a bundle or a program. Nil when it has none. Checks nothing, so it reads only the
-    /// signature, never the whole bundle.
+    /// Reads and checks the signature of a bundle or a program, at the path given: the caller resolves links first
+    /// (`SafePath`). Nil when it has none, or when it does not chain to Apple's root (`anchor apple generic`: Apple's
+    /// own, Developer ID, the App Store), so a self-made certificate never names anyone. `apple` only for code that
+    /// meets `anchor apple`. The executable is checked; a bundle's other files are not read.
     public static func read(_ path: String) -> CodeSigner? {
         var code: SecStaticCode?
         guard SecStaticCodeCreateWithPath(URL(fileURLWithPath: path) as CFURL, [], &code) == errSecSuccess, let code else { return nil }
+        // Checked on this Mac only: no network look for revocation (`kSecCSNoNetworkAccess`, 1 << 29 in CSCommon.h,
+        // which Swift does not import by name).
+        let flags = SecCSFlags(rawValue: kSecCSDoNotValidateResources | (1 << 29))
+        guard meets(code, "anchor apple generic", flags) else { return nil }
         var info: CFDictionary?
         guard SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
               let d = info as? [String: Any] else { return nil }
         let team = d[kSecCodeInfoTeamIdentifier as String] as? String
         let certs = (d[kSecCodeInfoCertificates as String] as? [SecCertificate]) ?? []
-        guard let leaf = certs.first else { return team.map { CodeSigner(teamId: $0, name: nil, apple: false) } }
-        let summary = (SecCertificateCopySubjectSummary(leaf) as String?) ?? ""
-        // A platform binary carries a platform identifier; only Apple signs those.
-        let platform = d[kSecCodeInfoPlatformIdentifier as String] != nil
-        return CodeSigner(teamId: team, name: developerName(summary), apple: appleLeaves.contains(summary) || platform)
+        let summary = certs.first.flatMap { SecCertificateCopySubjectSummary($0) as String? } ?? ""
+        let apple = meets(code, "anchor apple", flags)
+        return CodeSigner(teamId: team, name: apple ? "Apple" : developerName(summary), apple: apple)
+    }
+
+    static func meets(_ code: SecStaticCode, _ requirement: String, _ flags: SecCSFlags) -> Bool {
+        var req: SecRequirement?
+        guard SecRequirementCreateWithString(requirement as CFString, [], &req) == errSecSuccess, let req else { return false }
+        return SecStaticCodeCheckValidity(code, flags, req) == errSecSuccess
     }
 
     /// The names of Apple's own leaf certificates: "macOS Software Signing" on macOS 27 (read with codesign on 27.2),
@@ -76,8 +86,11 @@ public struct BackgroundItem: Codable, Sendable, Equatable, Identifiable {
         case present
         /// The path is absolute and nothing is there.
         case missing
-        /// Not looked at: on another volume, in a place macOS guards, a bare name, or the check was refused.
+        /// Not looked at: on another volume, a bare name, outside its app, or the check was refused.
         case notChecked
+        /// In a place oort clean does not read: a folder macOS guards with a prompt, a cloud folder, or a file not
+        /// downloaded, as written or through a link. Nothing there was opened, stat'd or read.
+        case notRead
         /// The plist names no program.
         case none
     }
@@ -98,8 +111,14 @@ public struct BackgroundItem: Codable, Sendable, Equatable, Identifiable {
     public var disabledInPlist: Bool
     /// Who signed its program. Nil when unsigned, missing, or the program is a macOS tool that runs something else.
     public var signer: CodeSigner?
-    /// The program is one of macOS's own tools (a shell, an interpreter) that runs what the plist gives it.
+    /// The program, with links followed, is one of macOS's own tools (a shell, an interpreter) that runs what the
+    /// plist gives it, or a copy of a macOS program kept outside macOS's own folders.
     public var runsMacOSTool: Bool
+    /// What such a tool is given to run: the tool's name and its arguments, cut to `BackgroundItem.maxText`.
+    public var runs: String?
+    /// Another plist or login item oort clean read uses the same label. launchd keeps one job per label, so oort
+    /// clean never stops or turns off this one: a removed app's plist is only removed as a file.
+    public var sameLabel = false
     /// The installed app it belongs to, and the evidence.
     public var appPath: String?
     public var appName: String?
@@ -116,6 +135,10 @@ public struct BackgroundItem: Codable, Sendable, Equatable, Identifiable {
     public var turnedOff: Bool?
 
     public var id: String { path }
+
+    /// Text from a plist shown on a page is cut to this many characters.
+    public static let maxText = 300
+    public static let sameLabelNote = "Another background item uses the same name."
 
     public init(kind: Kind, path: String, label: String?, name: String, program: String?, programState: Program, startsByItself: Bool,
                 disabledInPlist: Bool, signer: CodeSigner?, runsMacOSTool: Bool, appPath: String?, appName: String?, appBundleId: String?,
@@ -211,31 +234,57 @@ public struct BackgroundReader: Sendable {
 
     public func read() -> BackgroundReport {
         let t0 = Date()
+        let homes = SafePath.homes(home)
         var items: [BackgroundItem] = []
         let folders: [(String, BackgroundItem.Kind)] = [
             (home + "/Library/LaunchAgents", .yourAgent),
             (systemRoot + "/Library/LaunchAgents", .everyUserAgent),
             (systemRoot + "/Library/LaunchDaemons", .daemon),
         ]
-        for (dir, kind) in folders {
+        for (dir, kind) in folders where Self.folder(dir, inside: nil, homes: homes) != nil {
             for n in Self.plists(in: dir) {
-                if let i = plistItem(dir + "/" + n, kind: kind, app: nil) { items.append(i) }
+                if let i = plistItem(dir + "/" + n, kind: kind, app: nil, homes: homes) { items.append(i) }
             }
         }
         for a in apps {
+            // A linked `Contents/Library` (or a folder in it) that leads out of the app is not read.
+            guard case .real(let appReal) = SafePath.resolve(a.path, homes: homes) else { continue }
             let c = a.path + "/Contents/Library"
-            for n in Self.children(c + "/LoginItems") where n.hasSuffix(".app") {
-                if let i = loginItem(c + "/LoginItems/" + n, app: a) { items.append(i) }
+            if Self.folder(c + "/LoginItems", inside: appReal, homes: homes) != nil {
+                for n in Self.children(c + "/LoginItems") where n.hasSuffix(".app") {
+                    if let i = loginItem(c + "/LoginItems/" + n, app: a, appReal: appReal, homes: homes) { items.append(i) }
+                }
             }
-            for (sub, kind) in [("LaunchAgents", BackgroundItem.Kind.appAgent), ("LaunchDaemons", .appDaemon)] {
+            for (sub, kind) in [("LaunchAgents", BackgroundItem.Kind.appAgent), ("LaunchDaemons", .appDaemon)]
+            where Self.folder(c + "/" + sub, inside: appReal, homes: homes) != nil {
                 for n in Self.plists(in: c + "/" + sub) {
-                    if let i = plistItem(c + "/" + sub + "/" + n, kind: kind, app: a) { items.append(i) }
+                    if let i = plistItem(c + "/" + sub + "/" + n, kind: kind, app: a, appReal: appReal, homes: homes) { items.append(i) }
                 }
             }
         }
+        markSameLabels(&items)
         items.sort(by: Self.order)
         return BackgroundReport(rulesVersion: rules?.rulesVersion, items: items, seconds: Date().timeIntervalSince(t0))
     }
+
+    /// launchd keeps one job per label in a domain, and launchctl names the label, not the plist. A label used by
+    /// more than one of the items read, or by one of macOS's own agents, marks each of the person's own agents with
+    /// it (`sameLabel`). The app checks again with launchd itself at the moment of an action (`BackgroundControl`).
+    func markSameLabels(_ items: inout [BackgroundItem]) {
+        var count: [String: Int] = [:]
+        for i in items { if let l = i.label { count[l, default: 0] += 1 } }
+        for k in items.indices where items[k].kind == .yourAgent {
+            guard let l = items[k].label else { continue }
+            // Looked up by name only for a label launchd uses: never a slash or `..` that could lead elsewhere.
+            let system = BackgroundControl.isValidLabel(l) && Self.systemAgentFolders.contains { lstatItem(systemRoot + $0 + "/" + l + ".plist") != nil }
+            if count[l, default: 0] > 1 || system {
+                items[k].sameLabel = true
+            }
+        }
+    }
+
+    /// Where macOS keeps its own launch agents, named by their labels. Only looked at by name, never read.
+    static let systemAgentFolders = ["/System/Library/LaunchAgents", "/System/Cryptexes/App/System/Library/LaunchAgents"]
 
     /// Leftovers first, then by app name, then items tied to no app, each group by name.
     static func order(_ a: BackgroundItem, _ b: BackgroundItem) -> Bool {
@@ -247,9 +296,31 @@ public struct BackgroundReader: Sendable {
         return a.path < b.path
     }
 
+    /// A folder that is read: its real path, when it leads nowhere guarded and, for a folder inside an app, stays
+    /// inside the app (`inside`, the app's real path). Nil otherwise.
+    static func folder(_ dir: String, inside: String?, homes: [String]) -> String? {
+        guard case .real(let r) = SafePath.resolve(dir, homes: homes) else { return nil }
+        if let inside, !isSameOrUnder(r, inside) { return nil }
+        return r
+    }
+
+    /// More entries than this in one folder are not read.
+    static let maxEntries = 1000
+
+    /// The names in a folder, without hidden ones, at most `maxEntries`.
     static func children(_ dir: String) -> [String] {
         FolderOpens.willOpen(dir)
-        return ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).filter { !$0.hasPrefix(".") }.sorted()
+        guard let d = opendir(dir) else { return [] }
+        defer { closedir(d) }
+        var out: [String] = []
+        while out.count < maxEntries, let e = readdir(d) {
+            let n = withUnsafeBytes(of: e.pointee.d_name) { raw in
+                String(decoding: raw.prefix(Int(e.pointee.d_namlen)), as: UTF8.self)
+            }
+            if n.hasPrefix(".") { continue }
+            out.append(n)
+        }
+        return out.sorted()
     }
 
     /// Regular `.plist` files in a folder. A link is not followed.
@@ -262,38 +333,88 @@ public struct BackgroundReader: Sendable {
 
     // MARK: one item
 
-    func plistItem(_ path: String, kind: BackgroundItem.Kind, app inside: AppBundle?) -> BackgroundItem? {
+    /// What is known of a program without reading anything in a guarded place.
+    struct ProgramLook {
+        var state: BackgroundItem.Program
+        var tool = false
+        var signer: CodeSigner? = nil
+        /// The real path, links followed, when it was found.
+        var real: String? = nil
+    }
+
+    /// Resolves the program, then reads its signature at its real path. A program in macOS's tool folders runs what
+    /// its plist gives it, so its signature says nothing about who made the item; an Apple signature on a program
+    /// outside macOS's own folders is a copy of a macOS program, and the same. `inside`: a program an app's plist
+    /// names (`BundleProgram`) must stay inside the app's real path.
+    func lookAt(_ p: String, inside: String?, homes: [String], sign: Bool = true) -> ProgramLook {
+        guard p.hasPrefix("/") else { return ProgramLook(state: .notChecked) }
+        switch SafePath.resolve(p, homes: homes) {
+        case .missing: return ProgramLook(state: .missing)
+        case .guarded: return ProgramLook(state: .notRead)
+        case .otherVolume, .unreadable: return ProgramLook(state: .notChecked)
+        case .real(let r):
+            if let inside, !isSameOrUnder(r, inside) { return ProgramLook(state: .notChecked) }
+            if Self.isMacOSTool(r) { return ProgramLook(state: .present, tool: true, real: r) }
+            guard sign else { return ProgramLook(state: .present, real: r) }
+            let s = signer(r)
+            if s?.apple == true && !Self.isInMacOS(r) { return ProgramLook(state: .present, tool: true, real: r) }
+            return ProgramLook(state: .present, signer: s, real: r)
+        }
+    }
+
+    func plistItem(_ path: String, kind: BackgroundItem.Kind, app inside: AppBundle?, appReal: String? = nil, homes: [String]? = nil) -> BackgroundItem? {
+        let homes = homes ?? SafePath.homes(home)
         guard let f = LaunchAgentFacts.read(path) else { return nil }
         var program = f.program
-        if program == nil, let bp = f.bundleProgram, let a = inside { program = a.path + "/" + bp }
-        let state = program.map { programState($0) } ?? .none
-        let tool = program.map(Self.isMacOSTool) ?? false
-        let signed: CodeSigner? = (state == .present && !tool) ? program.flatMap(signer) : nil
+        var look = ProgramLook(state: .none)
+        if program == nil, let bp = f.bundleProgram, let a = inside {
+            // `BundleProgram` is inside the app: `..` or a link that leads out of it is not followed.
+            program = a.path + "/" + bp
+            var real = appReal
+            if real == nil, case .real(let r) = SafePath.resolve(a.path, homes: homes) { real = r }
+            look = real.map { lookAt(program!, inside: $0, homes: homes) } ?? ProgramLook(state: .notChecked)
+        } else if let p = program {
+            look = lookAt(p, inside: nil, homes: homes)
+        }
         let file = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
         let owner = inside.map { (app: $0, because: "It is inside the app.") } ?? owner(label: f.label, associated: f.associated, program: program)
         // A person reads the program's name; the label when the program is a macOS tool or not named.
-        let progName = program.flatMap { tool ? nil : ($0 as NSString).lastPathComponent }.flatMap { $0.isEmpty ? nil : $0 }
-        var item = BackgroundItem(kind: kind, path: path, label: f.label, name: progName ?? f.label ?? file, program: program, programState: state,
-                                  startsByItself: f.runAtLoad || f.keepAlive, disabledInPlist: f.disabled, signer: signed,
-                                  runsMacOSTool: tool, appPath: owner?.app.path, appName: owner?.app.name, appBundleId: owner?.app.bundleId,
+        let progName = program.flatMap { look.tool ? nil : ($0 as NSString).lastPathComponent }.flatMap { $0.isEmpty ? nil : $0 }
+        var item = BackgroundItem(kind: kind, path: path, label: f.label, name: progName ?? f.label ?? file, program: program, programState: look.state,
+                                  startsByItself: f.runAtLoad || f.keepAlive, disabledInPlist: f.disabled, signer: look.signer,
+                                  runsMacOSTool: look.tool, appPath: owner?.app.path, appName: owner?.app.name, appBundleId: owner?.app.bundleId,
                                   belongsBecause: owner?.because, associated: f.associated, leftover: nil, leaveAlone: nil)
+        // Described by what it runs: the tool, by its real name, and what it is given.
+        if look.tool, let p = look.real ?? program {
+            item.runs = Self.shown(([(p as NSString).lastPathComponent] + f.arguments.dropFirst()).joined(separator: " "))
+        }
         item.leaveAlone = leaveAlone(item, app: owner?.app)
-        if item.leaveAlone == nil, inside == nil { item.leftover = leftover(item) }
+        if item.leaveAlone == nil, inside == nil { item.leftover = leftover(item, homes: homes) }
         // Only this user's own agents live in the session domain that list describes.
         if kind == .yourAgent, let d = disabledLabels, let l = f.label { item.turnedOff = d.contains(l) }
         return item
     }
 
-    func loginItem(_ path: String, app: AppBundle) -> BackgroundItem? {
-        guard let info = AppBundleReader.plist(path + "/Contents/Info.plist") else { return nil }
+    /// Text from a plist as a page shows it: control characters gone, at most `BackgroundItem.maxText` characters.
+    public static func shown(_ s: String) -> String {
+        let clean = String(String.UnicodeScalarView(s.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }))
+        return clean.count > BackgroundItem.maxText ? String(clean.prefix(BackgroundItem.maxText - 1)) + "…" : clean
+    }
+
+    func loginItem(_ path: String, app: AppBundle, appReal: String, homes: [String]) -> BackgroundItem? {
+        // A link, or a bundle whose Info.plist or executable leads out of it, is not read.
+        guard let st = lstatItem(path), st.st_mode & S_IFMT == S_IFDIR, let real = Self.folder(path, inside: appReal, homes: homes),
+              Self.folder((path as NSString).appendingPathComponent("Contents"), inside: real, homes: homes) != nil,
+              let info = AppBundleReader.plist(path + "/Contents/Info.plist") else { return nil }
         let id = info["CFBundleIdentifier"] as? String
         let file = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
         let name = (info["CFBundleDisplayName"] as? String).flatMap { $0.isEmpty ? nil : $0 }
             ?? (info["CFBundleName"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? file
         let exe = (info["CFBundleExecutable"] as? String).map { path + "/Contents/MacOS/" + $0 }
+        let look = exe.map { lookAt($0, inside: real, homes: homes, sign: false) } ?? ProgramLook(state: .none)
         var item = BackgroundItem(kind: .appLoginItem, path: path, label: id, name: name, program: exe,
-                                  programState: exe.map { programState($0) } ?? .none, startsByItself: false, disabledInPlist: false,
-                                  signer: signer(path), runsMacOSTool: false, appPath: app.path, appName: app.name, appBundleId: app.bundleId,
+                                  programState: look.state, startsByItself: false, disabledInPlist: false,
+                                  signer: look.state == .present ? signer(real) : nil, runsMacOSTool: false, appPath: app.path, appName: app.name, appBundleId: app.bundleId,
                                   belongsBecause: "It is inside the app.", associated: [], leftover: nil, leaveAlone: nil)
         item.leaveAlone = leaveAlone(item, app: app)
         return item
@@ -308,41 +429,62 @@ public struct BackgroundReader: Sendable {
         return nil
     }
 
-    func programState(_ p: String) -> BackgroundItem.Program { Self.programState(p, home: home) }
-
+    /// Whether a program is on this Mac, found without looking inside a guarded place (`SafePath`).
     public static func programState(_ p: String, home: String) -> BackgroundItem.Program {
         guard p.hasPrefix("/") else { return .notChecked }
-        // Another volume may be unplugged; a guarded place may ask; a cloud folder may download.
-        if p.hasPrefix("/Volumes/") || ProtectedPlaces.isProtected(p, home: home) || CloudPlaces.containsCloudComponent(p) { return .notChecked }
-        var st = stat()
-        if lstat(p, &st) == 0 { return .present }
-        let e = errno
-        return e == ENOENT || e == ENOTDIR ? .missing : .notChecked
+        switch SafePath.resolve(p, home: home) {
+        case .real: return .present
+        case .missing: return .missing
+        case .guarded: return .notRead
+        case .otherVolume, .unreadable: return .notChecked
+        }
+    }
+
+    /// A removed app's agent may still be removed: its plist names `label` and a program that is still gone. The
+    /// Apps engine checks the same again before the plist moves (`launchAgentProgramGone`).
+    public static func programStillGone(plist: String, label: String, home: String) -> Bool {
+        guard let f = LaunchAgentFacts.read(plist), f.label == label, f.bundleProgram == nil, let p = f.program else { return false }
+        return programState(p, home: home) == .missing
     }
 
     static func isMacOSTool(_ p: String) -> Bool { macOSToolFolders.contains { isSameOrUnder(p, $0) } }
 
+    /// macOS's own folders, where an Apple signature is Apple's own program and not a copy.
+    static func isInMacOS(_ p: String) -> Bool {
+        ["/System", "/usr", "/bin", "/sbin", "/Library/Apple"].contains { isSameOrUnder(p, $0) } && !isSameOrUnder(p, "/usr/local")
+    }
+
+    public static let appleNameNote = "Its label starts with com.apple, and it is not in your own folder."
+
     /// Why oort clean never offers anything for this item, or nil. Fails closed: without the list, everything.
+    /// "Made by Apple" only on evidence: a plist in macOS's own folder, or a program Apple signed (checked) that is
+    /// not one of macOS's tools and not a copy. A `com.apple` label proves nothing: in the person's own folder it
+    /// changes nothing, elsewhere the item is left alone with that reason.
     func leaveAlone(_ i: BackgroundItem, app: AppBundle?) -> String? {
         guard let rules, let groups = rules.backgroundLeaveAlone else { return Self.rulesMissing }
         let ids = [i.label, app?.bundleId].compactMap { $0 } + i.associated + (app?.nestedIds ?? [])
         if ids.contains(where: { $0.lowercased().hasPrefix("com.oortdrive.clean") }) { return Self.ownNote }
-        for g in groups where ids.contains(where: g.matches) || g.matches(program: i.program) { return g.why }
-        if ids.contains(where: rules.neverOffered), let apple = groups.first(where: { $0.kind == "apple" }) { return apple.why }
-        // An Apple signature on a program that is not one of macOS's tools: an app can register Apple's binaries, so
-        // it is never taken as the app's own.
-        if i.signer?.apple == true, let apple = groups.first(where: { $0.kind == "apple" }) { return apple.why }
+        let apple = groups.first(where: { $0.kind == "apple" })
+        if isSameOrUnder(i.path, "/System") || (i.signer?.apple == true && !i.runsMacOSTool) { return apple?.why ?? Self.rulesMissing }
+        for g in groups where g.kind != "apple" && (ids.contains(where: g.matches) || g.matches(program: i.program)) { return g.why }
+        let appleName = ids.contains(where: rules.neverOffered) || (apple.map { a in ids.contains(where: a.matches) || a.matches(program: i.program) } ?? false)
+        if appleName && i.kind != .yourAgent { return Self.appleNameNote }
         if app?.hasSystemExtension == true { return Self.systemExtensionNote }
         return nil
     }
 
     /// Left by a removed app: one of the person's own agents whose program is gone, which no installed app names,
-    /// and which Launch Services knows nowhere else. Never one oort clean leaves alone.
-    func leftover(_ i: BackgroundItem) -> String? {
+    /// and which Launch Services knows nowhere else. Never one oort clean leaves alone, and never one with a
+    /// `com.apple` name: removing is the one step that cannot be turned back, so that name still keeps it.
+    func leftover(_ i: BackgroundItem, homes: [String]) -> String? {
         guard i.kind == .yourAgent || i.kind == .everyUserAgent || i.kind == .daemon else { return nil }
         guard i.programState == .missing, i.appPath == nil else { return nil }
+        if let rules, ([i.label].compactMap { $0 } + i.associated).contains(where: rules.neverOffered) { return nil }
         for id in ([i.label].compactMap { $0 } + i.associated) {
-            let elsewhere = installedElsewhere(id).filter { !$0.contains("/.Trash/") && !$0.contains("/.Trashes/") && lstatItem($0) != nil }
+            // A copy in a guarded place counts as there: it is not looked at, and the agent is not called left.
+            let elsewhere = installedElsewhere(id).filter { p in
+                !p.contains("/.Trash/") && !p.contains("/.Trashes/") && (SafePath.isGuarded(p, homes: homes) || lstatItem(p) != nil)
+            }
             if !elsewhere.isEmpty { return nil }
         }
         return "The program it starts is no longer on this Mac, and no installed app names it."

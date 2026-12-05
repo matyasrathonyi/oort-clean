@@ -143,6 +143,23 @@ final class FakeControl: BackgroundControlling, @unchecked Sendable {
         _ = t
     }
 
+    /// The program came back between the list and the press: the agent is not stopped, and nothing is removed.
+    @Test func anAgentWhoseProgramCameBackIsNotStopped() async throws {
+        let c = FakeControl()
+        let (t, s, _) = try setUp(control: c)
+        let m = AppsModel(services: s)
+        await m.appear()
+        await m.openBackground()
+        let agent = try #require(m.backgroundItems.first { $0.label == "net.removed.updater" })
+        await m.act(agent)
+        guard case .confirming = m.step else { Issue.record("no review"); return }
+        _ = t.write("gone/updater")
+        await m.confirmClean()
+        #expect(c.log.isEmpty, "stopped: \(c.log)")
+        guard case .failed = m.step else { Issue.record("not refused"); return }
+        #expect(FileManager.default.fileExists(atPath: agent.path))
+    }
+
     @Test func whenLaunchdRefusesTheStopNothingIsRemoved() async throws {
         let c = FakeControl()
         c.refuse = true

@@ -196,6 +196,7 @@ struct BackgroundBlock: View {
         switch i.programState {
         case .missing: return "program gone"
         case .present: return "not signed"
+        case .notRead: return "program not read"
         case .notChecked, .none: return "signer unknown"
         }
     }
@@ -208,7 +209,8 @@ struct BackgroundBlock: View {
         case .leftAlone: Tone(Category.fill(.notVisible, step: 0, dark: false), Category.fill(.notVisible, step: 0, dark: true))
         case .plain: Tone(Category.fill(.apps, step: 0, dark: false), Category.fill(.apps, step: 0, dark: true))
         }
-        let sentence = i.leftover != nil ? "Left by an app that is gone." : i.leaveAlone != nil ? "oort clean leaves it alone." : i.whereFrom + "."
+        let sentence = i.sameLabel ? BackgroundItem.sameLabelNote : i.leftover != nil ? "Left by an app that is gone."
+            : i.leaveAlone != nil ? "oort clean leaves it alone." : i.whereFrom + "."
         let kind = i.appName.map { "\(i.how), \($0)" } ?? i.how
         return DetailInfo(id: i.path, name: i.name, kind: kind, sentence: sentence, size: who(i), chip: chip)
     }
@@ -245,6 +247,9 @@ struct BackgroundItemPage: View {
                 if let why = item.leaveAlone {
                     Text("oort clean leaves it alone. \(why)").font(TypeStyle.body).foregroundStyle(Palette.text).fixedSize(horizontal: false, vertical: true)
                 }
+                if item.sameLabel {
+                    Text(BackgroundItem.sameLabelNote).font(TypeStyle.body).foregroundStyle(Palette.text).fixedSize(horizontal: false, vertical: true)
+                }
                 Text(Self.whatToDo(item, offer: model.offer(item))).font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
                 if let m = model.backgroundMessage {
@@ -264,8 +269,11 @@ struct BackgroundItemPage: View {
         switch offer {
         case .turnOff: return "Turn off stops it now and keeps it from starting at login. You can turn it on again here."
         case .turnOn: return "It is turned off. Turn on lets it start again at your next login."
-        case .remove: return "Remove stops it and removes its plist. You see the exact list first."
+        case .remove:
+            if i.sameLabel { return "Remove takes away only its plist and leaves the other item running. You see the exact list first." }
+            return "Remove stops it and removes its plist. You see the exact list first."
         case .openLoginItems:
+            if i.sameLabel && i.leaveAlone == nil && i.kind == .yourAgent { return "oort clean does not turn it off, since that could turn off the other one. Login Items & Extensions in System Settings shows both." }
             if i.insideApp { return "It runs only after the app turns it on. The app's own settings, or Login Items & Extensions in System Settings, turn it off." }
             if i.leaveAlone == nil && (i.kind == .everyUserAgent || i.kind == .daemon) {
                 return "It is installed for every user, so changing it needs an administrator. oort clean leaves that to Login Items & Extensions in System Settings."
@@ -286,6 +294,7 @@ struct BackgroundItemPage: View {
             switch i.programState {
             case .present: return "No developer signature"
             case .missing: return "Not known: its program is gone"
+            case .notRead: return "Not known: its program is in a place oort clean does not read"
             case .notChecked, .none: return "Not known: the program was not read"
             }
         }()
@@ -297,10 +306,12 @@ struct BackgroundItemPage: View {
             case .present: "On this Mac"
             case .missing: "No longer on this Mac"
             case .notChecked: "Not looked at"
+            case .notRead: "In a place oort clean does not read"
             case .none: ""
             }
             f.append(("Program", "\(Format.path(p, home: home)). \(state)"))
         }
+        if let r = i.runs { f.append(("Runs", r)) }
         f.append(("Where", "\(i.whereFrom). \(Format.path(i.path, home: home))"))
         if let l = i.label, l != i.name { f.append(("Label", l)) }
         return f

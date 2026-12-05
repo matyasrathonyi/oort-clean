@@ -185,9 +185,24 @@ Built 2026-12-04.
 - It is read only from files any app may read without a prompt: `~/Library/LaunchAgents`, `/Library/LaunchAgents`,
   `/Library/LaunchDaemons`, and `Contents/Library/LoginItems`, `LaunchAgents` and `LaunchDaemons` inside the apps in
   the app folders. Never macOS's Background Task Management store or the tool that prints it (both ask for an
-  administrator), never anything that asks for a permission (`BackgroundItems.swift`, checked by a test). Who signed
-  a program is read from its signature without checking it. Nothing is read at launch: the list is read when the
-  person opens it or an app's page.
+  administrator), never anything that asks for a permission (`BackgroundItems.swift`, checked by a test). Nothing is
+  read at launch: the list is read when the person opens it or an app's page.
+- Every path is resolved one part at a time before anything is opened, stat'd or signature-read (`SafePath`), and a
+  path that leads, as written, through a link or through `..`, into a place the scan engine guards
+  (`ProtectedPlaces`), a cloud folder or a file not downloaded is not touched. Its item says "In a place oort clean
+  does not read", is never called gone, and is never removed; "Turn off" and "Turn on" stay, as they read nothing
+  there. A `BundleProgram`, a linked `Contents/Library` or a login item that leads out of its app is not read. A
+  plist over 1 MB, a link, a FIFO, and more than 1000 entries in one folder are not read (`SmallFile`; the same kind
+  of bound holds for Info.plists, containers' records and other apps' preferences, at 4 or 16 MB). Decided
+  2026-12-05 after a hostile review.
+- Who signed a program is read at its real path and checked by macOS's Security framework against Apple's root
+  (`anchor apple generic`, without the bundle's other files): a self-made certificate names nobody. An item is called
+  "Made by Apple" only on evidence: its plist in macOS's own folder, or a program that meets `anchor apple`, lies in
+  macOS's own folders and is not one of its tools. A copy of a macOS program kept elsewhere is treated as a macOS
+  tool. A plist that runs a macOS tool (a shell, an interpreter) is described by what it runs. A `com.apple` label
+  proves nothing: in the person's own folder such an item can be turned off and on, elsewhere it is left alone with
+  "Its label starts with com.apple". It is still never a removed app's leftover. Decided 2026-12-05 after a hostile
+  review; replaces "read from its signature without checking it" and "a `com.apple` identifier" below.
 - An item belongs to an app only on evidence: it is inside the app, its program is inside the app, its plist names
   the app in `AssociatedBundleIdentifiers`, or its label is the app's identifier. A plist whose program is a macOS
   tool (a shell, an interpreter) is not called Apple's for that.
@@ -203,6 +218,17 @@ Built 2026-12-04.
   evidence read again: the label is the one shown and the program is still gone, `launchAgentProgramGone`). If the
   stop is refused, nothing is removed. Everything else (in `/Library`, inside an app, Apple's, on the leave-alone
   list): "Open Login Items", which opens Login Items & Extensions in System Settings. No administrator's action.
+- launchd keeps one job per label in a domain, and launchctl names the label, not the plist. A plist whose label
+  another item read also uses (another plist, an app's background part or login item, or one of macOS's own agents
+  by name) says "Another background item uses the same name." and is not offered "Turn off". At every action the app
+  first asks launchd which plist the job came from (`launchctl print`, its `path`) and acts only on a job from this
+  very plist; a job with the same label from anywhere else keeps running and stays turned on, and a removed app's
+  plist is then removed as a file only. A job that is not loaded is not stopped; "Turn on" and "Turn off" still set
+  launchd's list for it. An answer that cannot be read changes nothing. Decided 2026-12-05 after a hostile review.
+  Checked in a macOS 27.2 guest the same day, with the control code itself: a leftover sharing its label with another
+  user agent, and one sharing it with a `/Library/LaunchAgents` agent, were stopped and removed while both other jobs
+  kept running with the same process and stayed off the turned-off list; an own agent turned off and on; a true
+  leftover was stopped. Not checked: a dataless file on the way (no test makes one).
 - launchctl runs as rule 3 says, as `/bin/launchctl` with a fixed list of arguments in this user's session domain
   (`gui/<uid>`), never another domain. The one part that is not fixed is the label, which is read again from the
   plist at the moment of the action: a regular file directly in `~/Library/LaunchAgents`, owned by this user, whose
@@ -216,8 +242,8 @@ Built 2026-12-04.
   off again.
 - App extensions (Finder, Safari, Quick Look and others) are not listed or changed here: System Settings manages
   them. Whether `pluginkit` can turn one off without a prompt and for good was not checked.
-- Never offered for any action, and marked with the reason: Apple's items (an `com.apple` identifier, or a program
-  Apple signed that is not a macOS tool), security software, VPNs and network filters, device management (the
+- Never offered for any action, and marked with the reason: Apple's items (on the evidence above; a `com.apple`
+  identifier outside the person's own folder), security software, VPNs and network filters, device management (the
   `backgroundLeaveAlone` list in `app-rules.json`, `docs/RULES.md`), oort clean's own, and anything of an app with a
   system extension. If the list does not load, every item is left alone.
 
@@ -427,7 +453,10 @@ The scanner reads directories in bulk with `getattrlistbulk` on one thread per c
   and are sent nowhere; Settings shows them. A purchase is not counted, because the app cannot see one.
 - The menu bar part, when the person turned it on, shows at most one quiet line at the foot of its menu ("Your own
   files take 412 GB. Keep them in oort…"), only when the app shows the Overview's own-files line, and hidden by the
-  same switch. Never in the bar, never a badge or a notification (2026-12-05, `docs/MENU-BAR.md`).
+  same switch. Never in the bar, never a badge or a notification (2026-12-05, `docs/MENU-BAR.md`). The app's saved
+  file alone never shows it: the menu bar part's own reading of the disk must agree that the disk is nearly full and
+  that little can be cleaned (2026-12-05, after a hostile review; the line is rarer than the app's). What a forged
+  file can and cannot show is in `docs/MENU-BAR.md`.
 - Settings has one switch that hides the offer everywhere, and shows the counts as plain words ("Shown 3 times,
   pressed once.") with "Set to zero".
 - "Learn about oort" opens `https://oortdrive.com/?from=oortclean` in the browser, or opens oort when it is

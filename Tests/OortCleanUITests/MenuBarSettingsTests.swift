@@ -108,6 +108,24 @@ import Testing
         #expect(setters == ["OortCleanUI/Model/SettingsModel.swift"])
     }
 
+    /// macOS refuses to remove the login item: the switch does not show off, and the line offers Login Items.
+    @Test func aRefusedRemovalKeepsTheSwitchOnAndOffersLoginItems() throws {
+        let t = TempHome()
+        let f = Fake()
+        let (m, _) = try make(t, f)
+        m.settings.setMenuBar(true)
+        #expect(f.state == .on)
+        f.refuse = true
+        m.settings.setMenuBar(false)
+        #expect(m.settings.menuBar, "the switch shows the true state")
+        #expect(m.junk.services.prefs.get(Prefs.menuBar) == true)
+        #expect(m.settings.menuBarProblem?.fix == "Open Login Items")
+        // Refused while the state reads gone counts as off.
+        f.state = .off
+        m.settings.setMenuBar(false)
+        #expect(!m.settings.menuBar && m.settings.menuBarProblem == nil)
+    }
+
     /// The reminder alone needs the menu bar part too; it is unregistered only when both switches are off.
     @Test func theReminderKeepsThePartRegisteredUntilBothAreOff() throws {
         let t = TempHome()

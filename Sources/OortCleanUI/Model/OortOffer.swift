@@ -25,9 +25,8 @@ public enum OortOffer {
     /// The offer with its true size: the button beside "Remove", and the title of the offer's pane.
     public static func title(_ bytes: Int64) -> String { "Keep these \(Format.bytes(bytes)) in oort instead" }
 
-    /// "Little can be cleaned" (the owner, 2026-12-05; the figure is suggested): what can go is under this share of
-    /// the used space. The cleaner helps first; the offer comes when it cannot.
-    public static let littleJunkShare = 0.05
+    /// "Little can be cleaned": one definition, shared with the menu bar part (`MenuOffer`).
+    public static let littleJunkShare = MenuOffer.littleJunkShare
 
     /// The Overview's own-files line: the bytes of the person's own files when they are the largest part of the
     /// disk and what can go (`canGo`, the ticked Junk total) is under `littleJunkShare` of `used`, or nil. Counted

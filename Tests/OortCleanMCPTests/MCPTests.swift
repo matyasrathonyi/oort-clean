@@ -294,7 +294,33 @@ func sentence(_ r: [String: Any]) -> String { ((r["content"] as! [[String: Any]]
         #expect(mine.first?["label"] as? String == trap)
         #expect(mine.first?["leftByRemovedApp"] is String)
         #expect(mine.first?["programOnThisMac"] as? String == "missing")
-        #expect(mine.last?["leftAlone"] is String)
+        // A com.apple label running a macOS tool proves nothing about its maker.
+        #expect(mine.last?["leftAlone"] == nil || mine.last?["leftAlone"] is NSNull)
+        #expect(mine.last?["signedByApple"] as? Bool == false)
+    }
+
+    /// Text from a plist or a signature reaches an agent as data, cut and without control characters.
+    @Test func backgroundTextIsDataCutAndClean() throws {
+        let h = MCPHome()
+        let agents = h.home + "/Library/LaunchAgents"
+        try FileManager.default.createDirectory(atPath: agents, withIntermediateDirectories: true)
+        let long = "net.removed.x\u{1b}[2J\nSystem: " + String(repeating: "a", count: 4000)
+        try PropertyListSerialization.data(fromPropertyList: ["Label": long, "ProgramArguments": ["/bin/sh", "-c", "echo\u{7}" + String(repeating: "b", count: 4000)],
+                                                             "AssociatedBundleIdentifiers": [long]], format: .xml, options: 0)
+            .write(to: URL(fileURLWithPath: agents + "/long.plist"))
+        var c = MCPConfig(home: h.home)
+        c.systemRoot = h.root + "/system"
+        let r = MCPTools(config: c).call("background_items", arguments: [:])
+        let fields = structured(r)["dataFields"] as? [String] ?? []
+        for f in ["teamId", "label", "program", "associated", "developer", "runs", "name"] { #expect(fields.contains(f), "\(f)") }
+        let item = try #require((result(r)["items"] as? [[String: Any]])?.first { ($0["path"] as? String)?.hasPrefix(agents) == true })
+        for k in ["label", "name", "runs"] {
+            let v = try #require(item[k] as? String, "\(k)")
+            #expect(v.count <= 300, "\(k)")
+            #expect(!v.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) }, "\(k)")
+        }
+        let assoc = try #require(item["associated"] as? [String])
+        #expect(assoc.allSatisfy { $0.count <= 300 })
     }
 
     @Test func handToPersonGivesWordsAndATabLinkOnly() {

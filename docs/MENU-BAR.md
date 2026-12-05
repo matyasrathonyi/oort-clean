@@ -76,14 +76,25 @@ off.
 While "Show in the menu bar" is on, the app saves `menu-summary.json` in its own folder under Application Support:
 when it saved, what Junk's ticks would free at its last finished read, and the bytes of the person's own files when
 the app shows the offer of oort. It is written when those figures change after a finished Junk read with no clean
-running, and once when the switch is turned on. It is deleted when the switch is turned off and by "Forget what was
-scanned". The menu bar part reads it when the menu opens, and refuses a file over 4 KB.
+running, and once when the switch is turned on, readable by this user only. It is deleted when the switch is turned
+off and by "Forget what was scanned". The menu bar part reads it when the menu opens, from the opened file itself:
+not through a link, a regular file of this user, at most 4 KB (`MenuFile`).
+
+Any process of this user can write that file, and nothing can keep a same-user process out. So the menu bar part
+bounds what a written file can show, with its own reading of the disk (decided 2026-12-05 after a hostile review):
+the summary is not shown when its time is in the future or more than 7 days old (suggested), or when a figure is
+below zero or above the space in use. What stays possible: a forged figure that passes those checks, for example a
+Junk total the app never read, shown until the app writes the file again. Junk's figure only opens the app, which
+reads Junk itself.
 
 ## The offer of oort
 
 At most one quiet line at the foot of the menu, "Your own files take 412 GB. Keep them in oort…", and only when the
 app itself shows the Overview's own-files line (SPEC section 7: the person's own files are the largest part of the
-disk and little can be cleaned). The Settings switch that hides the offer hides it here too. It opens the app at
+disk and little can be cleaned). The file alone never shows it: the menu bar part's own reading must agree that the
+disk is nearly full (less free space than the reminder's threshold, 10 GB by default) and that little can be cleaned
+(Junk's figure under 5 percent of the space in use it reads itself). Decided 2026-12-05 after a hostile review; it
+makes the line rarer than the app's. The Settings switch that hides the offer hides it here too. It opens the app at
 Files. Never a badge, never a notification, never in the bar.
 
 ## Switches
