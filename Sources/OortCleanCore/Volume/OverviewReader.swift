@@ -21,10 +21,13 @@ public enum OverviewReader {
     }
 
     /// Builds the Overview from a finished scan.
-    public static func build(home: String, volume: VolumeFacts, scan: ScanResult, runner: CommandRunner = ProcessCommandRunner()) -> Overview {
-        let snaps = SnapshotList.read(mountPoint: volume.mountPoint == "/System/Volumes/Data" ? "/" : volume.mountPoint,
-                                      runner: runner, home: home)
-        return OverviewBuilder.build(volume: volume, snapshots: snaps, scan: scan, home: home)
+    public static func build(home: String, volume: VolumeFacts, scan: ScanResult, runner: CommandRunner = ProcessCommandRunner(),
+                             skipped: [String] = [], fullDiskAccess: Bool = ProtectedPlaces.fullDiskAccessGranted(),
+                             cachedSnapshots: Bool = true) -> Overview {
+        let lists = SnapshotProbe.read(volumeMountPoint: volume.mountPoint, runner: runner, home: home, cached: cachedSnapshots)
+        let inputs = SystemDataInputs(snapshots: lists.timeMachine, apfsSnapshots: lists.apfs, swapUsed: swapUsedBytes(),
+                                      skipped: skipped, fullDiskAccess: fullDiskAccess)
+        return OverviewBuilder.build(volume: volume, snapshots: lists.timeMachine, scan: scan, home: home, systemData: inputs)
     }
 
     /// Reads it all in one call.

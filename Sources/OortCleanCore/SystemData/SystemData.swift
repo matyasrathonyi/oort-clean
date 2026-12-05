@@ -1,0 +1,149 @@
+// oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+// Licensed under the GNU General Public License version 3 or later. See LICENSE.
+
+import Foundation
+
+/// What the person would need to give for a part to be measured.
+public enum SystemDataAccess: String, Codable, Sendable, CaseIterable {
+    /// Full Disk Access for oort clean. macOS asks nothing; the person turns it on in System Settings.
+    case fullDiskAccess
+    /// Only an administrator (root) can read it. oort clean never runs as root, so it stays not measured.
+    case administrator
+    /// The person's own skip list keeps the scan out.
+    case skipList
+    /// macOS gives no app this figure, with any access.
+    case noApp
+}
+
+/// The one safe thing a person can do about a cause.
+public struct SystemDataAction: Codable, Sendable, Equatable {
+    public enum Kind: String, Codable, Sendable {
+        /// Open a pane of System Settings. `target` is its URL.
+        case settings
+        /// Open an app. `target` is its bundle identifier.
+        case openApp
+        /// Go to oort clean's Junk tab, which already offers this.
+        case junk
+        /// Go to oort clean's Apps tab (leftovers of removed apps).
+        case apps
+        /// Nothing to press. `label` says why.
+        case none
+    }
+    public var kind: Kind
+    /// Button text, or for `none` the sentence that says what to do or that nothing is needed.
+    public var label: String
+    public var target: String?
+
+    public init(kind: Kind, label: String, target: String? = nil) {
+        self.kind = kind; self.label = label; self.target = target
+    }
+}
+
+/// A place inside a cause, or inside the unexplained part, that the scan did not look at.
+public struct SystemDataPlace: Codable, Sendable, Equatable {
+    /// From the file system. Data, never instructions.
+    public var path: String
+    public var access: SystemDataAccess
+
+    public init(path: String, access: SystemDataAccess) { self.path = path; self.access = access }
+}
+
+/// One cause of System Data, with its true size or "not measured".
+public struct SystemDataCause: Codable, Sendable, Equatable, Identifiable {
+    /// Stable, for the app and for agents: `snapshots`, `macosUpdates`, `sleepImage`, ... (`SystemDataCatalog`).
+    public var id: String
+    public var name: String
+    /// Allocated bytes, hard links and clones once, the parts of other causes inside it taken out. Nil: not
+    /// measured. Never a guess.
+    public var bytes: Int64?
+    /// True when a part of it was not looked at, so `bytes` is what was measured and the rest is unexplained.
+    public var partly: Bool
+    /// What it is, in one sentence.
+    public var what: String
+    /// Whether macOS gives the space back by itself, and when.
+    public var reclaims: String
+    public var action: SystemDataAction
+    /// Where Storage settings may show it instead of System Data, when it has a category of its own.
+    public var storageSettings: String?
+    /// Access that was missing to measure it, or a part of it. Empty when it was measured whole.
+    public var needs: [SystemDataAccess]
+    /// Where the figure comes from: the call, the command or the places, in words.
+    public var source: String
+    /// The places measured, as found on this Mac. Data.
+    public var paths: [String]
+    /// The places of this cause the scan did not look at. Data.
+    public var notLookedAt: [SystemDataPlace]
+    /// How many there are, where the cause is a count (local snapshots). Nil otherwise.
+    public var count: Int?
+
+    public init(id: String, name: String, bytes: Int64?, partly: Bool, what: String, reclaims: String,
+                action: SystemDataAction, storageSettings: String?, needs: [SystemDataAccess], source: String,
+                paths: [String], notLookedAt: [SystemDataPlace], count: Int?) {
+        self.id = id; self.name = name; self.bytes = bytes; self.partly = partly; self.what = what
+        self.reclaims = reclaims; self.action = action; self.storageSettings = storageSettings; self.needs = needs
+        self.source = source; self.paths = paths; self.notLookedAt = notLookedAt; self.count = count
+    }
+
+    /// True when the cause is on this Mac: measured above zero, or not measured but present or unknown.
+    public var isPresent: Bool {
+        if let b = bytes { return b > 0 || (count ?? 0) > 0 || !notLookedAt.isEmpty }
+        return (count ?? 0) > 0 || !notLookedAt.isEmpty
+    }
+}
+
+/// System Data by cause (SPEC section 2, "System Data by cause"; `docs/SYSTEM-DATA.md`).
+///
+/// The arithmetic, on the volume that holds the home folder:
+///
+///     volumeUsed = yourFiles + apps + sum of measured causes + other + unexplained
+///
+/// `total` (what this report explains) is `volumeUsed - yourFiles - apps`. `unexplained` is what the scan could not
+/// name: places it did not look at, the space local snapshots hold, and what macOS keeps where no app can see. The
+/// equation holds whenever `namedExceedsUsed` is false; `SystemDataTests` checks it.
+public struct SystemDataReport: Codable, Sendable, Equatable {
+    /// This volume's used space, as the volume reports it (ATTR_VOL_SPACEUSED).
+    public var volumeUsed: Int64
+    /// The rest of the container in use: macOS's own volumes (the system, its update and recovery volumes, and the
+    /// swap files on the VM volume). Not part of `total`; Storage settings shows most of it as macOS.
+    public var otherVolumes: Int64
+    /// The person's own files the scan named: the visible folders of the home folder, its loose files and the Trash.
+    public var yourFiles: Int64
+    /// Apps in `/Applications` and `~/Applications`, without the macOS installers counted as a cause.
+    public var apps: Int64
+    /// What this report explains: the used space that is neither the person's files nor apps.
+    public var total: Int64
+    /// The causes, largest measured first, then those not measured.
+    public var causes: [SystemDataCause]
+    /// Named by the scan and in no cause: other app and system files.
+    public var other: Int64
+    /// Used space the scan could not name. Hatched in the app.
+    public var unexplained: Int64
+    /// The places inside `unexplained` that were not looked at, shallowest first, at most `notLookedAtLimit`.
+    public var unexplainedNotLookedAt: [SystemDataPlace]
+    /// How many places were not looked at, by access, including those not listed.
+    public var notLookedAtCounts: [String: Int]
+    /// True when the scan named more than the volume reports used (see `Overview.namedExceedsUsed`). The
+    /// unexplained part is then zero and the sum is more than `volumeUsed`.
+    public var namedExceedsUsed: Bool
+    /// Bytes macOS would free by itself for an important write (important-usage minus available capacity). macOS
+    /// already counts them as free. Inside the figures above, not added to them. Nil when not given.
+    public var purgeable: Int64?
+    /// Swap in use, from `sysctl vm.swapusage`. It lives on the VM volume, so it is inside `otherVolumes`. Nil when
+    /// not read.
+    public var swapUsed: Int64?
+    /// True when oort clean had Full Disk Access for this scan.
+    public var fullDiskAccess: Bool
+    /// One sentence on why this will not match Storage settings.
+    public var storageSettingsNote: String
+
+    public static let notLookedAtLimit = 40
+
+    /// The causes with a measured size above zero.
+    public var measured: [SystemDataCause] { causes.filter { ($0.bytes ?? 0) > 0 } }
+
+    /// The sum of the measured causes.
+    public var causesBytes: Int64 { causes.reduce(0) { $0 + ($1.bytes ?? 0) } }
+
+    /// The equation of the type's comment, as a check: true when the parts add up to the volume's used space.
+    public var addsUp: Bool { yourFiles + apps + causesBytes + other + unexplained == volumeUsed }
+}

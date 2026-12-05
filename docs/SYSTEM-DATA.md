@@ -1,0 +1,136 @@
+# System Data by cause
+
+Written 2026-12-05. What oort clean names inside "System Data", how each part is measured, and what it does not
+measure. The rules are in `docs/SPEC.md` section 2, "System Data by cause". The code is in
+`Sources/OortCleanCore/SystemData/`.
+
+## What System Data is
+
+Apple: "The category named System Data (or Other) is a general category that measures the storage space used by all
+Apple and third-party files that don't belong to any more specific category." ([Free up storage space on
+Mac](https://support.apple.com/en-us/102624), read 2026-12-05.) And: "You can't manage the contents of this category.
+The contents are managed by macOS, and the category varies in size depending on the current state of your Mac."
+([Change Storage settings on Mac](https://support.apple.com/guide/mac-help/change-storage-settings-mchl3d437fbc/mac),
+read 2026-12-05.)
+
+Storage settings works its figure out privately. No public call returns it, so oort clean never claims to match it.
+It does the same arithmetic in the open:
+
+    used space of the volume = your files + apps + the causes + other app and system files + unexplained
+
+- **Used space**: the volume's own figure (`ATTR_VOL_SPACEUSED`, `getattrlist(2)`), for the volume that holds the
+  home folder.
+- **Your files**: the visible folders of the home folder, its loose files, and the Trash.
+- **Apps**: `/Applications` and `~/Applications`, without the macOS installers, which are a cause.
+- **The causes**: below. Each is measured from the Overview's own scan of the volume.
+- **Other app and system files**: named by the scan and in no cause.
+- **Unexplained**: used space the scan could not name. It holds the places the scan did not look at (each named,
+  with the access it would need), the space local snapshots hold, and what macOS keeps where no app can see. It is
+  hatched in the app.
+
+What the report calls System Data is the used space minus your files and apps. The parts add up to the volume's used
+space to the byte (`SystemDataTests.thePartsAddUpToTheVolumesUsedSpace`); when the scan named more than the volume
+reports used, the report says so and the unexplained part is zero.
+
+Beside the figures, never added to them:
+
+- **Purgeable**: the volume's available capacity for important usage minus its available capacity. Apple's header
+  `NSURL.h` describes the first as "The volume's available capacity in bytes for storing important resources,
+  including space expected to be cleared by purging non-essential and cached resources." macOS already counts this as
+  free, so it is inside the figures above, not more.
+- **macOS's own volumes**: the rest of the container in use (the system volume, its preboot, recovery and VM
+  volumes). Swap lives on the VM volume; `sysctl vm.swapusage` gives what is in use.
+
+## Sizes
+
+Every size follows `docs/SPEC.md` section 4: allocated bytes, a hard link and a clone once, a file of 16 MB or more
+that may share blocks (a copied virtual machine disk) by its private size. A sparse disk image counts what it
+allocates, not its nominal size. When a cause's folder holds another cause's folder, the inner one is counted once,
+in the inner cause (Docker's container is a virtual machine, not app data in containers).
+
+## The causes
+
+"Needs" is the access without which the cause, or part of it, is not measured. The report never opens a folder
+itself: it reads the scan's sizes, and the scan enters a guarded place only with the access it already has
+(`docs/SPEC.md` section 8). So naming a cause raises no prompt.
+
+| Cause | Places measured | Needs | macOS gives it back | Safe action |
+|---|---|---|---|---|
+| Local snapshots | listed by `tmutil listlocalsnapshots /` and `diskutil apfs listSnapshots -plist <volume>`; counted, never sized | no app can read the size | yes, as they age or when space is needed | nothing to do |
+| macOS updates and installers | `/System/Library/AssetsV2/com_apple_MobileAsset_MacSoftwareUpdate*` and `..._MacSplatSoftwareUpdate*`, `/Library/Updates`, `/macOS Install Data`, `/Applications/Install macOS*.app` | none | a staged update, yes; an installer app, no | Software Update in System Settings |
+| Sleep image | `/private/var/vm` | none | no | nothing to do |
+| Caches and logs | `~/Library/Caches`, `~/Library/Logs`, `/Library/Caches`, `/Library/Logs`, `/private/var/log` | an administrator for parts | partly | Junk |
+| Xcode and simulators | `~/Library/Developer`, `/Library/Developer/CoreSimulator`, `/System/Library/AssetsV2/*SimulatorRuntime*` | none | no | Junk |
+| Virtual machines and containers | `~/Library/Containers/com.docker.docker`, `~/Library/Containers/com.utmapp.UTM`, `~/Parallels`, `~/.tart`, `~/Library/Group Containers/HUAQ24HBR6.dev.orbstack` | Full Disk Access for Docker, UTM and OrbStack | no | delete it in the app that made it |
+| iPhone and iPad backups | `~/Library/Application Support/MobileSync/Backup`, `~/Library/iTunes/*Software Updates` | Full Disk Access, not confirmed | no | Finder, the device, Manage Backups |
+| Mail | `~/Library/Mail`, `~/Library/Containers/com.apple.mail` | Full Disk Access | no | Mail |
+| Messages | `~/Library/Messages` | Full Disk Access | only with "Keep messages" set | Messages |
+| Spotlight index | `/.Spotlight-V100` on the data volume, `/private/var/db/Spotlight-V100`, `~/Library/Metadata/CoreSpotlight` | an administrator; Full Disk Access for the last | macOS manages it | nothing to do |
+| App data in containers | `~/Library/Containers`, `~/Library/Group Containers` | Full Disk Access | no | Apps (leftovers) |
+| App support files | `~/Library/Application Support`, `/Library/Application Support` | Full Disk Access for parts | no | Apps (leftovers) |
+| Tool data in hidden folders | the folders of the home folder whose names start with a dot, except the Trash | none | no | Junk (package caches) |
+
+Storage settings shows some of these in a category of its own, and the report says so: Mail and Messages in theirs,
+backups in iOS Files, part of Xcode's data in Developer, installed apps' containers and support files in
+Applications.
+
+## Public sources, read 2026-12-05
+
+- Local snapshots. [About Time Machine local
+  snapshots](https://support.apple.com/en-us/102154): "Time Machine saves one snapshot of your startup disk
+  approximately every hour, and keeps it for 24 hours." "Your Mac counts the space used by snapshots as available
+  storage." "Time Machine automatically deletes snapshots as they age or as space is needed for other things".
+  `man tmutil` (macOS 27.2): "listlocalsnapshots mount_point List local Time Machine snapshots of the specified
+  volume." `man diskutil`: listSnapshots shows "all APFS Snapshots currently associated with the given APFS Volume,
+  each with information such as its Snapshot UUID, Snapshot Name, numeric XID identifier"; "If -plist is specified,
+  then a property list will be emitted". Neither gives a size.
+- Staged updates and caches. [Optimize storage space on your
+  Mac](https://support.apple.com/guide/mac-help/optimize-storage-space-sysp4ee93ca4/mac): "When space is needed on
+  your Mac, macOS also clears caches and logs that are safe to delete, including temporary database files,
+  interrupted downloads, staged macOS and app updates, Safari website data, and more."
+- Sleep image. `man pmset` (macOS 27.2): with `hibernatemode` 3, the default on portables, "The system will store a
+  copy of memory to persistent storage (the disk)". The file name `/private/var/vm/sleepimage` is from this Mac, not
+  from a document.
+- Device backups. [Locate and manage backups of your iPhone, iPad, and iPod
+  touch](https://support.apple.com/en-us/HT204215): the folder `~/Library/Application Support/MobileSync/Backup/`, and
+  "Click the General tab, then click Manage Backups."
+- Messages. [Change General settings in Messages on
+  Mac](https://support.apple.com/guide/messages/change-general-settings-in-messages-on-mac-icht20001/mac): "Keep
+  messages: Choose how long to keep message conversations in your account."
+- Docker. [FAQs for Docker Desktop for
+  Mac](https://docs.docker.com/desktop/troubleshoot-and-support/faqs/macfaqs/): the disk image `Docker.raw` in
+  `~/Library/Containers/com.docker.docker/Data/vms/0/data`, and "other tools might display space usage of the file
+  in terms of the maximum file size, and not the actual file size."
+- Parallels Desktop. [Set Where Virtual Machines Are
+  Stored](https://docs.parallels.com/landing/pdfm-ug/parallels-desktop-for-mac-26-users-guide/advanced-topics/working-with-virtual-machines/about-virtual-machines/set-where-virtual-machines-are-stored):
+  "By default, Parallels Desktop stores virtual machines in ~/Parallels."
+- Tart. [Frequently Asked Questions](https://tart.run/faq/): "Tart stores all its files in ~/.tart/ directory."
+- OrbStack. [Frequently asked questions](https://docs.orbstack.dev/faq): "The default location for actual data
+  storage is ~/Library/Group Containers/HUAQ24HBR6.dev.orbstack/data", a sparse file that "only takes as much space as
+  you use".
+- UTM. Its documentation names no default folder. `~/Library/Containers/com.utmapp.UTM` is from a user report in
+  UTM's issue tracker and is not confirmed.
+- Spotlight. [Prevent Spotlight searches in specific folders or disks on
+  Mac](https://support.apple.com/guide/mac-help/prevent-spotlight-searches-specific-folders-mchl1bb43b84/mac) (Search
+  Privacy). The index folders are from this Mac; no Apple page names them.
+- System Settings panes. The four panes oort clean opens are the extensions `com.apple.settings.Storage`,
+  `com.apple.Software-Update-Settings.extension`, `com.apple.Time-Machine-Settings.extension` and
+  `com.apple.Spotlight-Settings.extension` in `/System/Library/ExtensionKit/Extensions` on macOS 27.2, opened as
+  `x-apple.systempreferences:<identifier>`. Apple does not document this form.
+
+## Not measured, and why
+
+- **The size of a local snapshot.** macOS gives no app this figure, with or without an administrator, through any
+  public command. Snapshots are counted; their space is inside the unexplained part. oort clean never deletes or
+  thins one: macOS does that itself when space is needed.
+- **Anything only an administrator can read**: most of `/private/var/db` (the Spotlight index among it), parts of
+  `/private/var/folders` and of the caches and logs. oort clean never runs as root (rule 9).
+- **Places that need Full Disk Access**, without it: Mail, Messages, app containers, Docker, UTM, OrbStack. The
+  report names each place and the access; with Full Disk Access they are measured.
+- **The person's skip list**: named as kept out by the list.
+- **Photos' derivatives** (thumbnails and previews inside a Photos library): Storage settings counts the library under
+  Photos, not System Data, and the scan enters the library only with Full Disk Access. Not a cause.
+- **Apple Intelligence models** (`/System/Library/AssetsV2/com_apple_MobileAsset_UAF_FM_*`): on macOS 27.2 Storage
+  settings shows them under macOS. Not a cause; when readable they are in "other", otherwise in the unexplained part.
+- **Simulator runtimes under `/System/Library/AssetsV2`** and **UTM's folder**: the places are from names seen on
+  macOS 27.2 and user reports, not from Apple or UTM documentation.

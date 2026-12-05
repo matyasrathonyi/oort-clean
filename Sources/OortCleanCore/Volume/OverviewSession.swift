@@ -149,7 +149,7 @@ public final class OverviewSession: @unchecked Sendable {
             result = Scanner(options: opts).scan(root, prior: saved, cancellation: cancellation)
         }
         guard let scan = result, !cancellation.isCancelled else { return }
-        let ov = OverviewReader.build(home: home, volume: volume, scan: scan)
+        let ov = OverviewReader.build(home: home, volume: volume, scan: scan, skipped: extraAvoid)
         let summary = scan.index.flatMap { summarize?($0) }
         yield(.ready(ov, source, summary: summary))
         state = scan.state
@@ -173,7 +173,8 @@ public final class OverviewSession: @unchecked Sendable {
                 }
                 guard !self.cancellation.isCancelled, r.state != nil else { return }
                 self.state = r.state
-                let o = OverviewReader.build(home: self.home, volume: self.volumeOverride ?? (try? VolumeFacts.read(path: self.home)) ?? volume, scan: r)
+                let o = OverviewReader.build(home: self.home, volume: self.volumeOverride ?? (try? VolumeFacts.read(path: self.home)) ?? volume, scan: r,
+                                            skipped: self.extraAvoid)
                 let summary = r.index.flatMap { self.summarize?($0) }
                 yield(.ready(o, .liveChange, summary: summary))
                 self.save(r.state, o, summary, root: root, opts: saveOpts, force: false)
