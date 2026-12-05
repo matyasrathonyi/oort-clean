@@ -3,8 +3,8 @@
 A free Mac cleaner. It shows where your disk went in true numbers, removes only what rebuilds by itself unless you
 say otherwise, and lets you undo.
 
-Status: early development. There is no release yet. A signed build can be made on a Mac (`docs/RELEASE.md`); it is
-not notarised or published.
+Status: early development. There is no release yet. A signed build can be made on a Mac (`docs/RELEASE.md`); build 26
+was notarised by hand; nothing is published.
 
 Not sandboxed: the app reads the disk and moves what its rules name, so it runs outside the App Sandbox, with the
 hardened runtime and no entitlements.

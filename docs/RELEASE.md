@@ -1,7 +1,7 @@
 # Building a release on a Mac
 
-Written 2026-12-05. Today a release is built and signed on one Mac and stays there. Nothing is notarised, stapled,
-uploaded, tagged or published. The open steps are at the end.
+Written 2026-12-05. Today a release is built and signed on one Mac and stays there. Build 26 was notarised and
+stapled by hand on 2026-12-05 (below). Nothing is uploaded, tagged or published. The open steps are at the end.
 
 ## Build it
 
@@ -72,8 +72,11 @@ Never open the release build on a development Mac; a VM guest is the place to se
 
 ## Not done yet: open steps for the owner
 
-- Notarise the DMG (`xcrun notarytool submit --wait`, with an App Store Connect API key or an app-specific password
-  kept outside this repository) and staple the ticket (`xcrun stapler staple`) to the DMG and the app.
+- Put notarising into `scripts/release-local.sh`. It was done by hand for build 26 on 2026-12-05:
+  `xcrun notarytool submit <dmg> --key <key file> --key-id <id> --issuer <id> --wait` with an App Store Connect API
+  key kept outside this repository, then `xcrun stapler staple <dmg>`. Apple accepted it; `spctl` then answered
+  `accepted, source=Notarized Developer ID` for the DMG and for the app inside it. Stapling changes the DMG, so its
+  checksum is taken after stapling. Not observed yet: opening the notarised DMG on a Mac that has never seen it.
 - Publish: where the DMG is hosted, the download page and its checksum, a git tag for the version.
 - An update mechanism for oort clean itself. It has none today; how a person learns of a new version is open.
 - A Homebrew cask.
