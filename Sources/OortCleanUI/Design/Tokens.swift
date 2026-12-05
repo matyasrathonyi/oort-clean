@@ -120,7 +120,7 @@ public enum Size {
     public static let bar: CGFloat = 20
     public static let thinBar: CGFloat = 6
     /// The window's default and least sizes, and the sidebar pane.
-    public static let window = CGSize(width: 1040, height: 700)
+    public static let window = CGSize(width: 960, height: 640)
     public static let windowMin = CGSize(width: 800, height: 520)
     public static let pane: CGFloat = 216
     public static let column: CGFloat = 880

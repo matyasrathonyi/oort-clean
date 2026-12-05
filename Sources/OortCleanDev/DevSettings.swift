@@ -81,6 +81,8 @@ public final class DevSettings {
 
     /// Set by the app: builds a new model from services and shows it in the main window.
     public var install: ((Services) -> AppModel?)?
+    /// Set by the app: opens a new copy and quits this one, for the app's own "Open again" after Full Disk Access.
+    public var relaunch: (@Sendable () -> Void)?
 
     public init(launch: DevLaunch) {
         mode = launch.mode
@@ -124,7 +126,11 @@ public final class DevSettings {
         if let d = services() {
             s = d
         } else {
-            do { s = try Services.live(openSettings: { url in Task { @MainActor in NSWorkspace.shared.open(url) } }) } catch {
+            do {
+                var live = try Services.live(openSettings: { url in Task { @MainActor in NSWorkspace.shared.open(url) } })
+                live.relaunch = relaunch ?? {}
+                s = live
+            } catch {
                 notice = "The rules could not be loaded: \(error)"
                 return
             }
@@ -146,6 +152,7 @@ public final class DevSettings {
             guard a.runModal() == .alertSecondButtonReturn else { return }
         }
         mode = m
+        DevLaunch.saveMode(m)
         devLog.log("mode \(m.rawValue, privacy: .public)")
         reload()
     }
@@ -280,18 +287,33 @@ public final class DevSettings {
     }
 }
 
-/// What the launch asked for. The app always starts in the mode its launch flag says, dummy when none is given.
+/// What the launch asked for. The app starts in the mode its launch flag says (`--dummy` or `--real`; the dev script
+/// always passes one). A launch with no flag (a system "Quit & Reopen", the Dock, Finder) comes back in the mode last
+/// chosen in the dev window, so a relaunch after granting Full Disk Access in Real mode stays in Real; dummy when none
+/// was ever chosen.
 public struct DevLaunch: Sendable {
     public var mode: DevMode
     public var scenario: DummyScenario.Kind
+    static let modeKey = "OortCleanDevMode"
 
-    public init(arguments: [String] = CommandLine.arguments) {
-        mode = arguments.contains("--real") ? .real : .dummy
+    public init(arguments: [String] = CommandLine.arguments, saved: DevMode? = DevLaunch.savedMode()) {
+        if arguments.contains("--real") { mode = .real }
+        else if arguments.contains("--dummy") { mode = .dummy }
+        else { mode = saved ?? .dummy }
         if let i = arguments.firstIndex(of: "--scenario"), i + 1 < arguments.count, let k = DummyScenario.Kind(rawValue: arguments[i + 1]) {
             scenario = k
         } else {
             scenario = .typical256
         }
+    }
+
+    /// The mode last chosen in the dev window, if any.
+    public static func savedMode() -> DevMode? {
+        UserDefaults.standard.string(forKey: modeKey).flatMap(DevMode.init(rawValue:))
+    }
+
+    static func saveMode(_ m: DevMode) {
+        UserDefaults.standard.set(m.rawValue, forKey: modeKey)
     }
 
     /// `--dev-self-check`: prints what this launch would run on, without a window, and exits. The dev script runs it

@@ -103,12 +103,45 @@ import Testing
         let f = WindowShell.clamp(NSRect(x: 200, y: -300, width: 1560, height: 1250), to: visible, least: least)
         #expect(visible.contains(f))
         // Already inside: unchanged.
-        let g = NSRect(x: 100, y: 200, width: 1040, height: 700)
+        let g = NSRect(x: 100, y: 200, width: Size.window.width, height: Size.window.height)
         #expect(WindowShell.clamp(g, to: visible, least: least) == g)
         // A screen smaller than the least size: the least size, at the screen's corner.
         let tiny = WindowShell.clamp(g, to: NSRect(x: 0, y: 0, width: 600, height: 400), least: least)
         #expect(tiny.size == least && tiny.origin == .zero)
         #expect(WindowShell.defaultSize(in: visible) == Size.window)
         #expect(WindowShell.defaultSize(in: NSRect(x: 0, y: 0, width: 900, height: 600)) == CGSize(width: 900, height: 600))
+    }
+
+    @Test func theDefaultIsSmallerAndAnOldSavedFrameIsNotRead() {
+        #expect(Size.window == CGSize(width: 960, height: 640))
+        #expect(Size.windowMin == CGSize(width: 800, height: 520))
+        // Frames saved before PR 30 under "main" are not read.
+        #expect(WindowShell.autosaveName != "main")
+        // A saved frame larger than the screen gives way to the default; one that fits is kept.
+        let visible = NSRect(x: 0, y: 70, width: 1280, height: 705)
+        #expect(!WindowShell.keepsSaved(NSRect(x: 0, y: 0, width: 1200, height: 900), visible: visible))
+        #expect(WindowShell.keepsSaved(NSRect(x: 40, y: 100, width: 960, height: 640), visible: visible))
+    }
+
+    @Test func theDevWindowFitsA1280By800Screen() {
+        let dev = DevSettings(launch: DevLaunch(arguments: ["oortclean-dev", "--dummy"]))
+        let w = DevWindowController.makeWindow(dev: dev, beside: nil, restore: false)
+        #expect(w.styleMask.contains(.resizable))
+        #expect(w.contentMinSize == DevWindowController.leastSize)
+        #expect(w.frameAutosaveName == DevWindowController.autosaveName)
+        // The panel passes no size to the window: laid out, the window keeps the default.
+        w.contentView?.layoutSubtreeIfNeeded()
+        #expect(w.contentView?.bounds.size == DevWindowController.defaultSize)
+        // A 1280 by 800 screen: the menu bar above, the Dock below. Even a frame saved taller than the screen comes
+        // back inside it, 12 pt in from each edge.
+        let visible = NSRect(x: 0, y: 70, width: 1280, height: 800 - 70 - 25)
+        let inner = visible.insetBy(dx: Space.s, dy: Space.s)
+        let least = w.frameRect(forContentRect: NSRect(origin: .zero, size: DevWindowController.leastSize)).size
+        for frame in [w.frame, NSRect(x: 900, y: -200, width: 460, height: 1400), NSRect(x: 0, y: 0, width: 600, height: 900)] {
+            let f = WindowShell.clamp(frame, to: inner, least: least)
+            #expect(inner.contains(f), "\(frame) became \(f)")
+        }
+        #expect(DevWindowController.defaultSize.height + 28 <= inner.height)
+        w.close()
     }
 }

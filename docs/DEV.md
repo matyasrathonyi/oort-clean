@@ -18,7 +18,14 @@ The script runs `xcodegen` and `xcodebuild` through the shared lock, with Derive
 would use, and stops the launch unless dummy mode answers with the dummy ones. It quits a running Dev app first,
 never the released one. Quit the Dev app with Command-Q, or `pkill -f "oort clean Dev.app/Contents/MacOS/"`.
 
-The app always starts in the mode its launch flag says: `--dummy`, or nothing, is dummy; `--real` is real.
+The app starts in the mode its launch flag says: `--dummy` is dummy, `--real` is real; the dev script always passes
+one. A launch with no flag (System Settings' "Quit & Reopen" after granting Full Disk Access, the Dock, Finder) comes
+back in the mode last chosen in the dev window (`OortCleanDevMode` in the Dev app's defaults), dummy when none was
+ever chosen. Every launch writes how it was started (the parent process, the launch event and the flags) and every
+quit why it quit (the menu, or which process sent the quit event) to the log, category `launch`:
+`log show --last 1h --predicate 'subsystem BEGINSWITH "com.oortdrive.clean" AND category == "launch"'`. A Dev app
+that "Quit & Reopen" did not bring back (seen once on 2026-12-05) was not explained from the code: the next one is
+read from these lines.
 
 ## Separate from a real install
 
@@ -86,18 +93,23 @@ The clean, put-back, free and Apps timings are not measured; they are set to fee
 ## The dev window
 
 It opens beside the main window at launch, and from the Dev menu (Command-Shift-D). Every control applies at once.
+It opens at 460 by 640, can be resized down to 400 by 320, remembers its frame (under `dev-2`; frames saved under
+`dev` by earlier builds are not read) and always stays 12 pt inside the screen's visible frame, also when the screens
+change. Its content scrolls inside it and never sizes it. Renders: `oortclean-shots <folder> --dev-panel-only`.
+Four groups, top to bottom:
 
-- Mode: Dummy or Real. Switching to Real asks first, every time, and never happens by itself.
-- Scenario: one of the eleven above. Choosing one starts the made-up Mac again.
-- Timing: delays realistic, instant or three times slower; animation speed 1x, 0.5x, 0.25x or 0.1x, which slows
-  every spring of the Map and every fade and glide (`Motion.slowdown`); the frame counter, which shows the last Map
-  transition's frame interval and main-thread time in the sidebar.
-- Appearance: system, light or dark for this app; Reduce Motion on or off for this app only; reset the detail level
-  of every page.
-- State: reset the dummy disk; jump straight to the review, the keep-or-free question, the result, Recently removed
-  or the oort offer; re-run the last Map animation (the tree before the last change, then the tree now); replay the
-  last press as a tap (a press of zero length, as a touchscreen delivers it: the same press and the same action,
-  dummy mode only).
+- Mode: Dummy or Real, with which is active and what it means. Switching to Real asks first, every time.
+- What to show (Dummy only; in Real a line says so): the scenario, a pop-up menu grouped under Macs, First launch,
+  System Data and Edge cases, with one line about the chosen one. Choosing one starts the made-up Mac again.
+- Jump to: the review, the keep-or-free question, the result, Recently removed or the oort offer; reset the dummy
+  disk.
+- How it feels: delays realistic, instant or three times slower (Dummy only); animation speed 1x, 0.5x, 0.25x or
+  0.1x, which slows every spring of the Map and every fade and glide (`Motion.slowdown`); Reduce Motion on or off
+  for this app only; the look (system, light or dark); the frame counter, which shows the last Map transition's frame
+  interval and main-thread time in the sidebar; re-run the last Map animation (the tree before the last change, then
+  the tree now); reset the detail level of every page.
+- Touch and input: the last input (below), the touch experiment switch, and replay the last press as a tap (a press
+  of zero length, as a touchscreen delivers it: the same press and the same action, dummy mode only).
 - Last input, read-only: the event as the system delivered it (kind, subtype, ms between down and up, and where), the
   touch if one was seen (contact to lift in ms, touch experiment only), the press drawn (in, held and out in ms,
   frames, and whether no press was seen before the action), what followed (the Map's frames and ms, or the motion a
