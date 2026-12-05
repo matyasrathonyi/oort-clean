@@ -105,4 +105,24 @@ public struct StageState: Sendable, CustomStringConvertible {
 public enum StageStates {
     public typealias State = StageState
     public static var all: [StageState] { StageState.all }
+
+    /// Every list with ticks (docs/DESIGN.md, "Interaction rules"): the interaction tests and `--rows-only` use them.
+    public static let tickLists: [StageState] = [
+        StageState(name: "junk rule") { m in
+            m.tab = .junk; await StageState.junkReady(m); m.junk.openRule = m.junk.report?.groups.first { !$0.items.isEmpty }?.ruleId
+        },
+        StageState(name: "junk review list, a rule open") { m in
+            m.tab = .junk; await StageState.junkReady(m); m.junk.detail = true
+            if let g = m.junk.report?.groups.first(where: { !$0.items.isEmpty }) { m.junk.expanded = [g.ruleId] }
+        },
+        StageState(name: "junk review list, a tool", kind: .developer) { m in
+            m.tab = .junk; await m.junk.scan(); m.junk.detail = true
+            m.junk.expanded = Set(m.junk.report?.groups.filter { $0.command != nil }.map(\.ruleId) ?? [])
+        },
+        StageState(name: "app page") { m in
+            m.tab = .apps; await m.apps.appear(); if let a = m.apps.apps.first { await m.apps.openPage(a) }
+        },
+        StageState(name: "leftovers") { m in m.tab = .apps; await m.apps.appear(); m.apps.leftoversOpen = true },
+        StageState(name: "duplicates") { m in m.tab = .files; await m.files.appear(); await m.files.showDuplicates() },
+    ]
 }

@@ -301,8 +301,9 @@ CleanMyMac's (the content area itself becomes the result, the sidebar stays, a q
 The app is a serious tool that is a pleasure to use, like a well-made instrument.
 
 - The fun is in motion, timing, touch and small details: springs that settle, digits that roll, a press state on
-  every pill button (it gives by 3 % for 100 ms; checkboxes next), hover that lightens a block, blocks that arrive
-  biggest first during a first scan, orange that folds into the held block and comes back out of it.
+  every pill button (it gives by 3 % for 100 ms; a row with a tick darkens its plate instead, section 9), hover that
+  lightens a block, blocks that arrive biggest first during a first scan, orange that folds into the held block and
+  comes back out of it.
 - Never: mascots, confetti, sounds on by default, jokes in the copy, gradients, 3D art, countdowns, badges.
 - Details are part of the work: edges on whole pixels at rest, no clipped label, no layout jump when a number changes
   width (tabular digits), radii and gaps from the tokens, dark mode checked, a focus ring where the keyboard is.
@@ -482,3 +483,39 @@ not: no gradient, glass, 3D object or glow. The stage is `Design/Stage.swift`.
   the sidebar are the same number. The Junk model drops what a clean moved from its report and its ticks the moment
   the clean finishes, so the headline, the Clean button and the sidebar drop at once, not at the next scan
   (`JunkModelTests.theTotalDropsTheMomentTheCleanFinishes`, `StageSceneTests.theFiguresAreOneChain`).
+
+## 9. Interaction rules
+
+Written 2026-12-05, after the owner met basic interaction faults by hand ("clicking anywhere here should tick and
+untick, these are so basic ux rules"). Every screen follows the conventions a Mac person expects; where a choice is a
+judgement call, the conventional Mac behaviour wins. `InteractionTests.swift` fails when a rule below is broken.
+
+### Rows with a tick
+
+- The whole row is the target, edge to edge and full height, the empty space between the text and the size
+  included: a `TickRow` (`Design/TickRow.swift`), never a checkbox beside text. Every list with ticks uses it: a Junk
+  rule's items and its tool, the Review list, an app's parts, leftovers, duplicates, the Settings switch.
+- The row shows a quiet plate on hover (8 pt continuous corners, 8 pt in from the box so it is concentric with the
+  box's 16 pt corner), darkens while pressed, and its tick fades and grows in. The row's text never moves: a row's
+  press is the plate (`PressLook.fill`), not the 3 % give of a button.
+- A row that cannot be ticked (kept, in use, on the deny list, frees nothing) draws no plate and no press, and says
+  why on hover and to VoiceOver. A row that can be ticked shows its whole path on hover.
+- Space ticks the focused row, Up and Down move the focus, Shift with a click or an arrow gives the rows passed the
+  anchor row's state, Command-A (Edit > Select All) ticks every row of the list that can be ticked. The focus ring (2 pt,
+  the press colour, continuous corners) shows when the keyboard moved the focus, not after a click.
+- VoiceOver reads the row as one checkbox: its name, reason, place and size, and ticked, not ticked or partly ticked.
+- A path in a row is text, never a second target. "Show in Finder", "Copy Path", "Tick" or "Untick" and the row's
+  own choices ("Keep This Copy Instead") are in its context menu; a folder that only shares an app's name also has a
+  quiet "Show in Finder" at the row's end.
+- A group's header keeps its own tick (a full control, 28 by 28 pt), which ticks the whole group and shows a mixed
+  state; the rest of the header opens the group.
+- The headline figure and the filled button's figure roll their digits as ticks change.
+
+### The window
+
+- The close, minimise and zoom buttons sit inside the sidebar's panel, 12 pt from its top and left edges (the owner,
+  2026-12-05: "the traffic lights should be inside the inner thing"). They are the system's own buttons, moved
+  (`TrafficLights` in `WindowShell.swift`), put back each time AppKit lays them out again (a resize, a key change, full
+  screen, an appearance change); they mirror in a right-to-left layout. The title bar is only the panel's top strip,
+  so a click at the stage's top reaches the page. `WindowButtonsInsideThePanel` reads their frames in a hosted window
+  at the least and default sizes. Not seen on a real screen by the builder.

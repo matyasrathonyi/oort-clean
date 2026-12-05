@@ -31,6 +31,8 @@ The product is "oort clean", lowercase. This repository is public and GPL-3.0. S
 - The only exceptions: a pill or a circle, and a corner derived around a pill so the two curves stay concentric.
   Name the exception in a comment when you use one.
 - Nested corners stay concentric: inner radius = outer radius minus the inset.
+- Interaction follows `docs/DESIGN.md` section 9, "Interaction rules": whole-row targets, hover, press and disabled
+  states, keyboard, menus and VoiceOver. `Tests/OortCleanDevTests/InteractionTests.swift` checks them.
 
 ## Writing
 

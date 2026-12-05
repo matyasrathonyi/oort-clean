@@ -79,12 +79,16 @@ struct FilledButton: View {
     var enabled = true
     var action: () -> Void
     @State private var hover = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         PressButton(action: action) {
             Text(title)
                 .font(TypeStyle.emphasis)
                 .monospacedDigit()
+                // Its figure rolls as ticks change, like the headline's.
+                .contentTransition(reduceMotion ? .opacity : .numericText())
+                .animation(Motion.curve(Motion.roll), value: title)
                 .foregroundStyle(enabled ? Palette.pressLabel : Palette.disabledText)
                 .padding(.horizontal, Space.m)
                 .frame(height: Size.control)
@@ -99,35 +103,34 @@ struct FilledButton: View {
     }
 }
 
-/// A checkbox: off, on, or partly on.
+/// A checkbox on its own: off, on, or partly on. A row with a tick is a `TickRow`, where the whole row is the
+/// target; this is for a tick beside another control (a group's header, whose name opens the group). Its target is
+/// a full control high and wide, never only the 14 pt box.
 struct CheckBox: View {
     enum State { case off, on, mixed }
     var state: State
     var enabled = true
+    /// What VoiceOver reads: what the tick is for.
+    var label: String = ""
+    var refusal: String? = nil
     var action: () -> Void
+    @State private var hover = false
 
     var body: some View {
-        Button(action: action) {
-            ZStack {
-                RoundedRectangle(cornerRadius: Space.xxs, style: .continuous)
-                    .fill(state == .off || !enabled ? AnyShapeStyle(Palette.quietFillBox) : AnyShapeStyle(Palette.press))
-                RoundedRectangle(cornerRadius: Space.xxs, style: .continuous)
-                    .strokeBorder(state == .off || !enabled ? Palette.checkEdge : Palette.press, lineWidth: 1)
-                    .opacity(enabled ? 1 : 0.4)
-                if state != .off && enabled {
-                    Image(systemName: state == .on ? "checkmark" : "minus")
-                        .font(.system(size: 9, weight: .bold)) // off-scale: a glyph inside a 14 pt mark
-                        .foregroundStyle(Palette.pressLabel)
-                }
-            }
-            .frame(width: Size.check, height: Size.check)
-            .frame(width: Size.icon, height: Size.icon)
-            .contentShape(Rectangle())
+        PressButton(target: .standard, action: action) {
+            CheckMark(state: state, enabled: enabled)
+                .frame(width: Size.control, height: Size.control)
+                .background(RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
+                    .fill(Palette.text).opacity(hover && enabled ? 0.06 : 0))
+                .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(state == .on ? "Ticked" : state == .mixed ? "Partly ticked" : "Not ticked")
         .focusEffectDisabled()
         .disabled(!enabled)
+        .onHover { hover = $0 }
+        .helpIfAny(enabled ? nil : refusal)
+        .accessibilityLabel(label.isEmpty ? "Tick" : label)
+        .accessibilityValue(state.spoken)
+        .accessibilityAddTraits(.isToggle)
     }
 }
 

@@ -43,29 +43,24 @@ public struct SettingsView: View {
             AccessSettings(access: app.access) { NSApp.keyWindow?.close() }
             KeepSettings(model: lists)
             // Off by default (the owner, 2026-12-05): a clean frees the space at once. On: removed things are held.
-            HStack(alignment: .top, spacing: Space.s) {
-                CheckBox(state: keeps ? .on : .off) { setKeeps(!keeps) }
-                    .padding(.top, 2)
-                    .accessibilityLabel(Self.keepTitle)
+            // Each switch is a whole row: its name and its line tick it too.
+            TickRow(id: "keep", state: keeps ? .on : .off, label: "\(Self.keepTitle), \(Self.keepLine)",
+                    alignment: .top, toggle: { setKeeps(!keeps) }) {
                 VStack(alignment: .leading, spacing: Space.xxs) {
                     Text(Self.keepTitle).font(TypeStyle.medium)
                     Text(Self.keepLine)
                         .font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .onTapGesture { setKeeps(!keeps) }
             }
-            HStack(alignment: .top, spacing: Space.s) {
-                CheckBox(state: enabled ? .on : .off) { setEnabled(!enabled) }
-                    .padding(.top, 2)
-                    .accessibilityLabel("Show the offer of oort next to your own files")
+            TickRow(id: "offer", state: enabled ? .on : .off, label: "Show the offer of oort next to your own files",
+                    alignment: .top, toggle: { setEnabled(!enabled) }) {
                 VStack(alignment: .leading, spacing: Space.xxs) {
                     Text("Show the offer of oort next to your own files").font(TypeStyle.medium)
                     Text("In Files, and in one line of the Overview when your own files take the most room. Never in Junk or Apps.")
                         .font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .onTapGesture { setEnabled(!enabled) }
             }
             VStack(alignment: .leading, spacing: Space.s) {
                 Text("What this app counts").font(TypeStyle.heading)
@@ -91,5 +86,7 @@ public struct SettingsView: View {
         .padding(Space.l)
         .frame(width: 520, alignment: .topLeading) // off-scale: the Settings window's width
         .foregroundStyle(Palette.text)
+        // The app draws its own focus ring, with continuous corners, where it shows one.
+        .focusEffectDisabled()
     }
 }

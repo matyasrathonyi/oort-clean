@@ -130,7 +130,9 @@ struct JunkView: View {
             CleanReviewList(parts: parts).transition(.opacity)
         case .rule(let id):
             if let g = group(id) {
-                scroll { Box { items(g, why: false) } }.transition(.opacity)
+                scroll { Box { items(g, why: false) } }
+                    .tickList(groups: [g], model: model, showAll: showAll)
+                    .transition(.opacity)
             }
         case .detail:
             scroll {
@@ -139,6 +141,7 @@ struct JunkView: View {
                     if !model.held.isEmpty || !model.freedAtLaunch.isEmpty || model.keptAtLaunch > 0 { recentlyRemoved }
                 }
             }
+            .tickList(groups: model.sections.flatMap(\.groups).filter { model.expanded.contains($0.ruleId) }, model: model, showAll: showAll)
             .transition(.opacity)
         case .empty where model.detail && (!model.held.isEmpty || model.keptAtLaunch > 0):
             scroll { recentlyRemoved }
@@ -197,7 +200,12 @@ struct JunkView: View {
             : g.command != nil && g.items.isEmpty ? "Runs its own tool" : Format.count(g.items.count, "item", "items")
         return VStack(alignment: .leading, spacing: Space.xxs) {
             HStack(spacing: Space.xs) {
-                CheckBox(state: tickState(g), enabled: selectable) { model.toggleGroup(g) }
+                CheckBox(state: tickState(g), enabled: selectable, label: g.title,
+                         refusal: model.needsAccess(g) ? "Needs Full Disk Access to look here" : "Nothing here can be ticked") {
+                    model.toggleGroup(g)
+                }
+                // The box lines up with the rows' ticks; its target is still a full control.
+                .padding(.horizontal, -(Size.control - Size.icon) / 2)
                 Button { withAnimation(Motion.curve(Motion.fade)) { model.toggleExpanded(g) } } label: {
                     HStack(spacing: Space.xs) {
                         VStack(alignment: .leading, spacing: 0) {
@@ -239,8 +247,11 @@ struct JunkView: View {
         return count
     }
 
+    static let itemLimit = 12
+    static func toolID(_ g: JunkGroup) -> String { "tool\u{0}" + g.ruleId }
+
     private func items(_ g: JunkGroup, why: Bool = true) -> some View {
-        let limit = 12
+        let limit = Self.itemLimit
         let list = showAll.contains(g.ruleId) ? g.items : Array(g.items.prefix(limit))
         return VStack(alignment: .leading, spacing: 0) {
             if why {
@@ -250,25 +261,31 @@ struct JunkView: View {
             }
             ForEach(list, id: \.path) { i in
                 let reason = model.reason(i)
-                ItemRow(title: Format.name(i.path),
-                        detail: reason ?? Format.folder(i.path, home: model.home),
-                        detailTone: Palette.secondaryText) {
-                    CheckBox(state: model.isTicked(i) ? .on : .off, enabled: model.canTick(i)) { model.toggle(i) }
-                } trailing: {
-                    Text(Format.bytes(model.frees(i))).font(TypeStyle.amount)
-                        .foregroundStyle(model.canTick(i) ? Palette.text : Palette.secondaryText)
+                let place = Format.folder(i.path, home: model.home)
+                let size = Format.bytes(model.frees(i))
+                TickRow(id: JunkModel.key(i), state: model.isTicked(i) ? .on : .off,
+                        refusal: model.canTick(i) ? nil : (reason ?? "This item cannot be ticked"),
+                        label: [Format.name(i.path), reason, place, size].compactMap { $0 }.joined(separator: ", "),
+                        path: i.path, reveal: { model.services.reveal(i.path) }, toggle: { model.toggle(i) }) {
+                    ItemRow(title: Format.name(i.path), detail: reason ?? place, detailTone: Palette.secondaryText) {
+                        EmptyView()
+                    } trailing: {
+                        Text(size).font(TypeStyle.amount)
+                            .foregroundStyle(model.canTick(i) ? Palette.text : Palette.secondaryText)
+                    }
                 }
                 .transition(.leaving)
             }
             if let c = g.command {
-                ItemRow(title: "Runs \(Format.name(c.executable)) \(c.arguments.joined(separator: " "))",
-                        detail: c.blockers.first.map(JunkModel.text) ?? "The tool decides what goes. It cannot be put back.") {
-                    CheckBox(state: model.tickedCommands.contains(g.ruleId) ? .on : .off, enabled: c.blockers.isEmpty) {
-                        model.toggleGroupCommand(g)
+                let title = "Runs \(Format.name(c.executable)) \(c.arguments.joined(separator: " "))"
+                let detail = c.blockers.first.map(JunkModel.text) ?? "The tool decides what goes. It cannot be put back."
+                TickRow(id: JunkView.toolID(g), state: model.tickedCommands.contains(g.ruleId) ? .on : .off,
+                        refusal: c.blockers.first.map(JunkModel.text),
+                        label: "\(title), \(detail)", toggle: { model.toggleGroupCommand(g) }) {
+                    ItemRow(title: title, detail: detail) { EmptyView() } trailing: {
+                        Text(c.folderBytes.map { "folder \(Format.bytes($0))" } ?? "").font(TypeStyle.amount)
+                            .foregroundStyle(Palette.secondaryText)
                     }
-                } trailing: {
-                    Text(c.folderBytes.map { "folder \(Format.bytes($0))" } ?? "").font(TypeStyle.amount)
-                        .foregroundStyle(Palette.secondaryText)
                 }
             }
             if g.items.count > limit {
@@ -281,8 +298,9 @@ struct JunkView: View {
                 .padding(.top, Space.xs)
             }
         }
-        .padding(.leading, Space.l)
-        .padding(.bottom, Space.xs)
+        // Under a rule's header the items sit in from its tick; a rule opened from the pile has no header above them.
+        .padding(.leading, why ? Space.l : 0)
+        .padding(.bottom, why ? Space.xs : 0)
     }
 
     // MARK: recently removed
@@ -350,6 +368,32 @@ struct JunkView: View {
                 .padding(.leading, Space.l)
             }
         }
+    }
+}
+
+extension View {
+    /// The tick rows of these groups, as drawn, are one list: arrows, Shift ranges and Command-A (TickRow.swift).
+    @MainActor func tickList(groups: [JunkGroup], model: JunkModel, showAll: Set<String>) -> some View {
+        func rows() -> [(String, JunkItem?, JunkGroup)] {
+            groups.flatMap { g in
+                let shown = showAll.contains(g.ruleId) ? g.items : Array(g.items.prefix(JunkView.itemLimit))
+                return shown.map { (JunkModel.key($0), Optional($0), g) } + (g.command != nil ? [(JunkView.toolID(g), nil, g)] : [])
+            }
+        }
+        func find(_ id: String) -> (JunkItem?, JunkGroup)? { rows().first { $0.0 == id }.map { ($0.1, $0.2) } }
+        return tickList(ids: { rows().map(\.0) },
+                        isTicked: { id in
+                            guard let (i, g) = find(id) else { return false }
+                            return i.map(model.isTicked) ?? model.tickedCommands.contains(g.ruleId)
+                        },
+                        canTick: { id in
+                            guard let (i, g) = find(id) else { return false }
+                            return i.map(model.canTick) ?? (g.command?.blockers.isEmpty == true)
+                        },
+                        toggle: { id in
+                            guard let (i, g) = find(id) else { return }
+                            if let i { model.toggle(i) } else { model.toggleGroupCommand(g) }
+                        })
     }
 }
 

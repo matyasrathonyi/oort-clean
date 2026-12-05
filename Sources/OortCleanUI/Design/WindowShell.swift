@@ -44,6 +44,7 @@ import SwiftUI
             w.center()
         }
         clampToScreen(w, screen: screen)
+        TrafficLights.follow(w)
         return w
     }
 
@@ -88,5 +89,91 @@ import SwiftUI
         }
         return [nc.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main, using: again),
                 nc.addObserver(forName: NSWindow.didChangeScreenNotification, object: w, queue: .main, using: again)]
+    }
+}
+
+/// The close, minimise and zoom buttons sit inside the sidebar's panel, at its top left, the same distance from its
+/// top and left edges (the owner, 2026-12-05: "the traffic lights should be inside the inner thing"). They stay the
+/// system's own buttons, only moved: hover shows their symbols, they dim when the window is not key, full screen
+/// takes them away as usual, and they mirror in a right-to-left layout. AppKit lays them out again on a resize, a key
+/// change, full screen and an appearance change; each time they are put back, before the frame is drawn.
+@MainActor public enum TrafficLights {
+    /// The sidebar panel's inset from the window's edges (RootView's padding around the sidebar).
+    public static let panelInset: CGFloat = Space.xs
+    /// The buttons' inset from the panel's top and left edges.
+    public static let inset: CGFloat = Space.s
+    /// The distance from one button's left edge to the next one's, as macOS draws them.
+    public static let pitch: CGFloat = 20
+    /// A button's side, as macOS draws them (read from the buttons when there are any).
+    public static let side: CGFloat = 14
+    static let kinds: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
+
+    /// The middle of the buttons' row, from the window's top: where a sidebar header's line would be.
+    public static var rowMiddle: CGFloat { panelInset + inset + side / 2 }
+    /// Where the controls of the panel's top strip may start, from the window's leading edge: after the third button.
+    public static var afterButtons: CGFloat { panelInset + inset + 2 * pitch + side + Space.xs }
+
+    /// Moves the buttons into the panel. Nothing in full screen, where the system shows them in the menu bar's strip.
+    public static func place(_ w: NSWindow) {
+        guard !w.styleMask.contains(.fullScreen) else { return }
+        let buttons = kinds.compactMap { w.standardWindowButton($0) }
+        guard let first = buttons.first, let bar = first.superview, let container = bar.superview else { return }
+        let size = first.frame.size
+        let top = panelInset + inset
+        // The title bar is only the panel's top strip, as low as the buttons and their inset need: the stage's top is
+        // the page's, so a click there reaches the page's controls.
+        let height = top + size.height + inset
+        let width = min(w.frame.width, panelInset + Size.pane)
+        let wFrame = w.frame
+        let rtl = w.windowTitlebarLayoutDirection == .rightToLeft
+        let want = NSRect(x: rtl ? wFrame.width - width : 0, y: wFrame.height - height, width: width, height: height)
+        if container.frame != want { container.frame = want }
+        if bar.frame != container.bounds { bar.frame = container.bounds }
+        for (i, b) in buttons.enumerated() {
+            let x = rtl ? width - top - size.width - CGFloat(i) * pitch : top + CGFloat(i) * pitch
+            let origin = NSPoint(x: x, y: bar.isFlipped ? top : bar.bounds.height - top - size.height)
+            if b.frame.origin != origin { b.setFrameOrigin(origin) }
+        }
+    }
+
+    /// Keeps the buttons in the panel for the window's life.
+    public static func follow(_ w: NSWindow) {
+        place(w)
+        let keeper = Keeper(window: w)
+        objc_setAssociatedObject(w, &Keeper.key, keeper, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+    }
+
+    private final class Keeper: NSObject {
+        nonisolated(unsafe) static var key: UInt8 = 0
+        weak var window: NSWindow?
+        private var tokens: [NSObjectProtocol] = []
+        private var appearance: NSKeyValueObservation?
+
+        @MainActor init(window: NSWindow) {
+            self.window = window
+            super.init()
+            let nc = NotificationCenter.default
+            let again: @Sendable (Notification) -> Void = { [weak window] _ in
+                MainActor.assumeIsolated { if let window { TrafficLights.place(window) } }
+            }
+            let names: [Notification.Name] = [NSWindow.didResizeNotification, NSWindow.didEndLiveResizeNotification,
+                                              NSWindow.didExitFullScreenNotification, NSWindow.didBecomeKeyNotification,
+                                              NSWindow.didResignKeyNotification, NSWindow.didBecomeMainNotification,
+                                              NSWindow.didResignMainNotification, NSWindow.didChangeScreenNotification]
+            tokens = names.map { nc.addObserver(forName: $0, object: window, queue: nil, using: again) }
+            // AppKit lays the buttons out again by itself (a title bar layout pass): put them back as soon as one moves.
+            for k in TrafficLights.kinds {
+                guard let b = window.standardWindowButton(k) else { continue }
+                b.postsFrameChangedNotifications = true
+                tokens.append(nc.addObserver(forName: NSView.frameDidChangeNotification, object: b, queue: nil, using: again))
+            }
+            appearance = window.observe(\.effectiveAppearance) { w, _ in
+                MainActor.assumeIsolated { TrafficLights.place(w) }
+            }
+        }
+
+        deinit {
+            for t in tokens { NotificationCenter.default.removeObserver(t) }
+        }
     }
 }

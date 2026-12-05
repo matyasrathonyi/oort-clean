@@ -1,0 +1,336 @@
+// oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+// Licensed under the GNU General Public License version 3 or later. See LICENSE.
+
+// A row with a tick (docs/DESIGN.md, "Interaction rules"). The whole row is the target, edge to edge and full height,
+// the empty space between the text and the size included. It shows a hover plate with continuous corners, darkens
+// while pressed, and its tick animates. A row that cannot be ticked says why on hover and to VoiceOver, and draws no
+// plate. Space ticks the focused row, the arrow keys move between rows, Shift with a click or an arrow ticks a range,
+// Command-A ticks every row of the list that can be ticked. VoiceOver reads the row as one checkbox. A path in the row
+// is text, never a second target: "Show in Finder" and "Copy Path" are in the row's context menu.
+
+import AppKit
+import SwiftUI
+
+/// The tick's look, with no press of its own: the row around it is the control.
+struct CheckMark: View {
+    var state: CheckBox.State
+    var enabled = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let on = state != .off && enabled
+        let shape = RoundedRectangle(cornerRadius: Space.xxs, style: .continuous)
+        ZStack {
+            shape.fill(Palette.quietFillBox)
+            shape.strokeBorder(Palette.checkEdge, lineWidth: 1)
+            // Ticked: the filled box fades in over the empty one and the mark grows into place (opacity and size
+            // only, DESIGN.md section 4).
+            shape.fill(Palette.press).opacity(on ? 1 : 0)
+            Image(systemName: state == .mixed ? "minus" : "checkmark")
+                .font(.system(size: 9, weight: .bold)) // off-scale: a glyph inside a 14 pt mark
+                .foregroundStyle(Palette.pressLabel)
+                .scaleEffect(on || reduceMotion ? 1 : 0.4)
+                .opacity(on ? 1 : 0)
+        }
+        .opacity(enabled ? 1 : 0.4)
+        .frame(width: Size.check, height: Size.check)
+        .frame(width: Size.icon, height: Size.icon)
+        .animation(Motion.curve(Motion.hover), value: state)
+        .animation(Motion.curve(Motion.hover), value: enabled)
+        .accessibilityHidden(true)
+    }
+}
+
+extension CheckBox.State {
+    /// What VoiceOver says for the state.
+    var spoken: String {
+        switch self {
+        case .on: "ticked"
+        case .off: "not ticked"
+        case .mixed: "partly ticked"
+        }
+    }
+}
+
+/// What a list of tick rows can do as a whole: move focus, tick a range, tick everything.
+@MainActor @Observable
+final class TickListContext {
+    struct Actions {
+        /// Every row of the list, top to bottom, as drawn.
+        var ids: () -> [String]
+        var isTicked: (String) -> Bool
+        var canTick: (String) -> Bool
+        var toggle: (String) -> Void
+    }
+
+    /// Asks the row with this id to take the keyboard focus.
+    struct FocusRequest: Equatable {
+        var id: String
+        var serial: Int
+    }
+
+    @ObservationIgnored var actions: Actions?
+    /// The row a Shift range starts from: the last row ticked or moved to without Shift.
+    @ObservationIgnored var anchor: String?
+    @ObservationIgnored private var serial = 0
+    /// True after a key moved or ticked in this list, false after a click: the focus ring shows only for the keyboard.
+    var keyboard = false
+    var request: FocusRequest?
+
+    /// A press on a row: with Shift, every row from the anchor to this one takes the anchor's state; else this row
+    /// toggles and becomes the anchor.
+    func press(_ id: String, shift: Bool, keyboard: Bool, toggle: () -> Void) {
+        self.keyboard = keyboard
+        if shift, let a = anchor, a != id, let act = actions, let range = range(a, id) {
+            set(range, to: act.isTicked(a), act)
+        } else {
+            toggle()
+            anchor = id
+        }
+    }
+
+    /// The arrow keys: the focus moves to the next row that can be ticked. With Shift the rows passed take the
+    /// anchor's state.
+    func move(from id: String, by step: Int, extend: Bool) {
+        guard let act = actions else { return }
+        let rows = act.ids().filter(act.canTick)
+        guard let i = rows.firstIndex(of: id) else { return }
+        let j = i + step
+        guard rows.indices.contains(j) else { return }
+        let next = rows[j]
+        keyboard = true
+        if extend {
+            let a = anchor ?? id
+            anchor = a
+            set([id, next], to: act.isTicked(a), act)
+        } else {
+            anchor = next
+        }
+        serial += 1
+        request = FocusRequest(id: next, serial: serial)
+    }
+
+    /// Command-A: every row that can be ticked is ticked.
+    func tickAll() {
+        guard let act = actions else { return }
+        set(act.ids(), to: true, act)
+    }
+
+    func range(_ a: String, _ b: String) -> [String]? {
+        guard let ids = actions?.ids(), let i = ids.firstIndex(of: a), let j = ids.firstIndex(of: b) else { return nil }
+        return Array(ids[min(i, j)...max(i, j)])
+    }
+
+    private func set(_ ids: [String], to on: Bool, _ act: Actions) {
+        for r in ids where act.canTick(r) && act.isTicked(r) != on { act.toggle(r) }
+    }
+}
+
+/// A fixed look of tick rows for the offscreen renders, which cannot hover, focus or press: the row with each id
+/// is drawn as hovered, focused by the keyboard, or pressed this far in. Nil in the app.
+public struct RowStill: Equatable, Sendable {
+    public var hover: String?
+    public var focus: String?
+    public var pressed: String?
+    public var amount: Double
+    public init(hover: String? = nil, focus: String? = nil, pressed: String? = nil, amount: Double = 1) {
+        self.hover = hover; self.focus = focus; self.pressed = pressed; self.amount = amount
+    }
+}
+
+extension EnvironmentValues {
+    @Entry public var rowStill: RowStill? = nil
+    /// The list a tick row belongs to. Nil: a row on its own (Settings).
+    @Entry var tickList: TickListContext? = nil
+}
+
+private struct TickListModifier: ViewModifier {
+    var actions: TickListContext.Actions
+    @State private var context = TickListContext()
+
+    func body(content: Content) -> some View {
+        // Read at the moment of a press, never observed: the closures reach the model itself.
+        context.actions = actions
+        return content
+            .environment(\.tickList, context)
+            // Edit > Select All (Command-A) ticks every row that can be ticked, while a row of this list has focus.
+            .onCommand(#selector(NSResponder.selectAll(_:))) { context.tickAll() }
+    }
+}
+
+extension View {
+    /// Makes the tick rows inside one list: arrows, Shift ranges and Command-A.
+    func tickList(ids: @escaping () -> [String], isTicked: @escaping (String) -> Bool,
+                  canTick: @escaping (String) -> Bool, toggle: @escaping (String) -> Void) -> some View {
+        modifier(TickListModifier(actions: .init(ids: ids, isTicked: isTicked, canTick: canTick, toggle: toggle)))
+    }
+
+    /// A tooltip only when there is something to say.
+    @ViewBuilder func helpIfAny(_ text: String?) -> some View {
+        if let text, !text.isEmpty { help(text) } else { self }
+    }
+}
+
+/// The row's plate: nothing at rest, a quiet fill on hover, darker while pressed, and the focus ring for the
+/// keyboard. Continuous corners, concentric with the box around the row (its radius 16, the row 8 in).
+struct RowPlate: View {
+    var hover: Bool
+    var ring: Bool
+    /// A fixed press for the renders; nil: the press drawn from the row's own timeline.
+    var pressed: Double? = nil
+    @Environment(\.pressAmount) private var timeline
+
+    var body: some View {
+        let amount = pressed ?? timeline
+        let shape = RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
+        ZStack {
+            shape.fill(Palette.text).opacity(hover ? 0.06 : 0)
+            shape.fill(Palette.text).opacity(0.08 * amount)
+            shape.strokeBorder(Palette.press, lineWidth: 2).opacity(ring ? 1 : 0)
+        }
+        .animation(Motion.curve(Motion.hover), value: hover)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Every point of the row, corners included, is the target.
+        .contentShape(Rectangle())
+    }
+}
+
+/// Reports a row's frame to the tests' probe. Nothing in the app.
+private struct RowProbe: ViewModifier {
+    var probe: StageProbe?
+    var id: String
+    var enabled: Bool
+    var target = false
+    func body(content: Content) -> some View {
+        if let probe {
+            content.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { r in
+                MainActor.assumeIsolated {
+                    if target { probe.recordTarget(id, r) } else { probe.recordRow(id, r, enabled: enabled) }
+                }
+            }
+        } else {
+            content
+        }
+    }
+}
+
+/// A choice in a row's context menu.
+struct RowChoice: Identifiable {
+    var title: String
+    var action: () -> Void
+    var id: String { title }
+}
+
+/// One row with a tick. `content` is the row's text and its size; it is drawn, never hit: the row takes every press.
+struct TickRow<Content: View>: View {
+    var id: String
+    var state: CheckBox.State
+    /// Why the row cannot be ticked, said on hover and to VoiceOver. Nil: it can be.
+    var refusal: String? = nil
+    /// False for a row with no tick (a duplicate's kept copy): the tick's place stays empty.
+    var mark = true
+    /// What VoiceOver reads: the name, the reason, the place and the size.
+    var label: String
+    /// The item's path: the tooltip, and "Copy Path" in the context menu.
+    var path: String? = nil
+    /// Shows the item in the Finder, from the context menu and, when `revealButton`, a quiet button at the end.
+    var reveal: (() -> Void)? = nil
+    var revealButton = false
+    /// More choices for the context menu, after Tick and before Show in Finder.
+    var more: [RowChoice] = []
+    var alignment: VerticalAlignment = .center
+    var toggle: () -> Void
+    @ViewBuilder var content: Content
+
+    @Environment(\.tickList) private var list
+    @Environment(\.stageProbe) private var probe
+    @Environment(\.rowStill) private var still
+    @State private var hover = false
+    @State private var keyed = false
+    @FocusState private var focused: Bool
+
+    private var enabled: Bool { refusal == nil && mark }
+
+    var body: some View {
+        HStack(alignment: alignment, spacing: Space.xs) {
+            HStack(alignment: alignment, spacing: Space.xs) {
+                if mark {
+                    CheckMark(state: state, enabled: enabled)
+                } else {
+                    Color.clear.frame(width: Size.icon, height: Size.icon)
+                }
+                content.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .allowsHitTesting(false)
+            if revealButton, let reveal {
+                QuietButton(title: "Show in Finder", action: reveal)
+            }
+        }
+        .padding(.horizontal, Space.xs)
+        .padding(.vertical, Space.xxs)
+        .frame(maxWidth: .infinity, minHeight: Size.row, alignment: .leading)
+        .background { target }
+        .modifier(RowProbe(probe: probe, id: id, enabled: enabled))
+        // The plate reaches 8 pt into the box's side padding, so the text stays where the box puts it.
+        .padding(.horizontal, -Space.xs)
+        .onHover { hover = $0 }
+        .focusable(enabled)
+        .focused($focused)
+        .onKeyPress(.space) { press(keyboard: true); return .handled }
+        .onKeyPress(keys: [.upArrow, .downArrow], phases: [.down, .repeat]) { k in
+            guard let list else { return .ignored }
+            list.move(from: id, by: k.key == .upArrow ? -1 : 1, extend: k.modifiers.contains(.shift))
+            return .handled
+        }
+        .onChange(of: list?.request) { _, r in if r?.id == id { focused = true } }
+        .contextMenu { menu }
+        .helpIfAny(refusal ?? path)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityValue(mark ? state.spoken : "")
+        .accessibilityHint(refusal ?? "")
+        .accessibilityAddTraits(mark ? .isToggle : [])
+        .accessibilityAction { press(keyboard: true) }
+        .accessibilityAction(named: "Show in Finder") { reveal?() }
+        .accessibilityIdentifier("tick-row")
+    }
+
+    private var ring: Bool { still.map { $0.focus == id } ?? (focused && (list?.keyboard ?? keyed)) }
+
+    private var target: some View {
+        PressButton(target: .none, action: { press(keyboard: false) }) {
+            RowPlate(hover: (still.map { $0.hover == id } ?? hover) && enabled, ring: ring,
+                     pressed: still.map { $0.pressed == id ? $0.amount : 0 })
+                .modifier(RowProbe(probe: probe, id: id, enabled: enabled, target: true))
+        }
+        .environment(\.pressLook, .fill)
+        .disabled(!enabled)
+        .focusable(false)
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private var menu: some View {
+        if enabled { Button(state == .on ? "Untick" : "Tick") { press(keyboard: false) } }
+        ForEach(more) { c in Button(c.title, action: c.action) }
+        if let reveal { Button("Show in Finder", action: reveal) }
+        if let path {
+            Button("Copy Path") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(path, forType: .string)
+            }
+        }
+    }
+
+    /// A press from the pointer, the keyboard or VoiceOver. Shift with the pointer ticks a range.
+    func press(keyboard: Bool) {
+        guard enabled else { return }
+        let shift = !keyboard && NSEvent.modifierFlags.contains(.shift)
+        if let list {
+            list.press(id, shift: shift, keyboard: keyboard, toggle: toggle)
+        } else {
+            keyed = keyboard
+            toggle()
+        }
+        if !keyboard { focused = true }
+    }
+}
