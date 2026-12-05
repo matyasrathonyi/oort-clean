@@ -56,7 +56,7 @@ import SwiftUI
             let amount = s.curve.amount(at: s.t)
             let ctx = MapBench.context(size, scale: 2)
             ctx.setFillColor(MapTones.color(dark ? 0x1E1E1E : 0xFFFFFF)); ctx.fill(CGRect(origin: .zero, size: size))
-            r.draw(MapPress.apply(a.blocks, top: top, amount: amount), in: ctx, state: MapDrawState(dark: dark, scale: 2))
+            r.draw(MapPress.apply(a.blocks, pressed: top, amount: amount), in: ctx, state: MapDrawState(dark: dark, scale: 2))
             return (ctx.makeImage(), caption(ms, amount))
         }, frame: size, dark: dark)
     }

@@ -84,14 +84,16 @@ public final class InputLog {
             if !action.hasPrefix("yes") { action = "no (a peek, or the same tap ran it already)" }
             return
         }
-        actionRan(true, via: "the control")
+        // The action runs when the press-in has shown (`PressTiming.actionDelay`); `actionRan` says so then.
+        action = "not yet (waiting for the press-in)"
         watch(f)
     }
 
-    /// A control's action ran, or was refused, outside `pressed`: the Map, the Dev build's replay.
-    public func actionRan(_ ran: Bool, via: String) {
+    /// A control's action ran, or was refused: with how many frames of its press were drawn before it.
+    public func actionRan(_ ran: Bool, via: String, frames: Int? = nil) {
         guard recording else { return }
-        action = ran ? "yes (\(via))" : "no (\(via))"
+        let drawn = frames.map { ", after \($0) frames of press-in" } ?? ""
+        action = ran ? "yes (\(via)\(drawn))" : "no (\(via))"
     }
 
     /// Watches a press until it is at rest, then writes what was drawn.

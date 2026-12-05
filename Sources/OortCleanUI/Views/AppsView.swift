@@ -313,6 +313,7 @@ struct AppTile: View {
                 tile.contentShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
             }
             .focusEffectDisabled().onHover { hover = $0 }
+            .environment(\.pressFilmID, "app-\(app.bundle.path)")
         } else {
             tile
         }

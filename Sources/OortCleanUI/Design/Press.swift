@@ -8,6 +8,12 @@
 // button's pressed state turned on and off inside one frame, so it was never drawn. Here a press is a timeline: it
 // starts at contact, shows for at least `PressTiming.minimumVisible`, and is drawn from the clock, so a press of
 // zero length still draws in full, the same way in the app and in the offscreen films.
+//
+// A tap's action used to run in the same turn as its press began. The action changes the page at once (a tab change,
+// a review opening, the Map zooming, a tile replaced by its page), so the first frame of the press was drawn on a view
+// that was already gone, or behind a page being built. Now a press shorter than `PressTiming.actionDelay` shows its
+// press-in first and its action runs when the press-in has shown, as touch interfaces do; the release plays into what
+// follows. A press held longer (a mouse, a trackpad click) runs its action at the lift, with no added wait.
 
 import AppKit
 import QuartzCore
@@ -28,6 +34,15 @@ public enum PressTiming {
     /// With the Dev build's touch experiment on, one tap may run a control's action from two paths: the click AppKit
     /// emulates and the app's own touch lift. The second of the two within this time is the same tap and is dropped.
     public static let samePress: Double = 0.35
+    /// How long after contact a press's action runs at the earliest: a tap (a mouse down and up at once) shows this
+    /// much of its press-in before the page changes under it. A press already this long runs at the lift. Never more
+    /// than `minimumVisible`, and not scaled by the Dev build's animation speed, so the wait never grows past it.
+    public static let actionDelay: Double = 0.09
+
+    /// How long an action that is asked to run at `t` waits, for a press that began at `downAt`.
+    public static func actionWait(downAt: Double, at t: Double) -> Double {
+        max(0, min(actionDelay, downAt + actionDelay - t))
+    }
 }
 
 /// Which path asked a control's action to run.
@@ -138,6 +153,16 @@ public final class PressFeedback {
     @ObservationIgnored public var onRest: ((PressCurve, PressSource, Int) -> Void)?
     /// Called when a press ends, to keep a display link running until `endsAt`. The SwiftUI controls use a timeline.
     @ObservationIgnored public var onChange: (() -> Void)?
+    /// The action waiting for its press-in to show (`PressTiming.actionDelay`), and the wait. Runs once: when it is
+    /// due, when a newer press of the same control comes first, or never if the control went away.
+    @ObservationIgnored private var pending: (@MainActor () -> Void)?
+    @ObservationIgnored private var pendingDue = 0.0
+    @ObservationIgnored private var pendingID = 0
+    @ObservationIgnored public private(set) var pendingTask: Task<Void, Never>?
+    /// Frames of this press drawn when its action ran: for the Dev build's "Last input" and the tests.
+    @ObservationIgnored public private(set) var framesBeforeAction = 0
+    /// Called when a deferred action has run.
+    @ObservationIgnored public var onAction: ((_ framesBefore: Int, _ waited: Double) -> Void)?
 
     public init() {}
 
@@ -153,6 +178,8 @@ public final class PressFeedback {
     }
 
     private func start(at t: Double, source: PressSource) {
+        // A new press of the same control: the last one's action, if it still waits, runs first, so none is lost.
+        runPending()
         holding = true
         self.source = source
         frames = 0
@@ -202,8 +229,62 @@ public final class PressFeedback {
         up(at: t)
     }
 
+    /// Runs `action` when the press-in has shown: at once for a press already `PressTiming.actionDelay` long, else
+    /// when it is. Returns the wait in seconds (0 when it ran now).
+    @discardableResult
+    public func perform(at time: Double? = nil, _ action: @escaping @MainActor () -> Void) -> Double {
+        let t = time ?? clock()
+        runPending()
+        let wait = curve.map { PressTiming.actionWait(downAt: $0.downAt, at: t) } ?? 0
+        guard wait > 0.001 else {
+            framesBeforeAction = frames
+            action()
+            onAction?(frames, 0)
+            return 0
+        }
+        pendingID += 1
+        let id = pendingID
+        pending = action
+        pendingDue = t + wait
+        pendingTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(Int((wait * 1000).rounded(.up))))
+            guard let self, self.pendingID == id, !Task.isCancelled else { return }
+            self.runPending(waited: wait)
+        }
+        return wait
+    }
+
+    /// True while an action waits for its press-in.
+    public var hasPending: Bool { pending != nil }
+
+    /// Runs the waiting action if its time has come by this press's clock. Each drawn frame of the press asks, so
+    /// the action runs on the first frame after its press-in; the timer is there for a control that is not drawing.
+    public func runIfDue() {
+        guard pending != nil, clock() >= pendingDue - 0.0005 else { return }
+        runPending(waited: PressTiming.actionDelay)
+    }
+
+    /// Runs the waiting action now, if there is one. Once only.
+    public func runPending(waited: Double = 0) {
+        guard let a = pending else { return }
+        pending = nil
+        pendingID += 1
+        framesBeforeAction = frames
+        a()
+        onAction?(frames, waited)
+    }
+
+    /// The control went away: its waiting action never runs.
+    public func cancelPending() {
+        pending = nil
+        pendingID += 1
+        pendingTask?.cancel()
+        pendingTask = nil
+    }
+
     /// Ends the press at once, with no motion: the control went away.
     public func reset() {
+        cancelPending()
         generation += 1
         holding = false
         peeking = false
@@ -237,19 +318,23 @@ public final class PressFeedback {
 extension EnvironmentValues {
     /// A fixed moment of a press, for the offscreen films: the press, and the time to draw it at. Nil in the app.
     @Entry public var pressStill: PressStill? = nil
+    /// The name a control answers to in a film whose press is meant for one control only (`PressStill.target`).
+    @Entry public var pressFilmID: String? = nil
 }
 
 public struct PressStill: Equatable, Sendable {
     public var curve: PressCurve
     public var t: Double
-    public init(curve: PressCurve, t: Double) { self.curve = curve; self.t = t }
+    /// The one control the still presses (its `pressFilmID`); nil presses every control in the view.
+    public var target: String?
+    public init(curve: PressCurve, t: Double, target: String? = nil) { self.curve = curve; self.t = t; self.target = target }
 
     /// A zero-length press as the app draws it: the press a tap on a touchscreen gives, through `PressFeedback`.
-    @MainActor public static func zeroLength(t: Double) -> PressStill {
+    @MainActor public static func zeroLength(t: Double, target: String? = nil) -> PressStill {
         let f = PressFeedback()
         f.clock = { 0 }
         _ = f.fire(at: 0)
-        return PressStill(curve: f.curve ?? PressCurve(downAt: 0), t: t)
+        return PressStill(curve: f.curve ?? PressCurve(downAt: 0), t: t, target: target)
     }
 }
 
@@ -267,11 +352,13 @@ private struct PressedLabel<Label: View>: View {
     var isPressed: Bool
     var feedback: PressFeedback
     @Environment(\.pressStill) private var still
+    @Environment(\.pressFilmID) private var filmID
 
     var body: some View {
         Group {
             if let still {
-                label.scaleEffect(PressCurve.scale(still.curve.amount(at: still.t)))
+                let mine = still.target == nil || still.target == filmID
+                label.scaleEffect(mine ? PressCurve.scale(still.curve.amount(at: still.t)) : 1)
             } else {
                 TimelineView(.animation(paused: !feedback.isActive)) { _ in
                     label.scaleEffect(PressCurve.scale(drawnAmount()))
@@ -286,7 +373,13 @@ private struct PressedLabel<Label: View>: View {
     private func drawnAmount() -> Double {
         guard feedback.isActive else { return 0 }
         feedback.countFrame()
-        return feedback.amount(at: feedback.clock())
+        let a = feedback.amount(at: feedback.clock())
+        if feedback.hasPending {
+            // Not inside the view update: the action changes state the view reads.
+            let f = feedback
+            DispatchQueue.main.async { MainActor.assumeIsolated { f.runIfDue() } }
+        }
+        return a
     }
 }
 
@@ -345,17 +438,27 @@ struct PressButton<Label: View>: View {
         Button { PressAction.run(f, action, from: .click) } label: { label }
             .buttonStyle(PressStyle(feedback: f))
             .modifier(TouchContact(feedback: f, target: target, action: action))
+            // A control that goes away while its action waits for the press-in never runs it.
+            .onDisappear { f.cancelPending() }
     }
 }
 
 enum PressAction {
     /// Runs a press's action through its feedback: drawn whole when no press was seen, skipped after a peek or when
-    /// the same tap already ran it by the other path. Returns whether the action ran.
+    /// the same tap already ran it by the other path. A press shorter than `PressTiming.actionDelay` (a tap, the
+    /// keyboard, VoiceOver) shows its press-in first and the action runs when it has; a longer one runs it now.
+    /// Returns whether the action runs.
     @discardableResult
     @MainActor static func run(_ f: PressFeedback, _ action: @escaping () -> Void, from source: FireSource = .click) -> Bool {
         let ran = f.fire(from: source)
-        if ran { action() }
-        InputLog.shared.pressed(f, ran: ran, replay: { f.zeroLength(); action(); InputLog.shared.actionRan(true, via: "replay") })
+        InputLog.shared.pressed(f, ran: ran, replay: {
+            f.zeroLength()
+            InputLog.shared.watch(f)
+            f.perform { action(); InputLog.shared.actionRan(true, via: "replay", frames: f.framesBeforeAction) }
+        })
+        if ran {
+            f.perform { action(); InputLog.shared.actionRan(true, via: "the control", frames: f.framesBeforeAction) }
+        }
         return ran
     }
 }

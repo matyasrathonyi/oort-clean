@@ -70,7 +70,11 @@ public final class AppModel {
     /// Junk" and "Open Apps" change the tab.
     private func wireSystemData() {
         let sd = systemData
-        map.onPick = { id in if id == MapAdapter.remainderID { sd.open() } }
+        map.onPick = { id in
+            guard id == MapAdapter.remainderID else { return false }
+            sd.open()
+            return true
+        }
         sd.onTab = { [weak self] t in self?.tab = t }
     }
 
