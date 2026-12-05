@@ -52,6 +52,12 @@ struct AppsView: View {
             } else if !paneState.isActive && model.leftoversOpen {
                 let back = { withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.leftoversOpen = false } }
                 Page(title: "Apps") { EmptyView() } content: { LeftoversPane(model: model) } footer: { LeftoversButtons(model: model, back: back) }
+            } else if !paneState.isActive && model.backgroundOpen {
+                if let i = model.openBackgroundItem {
+                    Page(title: "Apps") { EmptyView() } content: { BackgroundItemPage(model: model, item: i) } footer: { BackgroundItemButtons(model: model, item: i) }
+                } else {
+                    BackgroundStage(model: model)
+                }
             } else {
                 stage
             }
@@ -60,6 +66,7 @@ struct AppsView: View {
         .cleanRoll(model.step, progress: $progress)
         .onChange(of: model.step) { showList = false }
         .animation(Motion.reveal(reduceMotion: reduceMotion), value: model.open)
+        .animation(Motion.reveal(reduceMotion: reduceMotion), value: model.backgroundItemOpen)
         .animation(Motion.reveal(reduceMotion: reduceMotion), value: paneState.isActive)
         .onChange(of: model.step) { _, s in if s == .none && model.leftovers.isEmpty { model.leftoversOpen = false } }
     }
@@ -114,6 +121,9 @@ struct AppsView: View {
             } else if model.phase == .ready {
                 QuietButton(title: model.detail ? "Hide details" : "Details") {
                     withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.detail.toggle() }
+                }
+                QuietButton(title: "Runs in the background") {
+                    withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { Task { await model.openBackground() } }
                 }
             }
         } filled: {
@@ -471,6 +481,9 @@ struct AppPage: View {
                     Text(app.bundle.name).font(TypeStyle.heading).foregroundStyle(Palette.text)
                     Text(facts).font(TypeStyle.body).foregroundStyle(Palette.secondaryText).lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
+                    if let line = model.backgroundLine(app) {
+                        Text(line).font(TypeStyle.body).foregroundStyle(Palette.text)
+                    }
                 }
                 Spacer(minLength: 0)
             }

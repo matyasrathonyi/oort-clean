@@ -46,6 +46,7 @@ Every tool is marked `readOnlyHint: true`, `destructiveHint: false`. None takes 
 | `system_data` | System Data by cause, as the app saved it with its last Overview: each cause with its true size or "not measured", what it is, whether macOS frees it by itself, the one safe action and the access that was missing (`docs/SYSTEM-DATA.md`). Reads no folder and never scans. |
 | `junk` | What the rules match now. Each group: what it is, why it comes back, `afterwards` (what the person waits for after a clean, when the rule names it), the apps that must be closed, what is kept by the person's lists, and places it could not read. Each item: what removing it frees, `canGo`, `tickedByDefault`, and the reasons it cannot go now. Totals: `canGoBytes`, `tickedByDefaultBytes`. |
 | `apps` | Installed apps with their true size and parts, why each part belongs, and removed apps' leftovers. |
+| `background_items` | What starts at login or runs in the background: how each runs, whether its program is still there, who signed it, the app it belongs to and why, what removed apps left (first), and why oort clean leaves an item alone. Read from files only, with no prompt; changes nothing. |
 | `large_files` | The largest files of the folders the person chose in Files, from the app's saved read. |
 | `duplicates` | Groups of copies in those folders: the copy that stays, and what removing each other copy frees. |
 | `recently_removed` | Listed only while a clean still holds something: what is held, and until when. Answers either way. |

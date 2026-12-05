@@ -157,6 +157,7 @@ public struct AppsReader: Sendable {
         }
         apps.sort { $0.trueSize > $1.trueSize }
         var left = leftovers(installed: bundles, containers: containers, byHost: byHost, sizer: &sizer)
+        left = withLeftoverAgents(left, agents: agents.map(\.path), installed: bundles)
         for i in apps.indices { apps[i].parts = apps[i].parts.map(applyPersonal) }
         for i in left.indices { left[i].parts = left[i].parts.map(applyPersonal) }
         return AppsReport(rulesVersion: rules.rulesVersion, home: home, apps: apps, leftovers: left, unseen: unseen,
@@ -336,6 +337,36 @@ public struct AppsReader: Sendable {
             if !parts.isEmpty { out.append(Leftover(bundleId: id, parts: parts.sorted { $0.allocated > $1.allocated }, why: why)) }
         }
         return out.sorted { $0.allocated > $1.allocated }
+    }
+
+    /// What a part that is a removed app's launch agent says. This version lists it; it does not remove it.
+    public static let leftoverAgentNote = "It starts at login, but its program is gone. oort clean lists it and does not remove it yet."
+
+    /// The person's own launch agents left by removed apps (`BackgroundReader.leftover`), added to the leftovers: to
+    /// the removed app's leftover when one has the same identifier, else as a leftover of their own. Shown, never
+    /// ticked and not removable here.
+    func withLeftoverAgents(_ list: [Leftover], agents: [String], installed: [AppBundle]) -> [Leftover] {
+        guard running != nil else { return list }
+        var out = list
+        var bg = BackgroundReader(home: home, rules: rules, apps: installed)
+        bg.signer = { _ in nil }
+        bg.installedElsewhere = installedElsewhere
+        let place = rules.places.first { $0.evidence == .launchAgentNamesApp }
+        for path in agents {
+            guard let item = bg.plistItem(path, kind: .yourAgent, app: nil), let why = item.leftover,
+                  let st = lstatItem(path), !Self.outsideOfferedPlaces(path, home: home) else { continue }
+            let id = item.associated.first ?? item.label ?? item.name
+            let part = AppPart(placeId: place?.id ?? "app-launch-agent", title: place?.title ?? "Starts at login", path: path,
+                               evidence: .launchAgentNamesApp, evidenceId: item.label ?? id, because: why, identity: ItemIdentity(st),
+                               allocated: Int64(st.st_blocks) * 512, privateBytes: nil, removable: false, tickedByDefault: false,
+                               note: Self.leftoverAgentNote, sharedWith: [])
+            if let i = out.firstIndex(where: { $0.bundleId.lowercased() == id.lowercased() }) {
+                out[i].parts.append(part)
+            } else {
+                out.append(Leftover(bundleId: id, parts: [part], why: why))
+            }
+        }
+        return out
     }
 
     static func vendor(_ id: String) -> String { id.split(separator: ".").prefix(2).joined(separator: ".") }

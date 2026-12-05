@@ -160,6 +160,20 @@ public struct LaunchAgentFacts: Sendable, Equatable {
     public var label: String?
     public var programs: [String]
     public var associated: [String]
+    /// `RunAtLoad` is true: launchd starts it when it loads the plist, at login for an agent.
+    public var runAtLoad = false
+    /// `KeepAlive` is true or holds conditions: launchd starts it again when it stops.
+    public var keepAlive = false
+    /// `Disabled` is true in the plist itself.
+    public var disabled = false
+    /// The program the plist starts: `Program`, else the first of `ProgramArguments` (launchd(8) reads them so).
+    public var program: String?
+    /// `BundleProgram`: a path inside the app that registered the plist (only for plists an app registers with the system).
+    public var bundleProgram: String?
+
+    public init(label: String?, programs: [String], associated: [String]) {
+        self.label = label; self.programs = programs; self.associated = associated
+    }
 
     public static func read(_ path: String) -> LaunchAgentFacts? {
         guard let d = FileManager.default.contents(atPath: path),
@@ -168,8 +182,14 @@ public struct LaunchAgentFacts: Sendable, Equatable {
         if let s = p["Program"] as? String { programs.append(s) }
         if let a = p["ProgramArguments"] as? [String], let f = a.first { programs.append(f) }
         if let s = p["BundleProgram"] as? String { programs.append(s) }
-        return LaunchAgentFacts(label: p["Label"] as? String, programs: programs,
-                                associated: (p["AssociatedBundleIdentifiers"] as? [String]) ?? (p["AssociatedBundleIdentifiers"] as? String).map { [$0] } ?? [])
+        var f = LaunchAgentFacts(label: p["Label"] as? String, programs: programs,
+                                 associated: (p["AssociatedBundleIdentifiers"] as? [String]) ?? (p["AssociatedBundleIdentifiers"] as? String).map { [$0] } ?? [])
+        f.runAtLoad = (p["RunAtLoad"] as? Bool) == true
+        if let k = p["KeepAlive"] as? Bool { f.keepAlive = k } else if p["KeepAlive"] is [String: Any] { f.keepAlive = true }
+        f.disabled = (p["Disabled"] as? Bool) == true
+        f.program = (p["Program"] as? String) ?? (p["ProgramArguments"] as? [String])?.first
+        f.bundleProgram = p["BundleProgram"] as? String
+        return f
     }
 
     /// True when the plist names one of the identifiers or a program inside the app.

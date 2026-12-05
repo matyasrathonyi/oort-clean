@@ -127,7 +127,7 @@ does not load.
 The Apps tab's rules. What belongs to an app is decided by evidence, never by a name alone.
 
 Top level: `schemaVersion` (1), `rulesVersion`, `appFolders`, `neverOfferedPrefixes`, `neverLeftoverSuffixes`,
-`places`.
+`places`, `backgroundLeaveAlone`.
 
 | Field | Meaning |
 |---|---|
@@ -164,6 +164,21 @@ Evidence, strongest first:
 Whatever a rule says, the Apps tab never offers anything in Documents, Desktop, Downloads, Movies, Music, Pictures,
 Public, a cloud folder or a dot-folder of the home folder (`AppsReader.outsideOfferedPlaces`), and its engine refuses
 them again at removal.
+
+### Background items left alone
+
+`backgroundLeaveAlone` is the list of background items oort clean never offers to turn off or remove (SPEC section
+2, Apps, added 2026-12-05). Each group has a `kind` (`apple`, `security`, `network` or `management`), the `why` a
+person reads, `prefixes` (bundle identifiers, lowercase, two parts or more, without a trailing dot: `com.vendor`
+matches `com.vendor` and `com.vendor.anything`), and optionally `programNames` (a program's exact file name, for a
+VPN or agent installed by a package manager under the package manager's label). An item is matched on its label, its
+`AssociatedBundleIdentifiers`, and the identifiers of the app it belongs to. The `apple` group must hold `com.apple`.
+A list that does not parse, has an unknown key, an unknown kind or a bad prefix makes the whole file fail to load.
+A file without the list loads, and then every background item is left alone.
+
+The vendors' prefixes were written from what the vendors are known to use and were not read from their installed
+items here; a missing prefix leaves an item offered only where nothing else stops it, and anything in `/Library` (it needs an administrator), an
+app with a system extension and Apple-signed programs are left alone anyway.
 
 ### What is offered, in plain words
 
