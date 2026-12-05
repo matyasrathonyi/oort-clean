@@ -168,7 +168,7 @@ import Testing
         #expect(Prefs.allKeys == ["OortCleanKeepRemoved", "OortCleanJunkTicks", "OortCleanAskBeforeClean", "OortCleanLargeMinMB",
                                   "OortCleanOldAfterDays", "OortCleanDuplicatesMinMB", "OortCleanListHidden", "OortCleanScanAtOpen",
                                   "OortCleanKeepSavedMap", "OortCleanAppearance", "OortCleanAgentsAnswer", "OortCleanShowOortOffer",
-                                  "OortCleanMenuBar", "OortCleanMenuBarFreeSpace"])
+                                  "OortCleanMenuBar", "OortCleanMenuBarFreeSpace", "OortCleanLowDiskReminder", "OortCleanLowDiskGB"])
         #expect(Set(Prefs.allKeys).count == Prefs.allKeys.count)
         let defaults = PreferenceStore.memory()
         #expect(defaults.get(Prefs.largeMinMB) == 1 && defaults.get(Prefs.oldAfterDays) == 365 && defaults.get(Prefs.duplicatesMinMB) == 1)
@@ -176,6 +176,7 @@ import Testing
         #expect(defaults.get(Prefs.appearance) == 0 && defaults.get(Prefs.agentsAnswer) && !defaults.get(Prefs.askBeforeClean))
         #expect(defaults.get(Prefs.junkTicks).isEmpty)
         // Nothing runs in the background and nothing shows in the menu bar until the person turns it on (rule 9).
-        #expect(!defaults.get(Prefs.menuBar) && !defaults.get(Prefs.menuBarFreeSpace))
+        #expect(!defaults.get(Prefs.menuBar) && !defaults.get(Prefs.menuBarFreeSpace) && !defaults.get(Prefs.lowDiskReminder))
+        #expect(defaults.get(Prefs.lowDiskGB) == 10)
     }
 }

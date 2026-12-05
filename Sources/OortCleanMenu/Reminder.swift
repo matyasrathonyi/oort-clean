@@ -1,0 +1,48 @@
+// oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+// Licensed under the GNU General Public License version 3 or later. See LICENSE.
+
+// The low-disk reminder's rule (docs/MENU-BAR.md): one notification each time the free space falls below the
+// person's threshold, and none again until it has come back above it, with a margin, and falls again. It asks; it
+// never cleans. A notification is never an offer of oort.
+
+import Foundation
+
+public struct LowDiskWatch: Equatable, Sendable {
+    /// Free space must come back this far above the threshold before a new fall counts, so a disk that hovers around
+    /// the threshold does not notify again and again.
+    public static let margin: Int64 = 2_000_000_000
+
+    /// True from the notification until the free space has recovered. Kept by the menu bar part across restarts.
+    public var told: Bool
+
+    public init(told: Bool) { self.told = told }
+
+    public enum Step: Equatable, Sendable {
+        /// The free space fell below the threshold: notify, once.
+        case notify
+        /// It came back above the threshold and the margin: the next fall notifies again.
+        case recovered
+        case nothing
+    }
+
+    public mutating func check(free: Int64, threshold: Int64) -> Step {
+        if free < threshold {
+            guard !told else { return .nothing }
+            told = true
+            return .notify
+        }
+        if told && free >= threshold + Self.margin {
+            told = false
+            return .recovered
+        }
+        return .nothing
+    }
+}
+
+public enum ReminderText {
+    public static let title = "Your disk is nearly full"
+    public static func body(free: Int64) -> String {
+        "\(MenuFormat.bytes(free)) free. Open Junk in oort clean to see what can go."
+    }
+    public static let button = "Open Junk"
+}

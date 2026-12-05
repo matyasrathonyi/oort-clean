@@ -185,11 +185,17 @@ public enum Prefs {
     public static let menuBar = Preference.bool("OortCleanMenuBar", false)
     /// "Show the free space in the menu bar": text beside the icon, checked once a minute, set only when it changes.
     public static let menuBarFreeSpace = Preference.bool("OortCleanMenuBarFreeSpace", false)
+    /// "Remind me when the disk is nearly full": one notification per fall below the threshold. Off by default.
+    public static let lowDiskReminder = Preference.bool("OortCleanLowDiskReminder", false)
+    /// The threshold in GB (decided by the builder 2026-12-05, revertible: 10 GB).
+    public static let lowDiskGB = Preference.choice("OortCleanLowDiskGB", 10, of: lowDiskChoices)
+    public static let lowDiskChoices = [5, 10, 20, 50]
 
     /// Every key, for the tests: no two preferences share one.
     public static let allKeys = [keepRemoved.key, junkTicks.key, askBeforeClean.key, largeMinMB.key, oldAfterDays.key,
                                  duplicatesMinMB.key, listHidden.key, scanAtOpen.key, keepSavedMap.key, appearance.key,
-                                 agentsAnswer.key, showOortOffer.key, menuBar.key, menuBarFreeSpace.key]
+                                 agentsAnswer.key, showOortOffer.key, menuBar.key, menuBarFreeSpace.key,
+                                 lowDiskReminder.key, lowDiskGB.key]
 }
 
 /// Which Junk rules a person may tick by default, and the report as the person's defaults tick it.

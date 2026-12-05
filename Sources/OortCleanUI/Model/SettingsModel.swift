@@ -26,6 +26,8 @@ public final class SettingsModel {
     public private(set) var agentsAnswer: Bool
     public private(set) var menuBar: Bool
     public private(set) var menuBarFreeSpace: Bool
+    public private(set) var lowDiskReminder: Bool
+    public private(set) var lowDiskGB: Int
     /// The login item's state as macOS reports it, read when Settings shows (never at launch). Nil until read.
     public private(set) var menuAgentState: MenuAgentControl.State?
     /// What macOS answered when it refused to register the menu bar part, until the next change.
@@ -56,6 +58,8 @@ public final class SettingsModel {
         agentsAnswer = s.prefs.get(Prefs.agentsAnswer)
         menuBar = s.prefs.get(Prefs.menuBar)
         menuBarFreeSpace = s.prefs.get(Prefs.menuBarFreeSpace)
+        lowDiskReminder = s.prefs.get(Prefs.lowDiskReminder)
+        lowDiskGB = s.prefs.get(Prefs.lowDiskGB)
         duplicatesMin = s.prefs.get(Prefs.duplicatesMinMB)
         readCounts()
         // A change reaches the Overview, Junk and Files at once, without a relaunch.
@@ -259,34 +263,60 @@ public final class SettingsModel {
     // MARK: Menu bar (docs/MENU-BAR.md)
 
     /// "Show in the menu bar". On: the switch is saved first, so the menu bar part finds it on when it starts, then
-    /// macOS registers it as a login item, which starts it now and at every login. Off: it is told, quits, and is
-    /// unregistered. Nothing of this happens before the person turns the switch on.
+    /// macOS registers it as a login item, which starts it now and at every login. Off: it is told; with the
+    /// reminder off too, it quits and is unregistered. Nothing of this happens before the person turns a switch on.
     public func setMenuBar(_ v: Bool) {
+        let was = needsAgent
+        prefs.set(Prefs.menuBar, v)
+        menuBar = v
+        if follow(was: was) { if v { saveMenuSummary(force: true) } } else { prefs.set(Prefs.menuBar, false); menuBar = false }
+        if !v { removeMenuSummary() }
+    }
+
+    /// "Remind me when the disk is nearly full" (docs/MENU-BAR.md): the same menu bar part, with or without its
+    /// icon. Turning it on is what lets the menu bar part ask macOS for notifications; never before.
+    public func setLowDiskReminder(_ v: Bool) {
+        let was = needsAgent
+        prefs.set(Prefs.lowDiskReminder, v)
+        lowDiskReminder = v
+        if !follow(was: was) { prefs.set(Prefs.lowDiskReminder, false); lowDiskReminder = false }
+    }
+
+    /// The threshold: below this much free space the reminder tells, once.
+    public func setLowDiskGB(_ v: Int) {
+        prefs.set(Prefs.lowDiskGB, v)
+        lowDiskGB = prefs.get(Prefs.lowDiskGB)
+        services.menuAgent.tell()
+    }
+
+    /// The menu bar part runs while either switch is on.
+    public var needsAgent: Bool { menuBar || lowDiskReminder }
+
+    /// Registers the menu bar part when a switch made it needed, tells it when it already runs, and unregisters it
+    /// when no switch needs it. False when macOS refused to register it; the caller turns its switch back off.
+    private func follow(was: Bool) -> Bool {
         let agent = services.menuAgent
         menuBarRefusal = nil
-        if v {
-            prefs.set(Prefs.menuBar, true)
-            menuBar = true
+        defer { if needsAgent { lookAgain(after: 3) } else { readMenuAgent() } }
+        switch (was, needsAgent) {
+        case (false, true):
             do {
                 try agent.set(true)
-                saveMenuSummary(force: true)
                 // macOS starts it now; reading at once could find it not started yet, so look again shortly.
                 menuAgentState = .on
-                lookAgain(after: 3)
-                return
+                return true
             } catch {
-                prefs.set(Prefs.menuBar, false)
-                menuBar = false
                 menuBarRefusal = "macOS did not add it: \(error.localizedDescription)"
+                return false
             }
-        } else {
-            prefs.set(Prefs.menuBar, false)
-            menuBar = false
+        case (true, false):
             agent.tell()
             do { try agent.set(false) } catch { menuBarRefusal = "macOS did not remove it: \(error.localizedDescription)" }
-            removeMenuSummary()
+            return true
+        default:
+            agent.tell()
+            return true
         }
-        readMenuAgent()
     }
 
     /// "Show the free space beside the icon": the running menu bar part follows at once.
@@ -298,17 +328,20 @@ public final class SettingsModel {
 
     public var menuBarChanged: Bool {
         menuBar != Prefs.menuBar.defaultValue || menuBarFreeSpace != Prefs.menuBarFreeSpace.defaultValue
+            || lowDiskReminder != Prefs.lowDiskReminder.defaultValue || lowDiskGB != Prefs.lowDiskGB.defaultValue
     }
 
     public func resetMenuBar() {
         setMenuBarFreeSpace(Prefs.menuBarFreeSpace.defaultValue)
+        if lowDiskGB != Prefs.lowDiskGB.defaultValue { setLowDiskGB(Prefs.lowDiskGB.defaultValue) }
+        if lowDiskReminder != Prefs.lowDiskReminder.defaultValue { setLowDiskReminder(Prefs.lowDiskReminder.defaultValue) }
         if menuBar != Prefs.menuBar.defaultValue { setMenuBar(Prefs.menuBar.defaultValue) }
     }
 
     /// Reads the login item's state from macOS. Called when Settings shows, so nothing new runs at launch.
     public func readMenuAgent() {
         let agent = services.menuAgent
-        menuAgentState = menuBar ? agent.state() : nil
+        menuAgentState = needsAgent ? agent.state() : nil
     }
 
     public func openLoginItems() { services.menuAgent.openLoginItems() }
@@ -323,7 +356,7 @@ public final class SettingsModel {
         menuAgentRetry?.cancel()
         menuAgentRetry = Task { [weak self] in
             try? await Task.sleep(for: .seconds(Self.menuAgentRetryAfter))
-            guard let self, !Task.isCancelled, self.menuBar else { return }
+            guard let self, !Task.isCancelled, self.needsAgent else { return }
             self.readMenuAgent()
             if self.menuAgentState == .stopped { self.reRegister() }
         }
@@ -334,14 +367,17 @@ public final class SettingsModel {
     @ObservationIgnored private var menuAgentRetry: Task<Void, Never>?
 
     private func reRegister() {
-        try? services.menuAgent.set(false)
-        setMenuBar(true)
+        let agent = services.menuAgent
+        try? agent.set(false)
+        do { try agent.set(true); menuAgentState = .on; lookAgain(after: 3) } catch {
+            menuBarRefusal = "macOS did not add it: \(error.localizedDescription)"
+        }
     }
 
     private func lookAgain(after seconds: Double) {
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(seconds))
-            guard let self, self.menuBar else { return }
+            guard let self, self.needsAgent else { return }
             self.readMenuAgent()
         }
     }
@@ -349,7 +385,7 @@ public final class SettingsModel {
     /// A line under the switch when what macOS reports differs from the switch, with what the person can do.
     public var menuBarProblem: (text: String, fix: String?)? {
         if let menuBarRefusal { return (menuBarRefusal, nil) }
-        guard menuBar, let s = menuAgentState else { return nil }
+        guard needsAgent, let s = menuAgentState else { return nil }
         switch s {
         case .on: return nil
         case .needsApproval: return ("Turned off in System Settings, Login Items.", "Open Login Items")

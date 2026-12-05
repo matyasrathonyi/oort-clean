@@ -107,4 +107,23 @@ import Testing
         }
         #expect(setters == ["OortCleanUI/Model/SettingsModel.swift"])
     }
+
+    /// The reminder alone needs the menu bar part too; it is unregistered only when both switches are off.
+    @Test func theReminderKeepsThePartRegisteredUntilBothAreOff() throws {
+        let t = TempHome()
+        let f = Fake()
+        let (m, _) = try make(t, f)
+        m.settings.setLowDiskReminder(true)
+        #expect(f.calls == [true] && m.settings.needsAgent)
+        m.settings.setMenuBar(true)
+        #expect(f.calls == [true], "already registered: told, not registered twice")
+        m.settings.setMenuBar(false)
+        #expect(f.calls == [true], "the reminder still needs it")
+        m.settings.setLowDiskGB(20)
+        #expect(m.junk.services.prefs.get(Prefs.lowDiskGB) == 20)
+        m.settings.setLowDiskGB(7)
+        #expect(m.settings.lowDiskGB == 10, "not a choice: the default")
+        m.settings.setLowDiskReminder(false)
+        #expect(f.calls == [true, false] && !m.settings.needsAgent)
+    }
 }

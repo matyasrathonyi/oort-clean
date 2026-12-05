@@ -23,9 +23,12 @@ public enum Poll {
     public static let closedWithFigure = PollPlan(interval: 60, tolerance: 10, readsAll: false)
     /// The menu is closed and the bar shows only the icon: nothing to read, so no timer.
     public static let closedIconOnly = PollPlan(interval: nil, tolerance: 0, readsAll: false)
+    /// The low-disk reminder alone: one `statfs` an hour.
+    public static let reminderOnly = PollPlan(interval: 3600, tolerance: 300, readsAll: false)
 
-    public static func plan(menuOpen: Bool, figureInBar: Bool) -> PollPlan {
-        menuOpen ? open : figureInBar ? closedWithFigure : closedIconOnly
+    /// The reminder checks the free space at every reading the plan makes anyway, and at least once an hour.
+    public static func plan(menuOpen: Bool, figureInBar: Bool, reminder: Bool = false) -> PollPlan {
+        menuOpen ? open : figureInBar ? closedWithFigure : reminder ? reminderOnly : closedIconOnly
     }
 }
 

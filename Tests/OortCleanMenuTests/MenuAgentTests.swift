@@ -78,6 +78,9 @@ import Testing
         #expect(figure.interval == 60 && !figure.readsAll && figure.tolerance > 0)
         let icon = Poll.plan(menuOpen: false, figureInBar: false)
         #expect(icon.interval == nil, "an icon alone needs no timer")
+        let reminder = Poll.plan(menuOpen: false, figureInBar: false, reminder: true)
+        #expect(reminder.interval == 3600 && !reminder.readsAll, "the reminder alone: once an hour")
+        #expect(Poll.plan(menuOpen: false, figureInBar: true, reminder: true).interval == 60)
     }
 
     @Test func theBarIsRedrawnOnlyWhenItsTextChanges() {
@@ -126,11 +129,44 @@ import Testing
     }
 }
 
+@Suite struct LowDiskWatchTests {
+    let gb: Int64 = 1_000_000_000
+
+    @Test func oneNotificationPerFallAndNoneUntilItRecovers() {
+        var w = LowDiskWatch(told: false)
+        #expect(w.check(free: 30 * gb, threshold: 10 * gb) == .nothing)
+        #expect(w.check(free: 9 * gb, threshold: 10 * gb) == .notify)
+        #expect(w.check(free: 8 * gb, threshold: 10 * gb) == .nothing)
+        #expect(w.check(free: 5 * gb, threshold: 10 * gb) == .nothing)
+        // Back above the threshold but within the margin: not yet recovered, so hovering does not notify again.
+        #expect(w.check(free: 11 * gb, threshold: 10 * gb) == .nothing)
+        #expect(w.check(free: 9 * gb, threshold: 10 * gb) == .nothing)
+        #expect(w.check(free: 12 * gb, threshold: 10 * gb) == .recovered)
+        #expect(w.check(free: 9 * gb, threshold: 10 * gb) == .notify, "a new fall notifies again")
+    }
+
+    @Test func aRestartRemembersTheFall() {
+        var w = LowDiskWatch(told: true)
+        #expect(w.check(free: 9 * gb, threshold: 10 * gb) == .nothing)
+    }
+
+    @Test func theNotificationAsksAndOffersNothing() {
+        let body = ReminderText.body(free: 8 * gb)
+        #expect(body.contains(MenuFormat.bytes(8 * gb)) && body.contains("Junk"))
+        for w in ["oort instead", "oortdrive", "Keep these", "backup", "storage", "upgrade", "buy"] {
+            #expect(!(ReminderText.title + body).localizedCaseInsensitiveContains(w), "the notification names \(w)")
+        }
+        #expect(ReminderText.button == "Open Junk")
+    }
+}
+
 @Suite struct MenuSharedTests {
     @Test func theKeysAreTheAppsOwn() {
         #expect(MenuKeys.menuBar == Prefs.menuBar.key)
         #expect(MenuKeys.freeSpaceInBar == Prefs.menuBarFreeSpace.key)
         #expect(MenuKeys.showOortOffer == Prefs.showOortOffer.key)
+        #expect(MenuKeys.lowDiskReminder == Prefs.lowDiskReminder.key && MenuKeys.lowDiskGB == Prefs.lowDiskGB.key)
+        #expect(MenuKeys.lowDiskChoices == Prefs.lowDiskChoices && MenuKeys.lowDiskDefaultGB == Prefs.lowDiskGB.defaultValue)
         #expect(MenuOwner.released.bundleId == Prefs.appDomain)
         #expect(MenuOwner.released.supportFolder == "oort clean")
     }
@@ -198,17 +234,22 @@ import Testing
         for (name, code) in files {
             for line in code.split(separator: "\n") where line.hasPrefix("import ") {
                 let module = String(line.dropFirst(7)).trimmingCharacters(in: .whitespaces)
-                #expect(allowed.contains(module), "\(name) imports \(module)")
+                // The notification framework, only in the reminder's one file.
+                #expect(allowed.contains(module) || (module == "UserNotifications" && name == "Reminder.swift"),
+                        "\(name) imports \(module)")
             }
         }
     }
 
     @Test func itNeverRemovesRegistersOrReadsPrivately() throws {
         let words = ["removeItem", "trashItem", "unlink(", "rmdir(", "RemovalEngine", "Matcher", "SMAppService", "SwiftUI",
-                     "IOReport", "AppleSMC", "IOHIDEventSystem", "dlopen", "Process(", "posix_spawn", "UserDefaults.standard.set",
-                     "CFPreferencesSetAppValue"]
+                     "IOReport", "AppleSMC", "IOHIDEventSystem", "dlopen", "Process(", "posix_spawn", "CFPreferencesSetAppValue"]
         for (name, code) in try Self.sources("OortCleanMenuApp") + Self.sources("OortCleanMenu") {
             for w in words { #expect(!code.contains(w), "\(name) names \(w)") }
+            // It writes only its own preferences (whether this fall of the free space was told), in one file.
+            if name != "Reminder.swift" { #expect(!code.contains("UserDefaults.standard.set"), "\(name) writes preferences") }
+            // Notifications: asked for only in Reminder.swift, which exists only while the reminder switch is on.
+            if name != "Reminder.swift" { #expect(!code.contains("requestAuthorization"), "\(name) asks for notifications") }
         }
     }
 }
