@@ -187,6 +187,10 @@ Built 2026-12-04.
   (`BackgroundControl.swift`). Whether an agent is turned off is read with `launchctl print-disabled` by the app only;
   the command-line tool and the MCP server start no program and leave it unknown. Tests, renders and the Dev build's
   dummy mode never run launchctl.
+- Checked in a macOS 27.2 guest (2026-12-05): an agent turned off stayed off after a clean shutdown and a new login,
+  and ran again after "Turn on" and a restart. After a forced power-off right after "Turn off" it came back: launchd
+  had not yet saved its list. A Mac that loses power at that moment shows it on again, and the person can turn it
+  off again.
 - App extensions (Finder, Safari, Quick Look and others) are not listed or changed here: System Settings manages
   them. Whether `pluginkit` can turn one off without a prompt and for good was not checked.
 - Never offered for any action, and marked with the reason: Apple's items (an `com.apple` identifier, or a program
