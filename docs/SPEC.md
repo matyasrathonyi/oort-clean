@@ -102,7 +102,7 @@ Built 2026-12-04.
 - In each group one copy is kept and marked "Keeps": a copy outside Downloads before one in it, then the oldest.
   The person may keep another copy instead. Nothing is ticked by default. A copy under a keep entry (section 3, rule
   11) is always the copy that stays and cannot be ticked; a second kept copy in the group is not shown.
-- The figure each copy shows, and the button, is its APFS private size. A copy that is a clone of another says
+- The figure each copy shows, and the button, is what removing it frees (section 4). A copy that is a clone of another says
   "Already shares its space" and shows what it really frees, which is little or nothing.
 - "Remove" shows the exact list, then moves the ticked copies through the Files engine, holding folder, undo and
   pane states, under `own-files`. Every copy in the plan names the copy that stays (`PlanItem.keeps`). The engine
@@ -237,7 +237,13 @@ another rule. The sessions, transcripts, memories, settings and credentials of a
   the Overview never names more than the volume uses because of them.
 - A file counted once across folders is shown in one folder: of the folders that hold it, the one whose path sorts
   first. The same tree gives the same folder sizes on every scan, whatever the order the scan found folders in.
-- The figure next to "frees" is the APFS private size, read only for items a person may remove.
+- The figure next to "frees" is what removing the item gives back, read only for items a person may remove. It is
+  the APFS private size, plus what that size leaves out: a resource fork, and the storage of a file kept with
+  transparent compression (most files in apps; their private size reads 0). That part counts only when the file
+  provably owns it: one link, not a clone, and no snapshot of its volume taken since the file was made
+  (`PrivateSize.frees`, decided 2026-12-05). Otherwise the figure is the private size, a lower bound. It is never
+  above the allocated size, and hard links and clones still count once. The after-clean report, read from the
+  volume before and after, is the truth.
 - After a clean, the app reports what the volume gained and says so when it differs from the plan.
 
 ## 5. Agents and the command line

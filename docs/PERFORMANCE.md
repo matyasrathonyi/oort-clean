@@ -254,6 +254,37 @@ Cost, `Benchmarks/speed/h2h.py`, interleaved, MacBook Pro M5 Pro, release builds
 | The test tree above: 320,000 hard-link entries to 80,000 inodes | 9 | 0.220 s (0.210 to 0.290), 1.07 s kernel, 23.0 MB | 0.220 s (0.210 to 0.250), 1.06 s, 23.0 MB | 6.0 to 6.4 |
 | `/Applications` | 7 | 0.560 s (0.550 to 0.890), 3.13 s, 11.4 MB | 0.560 s (0.560 to 0.900), 3.15 s, 11.2 MB | 6.4 |
 
+## The "frees" figure for compressed files and resource forks (measured 2026-12-05)
+
+The APFS private size reads 0 for a file kept with transparent compression and leaves out a resource fork. On an
+APFS disk image: a compressed file of 81,920 allocated bytes read 0 and deleting it freed 81,920; a file with
+10 MiB of data and a 5 MiB resource fork read 10,485,760 and deleting it freed 15,794,176 (`getattrlist` gives its
+allocated size as 15,728,640). The figure now adds that part when the file provably owns it (SPEC section 4).
+
+Figures, `oortclean scan --private` and `oortclean duplicates`, on files in a temporary folder of this Mac's data
+volume (no snapshots on it), before (5ccb5ff) and after:
+
+| Item | Allocated | Frees before | Frees after |
+|---|---|---|---|
+| Folder with one file: 10 MiB data, 5 MiB resource fork | 15,794,176 | 10,485,760 | 15,794,176 |
+| Folder with one compressed file | 86,016 | 0 | 86,016 |
+| Folder with a clone pair of the fork file | 15,728,640 | 0 | 0 |
+| Duplicates: each of two compressed copies, not clones | 6,803,456 | 0, "already shares its space" | 6,803,456 |
+| `/Applications/Xcode.app` | 4,008,370,176 | 1,398,509,568 | 4,008,370,176 |
+
+Cost, `Benchmarks/speed/h2h.py`, 7 interleaved rounds, MacBook Pro M5 Pro, release builds, warm, `oortclean scan
+/Applications --top 3`. The default scan does not run the new code; with `--private` a file whose allocated size is
+above its private size adds one in-memory check, plus a `stat` when its volume has a snapshot. Median (range):
+
+| Command | Before (5ccb5ff) | After | Load |
+|---|---|---|---|
+| `scan /Applications` | 0.730 s (0.690 to 0.870), 3.98 s kernel, 11.6 MB | 0.740 s (0.690 to 0.830), 3.95 s, 11.7 MB | 3.2 to 4.2 |
+| `scan /Applications --private` | 1.280 s (1.240 to 1.420), 7.03 s, 12.7 MB | 1.270 s (1.250 to 1.410), 6.98 s, 12.6 MB | 4.2 to 6.0 |
+
+Not measured: a volume with a snapshot newer than its files (Time Machine local snapshots), where each such file
+costs one more `stat`. The snapshot list itself was read and checked against `diskutil apfs listSnapshots` on the
+sealed system volume.
+
 ## Design
 
 - `Scanner` keeps per folder what the folder holds directly, with hard links, clones and large shared files as
