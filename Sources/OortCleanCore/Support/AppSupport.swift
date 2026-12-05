@@ -20,7 +20,7 @@ public enum AppSupport {
 /// Keeps processes that must never write this Mac's own `~/Library` from doing it: the tests, the offscreen
 /// renderer (`oortclean-shots`) and the Dev app's dummy mode (decided 2026-12-05, after the renderer left a chosen
 /// folders file, a proposals folder and a preferences file in a real home). Every write of oort clean's own files
-/// (the index, the agents' share, proposals, the holding folder) and of its preferences asks `allows` first.
+/// (the index, the agents' share, the holding folder) and of its preferences asks `allows` first.
 ///
 /// In a test process it is on from the start, and fatal: a write under the real home's Library stops the run with
 /// the path. The renderer turns it on, fatal, as its first act. The Dev app turns it on, not fatal, in dummy mode:

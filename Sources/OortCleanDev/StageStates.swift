@@ -66,10 +66,6 @@ public struct StageState: Sendable, CustomStringConvertible {
         StageState(name: "junk freed") { m in
             m.tab = .junk; await junkReady(m); m.junk.askToClean(); await m.junk.confirmClean(); await m.junk.freeNowAfterClean()
         },
-        StageState(name: "proposal review") { m in
-            m.tab = .junk; await m.junk.scan(); await m.proposals.start()
-            if let p = m.proposals.waiting.first { await m.review(p) }
-        },
         StageState(name: "files map") { m in m.tab = .files; await m.files.appear() },
         StageState(name: "files details") { m in m.tab = .files; await m.files.appear(); m.files.detail = true },
         StageState(name: "files selection") { m in

@@ -1,8 +1,7 @@
 // oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 //
-// Fixes from the re-check of 2026-12-05: a freed entry of a clean that stays held is no copy; each refusal of the
-// one-removal lock says its true reason; a folder ignored only by the person's global git ignore file says so; an
+// Fixes from the re-check of 2026-12-05: each refusal of the one-removal lock says its true reason; a folder ignored only by the person's global git ignore file says so; an
 // owner's command that hangs is stopped and the lock released. Everything runs inside temporary folders.
 
 import Darwin
@@ -11,39 +10,6 @@ import Testing
 @testable import OortCleanCore
 
 @Suite struct RecheckFixTests {
-
-    // MARK: 1. a freed entry is no held copy (SPEC section 5, the agents' last-copy rule)
-
-    /// The re-check's repro: one item of a proposal's clean is freed, another stays held (here on the keep list), so
-    /// the clean is not marked freed. A later agent's file of the freed item's size has no copy anywhere and moves.
-    @Test func aFreedEntryOfAPartlyFreedCleanRefusesNoLaterFile() throws {
-        let s = DupSandbox()
-        let a = s.write("Movies/a.mov", bytes: 2 * DupSandbox.mb, seed: 1)
-        let k = s.write("Movies/k.mov", bytes: 3 * DupSandbox.mb, seed: 3)
-        let lists = PersonalListsStore.memory()
-        var env = RemovalEnvironment(allowedRoots: [s.home + "/Movies"], holdingRoot: s.holding, home: s.home,
-                                     rules: try RuleLoader.loadBundled(), denyList: s.deny, liveState: FakeLiveState(), runner: FakeRunner())
-        env.scope = .chosenFolders
-        env.personal = lists
-        let e = try RemovalEngine(env)
-        func item(_ p: String) -> PlanItem {
-            let st = lstatItem(p)!
-            return PlanItem(ruleId: "own-files", path: p, identity: ItemIdentity(st), allocated: Int64(st.st_blocks) * 512)
-        }
-        func plan(_ i: [PlanItem]) -> CleanPlan {
-            CleanPlan(rulesVersion: "t", denyListVersion: s.deny.listVersion, home: s.home, items: i, commands: [], proposalId: UUID().uuidString)
-        }
-        let rep = e.run(plan([item(a), item(k)]), mode: .remove)
-        #expect(rep.items.map(\.status) == [.moved, .moved])
-        try lists.save(try PersonalLists(keep: [k]))
-        let free = e.freeNow(cleanFolder: rep.holdingFolder!, mode: .remove)
-        #expect(free.items.first { $0.path == a }?.status == .freed)
-        #expect(e.heldFromProposals().count == 1)
-        let z = s.write("Movies/z.mov", bytes: 2 * DupSandbox.mb, seed: 9)
-        let rep2 = e.run(plan([item(z)]), mode: .remove)
-        #expect(rep2.items.map(\.status) == [.moved])
-        #expect(rep2.items.flatMap { $0.reasons.map(\.code) }.isEmpty)
-    }
 
     // MARK: 2. true reasons
 

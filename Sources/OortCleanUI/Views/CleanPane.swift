@@ -33,8 +33,6 @@ extension EnvironmentValues {
     func putBackFromResult(_ clean: HeldClean) async
     func freeNowAfterClean() async
     func done() async
-    /// A clean an agent proposed, shown with its review.
-    var proposal: ProposalShown? { get }
     /// The plain name of what a tool's own cleanup removes ("Unavailable simulators"), when the flow knows it.
     func commandTitle(_ c: PlanCommand) -> String?
 }
@@ -288,16 +286,14 @@ struct CleanList: View {
     var body: some View { StageScroll(content: CleanBox(rows: rows, swatch: swatch)) }
 }
 
-/// The exact list before anything moves (SPEC rule 7), in one order: the agent's proposal when an agent proposed it,
-/// the items that move, then the tools' own cleanups, set apart as what they are. It scrolls inside the stage's middle,
-/// so the header above and the two choices below ("Cancel" and the filled button) never leave the window.
+/// The exact list before anything moves (SPEC rule 7), in one order: the items that move, then the tools' own
+/// cleanups, set apart as what they are. It scrolls inside the stage's middle, so the header above and the two choices below ("Cancel" and the filled button) never leave the window.
 struct CleanReviewList: View {
     var parts: CleanParts
 
     var body: some View {
         let commands = parts.commandRows
         StageScroll(content: VStack(alignment: .leading, spacing: Space.s) {
-            if let p = parts.flow.proposal { ProposalHeader(proposal: p) }
             if !parts.rows.isEmpty {
                 CleanBox(rows: parts.rows, swatch: true, heading: commands.isEmpty ? nil : "Moves to Recently removed")
             }

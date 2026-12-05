@@ -376,7 +376,7 @@ not: no gradient, glass, 3D object or glow. The stage is `Design/Stage.swift`.
   buttons stay at the corners). Checked offscreen at the window's smallest size (680 by 460) and at 1600 by 1000.
   Round 3 (2026-12-05) changes the sizes below.
 - The window's size belongs to the person (the owner, 2026-12-05: "keep the window size consistent no matter which
-  input the person gives it"). Content never resizes the window: no tab, step of a clean, list, proposal or first-launch
+  input the person gives it"). Content never resizes the window: no tab, step of a clean, list or first-launch
   screen. The hosting view takes no size from SwiftUI (`WindowShell.host`, `sizingOptions` empty); with the default
   options a list's least size became the window's least size and the Junk review grew the window off the bottom of the
   screen. The window opens at 960 by 640, centred (smaller only on a smaller screen; the owner, 2026-12-05: "make the
@@ -400,7 +400,7 @@ not: no gradient, glass, 3D object or glow. The stage is `Design/Stage.swift`.
   glyph on a continuous plate in palette tints (`SampleAppIcons.swift`); the app shows each app's own icon.
 - A review reads in one order, top to bottom: what will happen (the title "Before anything moves", the figure, one
   short paragraph), the items, and at the bottom, always in view, "Cancel" and the filled button named by what it
-  does ("Clean 12.45 GB"). An agent's proposal and the items scroll together. A tool's own cleanup is not a file: it
+  does ("Clean 12.45 GB"). The items scroll. A tool's own cleanup is not a file: it
   has its own group, "Cleaned by its own tool", with a quiet tool glyph where a file has its swatch, the rule's name
   ("Unavailable simulators"), the command, and "It cannot be put back", in the list's own colours. When only a
   tool's cleanup runs, the figure is its folder's size as the scan measured it and the button says "Clean".

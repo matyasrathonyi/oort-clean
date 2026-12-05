@@ -41,6 +41,10 @@ targets:
         LSApplicationCategoryType: public.app-category.utilities
         NSHumanReadableCopyright: "Copyright (C) 2026 the oort clean authors. GPL-3.0."
         NSPrincipalClass: NSApplication
+        # oortclean://junk brings the window forward at a tab, nothing more (AppLink.swift, docs/AGENTS-USE.md).
+        CFBundleURLTypes:
+          - CFBundleURLName: com.oortdrive.clean
+            CFBundleURLSchemes: [oortclean]
     settings:
       base:
         # The bundle id the owner chose on 2026-12-04. The Dev build adds .dev.
@@ -85,6 +89,9 @@ targets:
         NSHumanReadableCopyright: "Copyright (C) 2026 the oort clean authors. GPL-3.0."
         NSPrincipalClass: NSApplication
         OortCleanSupportFolder: oort clean Dev
+        CFBundleURLTypes:
+          - CFBundleURLName: com.oortdrive.clean.dev
+            CFBundleURLSchemes: [oortclean-dev]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.oortdrive.clean.dev

@@ -20,8 +20,8 @@ usage: oortclean <command> [options]
                                       what access was missing, and what can be done about it.
   apps                                Installed apps with their true size, what belongs to each and why,
                                       and leftovers of removed apps. Nothing is removed.
-  mcp [--dev] [--home PATH]           The MCP server, over stdio, for an agent: it reads and proposes a clean
-                                      that only a person can run, in oort clean's window. See docs/MCP.md.
+  mcp [--dev] [--home PATH]           The MCP server, over stdio, for an agent. It only reads; a person cleans
+                                      in oort clean's window. See docs/MCP.md and docs/AGENTS-USE.md.
   duplicates FOLDER... [--min-mb N]   Files with the same contents inside the folders (1 MB or more by default),
                                       with the copy kept by default and what removing the others frees.
   keep list                           Your keep list and skip list, as set in the app's Settings. Read only:
@@ -319,6 +319,7 @@ case "mcp":
     var config = MCPConfig(home: mcpHome, supportRelative: dev ? "Library/Application Support/oort clean Dev" : "Library/Application Support/oort clean")
     config.threads = threads
     config.personal = .preferences(domain: dev ? PersonalListsStore.appDomain + ".dev" : PersonalListsStore.appDomain)
+    if dev { config.urlScheme = "oortclean-dev"; config.appName = "oort clean Dev" }
     MCPServer(tools: MCPTools(config: config)).run()
     exit(0)
 

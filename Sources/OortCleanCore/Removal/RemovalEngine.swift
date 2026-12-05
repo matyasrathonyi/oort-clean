@@ -141,8 +141,6 @@ public struct Receipt: Codable, Sendable, Equatable {
     public var keepUntil: Date
     public var entries: [ReceiptEntry]
     public var freed: Bool
-    /// The agent's proposal the clean's plan was built from, when it was.
-    public var proposalId: String? = nil
 }
 
 /// Moves the items of a plan into a holding folder, puts them back, and frees the space. Every safety rule of
@@ -444,40 +442,6 @@ public final class RemovalEngine: @unchecked Sendable {
         return f
     }
 
-    /// A held copy from an agent's proposal: where it is held now, and what it was.
-    struct HeldCopy { var path: String; var identity: ItemIdentity }
-
-    /// The items still held from cleans of agents' proposals: not freed, not put back. An agent's later proposal may
-    /// not take the other copy of one of them unless it names a copy that stays.
-    func heldFromProposals() -> [HeldCopy] {
-        var out: [HeldCopy] = []
-        for f in cleanFolders() {
-            guard let r = try? receipt(cleanFolder: f), r.proposalId != nil, !r.freed else { continue }
-            for e in r.entries where !e.putBack {
-                // An entry freed on its own (its clean stays "not freed" while another item of it is held) has no
-                // held file left: it is no copy, and must not refuse a later file of the same size.
-                let p = f + "/" + Receipt.itemsFolder + "/" + e.heldName
-                guard lstatItem(p) != nil else { continue }
-                out.append(HeldCopy(path: p, identity: e.identity))
-            }
-        }
-        return out
-    }
-
-    /// The last-copy rule for a plan built from an agent's proposal (SPEC section 5): a file without a named copy
-    /// that stays is refused when a file with the same contents is in the same plan, or is held from an earlier
-    /// proposal's clean. Where the contents cannot be compared, it is refused too.
-    func agentCopyCheck(_ item: PlanItem, plan: CleanPlan, held: [HeldCopy]) -> Finding? {
-        guard env.scope == .chosenFolders, item.keeps == nil else { return nil }
-        let refuse = Finding("agentLastCopy", "An agent proposed this file and an identical copy of it without naming a copy that stays, so it stays.")
-        let others = plan.items.filter { $0.path != item.path && $0.identity.size == item.identity.size }.map { HeldCopy(path: $0.path, identity: $0.identity) }
-            + held.filter { $0.identity.size == item.identity.size }
-        for o in others where !(o.identity.device == item.identity.device && o.identity.inode == item.identity.inode) {
-            if DuplicateFinder.compareContents(item.path, item.identity, o.path, o.identity) != false { return refuse }
-        }
-        return nil
-    }
-
     // MARK: clean
 
     /// Runs a plan. Dry run unless `mode` says otherwise. One removal at a time: while another clean, put-back or free
@@ -530,11 +494,9 @@ public final class RemovalEngine: @unchecked Sendable {
         var cleanDir: String? = nil
         let planPaths = Set(plan.items.flatMap { [$0.path, resolvedPath($0.path) ?? $0.path] })
         let lists = Result { try env.personal.load() }
-        let agentHeld = plan.proposalId != nil && env.scope == .chosenFolders ? heldFromProposals() : []
         for item in plan.items {
             var (checked, why) = check(item)
             if let k = item.keeps, let f = keptCopyCheck(item, keeps: k, planPaths: planPaths) { why.append(f) }
-            if plan.proposalId != nil, let f = agentCopyCheck(item, plan: plan, held: agentHeld) { why.append(f) }
             if let f = keptCheck(item.path, canonical: checked?.canonical, lists: lists) { why.append(f) }
             guard let c = checked, why.isEmpty else {
                 report.items.append(ItemOutcome(ruleId: item.ruleId, path: item.path, status: .skipped, reasons: why, allocated: item.allocated))
@@ -546,7 +508,7 @@ public final class RemovalEngine: @unchecked Sendable {
             }
             if cleanDir == nil {
                 do {
-                    let (dir, r) = try makeCleanFolder(planId: plan.id, proposalId: plan.proposalId)
+                    let (dir, r) = try makeCleanFolder(planId: plan.id)
                     cleanDir = dir; receipt = r
                     report.holdingFolder = dir
                     report.receiptPath = dir + "/" + Receipt.fileName
@@ -586,7 +548,7 @@ public final class RemovalEngine: @unchecked Sendable {
         return report
     }
 
-    func makeCleanFolder(planId: String, proposalId: String?) throws -> (String, Receipt) {
+    func makeCleanFolder(planId: String) throws -> (String, Receipt) {
         let stamp = ISO8601DateFormatter.string(from: Date(), timeZone: TimeZone(identifier: "UTC")!,
                                                 formatOptions: [.withYear, .withMonth, .withDay, .withTime])
         let id = stamp + "-" + UUID().uuidString.prefix(8).lowercased()
@@ -596,7 +558,7 @@ public final class RemovalEngine: @unchecked Sendable {
         guard mkdir(dir + "/" + Receipt.itemsFolder, 0o700) == 0 else { throw PosixError("mkdir items folder", errno) }
         let now = Date()
         let r = Receipt(schemaVersion: 1, cleanId: id, planId: planId, createdAt: now,
-                        keepUntil: now.addingTimeInterval(7 * 86_400), entries: [], freed: false, proposalId: proposalId)
+                        keepUntil: now.addingTimeInterval(7 * 86_400), entries: [], freed: false)
         try writeReceipt(r, in: dir)
         return (dir, r)
     }
@@ -639,7 +601,7 @@ public final class RemovalEngine: @unchecked Sendable {
     }
 
     /// Rule 11: nothing on the person's keep or skip list, inside an entry, or holding one, is removed, whatever
-    /// rule, tab or proposal put it in the plan. Lists that cannot be read refuse everything.
+    /// rule or tab put it in the plan. Lists that cannot be read refuse everything.
     func keptCheck(_ path: String, canonical: String?, lists: Result<PersonalLists, Error>) -> Finding? {
         switch lists {
         case .failure(let e):

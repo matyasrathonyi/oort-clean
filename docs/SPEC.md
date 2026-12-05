@@ -231,8 +231,8 @@ another rule. The sessions, transcripts, memories, settings and credentials of a
     must never touch, for example `~/.ssh`). In Settings a person adds files and folders to a keep list and folders
     to a skip list, through the open panel, and removes them with a button. Nothing under a keep entry, nor a folder
     that holds one, is offered, ticked or removed: Junk does not list it, the Apps tab shows it unticked and not
-    removable, every tab's plan leaves it out, and the removal engine refuses it again, whatever rule, tab or
-    agent's proposal put it in a plan. In Files and its Duplicates a kept file is not listed and cannot be selected
+    removable, every tab's plan leaves it out, and the removal engine refuses it again, whatever rule or tab
+    put it in a plan. In Files and its Duplicates a kept file is not listed and cannot be selected
     (decided 2026-12-05; before, it was listed and dropped from the plan). An owner's command whose folder overlaps an entry does not run. No scan enters
     a skip folder; its size is shown as not looked at, never guessed, and it is kept too. If the lists cannot be
     read, nothing is removed and no scan of the home folder runs. A change in Settings reaches the open tabs at once:
@@ -265,25 +265,18 @@ another rule. The sessions, transcripts, memories, settings and credentials of a
   anything. It honours the person's keep and skip lists (section 3, rule 11), lists them with
   `oortclean keep list`, and cannot change them.
 - An MCP server, `oortclean mcp`, built 2026-12-05 (`docs/MCP.md`): a subcommand of the command-line tool over
-  stdio, not run by the app, so nothing listens on a port. An agent may read and may propose a clean. Only a person,
-  in the app's own window, can run one. No setting turns that off. A proposal is a file the app shows as one quiet
-  line; it opens the same review as any clean, rebuilt from the app's own fresh read, and the person's press runs it
-  through the same engine. The server links no way to remove or approve, and a test proves it.
-- An agent's proposal of files holds copies of duplicates (each naming the copy that stays) or other files, never
-  both; the server and the app refuse a mix. The server refuses a `large_files` id of a file that has an identical
-  copy in the chosen folders: an agent proposes a copy only through `duplicates`. The review says "One copy of each
-  file stays where it is" only when every item names a copy that stays.
-- The last copy, for agents (decided 2026-12-05): in a plan built from an agent's proposal, the engine refuses a file
-  that names no copy that stays when a file with the same contents is in the same plan, or is held from an earlier
-  proposal's clean and not yet freed or put back. Where the contents cannot be compared, it refuses too. Known limit,
-  on purpose: a person who selects two identical files by hand in Files may remove both; that is their choice.
-- A proposal's review opens only when the tab shows its page or another proposal's review. A running clean, its
-  result, a free or a put-back are never replaced. `approved` and `done` are recorded for the proposal whose plan
-  ran, from the engine's own report of that plan; the receipt names the proposal.
-- The app checks a proposal against its own fresh read of the chosen folders, by the ids the agent gave. A path a
-  proposal file names is never opened, read or looked up before its id matched a file of that read, so a proposal
-  file cannot make macOS ask the person about a folder. The sidebar line shows the count of items until the person
-  opened the review, then only what the review accepted.
+  stdio, not run by the app, so nothing listens on a port. It only reads. Only a person, in the app's own window,
+  can run a clean. No setting turns that off. A test reads the server's sources and fails if they name a way to
+  remove, move, write, start a program or open a connection, and another calls every tool and finds the home
+  folder unchanged.
+- Agents get a read-only server and skills, no proposals (decided by the owner 2026-12-05, after using the Dev app:
+  "i think we can get rid of this agent recommendation instead have useful skills and an mcp for the agents to
+  connect to it"). This replaces the decision of 2026-12-05 that an agent may propose a clean, shown as a line in
+  the sidebar that opened a review. The proposals, their folder, the sidebar line, `propose_clean`,
+  `proposal_status` and the engine's last-copy rule for agents' plans are gone. An agent tells the person what would
+  go and how much, and `hand_to_person` gives it the words and the link `oortclean://junk` (the Dev build:
+  `oortclean-dev://`), which only brings the app forward at a tab and takes nothing else (`AppLink`). Agent skills
+  that use the server are in `skills/`; how to connect both is in `docs/AGENTS-USE.md`.
 - The tests, the offscreen renderer and the Dev build's dummy mode never write this Mac's `~/Library`: they keep
   preferences in memory and their own files in a temporary folder (`Services.live(support:preferences:)`), and a
   guard (`RealHomeGuard`) stops a test or a render that still tries, with the path.
