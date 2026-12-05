@@ -112,8 +112,8 @@ struct MapDetails: View {
     }
 }
 
-/// One line under the Overview's Map when the person's own files are the largest part of the disk: the offer of
-/// oort with their true size (SPEC section 7). Quiet: a sentence and a quiet button, in the place the access line
+/// One line under the Overview's Map when the person's own files are the largest part of the disk and little can be
+/// cleaned: the offer of oort with their true size (SPEC section 7). Quiet: a sentence and a quiet button, in the place the access line
 /// takes when part of the disk is not looked at. Pressing it opens the offer's pane in Files.
 struct OwnFilesLine: View {
     var app: AppModel

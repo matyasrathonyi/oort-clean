@@ -140,13 +140,14 @@ if args.contains("--access-only") {
     exit(0)
 }
 
-// MARK: the Overview's line offering oort (SPEC section 7), in dummy mode: a Mac filled by its own files shows it, a
-// developer's Mac does not. Touches no file.
+// MARK: the Overview's line offering oort (SPEC section 7), in dummy mode: a Mac filled by its own files with little
+// junk shows it; a nearly full Mac with a lot of junk and a developer's Mac do not. Touches no file.
 
 if args.contains("--offer-only") {
     for dark in [false, true] {
         let sfx = dark ? "dark" : "light"
-        for (k, name) in [(DummyScenario.Kind.ownFiles, "overview-offer"), (.developer, "overview-no-offer")] {
+        for (k, name) in [(DummyScenario.Kind.ownFiles, "overview-offer"), (.developer, "overview-no-offer"),
+                         (.typical256, "overview-no-offer-junk")] {
             let disk = DummyDisk(DummyScenario.make(k), clock: DummyClock(.instant))
             let s = disk.services()
             let (o, f) = try s.overviewWithFolders!()

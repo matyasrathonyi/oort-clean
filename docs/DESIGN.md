@@ -255,7 +255,7 @@ Rule (the owner, 2026-12-04): a page opens simple, and control is one deliberate
 
 Overview, by default (18 words in `docs/shots/overview-light.png`): the tab's name, the free space and the disk's
 size, one sentence ("2.54 GB can go without losing anything." in that render), the filled Clean button and a quiet
-"Details", around the Map. When the person's own files are the largest part of the disk, one quiet line under the Map
+"Details", around the Map. When the person's own files are the largest part of the disk and little can be cleaned, one quiet line under the Map
 offers oort (SPEC section 7; 17 more words, the figure and its unit counted as two, in `docs/shots/overview-offer-light.png`, moved out of Details on
 2026-12-05 because it never showed there).
 The trail shows only once the Map is inside a block. Details adds "Scan again", the trail's hint, the legend with
