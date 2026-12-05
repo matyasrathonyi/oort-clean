@@ -15,7 +15,7 @@ import Testing
         #expect(TouchInput.gestures == false)
     }
 
-    @Test func replayingTheLastPressAsATapRunsItsAction() async throws {
+    @Test func replayingTheLastPressAsATapRunsItsAction() {
         let dev = DevSettings(launch: DevLaunch(arguments: ["oortclean-dev", "--dummy"]))
         #expect(dev.mode == .dummy)
         let f = PressFeedback()
@@ -38,9 +38,8 @@ import Testing
         #expect(runs == 2)
         #expect(dev.input.action.hasPrefix("yes (replay, after"))
         #expect(f.framesBeforeAction >= 10)
-        // The "Press" line is written when the press is at rest: its frames and length.
-        c.t += 1
-        try await Task.sleep(for: .milliseconds(400))
-        #expect(dev.input.press.contains("frames"))
+        // "Action ran" names the frames of press-in drawn before it.
+        #expect(dev.input.action.contains("\(f.framesBeforeAction) frames of press-in"))
+        f.cancelPending()
     }
 }
