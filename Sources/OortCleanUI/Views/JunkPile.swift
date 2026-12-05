@@ -419,7 +419,7 @@ struct JunkScene: View {
                 if let d = layout.disk {
                     DiskPicture(capacity: d.capacity, before: d.before, given: d.given, bands: bands,
                                 progress: phase == .freed ? progress : 0, after: phase == .freed ? d.after : nil,
-                                drawHeld: phase == .freed)
+                                drawHeld: phase == .freed, fromHeld: !model.freesAtOnce)
                         .frame(width: size.width, height: size.height)
                         .transition(.opacity)
                 }
@@ -489,8 +489,6 @@ struct JunkScene: View {
 
     static let heldID = "held"
     static let heldTitle = "Held for 7 days"
-    /// The freeing block of a clean that frees at once: what goes, on its way into the disk.
-    static let goingTitle = "Freeing"
     static let heldGlyph = "clock.arrow.circlepath"
 
     /// What the held block stands for: what the clean moved, or while it runs, what it will move.
@@ -530,7 +528,7 @@ struct JunkScene: View {
             if model.willFree, let m = meter {
                 // A clean that frees at once: what goes leaves straight into the disk, where its space is.
                 target = DiskPicture.geometry(size: size, capacity: m.capacity, before: m.before, given: model.total,
-                                              bands: bands, progress: 0).held
+                                              bands: bands, progress: 0).landing
             } else {
                 let held = heldArrangement(model.total, rest: items.filter { !$0.ticked })
                 target = held.blocks.first { $0.item.id == heldID }?.rect ?? rect
@@ -572,11 +570,15 @@ struct JunkScene: View {
             let given = phase == .freed ? max(0, m.after - m.before) : heldBytes(model)
             let disk = Disk(capacity: m.capacity, before: m.before, after: m.after, given: given)
             guard phase == .freeing else { return Layout(blocks: [], disk: disk) }
-            // The held block shrinks into its place on the disk: the held part of the used space.
-            let g = DiskPicture.geometry(size: size, capacity: m.capacity, before: m.before, given: given, bands: bands, progress: 0)
-            let held = SceneBlock(id: heldID, rect: g.held.insetBy(dx: 0, dy: 0),
-                                  content: PileContent(title: model.freesAtOnce ? goingTitle : heldTitle, glyph: heldGlyph,
-                                                       figure: Format.bytes(given), tone: .held, opens: nil),
+            // A clean that frees at once: the ticked blocks leave the pile into the place where the space given back
+            // opens, and nothing rests over the disk's blocks while the engine works.
+            if model.freesAtOnce { return Layout(blocks: [], disk: disk) }
+            // With the Settings switch on: the held block shrinks into the disk's held block, between the used part and
+            // the free space.
+            let g = DiskPicture.geometry(size: size, capacity: m.capacity, before: m.before, given: given, bands: bands, progress: 0,
+                                         fromHeld: true)
+            let held = SceneBlock(id: heldID, rect: g.landing,
+                                  content: PileContent(title: heldTitle, glyph: heldGlyph, figure: Format.bytes(given), tone: .held, opens: nil),
                                   rank: 0, fadeOnly: true)
             return Layout(blocks: [held], disk: disk)
         }

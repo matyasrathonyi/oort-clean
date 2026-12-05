@@ -53,11 +53,11 @@ import SwiftUI
                                p(whole, 0.5), whole.max() ?? 0))
         }
         // The disk picture while the slice opens and the figures roll: one whole frame per step, a small gain with its
-        // lens and a big gain without.
+        // callout and a big gain with its figure inside.
         let tb: Int64 = 2_000_000_000_000
         let bands = [DiskBand(kind: .yourFiles, bytes: 900_000_000_000), DiskBand(kind: .apps, bytes: 140_000_000_000),
                      DiskBand(kind: .developer, bytes: 40_000_000_000), DiskBand(kind: .system, bytes: 60_000_000_000)]
-        for (name, given) in [("disk rolls, slice with lens", Int64(410_000_000)), ("disk rolls, wide slice", Int64(600_000_000_000))] {
+        for (name, given) in [("disk rolls, callout", Int64(410_000_000)), ("disk rolls, wide block", Int64(600_000_000_000))] {
             var whole: [Double] = []
             for f in 0...Int(Motion.roll * 1.25 * 120) {
                 let p = min(1, Double(f) / (Motion.roll * 1.25 * 120))

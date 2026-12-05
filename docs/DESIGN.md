@@ -79,7 +79,7 @@ The Map is colourful (the owner, 2026-12-04). The fills come from the oort websi
   area follows the size; the icon is the app's own.
 - In Junk the pile's ticked blocks are canGo exactly. A rule that found something and is not ticked is a quiet step
   of canGo (72 % toward the ground). The held block of a clean is the held step. In the freeing moment the held
-  block shrinks into its place on the disk picture, and the part the disk gained becomes a slice of canGo exactly
+  block shrinks into its place on the disk picture, and the part the disk gained becomes a block of canGo exactly
   (round 2, 2026-12-05: the space given back is the one orange of the result, so it reads at a glance).
 - In Files each kind of file has a tint of categoryFiles (`Category.FileTint`): movies the files colour itself, disk
   images and installers 35 % toward black, pictures 45 %, archives 62 %, documents 78 % and other files 90 % toward
@@ -261,29 +261,53 @@ CleanMyMac's (the content area itself becomes the result, the sidebar stays, a q
 - Freeing: the held block empties in place (it fades out over about 120 ms while it keeps its room, so the room
   reads as free space), then the rest of the Map closes over the room on the usual springs.
 - Junk's scene, freeing at once (2026-12-05, round 3): the pile -> the ticked blocks leave into the disk picture,
-  each heading for the part of the used space that goes, while what is not ticked fades in place -> the slice opens
-  -> the figure. The block on its way says "Freeing".
+  each heading for the place where the block given back opens, while what is not ticked fades in place -> the block
+  given back opens -> the figure. Nothing rests over the disk's blocks while the engine works (round 4, 2026-12-05;
+  replaces the "Freeing" block that stood there).
 - Junk's scene with the switch on (2026-12-04, round 2 on 2026-12-05): moving and moved, in the pile's own frame:
   the ticked blocks slide together into one held block ("Held for 7 days" with the moved figure) in the pile's place,
   packed at its true size with the rules that were not ticked, which stay where the pile has room for them at 38 %
   opacity. No card, no bar. Freeing: the disk picture takes the frame and the held block shrinks, on the stage's
   spring (within half a point by 300 ms, interruptible), into the held part of the disk's used space, so the stage is
-  never empty while the engine works. Freed: the held part turns into the slice given back while the figures roll.
-- The disk picture (`Views/DiskPicture.swift`, round 2, replaces the round 1 bar `DiskMeter`): the volume drawn as
-  the picture, filling the stage's frame like the Map and the pile. Left to right, full height: the used part as the
-  Overview's category colours (your files, apps, developer, system, not visible, from the Map's own reading, in true
-  proportion of the used space the volume reports), the held part in the held step, the slice given back in canGo
-  with its "+N" figure (Funnel Display 30 pt), then free space as open ground (the box colour). A band wide enough
-  carries its name and figure. "Free before" and "Free now" (rolling) under the picture, with the engine's figures.
-  When the slice is narrower than its own figure, a lens grows out of it as the slice opens: one filled shape in the
-  slice's colour, the slice widening through a neck into a squircle above it (beside it when the picture is short)
-  that shows that place magnified (the band before it, what is still held, the slice and free ground) with the true
-  figure. A readable slice never has a lens. Files, Apps and the Overview show the same picture, 136 pt tall, under
-  their own picture once space was freed.
+  never empty while the engine works. Freed: the held block turns into the block given back while the figures roll.
+- The disk picture (`Views/DiskPicture.swift`, round 4, 2026-12-05, replaces round 2's slice and lens; the owner on
+  the lens: "this looks very confusing i like the overall idea but execute it better"). The volume as one row of
+  blocks in true proportion, with the Map's 3 pt gap and its continuous 10 pt corners (at most a third of the shorter
+  side), filling the stage's frame like the Map and the pile. Left to right a person reads: what is on the disk, what
+  was just given back, what was already free. The used part is the Overview's category colours (your files, apps,
+  developer, system, not visible), from the Map's own reading, in true proportion of the used space the volume
+  reports. With "Keep removed things for 7 days" on, what is held is its own block in the held step, labelled "Held",
+  between the used part and what is given back. The block given back is canGo at its true width, never under 4 pt so
+  it always shows. The free space is open ground: the box colour with a quiet 1 pt edge, labelled "Free" while the
+  engine works and "Already free" in the result. Nothing is drawn over the blocks.
+- A block wide and tall enough carries its name and figure at its lower left (name over a 26 pt Funnel Display
+  figure, then name over a 13 pt figure, then the name alone), as the Map labels do; labels drop out by width before
+  anything is cut, and fade over the last 4 pt of a resize instead of switching. A band's figure is the Map's own
+  reading. The block given back carries "Freed" and "+N" when they fit.
+- When "+N" does not fit inside the block given back, it stands in a callout: a pill of canGo with the ink label
+  (a pill, the allowed exception to continuous corners), 24 pt tall, in a lane of its own above the row, with a 2 pt
+  stem down to the middle of the block. The pill stays inside the picture's left and right edges while the stem stays
+  on the block. The lane is there only when a callout shows, and is decided by the end of the roll, so the row never
+  jumps. "Free before" at the left and "Free now" (rolling, the stronger of the two) at the right under the row, with
+  the engine's figures. Files, Apps and the Overview show the same picture in its small form, 136 pt tall, under
+  their own picture once space was freed: same rules, the callout still shows.
+- Motion (section 4): the pile's ticked blocks arrive at the place of the block given back; the block given back
+  opens from zero to its width while the used part to its left gives up the same width, so the row is always the whole
+  disk; with the switch on, the held block shrinks by the same amount instead. "+N" rolls its digits with the headline,
+  on the same progress. The callout fades in and settles 8 pt down over the last part of the roll. All of it is one
+  progress, so a new state continues from where it is. Reduce Motion: the result is drawn at once and fades in with the
+  stage.
+- Nothing freed: no block given back and no callout; the headline and its sentence say it.
+- Checked offscreen at 800 by 520, 960 by 640 and 1600 by 1000, light and dark, for a gain that is a large part of
+  the disk (12.45 GB on a 245.11 GB dummy Mac), a middling one (16.51 GB on 994.66 GB), a tiny one (410 MB on 2 TB:
+  the block at its floor, the callout carries the figure), nothing freed and a partial clean:
+  `oortclean-shots <folder> --disk-cases-only` draws them all with a film each. In `docs/shots/`: `disk-*-960-light`,
+  `disk-middle-960-dark`, `disk-middle-overview-800-light`, `film-disk-middle-light` and `film-disk-tiny-dark`.
 - Freed: title "Space freed", the one big figure (Funnel Display, 40 pt, tabular digits) rolls up digit by digit to
   what the volume gained, read from the disk before and after, never rounded up. Under it, or as the whole picture
-  in Junk, the disk picture: used space, the part just given back opening as an orange slice while the figure rolls
-  (with its lens when it is too narrow for its figure), "Free before" and "Free now" with the true figures, "Free
+  in Junk, the disk picture: used space, the part just given back opening as an orange block while the figure rolls
+  (its figure in a callout above the row when the block is too narrow for it), "Free before" and "Free now" with the
+  true figures, "Free
   now" rolling. One calm line:
   what the disk gained and how many items were deleted for good. A difference from the list's figure is said in one
   more line. "See what was removed" at the lower left, one filled "Done" at the lower right, which returns to the
@@ -474,6 +498,12 @@ not: no gradient, glass, 3D object or glow. The stage is `Design/Stage.swift`.
   arrives at a median of 1.81 to 1.84 ms (first frame 25.4 ms) and re-flows at 0.87 ms (worst 1.08 ms); the disk
   picture rolling with its lens draws at a median of 1.60 to 1.61 ms, worst 2.34 ms after a first frame of 4.7 ms;
   with a wide slice, 1.03 ms, worst 1.59 ms. The Map's rows for 2,000 blocks did not move (median 0.03 to 0.52 ms).
+  Round 4 (2026-12-05, the row of blocks with its callout, measured the same way, three runs each against the same
+  day's main): the callout case draws at a median of 1.72 to 1.81 ms (main's lens 1.63 to 1.66 ms) and its first frame
+  takes 4.86 to 4.89 ms (main 4.66 to 4.83 ms), so the first frame is still over the 4 ms budget, as before; after it,
+  worst 2.42 to 2.51 ms. The wide block draws at a median of 1.78 to 1.80 ms, worst 1.97 to 2.01 ms (main 1.03 to
+  1.06 ms, worst 1.60 to 1.64 ms): its "+N" rolls its digits now. The fills are one Canvas; the first frame's cost is
+  not confirmed on a real screen.
 - The offscreen films (`oortclean-shots <folder> --stage-only`): `film-pile-arrive`, `film-tab-change` and
   `film-sidebar` from this Mac's read, renamed; `film-clean-big`, `film-clean-small`, `film-moved-*` and
   `film-freeing-*`, light and dark, each one dummy Mac from the pile to the result, so the plan, the moved figure,

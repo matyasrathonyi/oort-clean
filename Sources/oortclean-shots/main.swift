@@ -893,7 +893,7 @@ for dark in [false, true] {
 
 /// A clean as a scene, each film one dummy Mac from start to end, so every figure is one chain: the plan, what
 /// moved, what the disk gained and the sidebar. Big gain: a nearly full 256 GB Mac. Small gain: a 2 TB Mac with
-/// little junk, where the slice needs its lens.
+/// little junk, where the gain is a thin block and its figure stands in a callout.
 /// The default clean (the owner, 2026-12-05): the pile, one press, the ticked blocks leave into the disk, the slice
 /// opens, the figure. Then the person's own files' review, the Settings switch, and the flow with the switch on. At
 /// 960 by 640, the window's opening size. Dummy Macs only.
@@ -903,8 +903,8 @@ for dark in [false, true] {
     guard let m = try? await dummyApp(.typical256) else { print("no dummy"); return }
     render(StageFilm.window(m, dark: dark), "free-1-pile-\(sfx)", dark: dark, height: h, scale: 1, width: w)
     m.junk.origin = .junk
-    m.junk.step = .cleaning
     var frames: [(CGImage?, String)] = [(frame(StageFilm.window(m, dark: dark)), "pile")]
+    m.junk.step = .cleaning
     for ms in [60, 150, 300] {
         frames.append((frame(StageFilm.window(m, junkFrom: .pile, t: Double(ms) / 1000, progress: 0, dark: dark)), "freeing \(ms) ms"))
     }
@@ -1018,6 +1018,54 @@ if args.contains("--free-flow-only") {
             again.tab = .junk
         }
     }
+}
+
+/// The disk picture of a clean's result, case by case (docs/DESIGN.md section 5, round 4): a gain that is a large part
+/// of the disk, a middling one, a tiny one, nothing freed, and a partial clean; light and dark, at the window's least,
+/// opening and a wide size. Each case is one dummy Mac with its result set from fixed figures, except the partial clean,
+/// which runs the dummy's own clean. Dummy Macs only: nothing on this Mac is read or removed.
+@MainActor func diskCases(dark: Bool) async {
+    let sfx = dark ? "dark" : "light"
+    let cases: [(String, DummyScenario.Kind, Int64?)] = [
+        ("large", .typical256, 12_450_000_000), ("middle", .developer, 16_510_000_000), ("tiny", .big2TB, 410_000_000),
+        ("zero", .developer, 0), ("partial", .skippedAndFailed, nil)]
+    for (name, kind, gain) in cases {
+        guard let m = try? await dummyApp(kind) else { print("no dummy \(kind)"); continue }
+        let free = m.overview.overview?.volume.available ?? 0
+        m.junk.origin = .junk
+        var frames: [(CGImage?, String)] = [(frame(StageFilm.window(m, dark: dark)), "pile")]
+        m.junk.step = .cleaning
+        for ms in [60, 150] {
+            frames.append((frame(StageFilm.window(m, junkFrom: .pile, t: Double(ms) / 1000, progress: 0, dark: dark)), "freeing \(ms) ms"))
+        }
+        if let gain {
+            m.junk.step = .freed(FreeOutcome(freedItems: gain > 0 ? 42 : 0, failed: [], expected: gain, gained: gain,
+                                             freeBefore: free, freeAfter: free + gain))
+        } else {
+            m.junk.step = .none
+            await m.junk.clean(from: .junk)
+        }
+        guard case .freed(let fr) = m.junk.step else { print("\(name): not freed: \(m.junk.step)"); continue }
+        print("\(name): gained \(Format.bytes(fr.gained ?? 0)) on \(Format.bytes(m.overview.overview?.volume.totalCapacity ?? 0)), free \(Format.bytes(fr.freeBefore ?? 0)) to \(Format.bytes(fr.freeAfter ?? 0))")
+        for p in [0.2, 0.45, 0.7, 1.0] {
+            frames.append((frame(StageFilm.window(m, junkFrom: .freeing, t: 0.3, progress: p, dark: dark)), "freed \(Int(p * Motion.roll * 1250)) ms"))
+        }
+        strip(frames, "film-disk-\(name)-\(sfx)", dark: dark)
+        for (w, h) in [(800, 520), (960, 640), (1600, 1000)] as [(CGFloat, CGFloat)] {
+            render(StageFilm.window(m, junkFrom: .freeing, t: 1, progress: 1, dark: dark), "disk-\(name)-\(Int(w))-\(sfx)",
+                   dark: dark, height: h, scale: 1, width: w)
+        }
+        // The small form: the Overview's own clean, the band under the Map.
+        m.junk.origin = .overview
+        m.tab = .overview
+        for (w, h) in [(800, 520), (960, 640), (1600, 1000)] as [(CGFloat, CGFloat)] {
+            render(StageFilm.window(m, progress: 1, dark: dark), "disk-\(name)-overview-\(Int(w))-\(sfx)", dark: dark, height: h, scale: 1, width: w)
+        }
+    }
+}
+if args.contains("--disk-cases-only") {
+    for dark in [false, true] { await diskCases(dark: dark) }
+    exit(0)
 }
 
 await stageFilms()
