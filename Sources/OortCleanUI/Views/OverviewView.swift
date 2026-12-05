@@ -47,7 +47,8 @@ struct OverviewView: View {
               note: active ? parts.note : savedNote, noteTone: parts.problem ? Palette.problem : Palette.secondaryText,
               settle: parts.settle) {
             VStack(alignment: .leading, spacing: Space.m) {
-                MapSection(app: app, showTrail: !active && (model.detail || app.map.trail.count > 1))
+                // Zoomed in, the trail and its Back always show, also during a clean's steps.
+                MapSection(app: app, showTrail: app.map.trail.count > 1 || (!active && model.detail))
                     .stageBand(listBelow ? MapSection.mapHeight(pane) : !active && model.detail ? Self.detailMapHeight : nil,
                                least: MapSection.leastHeight)
                 if !active {

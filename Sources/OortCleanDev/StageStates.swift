@@ -48,6 +48,10 @@ public struct StageState: Sendable, CustomStringConvertible {
         StageState(name: "system data") { m in await m.refreshMap(); m.systemData.open() },
         StageState(name: "overview review") { m in await junkReady(m); m.junk.askToClean() },
         StageState(name: "overview after a clean") { m in await junkReady(m); m.junk.askToClean(); await m.junk.confirmClean() },
+        StageState(name: "overview zoomed after a clean") { m in
+            await junkReady(m); m.junk.askToClean(); await m.junk.confirmClean()
+            if let inner = m.map.tree?.children.first(where: { !$0.children.isEmpty }) { m.map.zoom(to: inner.id) }
+        },
         StageState(name: "junk reading") { m in m.tab = .junk },
         StageState(name: "junk pile") { m in m.tab = .junk; await junkReady(m) },
         StageState(name: "junk review list") { m in m.tab = .junk; await junkReady(m); m.junk.detail = true },

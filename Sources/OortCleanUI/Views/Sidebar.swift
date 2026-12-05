@@ -84,7 +84,7 @@ struct Sidebar: View {
 
     private func row(_ t: Tab) -> some View {
         SidebarRow(tab: t, model: model) {
-            withAnimation(Motion.curve(Motion.glide)) { model.tab = t }
+            withAnimation(Motion.curve(Motion.glide)) { model.select(t) }
             InputLog.shared.followed(reduceMotion ? String(format: "Tab change: the pages fade, %.0f ms (Reduce Motion)", Motion.fade * 1000)
                                      : String(format: "Tab change: the selection slides on the spring, the page rises over %.0f ms", Motion.glide * 1000))
         }
