@@ -73,8 +73,7 @@ struct MapSection: View {
 
 }
 
-/// The Overview's Details under the Map: the legend with the sentence about the orange mark, and the offer of oort
-/// next to the person's own files (SPEC section 7).
+/// The Overview's Details under the Map: the legend with the sentence about the orange mark.
 struct MapDetails: View {
     var app: AppModel
     private var map: MapModel { app.map }
@@ -82,29 +81,6 @@ struct MapDetails: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s) {
             legend
-            ownFilesLine
-        }
-    }
-
-    // MARK: the own-files line (SPEC section 7)
-
-    /// One line when a person's own files are the largest part of the disk: the offer of oort with their true size.
-    @ViewBuilder private var ownFilesLine: some View {
-        if app.files.offerEnabled, let tree = map.tree {
-            let own = tree.bytes(of: .yourFiles)
-            let largest = MapKind.allCases.filter { $0 != .yourFiles }.map { tree.bytes(of: $0) }.max() ?? 0
-            if own > 0 && own > largest {
-                HStack(spacing: Space.s) {
-                    Text("Your own files take the most room: \(Format.bytes(own)).")
-                        .font(TypeStyle.body).monospacedDigit().foregroundStyle(Palette.secondaryText)
-                    Spacer(minLength: Space.m)
-                    QuietButton(title: OortOffer.title(own)) {
-                        app.tab = .files
-                        app.files.showOffer(own)
-                    }
-                    .onAppear { app.files.offerAppeared() }
-                }
-            }
         }
     }
 
@@ -133,6 +109,28 @@ struct MapDetails: View {
                 .font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
         }
         }
+    }
+}
+
+/// One line under the Overview's Map when the person's own files are the largest part of the disk: the offer of
+/// oort with their true size (SPEC section 7). Quiet: a sentence and a quiet button, in the place the access line
+/// takes when part of the disk is not looked at. Pressing it opens the offer's pane in Files.
+struct OwnFilesLine: View {
+    var app: AppModel
+    var bytes: Int64
+
+    var body: some View {
+        HStack(spacing: Space.s) {
+            Text("Your own files take the most room on this disk.")
+                .font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
+            Spacer(minLength: Space.m)
+            QuietButton(title: OortOffer.title(bytes)) {
+                app.tab = .files
+                app.files.showOffer(bytes)
+            }
+            .onAppear { app.files.offerAppeared() }
+        }
+        .frame(height: Size.control)
     }
 }
 

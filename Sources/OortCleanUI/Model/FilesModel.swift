@@ -190,6 +190,11 @@ public final class FilesModel: CleanFlow {
     /// with a security-scoped bookmark made from the panel's own URL.
     public var openPanel: (@MainActor (_ at: String?) async -> ChosenFolder?)?
     public var offerEnabled: Bool = OortOffer.isEnabled
+    /// Set by the app for a session that began with no saved Map: the offer of oort waits for a later launch
+    /// (SPEC section 7).
+    public var firstLaunch = false
+    /// Whether a "Keep in oort" control may show now: the Settings switch is on and this is not the first launch.
+    public var offerShows: Bool { offerEnabled && !firstLaunch }
     public private(set) var oortInstalled = false
     private var mapFiles: [MapID: Int32] = [:]
     private var started = false

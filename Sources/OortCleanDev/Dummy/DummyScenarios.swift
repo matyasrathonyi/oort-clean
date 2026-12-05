@@ -71,13 +71,14 @@ public struct DummyApp: Sendable {
 /// A made-up Mac: its disk, its Junk, its chosen folders and what goes wrong.
 public struct DummyScenario: Sendable {
     public enum Kind: String, CaseIterable, Sendable, Identifiable {
-        case typical256, big2TB, developer, firstLaunch, nothingLeft, partlyHidden, skippedAndFailed
+        case typical256, big2TB, ownFiles, developer, firstLaunch, nothingLeft, partlyHidden, skippedAndFailed
         case accessChoice, accessOneRefused, accessAllRefused
         public var id: String { rawValue }
         public var title: String {
             switch self {
             case .typical256: "A 256 GB Mac, nearly full"
             case .big2TB: "A 2 TB Mac with little junk"
+            case .ownFiles: "A full Mac of photos and films, little junk"
             case .developer: "A developer's Mac, large build leftovers"
             case .firstLaunch: "First launch, no saved scan"
             case .nothingLeft: "Nothing left that can go"
@@ -132,6 +133,7 @@ public struct DummyScenario: Sendable {
         switch k {
         case .typical256, .firstLaunch, .skippedAndFailed, .accessChoice, .accessOneRefused, .accessAllRefused: b.typical256()
         case .big2TB: b.big2TB()
+        case .ownFiles: b.ownFiles()
         case .developer: b.developer()
         case .nothingLeft: b.nothingLeft()
         case .partlyHidden: b.partlyHidden()
@@ -344,6 +346,36 @@ public struct DummyScenario: Sendable {
             top(.system, "/private", filler: 5.1)
             fullDiskAccessPlace(.apps, "~/Library/Containers", 12.6)
             fullDiskAccessPlace(.system, "~/Library/Mail", 6.2)
+            s.chosenFolders = [p("~/Movies")]
+        }
+
+        /// A 256 GB Mac filled by the person's own photos and films: little rebuilds by itself, so the cleaner cannot
+        /// help much, and the Overview shows the line offering oort (SPEC section 7).
+        mutating func ownFiles() {
+            s.capacity = 245_107_195_904
+            s.otherVolumes = Self.b(17.4)
+            free = 6.2
+            top(.yourFiles, "~/Pictures", filler: 3.2, subs: [("Photos Library.photoslibrary", 71.5)])
+            top(.yourFiles, "~/Movies", filler: 2.4, subs: [("Family", 18.6)])
+            file("~/Movies/Family/Summer 2025.mov", 9.8, daysAgo: 470)
+            file("~/Movies/Family/First steps.mov", 4.2, daysAgo: 610)
+            file("~/Movies/Concert recording.mov", 6.7, daysAgo: 380)
+            top(.yourFiles, "~/Documents", filler: 9.4, subs: [("Scans", 3.1)])
+            file("~/Documents/Old phone backup.zip", 11.3, daysAgo: 820)
+            top(.yourFiles, "~/Downloads", filler: 2.2)
+            file("~/Downloads/Wedding photos.zip", 7.6, daysAgo: 300)
+            top(.yourFiles, "~/Desktop", filler: 1.1)
+            top(.yourFiles, "~/Music", filler: 14.8)
+            apps([("Photo Studio.app", 3.9), ("Office", 4.4), ("Browser.app", 0.7)], filler: 7.9)
+            library(appSupport: [("Browser", 2.4), ("Photo Studio", 1.3)], cachesFiller: 1.6, logs: 0.6)
+            junk("user-caches", "~/Library/Caches/com.example.browser", 0.42)
+            junk("user-caches", "~/Library/Caches/com.example.photostudio", 0.19)
+            top(.developer, "~/.Trash")
+            junk("trash", "~/.Trash/Untitled.png", 0.03)
+            top(.system, "/Library", filler: 6.4)
+            top(.system, "/private", filler: 3.5)
+            fullDiskAccessPlace(.apps, "~/Library/Containers", 4.6)
+            fullDiskAccessPlace(.system, "~/Library/Mail", 2.1)
             s.chosenFolders = [p("~/Movies")]
         }
 

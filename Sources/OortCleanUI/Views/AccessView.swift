@@ -224,6 +224,9 @@ struct SettingsRowPicture: View {
 struct AccessLine: View {
     var access: AccessModel
 
+    /// Whether the line has something to say. The Overview's own-files line takes its place otherwise.
+    static func shows(_ access: AccessModel) -> Bool { access.asking != nil || access.mapLine != nil }
+
     var body: some View {
         if let line = access.asking.map({ "macOS is asking about \($0)." }) ?? access.mapLine {
             HStack(spacing: Space.s) {
