@@ -524,7 +524,8 @@ func sealed(_ s: Services) -> Services {
     return img
 }
 
-if args.contains("--apps-only") {
+if args.contains("--apps-only") || args.contains("--background-only") {
+    let backgroundOnly = args.contains("--background-only")
     // Made first, then resolved: realpath only resolves a folder that exists, and the receipts hold resolved paths.
     let atmp0 = (NSTemporaryDirectory() as NSString).appendingPathComponent("oortclean-apps-shots-" + UUID().uuidString)
     try FileManager.default.createDirectory(atPath: atmp0 + "/home/Applications", withIntermediateDirectories: true)
@@ -582,6 +583,34 @@ if args.contains("--apps-only") {
         put("Library/Caches/org.trialsoft.editor/c.bin", mb: 1.2)
     }
     seedApps()
+    /// What runs in the background, in the temporary home and a temporary stand-in for the Mac's /Library.
+    let sysRoot = atmp + "/system"
+    func seedBackground() {
+        let sample = ah + "/Applications"
+        plist("Library/LaunchAgents/com.sample.studiopro.agent.plist",
+              ["Label": "com.sample.studiopro.agent", "Program": sample + "/Studio Pro.app/Contents/MacOS/Studio Pro", "RunAtLoad": true])
+        // Left by a removed app: its program is gone.
+        plist("Library/LaunchAgents/net.oldgames.quest.updater.plist",
+              ["Label": "net.oldgames.quest.updater", "AssociatedBundleIdentifiers": ["net.oldgames.quest"],
+               "ProgramArguments": [atmp + "/gone/Quest Updater", "--check"], "RunAtLoad": true])
+        plist("Library/LaunchAgents/com.sample.nightly-backup.plist",
+              ["Label": "com.sample.nightly-backup", "ProgramArguments": ["/bin/sh", "-c", "exit 0"], "StartInterval": 86_400])
+        func sys(_ rel: String, _ o: [String: Any]) {
+            let p = sysRoot + "/" + rel
+            try! FileManager.default.createDirectory(atPath: (p as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+            try! PropertyListSerialization.data(fromPropertyList: o, format: .xml, options: 0).write(to: URL(fileURLWithPath: p))
+        }
+        sys("Library/LaunchDaemons/com.sample.studiosync.helper.plist",
+            ["Label": "com.sample.studiosync.helper", "Program": sample + "/Studio Sync.app/Contents/MacOS/Studio Sync", "RunAtLoad": true])
+        sys("Library/LaunchAgents/com.apple.sample.helper.plist", ["Label": "com.apple.sample.helper", "Program": "/usr/bin/true", "RunAtLoad": true])
+        let login = "Applications/Studio Sync.app/Contents/Library/LoginItems/Studio Sync Helper.app"
+        put(login + "/Contents/MacOS/Studio Sync Helper", mb: 0.2)
+        plist(login + "/Contents/Info.plist", ["CFBundleIdentifier": "com.sample.studiosync.login", "CFBundleName": "Studio Sync Helper",
+                                              "CFBundleExecutable": "Studio Sync Helper"])
+        plist("Applications/Chat.app/Contents/Library/LaunchAgents/com.sample.chat.notifier.plist",
+              ["Label": "com.sample.chat.notifier", "BundleProgram": "Contents/MacOS/Chat", "RunAtLoad": true])
+    }
+    seedBackground()
     let appRules = try AppRuleLoader.loadBundled()
     let symbols = Dictionary(uniqueKeysWithValues: samples.map { ($0.0, $0.4) })
     let icons = AppIconSource { b in sampleIcon(symbols[b.name] ?? "app") }
@@ -605,12 +634,48 @@ if args.contains("--apps-only") {
                                                             liveState: ProcessSnapshot.take(), holding: holding, homeOnly: true))
         }
         s.lastOpened = { _ in nil }
+        s.backgroundReport = { apps in
+            var r = BackgroundReader(home: ah, rules: appRules, apps: apps)
+            r.systemRoot = sysRoot
+            r.signer = { p in
+                if p.hasPrefix("/usr/") { return CodeSigner(teamId: nil, name: "Apple", apple: true) }
+                return p.hasPrefix(ah + "/Applications/") ? CodeSigner(teamId: "SAMPLE1234", name: "Sample Software Ltd", apple: false) : nil
+            }
+            return r.read()
+        }
         return s
     }
     func appsWindow(_ m: AppModel) -> some View { window(m).environment(\.appIcons, icons) }
     for dark in [false, true] {
         let sfx = dark ? "dark" : "light"
         seedApps()
+        seedBackground()
+        // What runs in the background, at the smallest window, the default and a large one.
+        for size in [Size.windowMin, Size.window, CGSize(width: 1440, height: 900)] {
+            let tag = "\(Int(size.width))x\(Int(size.height))-\(sfx)"
+            let bm = AppModel(services: services(fda: true))
+            bm.tab = .apps
+            await bm.apps.scan()
+            render(appsWindow(bm), "apps-simple-\(tag)", dark: dark, height: size.height, width: size.width)
+            await bm.apps.openBackground()
+            render(appsWindow(bm), "apps-background-\(tag)", dark: dark, height: size.height, width: size.width)
+            bm.apps.backgroundHovered = bm.apps.backgroundItems.first { $0.label == "com.sample.nightly-backup" }?.path
+            render(appsWindow(bm).environment(\.stillHover, bm.apps.backgroundHovered), "apps-background-hover-\(tag)", dark: dark, height: size.height, width: size.width)
+            bm.apps.backgroundHovered = nil
+            bm.apps.backgroundItemOpen = bm.apps.background?.leftovers.first?.path
+            render(appsWindow(bm), "apps-background-leftover-\(tag)", dark: dark, height: size.height, width: size.width)
+            bm.apps.backgroundItemOpen = bm.apps.backgroundItems.first { $0.label == "com.apple.sample.helper" }?.path
+            render(appsWindow(bm), "apps-background-alone-\(tag)", dark: dark, height: size.height, width: size.width)
+            bm.apps.closeBackground()
+            if let studio = bm.apps.apps.first(where: { $0.bundle.name == "Studio Pro" }) {
+                await bm.apps.openPage(studio)
+                render(appsWindow(bm), "apps-page-line-\(tag)", dark: dark, height: size.height, width: size.width)
+                bm.apps.closePage()
+            }
+            bm.apps.leftoversOpen = true
+            render(appsWindow(bm), "apps-leftovers-agent-\(tag)", dark: dark, height: size.height, width: size.width)
+        }
+        if backgroundOnly { continue }
         let m = AppModel(services: services(fda: true))
         m.tab = .apps
         await m.apps.scan()

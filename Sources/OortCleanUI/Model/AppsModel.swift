@@ -21,6 +21,15 @@ public final class AppsModel: CleanFlow {
     public var open: String?
     /// The leftovers of removed apps are open in the pane.
     public var leftoversOpen = false
+    /// What runs in the background is open in the pane.
+    public var backgroundOpen = false
+    /// The background item whose page is open, by its path. Nil: the blocks.
+    public var backgroundItemOpen: String?
+    /// The background block under the pointer (or focused), for the detail line.
+    public var backgroundHovered: String?
+    /// What starts at login or runs in the background. Read when the person first opens it or an app's page.
+    public private(set) var background: BackgroundReport?
+    public private(set) var backgroundReading = false
     /// Ticked parts of the open app, by part id. Set to what is ticked by default when an app is opened.
     public var ticked: Set<String> = []
     /// Ticked leftovers, by part id. Nothing is ticked by default.
@@ -61,6 +70,8 @@ public final class AppsModel: CleanFlow {
         case .success(let r): apply(r)
         case .failure(let e): phase = .failed("\(e)")
         }
+        // Read again only when it was read before: its apps and leftovers follow the new read.
+        if background != nil { await readBackground() }
         await loadHeld()
         let paths = report?.apps.map(\.bundle.path) ?? []
         let last = services.lastOpened
@@ -128,6 +139,47 @@ public final class AppsModel: CleanFlow {
         leftovers.flatMap(\.parts).filter { leftoverTicked.contains($0.id) }.reduce(0) { $0 + frees($1) }
     }
 
+    // MARK: what runs in the background
+
+    /// Opens what runs in the background as a state of the pane, and reads it the first time.
+    public func openBackground() async {
+        backgroundItemOpen = nil
+        backgroundOpen = true
+        if background == nil { await readBackground() }
+    }
+
+    public func closeBackground() { backgroundOpen = false; backgroundItemOpen = nil; backgroundHovered = nil }
+
+    /// Reads what runs in the background again, for the apps the tab read last.
+    public func readBackground() async {
+        guard !backgroundReading else { return }
+        backgroundReading = true
+        let read = services.backgroundReport, bundles = apps.map(\.bundle)
+        background = await Task.detached(priority: .userInitiated) { read(bundles) }.value
+        backgroundReading = false
+    }
+
+    public var backgroundItems: [BackgroundItem] { background?.items ?? [] }
+
+    public var openBackgroundItem: BackgroundItem? { backgroundItemOpen.flatMap { p in backgroundItems.first { $0.path == p } } }
+
+    /// The background items in three sections: left by removed apps first, then those that belong to an installed
+    /// app (one app's items side by side, each block with the app's icon), then those tied to no installed app.
+    public var backgroundGroups: [BackgroundGroup] {
+        var out: [BackgroundGroup] = []
+        for i in backgroundItems {
+            let key = i.leftover != nil ? BackgroundGroup.leftoverKey : i.appPath != nil ? BackgroundGroup.appsKey : BackgroundGroup.noAppKey
+            if let k = out.firstIndex(where: { $0.id == key }) { out[k].items.append(i) } else { out.append(BackgroundGroup(id: key, items: [i])) }
+        }
+        return out
+    }
+
+    /// The installed app a background item belongs to, for its icon.
+    public func backgroundApp(_ i: BackgroundItem) -> AppBundle? { i.appPath.flatMap { p in apps.first { $0.bundle.path == p }?.bundle } }
+
+    /// The line an app's page shows about what of it runs in the background, once that was read.
+    public func backgroundLine(_ a: AppEntry) -> String? { background?.line(ofApp: a.bundle.path) }
+
     // MARK: an app's page
 
     /// Opens an app's page in the pane, with what is ticked by default, and reads what each part would free.
@@ -139,6 +191,8 @@ public final class AppsModel: CleanFlow {
         let read = services.privateSizes
         let got = await Task.detached { read(paths) }.value
         for (p, v) in got { if let v { privateBytes[p] = v } }
+        // The page's line about what runs in the background: read once, then known for every page.
+        if background == nil { await readBackground() }
     }
 
     public func closePage() { open = nil; message = nil }
@@ -294,4 +348,22 @@ public final class AppsModel: CleanFlow {
     }
 
     public func done() async { step = .none; removing = nil; open = nil; await scan() }
+}
+
+/// One section of background items: what removed apps left, what belongs to an installed app, or what is tied to
+/// no installed app.
+public struct BackgroundGroup: Identifiable, Equatable {
+    public static let leftoverKey = "leftover"
+    public static let appsKey = "apps"
+    public static let noAppKey = "none"
+    public var id: String
+    public var items: [BackgroundItem]
+
+    public var title: String {
+        switch id {
+        case Self.leftoverKey: "Left by removed apps"
+        case Self.appsKey: "Belongs to an app"
+        default: "Not tied to an installed app"
+        }
+    }
 }

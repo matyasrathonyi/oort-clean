@@ -79,13 +79,13 @@ def snapshot():
 
 before = snapshot()
 names = [t["name"] for t in rpc("tools/list")["result"]["tools"]]
-check(names == ["why_is_disk_full", "overview", "system_data", "junk", "apps", "large_files", "duplicates", "keep_list", "hand_to_person"],
-      "tools/list: the nine tools (recently_removed only while something is held)")
+check(names == ["why_is_disk_full", "overview", "system_data", "junk", "apps", "background_items", "large_files", "duplicates", "keep_list", "hand_to_person"],
+      "tools/list: the ten tools (recently_removed only while something is held)")
 tools = rpc("tools/list")["result"]["tools"]
 check(all(t["annotations"]["readOnlyHint"] is True and t["annotations"]["destructiveHint"] is False for t in tools),
       "tools/list: every tool is read-only and not destructive")
 
-for name in ["overview", "system_data", "apps", "large_files", "duplicates", "recently_removed", "keep_list"]:
+for name in ["overview", "system_data", "apps", "background_items", "large_files", "duplicates", "recently_removed", "keep_list"]:
     res = tool(name)
     check(res["isError"] is False and "dataFields" in res["structuredContent"], f"{name}: structured, with dataFields")
 

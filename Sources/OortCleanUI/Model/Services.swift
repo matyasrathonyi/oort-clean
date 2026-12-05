@@ -96,6 +96,9 @@ public struct Services: Sendable {
     public var appsReport: @Sendable () throws -> AppsReport = { throw CocoaError(.featureUnsupported) }
     /// The Apps tab's removal engine. With `create` false it returns nil when nothing was ever held.
     public var appsEngine: @Sendable (_ create: Bool) throws -> (any CleanEngine)? = { _ in nil }
+    /// What starts at login or runs in the background, for the apps the Apps tab read (`BackgroundReader`). Read only
+    /// when the person opens it or an app's page; nothing at launch.
+    public var backgroundReport: @Sendable (_ apps: [AppBundle]) -> BackgroundReport = { _ in BackgroundReport(rulesVersion: nil, items: [], seconds: 0) }
     /// Shows a path in the Finder. Only ever on the person's press.
     public var reveal: @Sendable (String) -> Void = { _ in }
 
@@ -291,6 +294,7 @@ public struct Services: Sendable {
             r.personal = try personal.load()
             return r.read()
         }
+        s.backgroundReport = { apps in BackgroundReader.live(home: home, rules: appRules, apps: apps).read() }
         s.appsEngine = { create -> (any CleanEngine)? in
             let holding = EngineConfiguration.holdingFolder(home: home)
             if create {

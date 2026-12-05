@@ -20,6 +20,9 @@ usage: oortclean <command> [options]
                                       what access was missing, and what can be done about it.
   apps                                Installed apps with their true size, what belongs to each and why,
                                       and leftovers of removed apps. Nothing is removed.
+  background                          What starts at login or runs in the background, by app: how it runs,
+                                      who signed it, whether its program is still there, and what removed
+                                      apps left (first). Read from files only; asks for nothing; changes nothing.
   mcp [--dev] [--home PATH]           The MCP server, over stdio, for an agent. It only reads; a person cleans
                                       in oort clean's window. Turned off in the app's Settings, every tool says
                                       so. See docs/MCP.md and docs/AGENTS-USE.md.
@@ -273,6 +276,23 @@ case "apps":
             print("leftover \(l.bundleId) \(bytes(l.allocated)): \(l.why)")
             for p in l.parts { print("           [ ] \(bytes(p.allocated)) \(p.title): \(p.path)") }
         }
+    }
+case "background":
+    // Without the app rules every item is marked as left alone (fail closed); the list is still read.
+    let rep = BackgroundReader.live(home: home, rules: try? AppRuleLoader.loadBundled()).read()
+    if json { emit(rep) } else {
+        var group: String? = "\u{0}"
+        for i in rep.items {
+            let g = i.leftover != nil ? "Left by removed apps" : (i.appName ?? "Not tied to an installed app")
+            if g != group { print(g); group = g }
+            var facts = [i.how]
+            if let s = i.signer?.name { facts.append("signed by \(s)") } else if i.runsMacOSTool { facts.append("runs a macOS tool") }
+            if i.programState == .missing { facts.append("program missing") }
+            if let why = i.leaveAlone { facts.append("left alone: \(why)") }
+            print("  \(i.name): \(facts.joined(separator: ", "))")
+            print("    \(i.path)")
+        }
+        print("\(rep.items.count) items, \(rep.leftovers.count) left by removed apps, read in \(String(format: "%.2f", rep.seconds)) s")
     }
 case "duplicates":
     // The least size the app's Settings chose for duplicates, unless given here.

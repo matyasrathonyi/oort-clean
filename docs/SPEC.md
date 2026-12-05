@@ -151,7 +151,31 @@ Built 2026-12-04.
 - Leftovers of removed apps are listed only on the evidence in `docs/RULES.md`, and are never ticked by default.
 - Last used is Spotlight's `kMDItemLastUsedDate` for the app, read without a prompt. It is missing when Spotlight is
   off for the disk or never saw the app open.
-- No updater, no app permissions manager, no login items manager (section 2).
+- No updater and no app permissions manager (section 2).
+- What runs in the background (built 2026-12-05, read only; actions come in a later pull request). A quiet "Runs in
+  the background" control opens a state of the Apps pane, not a tab: one block per item, in three sections, what
+  removed apps left first, then what belongs to an installed app (each block with the app's icon), then what is
+  tied to no installed app. Pressing a block opens its page: how it runs, who signed it, the app it belongs to and
+  why, whether its program is still on the Mac, and why oort clean leaves it alone when it does. An app's page says
+  "Starts at login" or "Runs in the background" when that is true, and "Can run in the background when you turn it
+  on in the app" when the app only carries a login item or a background part.
+- It is read only from files any app may read without a prompt: `~/Library/LaunchAgents`, `/Library/LaunchAgents`,
+  `/Library/LaunchDaemons`, and `Contents/Library/LoginItems`, `LaunchAgents` and `LaunchDaemons` inside the apps in
+  the app folders. Never macOS's Background Task Management store or the tool that prints it (both ask for an
+  administrator), never anything that asks for a permission (`BackgroundItems.swift`, checked by a test). Who signed
+  a program is read from its signature without checking it. Nothing is read at launch: the list is read when the
+  person opens it or an app's page.
+- An item belongs to an app only on evidence: it is inside the app, its program is inside the app, its plist names
+  the app in `AssociatedBundleIdentifiers`, or its label is the app's identifier. A plist whose program is a macOS
+  tool (a shell, an interpreter) is not called Apple's for that.
+- Left by a removed app: one of the plists in the three folders whose program path is absolute and gone, which no
+  installed app names and Launch Services knows nowhere else. A program on another volume, in a place macOS guards
+  or in a cloud folder is not looked at, so it is never called gone. Those in `~/Library/LaunchAgents` also count in
+  "Review leftovers", shown, never ticked, and not removable in this version.
+- Never offered for any action, and marked with the reason: Apple's items (an `com.apple` identifier, or a program
+  Apple signed that is not a macOS tool), security software, VPNs and network filters, device management (the
+  `backgroundLeaveAlone` list in `app-rules.json`, `docs/RULES.md`), oort clean's own, and anything of an app with a
+  system extension. If the list does not load, every item is left alone.
 
 ### Junk
 
@@ -280,7 +304,7 @@ another rule. The sessions, transcripts, memories, settings and credentials of a
 ## 5. Agents and the command line
 
 - A command-line tool, `oortclean`, with JSON output: overview, System Data by cause, scan, the plan a clean would follow, the apps
-  with what belongs to each and the leftovers of removed apps, and the duplicates in given folders. It cannot remove
+  with what belongs to each and the leftovers of removed apps, what runs in the background (`oortclean background`), and the duplicates in given folders. It cannot remove
   anything. It honours the person's keep and skip lists (section 3, rule 11), lists them with
   `oortclean keep list`, and cannot change them.
 - An MCP server, `oortclean mcp`, built 2026-12-05 (`docs/MCP.md`): a subcommand of the command-line tool over

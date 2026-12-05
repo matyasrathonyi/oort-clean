@@ -40,6 +40,28 @@ public struct AppPlace: Codable, Sendable, Equatable, Identifiable {
     public var forLeftovers: Bool
 }
 
+/// A group of identifiers whose background items are never offered, with the reason a person reads.
+public struct LeaveAloneGroup: Codable, Sendable, Equatable {
+    /// `apple`, `security`, `network` or `management`.
+    public var kind: String
+    public var why: String
+    /// Identifier prefixes, lowercase, without a trailing dot. `com.vendor` matches `com.vendor` and `com.vendor.x`.
+    public var prefixes: [String]
+    /// Program file names, exact. A plist that starts one of them is left alone whatever its label: a VPN installed
+    /// with a package manager has the package manager's label.
+    public var programNames: [String]?
+
+    public func matches(program: String?) -> Bool {
+        guard let program, let names = programNames else { return false }
+        return names.contains((program as NSString).lastPathComponent)
+    }
+
+    public func matches(_ id: String) -> Bool {
+        let l = id.lowercased()
+        return prefixes.contains { l == $0 || l.hasPrefix($0 + ".") }
+    }
+}
+
 public struct AppFolder: Codable, Sendable, Equatable {
     public enum Scope: String, Codable, Sendable { case absolute, home }
     public var path: String
@@ -58,6 +80,10 @@ public struct AppRuleSet: Codable, Sendable, Equatable {
     /// Identifiers ending with one of these are never leftovers: apps managed by another store.
     public var neverLeftoverSuffixes: [String]
     public var places: [AppPlace]
+    /// Background items oort clean leaves alone, whatever else is true: Apple's, security tools, VPNs and network
+    /// filters, device management. Nil when the file has no list: then every background item is left alone (fail
+    /// closed, `BackgroundReader`).
+    public var backgroundLeaveAlone: [LeaveAloneGroup]?
 
     public func place(_ id: String) -> AppPlace? { places.first { $0.id == id } }
 
@@ -91,7 +117,8 @@ public enum AppRuleLoader {
     }
 
     static let keys: [String: Set<String>] = [
-        "AppRuleSet": ["schemaVersion", "rulesVersion", "appFolders", "neverOfferedPrefixes", "neverLeftoverSuffixes", "places"],
+        "AppRuleSet": ["schemaVersion", "rulesVersion", "appFolders", "neverOfferedPrefixes", "neverLeftoverSuffixes", "places", "backgroundLeaveAlone"],
+        "LeaveAloneGroup": ["kind", "why", "prefixes", "programNames"],
         "AppFolder": ["path", "scope"],
         "AppPlace": ["id", "title", "base", "evidence", "suffixes", "because", "needsFullDiskAccess", "tickable", "forLeftovers"],
     ]
@@ -107,6 +134,7 @@ public enum AppRuleLoader {
             try strict(top, "AppRuleSet")
             for f in (top["appFolders"] as? [Any]) ?? [] { try strict(f, "AppFolder") }
             for p in (top["places"] as? [Any]) ?? [] { try strict(p, "AppPlace") }
+            for g in (top["backgroundLeaveAlone"] as? [Any]) ?? [] { try strict(g, "LeaveAloneGroup") }
         } catch let e as RuleLoadError { throw e } catch { throw RuleLoadError.malformed("\(error)") }
         let s: AppRuleSet
         do { s = try JSONDecoder().decode(AppRuleSet.self, from: data) } catch { throw RuleLoadError.malformed("\(error)") }
@@ -118,6 +146,23 @@ public enum AppRuleLoader {
             throw bad("appFolders may be only /Applications and ~/Applications")
         }
         guard s.neverOfferedPrefixes.contains(where: { $0.lowercased() == "com.apple." }) else { throw bad("com.apple. must never be offered") }
+        if let groups = s.backgroundLeaveAlone {
+            guard groups.contains(where: { $0.kind == "apple" && $0.prefixes.contains("com.apple") }) else {
+                throw bad("backgroundLeaveAlone must leave com.apple alone")
+            }
+            for g in groups {
+                guard ["apple", "security", "network", "management"].contains(g.kind) else { throw bad("backgroundLeaveAlone kind \(g.kind) is unknown") }
+                guard (g.programNames ?? []).allSatisfy({ !$0.isEmpty && !$0.contains("/") }) else { throw bad("backgroundLeaveAlone \(g.kind): a program name is a file name") }
+                guard !g.why.trimmingCharacters(in: .whitespaces).isEmpty, !g.prefixes.isEmpty else { throw bad("backgroundLeaveAlone \(g.kind): why and prefixes are needed") }
+                for p in g.prefixes {
+                    // Two parts at least, so one entry never covers a whole top-level domain.
+                    guard p == p.lowercased(), !p.hasSuffix("."), p.split(separator: ".", omittingEmptySubsequences: false).count >= 2,
+                          p.range(of: "^[a-z0-9-]+(\\.[a-z0-9-]+)+$", options: .regularExpression) != nil else {
+                        throw bad("backgroundLeaveAlone prefix \(p) must be a lowercase identifier of two parts or more")
+                    }
+                }
+            }
+        }
         guard s.places.filter({ $0.evidence == .appBundle }).count == 1 else { throw bad("exactly one place is the app bundle") }
         var ids = Set<String>()
         for p in s.places {

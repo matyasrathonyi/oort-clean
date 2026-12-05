@@ -13,6 +13,7 @@ The app is visual where a picture says more than a list, and only there. Each ta
 | Junk | The pile (section 8): one block per rule that found something, sized by what it frees, packed like a small Map; pressing a block opens that rule's review in place | Built |
 | Files | The same Map, drawn only inside the folders the person chose, each kind of file in its own tint of the files colour with a legend that is also a filter, and "Keep in oort" beside it (SPEC section 7: the oort offer appears only next to a person's own files) | Built |
 | Apps | An icon grid, each tile sized by the app's true size (the app plus its data), largest first, in a quiet tint so the icons carry the colour; pointing at a tile outlines it and the detail line under the grid gives its name, its size and when it was last opened, when that is known; pressing a tile opens the app's page in the pane | Built |
+| Apps, what runs in the background | A state of the Apps pane, opened by the quiet "Runs in the background": blocks of even width that fill the row, in three sections (left by removed apps, in the colour of what can go; belongs to an app, in the apps tint with the app's icon in the block; tied to no app); an item oort clean leaves alone is in the grey of what no app may touch, with a lock. Pointing at a block gives the detail line (how it runs, the app, who signed it); pressing it opens its page | Built 2026-12-05 |
 
 Every tab draws its picture on the same stage (section 8).
 
