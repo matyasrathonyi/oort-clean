@@ -28,8 +28,9 @@ public struct CodeSigner: Codable, Sendable, Equatable {
     public static func read(_ path: String) -> CodeSigner? {
         var code: SecStaticCode?
         guard SecStaticCodeCreateWithPath(URL(fileURLWithPath: path) as CFURL, [], &code) == errSecSuccess, let code else { return nil }
-        // Checked on this Mac only: no network look for revocation.
-        let flags = SecCSFlags(rawValue: kSecCSDoNotValidateResources | kSecCSNoNetworkAccess)
+        // Checked on this Mac only: no network look for revocation (`kSecCSNoNetworkAccess`, 1 << 29 in CSCommon.h,
+        // which Swift does not import by name).
+        let flags = SecCSFlags(rawValue: kSecCSDoNotValidateResources | (1 << 29))
         guard meets(code, "anchor apple generic", flags) else { return nil }
         var info: CFDictionary?
         guard SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
