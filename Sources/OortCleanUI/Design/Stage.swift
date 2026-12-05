@@ -231,3 +231,12 @@ struct StageScroll<Content: View>: View {
         .frame(minHeight: StageMetrics.listLeast)
     }
 }
+
+extension CleanParts {
+    /// True when a list shares the stage's middle with the picture during a clean: the exact list, or the list of
+    /// what went (asked for, or shown because there is no meter). The same condition the pages use to show it. Only
+    /// then does the picture above keep a band of its own; otherwise it fills the room (docs/DESIGN.md section 8).
+    func listBelow(showList: Bool, capacity: Int64?) -> Bool {
+        plan != nil || ((showList || (isFreed && meter(capacity: capacity) == nil)) && !rows.isEmpty)
+    }
+}

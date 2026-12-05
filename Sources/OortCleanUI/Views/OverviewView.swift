@@ -39,13 +39,17 @@ struct OverviewView: View {
         let active = pane.isActive
         let parts = CleanParts(flow: app.junk, step: step, progress: still ?? progress)
         let failed: String? = { if case .failed(let why) = model.phase { return why }; return nil }()
+        // Only a list under the Map (the exact list, the list of what went) takes room from it. A meter keeps its own
+        // band and the Map takes the rest, so no height is held for what is not shown (docs/DESIGN.md section 8).
+        let listBelow = active && parts.listBelow(showList: showList, capacity: capacityForMeter)
         Stage(title: active ? parts.title : "Overview", figure: active ? parts.figure : freeFigure,
               sentence: active ? parts.sentence : failed.map { "The disk could not be read. \($0)" } ?? canGoLine,
               note: active ? parts.note : savedNote, noteTone: parts.problem ? Palette.problem : Palette.secondaryText,
               settle: parts.settle) {
             VStack(alignment: .leading, spacing: Space.m) {
                 MapSection(app: app, showTrail: !active && (model.detail || app.map.trail.count > 1))
-                    .stageBand(active ? MapSection.mapHeight(pane) : model.detail ? Self.detailMapHeight : nil, least: MapSection.leastHeight)
+                    .stageBand(listBelow ? MapSection.mapHeight(pane) : !active && model.detail ? Self.detailMapHeight : nil,
+                               least: MapSection.leastHeight)
                 if !active {
                     if AccessLine.shows(app.access) {
                         // Part of the disk not looked at: one sentence and the way back to the choice (SPEC section 8).

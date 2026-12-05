@@ -65,8 +65,12 @@ struct MapSection: View {
                 .opacity(0)
                 .frame(width: 0, height: 0)
                 .accessibilityHidden(true)
-            Text(t.count > 1 ? "Esc or swipe right to go back" : "Press a block to go inside it")
-                .font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
+            // The way back, one level per press (Escape and a swipe right too); the trail's first step goes home.
+            if t.count > 1 {
+                TrailButton(title: "Back") { map.zoomOut() }
+            } else {
+                Text("Press a block to go inside it").font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
+            }
         }
         .frame(height: Size.textRow)
         .animation(Motion.curve(Motion.fade), value: t.map(\.id))

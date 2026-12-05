@@ -32,7 +32,7 @@ import Testing
         w.contentView?.layoutSubtreeIfNeeded()
     }
 
-    func check(_ w: NSWindow, _ size: CGSize, _ probe: StageProbe, _ what: String, stage: Bool = true) {
+    func check(_ w: NSWindow, _ size: CGSize, _ probe: StageProbe, _ what: String, stage: Bool = true, gaps: Bool = false) {
         let bounds = w.contentView?.bounds ?? .zero
         #expect(bounds.size == size, "\(what): the window became \(bounds.size)")
         if let room = probe.frames[.picture], let content = probe.frames[.pictureContent] {
@@ -46,6 +46,15 @@ import Testing
         #expect(inside.contains(header), "\(what): the header \(header) is outside \(bounds.size)")
         #expect(inside.contains(buttons), "\(what): the buttons \(buttons) are outside \(bounds.size)")
         #expect(header.maxY <= buttons.minY, "\(what): the header \(header) runs into the buttons \(buttons)")
+        // The picture fills the room between the headline and the buttons: its bottom edge sits the stage's one gap
+        // (`Space.l`, inside the button row's frame) above the buttons, the same gap as under the headline (inside
+        // the header's frame), at every size. Nothing reserves height for something that is not shown.
+        if gaps, let content = probe.frames[.pictureContent] {
+            let below = buttons.minY - content.maxY
+            let above = content.minY - header.maxY
+            #expect(abs(below) <= 1.5, "\(what): \(Int(below)) pt more between the picture and the buttons")
+            #expect(abs(above - below) <= 1.5, "\(what): \(Int(above)) pt above the picture, \(Int(below)) pt below it")
+        }
     }
 
     @Test(arguments: StageStates.all)
@@ -56,7 +65,8 @@ import Testing
             let probe = StageProbe()
             let w = window(m, size, probe)
             await settle(w)
-            check(w, size, probe, "\(s.name) at \(Int(size.width))x\(Int(size.height))", stage: !s.name.hasPrefix("access"))
+            // A fresh window per state, so the picture's frame is this state's, not one left from a page without one.
+            check(w, size, probe, "\(s.name) at \(Int(size.width))x\(Int(size.height))", stage: !s.name.hasPrefix("access"), gaps: true)
         }
     }
 

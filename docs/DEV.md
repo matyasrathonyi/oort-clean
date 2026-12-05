@@ -113,8 +113,9 @@ Four groups, top to bottom:
 - Last input, read-only: the event as the system delivered it (kind, subtype, ms between down and up, and where), the
   touch if one was seen (contact to lift in ms, touch experiment only), the press drawn (in, held and out in ms,
   frames, and whether no press was seen before the action), what followed (the Map's frames and ms, or the motion a
-  tab change or a review asked for), and "Action ran": yes, or no until a control's action runs after the last
-  click or touch. A tap that shows its press with "Action ran: no" is the failure PR 31 caused. If a press looks
+  tab change or a review asked for), and "Action ran": "not yet" while a tap's action waits for its press-in, then
+  yes with the frames of press-in drawn before it ("yes (the control, after 11 frames of press-in)"), or no until a
+  control's action runs after the last click or touch. A tap that shows its press with "Action ran: no" is the failure PR 31 caused. If a press looks
   wrong on a touchscreen, read these five lines out. Clicks are recorded by an event monitor, which never takes an
   event from a control.
 - Touch gestures (experiment, unconfirmed): off by default, and the released app never has them. Off, a finger
