@@ -66,6 +66,48 @@ public final class AppModel {
         wireSystemData()
     }
 
+    /// A press on a tab's row in the sidebar (the owner, 2026-12-05: "when i press on the tab it should take me back
+    /// to the top layer"). The tab shown is pressed again: it goes back to its top layer. Another tab: it opens at its
+    /// top layer. Ticks are kept; a running clean or freeing is never touched (`topLayer`).
+    public func select(_ t: Tab) {
+        topLayer(t)
+        tab = t
+    }
+
+    /// Puts a tab back at its top layer: the whole Map, no Details, no System Data, no rule, review, duplicates,
+    /// offer, app page or leftovers. A clean's result stays until it is answered, ticks stay as they are, and while a
+    /// clean or a freeing runs nothing changes.
+    func topLayer(_ t: Tab) {
+        func running(_ s: JunkModel.Step) -> Bool { s == .cleaning || s == .freeing }
+        func review(_ s: JunkModel.Step) -> Bool { if case .confirming = s { return true }; return false }
+        switch t {
+        case .overview:
+            guard !running(junk.step) else { return }
+            if review(junk.step) { junk.cancel() }
+            systemData.close()
+            overview.detail = false
+            map.zoomHome()
+        case .junk:
+            guard !running(junk.step) else { return }
+            if review(junk.step) { junk.cancel() }
+            junk.openRule = nil
+            junk.detail = false
+        case .files:
+            guard !running(files.step) else { return }
+            if review(files.step) { files.cancel() }
+            if files.dupes != nil { files.closeDuplicates() }
+            files.closeOffer()
+            files.detail = false
+            files.map.zoomHome()
+        case .apps:
+            guard !running(apps.step) else { return }
+            if review(apps.step) { apps.cancel() }
+            apps.closePage()
+            apps.leftoversOpen = false
+            apps.detail = false
+        }
+    }
+
     /// The Map's hatched block opens System Data (it has nothing inside to zoom into), and System Data's "Open
     /// Junk" and "Open Apps" change the tab.
     private func wireSystemData() {

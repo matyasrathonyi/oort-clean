@@ -199,7 +199,8 @@ struct FilesView: View {
 
     private var mapBlock: some View {
         VStack(alignment: .leading, spacing: Space.s) {
-            if !paneActive && model.map.trail.count > 1 { FilesTrail(model: model) }
+            // Zoomed in, the trail and its Back always show, also during a review or a result.
+            if model.map.trail.count > 1 { FilesTrail(model: model) }
             ZStack(alignment: .topLeading) {
                 if model.map.tree == nil {
                     RoundedRectangle(cornerRadius: Radius.small, style: .continuous).fill(Palette.box)

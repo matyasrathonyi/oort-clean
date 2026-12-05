@@ -63,6 +63,11 @@ public final class MapModel {
         if t.count > 1 { zoom(to: t[t.count - 2].id) }
     }
 
+    /// Back to the whole Map, on the same zoom as any other.
+    public func zoomHome() {
+        if let root = tree?.id, focus != root { zoom(to: root) }
+    }
+
     /// Builds the tree from what the two models know now. The newest call wins.
     public func rebuild(overview: OverviewModel, junk: JunkModel) async {
         // Decided here, not per update: rebuilds that come quickly cancel each other, so the first tree drawn may

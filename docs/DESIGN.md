@@ -149,6 +149,13 @@ white. Folders alternate 16 % and 30 % toward white with depth (30 % and 55 % in
   first, 18 ms apart and at most 140 ms after the first; leavings head for where they go and shrink to a fifth while
   they fade; a block's label shows only within 10 % of its resting size. A new target keeps each block's position
   and speed. The timeline runs only while something moves.
+- A press on a tab's row takes that tab to its top layer (the owner, 2026-12-05: "when i press on the tab it should
+  take me back to the top layer"; `AppModel.select`). Pressed again, the tab shown goes back to it: the Overview's
+  Map zooms out to the whole disk on its springs, Details and System Data close; Junk returns from a rule, the review
+  list or a clean's review to the pile; Files from a review, duplicates or the offer to its Map; Apps from an app's
+  page, its review or the leftovers to the grid. Another tab opens at its top layer. Ticks stay as they are, a
+  clean's result stays until it is answered, and while a clean or a freeing runs nothing changes. Whenever the Map is
+  zoomed in, its trail and "Back" show, also during a clean's steps.
 - A tab change moves the new stage 12 pt up into place while it fades in over 240 ms on the ease-out curve; the old
   stage fades out in half that time. The sidebar's selection is one block that slides between rows on the spring.
 - Hover lifts a pile block by 1.5 % and an app tile by 3 % (150 ms); a press gives by 3 % (100 ms) and comes back
