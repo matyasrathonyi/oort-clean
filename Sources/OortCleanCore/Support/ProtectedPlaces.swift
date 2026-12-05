@@ -54,8 +54,21 @@ public enum ProtectedPlaces {
 
     /// True when `path` is a protected place of `home`, lies inside one, or has a library package on its way.
     public static func isProtected(_ path: String, home: String) -> Bool {
-        if underHome.contains(where: { isSameOrUnder(path, home + "/" + $0) }) { return true }
+        let p = comparable(path), h = comparable(home)
+        if underHome.contains(where: { isSameOrUnder(p, h + "/" + $0.lowercased()) }) { return true }
         return path.split(separator: "/").contains { isLibrary(name: $0) }
+    }
+
+    /// The Data volume's other name for every path on it. `/System/Volumes/Data/Users/x` is `/Users/x`.
+    static let dataVolume = "/System/Volumes/Data"
+
+    /// A path in the form the guarded-place checks compare: without the Data volume's prefix, and in lower case,
+    /// because a Mac's disk by default takes `~/desktop` for `~/Desktop`. On a disk that tells case apart this guards
+    /// a folder that is not macOS's own, which only costs a look.
+    public static func comparable(_ path: String) -> String {
+        var p = path
+        if p == dataVolume { p = "/" } else if p.hasPrefix(dataVolume + "/") { p.removeFirst(dataVolume.count) }
+        return p.lowercased()
     }
 
     /// A file only a process with Full Disk Access can open. Opening it never raises a prompt.
