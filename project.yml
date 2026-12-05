@@ -50,7 +50,8 @@ targets:
         # No sandbox: the app reads the disk and moves what the rules name. Hardened runtime on.
         ENABLE_APP_SANDBOX: NO
         ENABLE_HARDENED_RUNTIME: YES
-        # Ad-hoc signing only. No Developer ID and no notarisation in this version.
+        # Ad-hoc signing here. scripts/release-local.sh signs a copy with Developer ID (docs/RELEASE.md); nothing is
+        # notarised yet.
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: "-"
         DEVELOPMENT_TEAM: ""
