@@ -12,6 +12,8 @@ let package = Package(
         .library(name: "OortCleanUI", targets: ["OortCleanUI"]),
         // The Dev build's dummy mode and dev window (docs/DEV.md). Only the Dev app target links it.
         .library(name: "OortCleanDev", targets: ["OortCleanDev"]),
+        // The menu bar part's readings and what it shares with the app (docs/MENU-BAR.md). Foundation and IOKit only.
+        .library(name: "OortCleanMenu", targets: ["OortCleanMenu"]),
         .executable(name: "oortclean", targets: ["oortclean"]),
     ],
     targets: [
@@ -19,6 +21,19 @@ let package = Package(
             name: "OortCleanCore",
             path: "Sources/OortCleanCore",
             resources: [.copy("Resources/rules.json"), .copy("Resources/deny-list.json"), .copy("Resources/app-rules.json")],
+            swiftSettings: [.swiftLanguageMode(.v6)]
+        ),
+        // The menu bar part's readings, its schedule and the summary the app saves for it. No AppKit, no scan engine,
+        // no rules: the agent app (Sources/OortCleanMenuApp, built by project.yml) links only this.
+        .target(
+            name: "OortCleanMenu",
+            path: "Sources/OortCleanMenu",
+            swiftSettings: [.swiftLanguageMode(.v6)]
+        ),
+        .testTarget(
+            name: "OortCleanMenuTests",
+            dependencies: ["OortCleanMenu", "OortCleanCore"],
+            path: "Tests/OortCleanMenuTests",
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         // The MCP server of `oortclean mcp`: reads and proposes, never removes (docs/MCP.md).
@@ -43,7 +58,7 @@ let package = Package(
         // The app's screens and their models. SwiftUI and AppKit; the core stays free of both.
         .target(
             name: "OortCleanUI",
-            dependencies: ["OortCleanCore"],
+            dependencies: ["OortCleanCore", "OortCleanMenu"],
             path: "Sources/OortCleanUI",
             resources: [.copy("Resources/FunnelDisplay.woff2"), .copy("Resources/OFL-FunnelDisplay.txt")],
             swiftSettings: [.swiftLanguageMode(.v6)]

@@ -474,12 +474,14 @@ forbidden API. Every pull request that adds a feature runs the script and states
 
 | Budget | Limit | Today | Checked by |
 |---|---:|---:|---|
-| Download (DMG) | 3,500,000 bytes | 2,898,798 bytes unsigned (made as `release-local.sh` makes it, from `main` at 4cf3284); the signed, notarised build 30 DMG: 2,667,034 bytes | the script, anywhere |
-| App on disk | 11,000,000 bytes | 9,712 KB (9,945,088 bytes), 11 files | the script, anywhere |
-| Executables in the bundle | 1 | 1 | the script, anywhere |
+| Download (DMG) | 3,500,000 bytes | 2,253,462 bytes unsigned with the menu bar part and stripped binaries (2026-12-05, `menu-agent` branch); 2,898,798 bytes unsigned from `main` at 4cf3284; the signed, notarised build 30 DMG: 2,667,034 bytes | the script, anywhere |
+| App on disk | 11,000,000 bytes | 4,952 KB (5,070,848 bytes) with the menu bar part, Release binaries stripped (2026-12-05; 10,984 KB unstripped). The symbols stay in the dSYMs beside the build | the script, anywhere |
+| Executables in the bundle, outside the menu bar part | 1 | 1 | the script, anywhere |
 | Persistent privileged parts: a bundled or registered daemon (`SMAppService.daemon`), a helper for `SMJobBless`, a job submitted to launchd, a system extension | 0 | 0 | the script (bundle, imports, strings) and the source test |
 | Elevation: `AuthorizationServices`, `osascript ... with administrator privileges`, `sudo` | only in the one `elevation-file` of `scripts/budgets.tsv`, with fixed commands, never naming launchd, a `/Library` startup folder, `chmod` or `chown` | 0 (the file does not exist yet) | the script and the source test; `--self-test` plants elevation in the file and elsewhere |
-| Login or background items | at most 1, and only behind a switch the person turns on (an `allow-source` line names the one file that may use `SMAppService`) | 0 | the script and the source test; `--self-test` plants one and must fail |
+| Login or background items | at most 1, and only behind a switch the person turns on (an `allow-source` line names the one file that may use `SMAppService`) | 1, the menu bar part (`docs/MENU-BAR.md`), registered only from Settings | the script and the source test; `--self-test` plants a second one and must fail |
+| The menu bar part: on disk, executables, an accessory app, no SwiftUI, scan engine or rules in its binary | 1,000,000 bytes, 1 | 160 KB, 1 (2026-12-05, `menu-agent` branch, stripped) | the script, anywhere; `--self-test` removes its `LSUIElement` and must fail |
+| The menu bar part, menu closed, over 60 s after 10 s: memory, CPU, wakeups | 15 MB, 0.05 % of one core, 0.5 per s | free space in the bar: 12.7 MB, 0.0023 %, 0.094 per s; icon only: 12.4 MB, 0.0015 %, 0.047 per s (M1 Max server, loaded by other builds, 2026-12-05) | `--agent`, anywhere: its own `--measure-usage` flag, `proc_pid_rusage` |
 | Entitlements | 0 | 0 | the script, anywhere |
 | New prompts at first launch: Info.plist usage keys, notification, Automation, Accessibility, screen, camera, location, contacts, calendars, photos | none | none | the script and the source test |
 | Network use beyond SPEC section 7 (the browser opens oort's page) | none | none: no socket, URL session, Network framework or web view; the only URLs are `https://oortdrive.com/?from=oortclean` and the source's page, `https://github.com/matyasrathonyi/oort-clean`, each opened in the browser | the script and the source test |
@@ -493,6 +495,8 @@ scripts/budgets.sh                                   # builds the released app, 
 scripts/budgets.sh --app "build/DD/Build/Products/Release/oort clean.app" [--dmg <signed DMG>]
 scripts/budgets.sh --self-test --app "<app>"         # plants a daemon, a login item, a helper tool, a prompt key,
                                                      # forbidden words and a URL in copies; each must be caught
+scripts/budgets.sh --agent --app "<app>"             # the menu bar part's memory, CPU and wakeups, 70 s, menu
+                                                     # closed; a status item, no window, no prompt
 ```
 
 The running app's figures need a window, so they are measured only in a VM guest or on the server iMac, never on a

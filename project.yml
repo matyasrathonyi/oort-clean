@@ -30,6 +30,13 @@ targets:
         product: OortCleanUI
       - package: OortClean
         product: OortCleanCore
+      # The menu bar part, a login item registered only from Settings' switch (docs/MENU-BAR.md).
+      - target: OortCleanMenu
+        embed: true
+        codeSign: false
+        copy:
+          destination: wrapper
+          subpath: Contents/Library/LoginItems
     info:
       path: build/generated/Info.plist
       properties:
@@ -62,6 +69,13 @@ targets:
         DEAD_CODE_STRIPPING: YES
         CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
         SWIFT_STRICT_CONCURRENCY: complete
+      configs:
+        # The released binary without its symbol table: about half the size (10.9 MB to 4.8 MB measured
+        # 2026-12-05). The symbols stay in the dSYM beside the build, for reading a crash report.
+        Release: &stripRelease
+          DEPLOYMENT_POSTPROCESSING: YES
+          STRIP_INSTALLED_PRODUCT: YES
+          DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
 
   # The Dev build: dummy mode and the dev window (docs/DEV.md). Its own name, bundle id, preferences and
   # Application Support folder, so it never shares state with a released copy. Only this target links OortCleanDev.
@@ -77,6 +91,12 @@ targets:
         product: OortCleanCore
       - package: OortClean
         product: OortCleanDev
+      - target: OortCleanMenuDev
+        embed: true
+        codeSign: false
+        copy:
+          destination: wrapper
+          subpath: Contents/Library/LoginItems
     info:
       path: build/generated/Info-Dev.plist
       properties:
@@ -106,3 +126,65 @@ targets:
         DEAD_CODE_STRIPPING: YES
         CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
         SWIFT_STRICT_CONCURRENCY: complete
+
+  # The menu bar part (docs/MENU-BAR.md): an accessory app with one status item and a plain menu, AppKit and
+  # Foundation only. It sits in the app's Contents/Library/LoginItems and is registered as a login item only when the
+  # person turns on "Show in the menu bar" in Settings. It reads; it never cleans. Its bundle id is the app's with
+  # .menu, which MenuAgentControl.swift registers.
+  OortCleanMenu:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources/OortCleanMenuApp
+    dependencies:
+      - package: OortClean
+        product: OortCleanMenu
+    info:
+      path: build/generated/Info-Menu.plist
+      properties: &menuInfo
+        CFBundleName: oort clean Menu
+        CFBundleDisplayName: oort clean Menu
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        LSMinimumSystemVersion: "14.0"
+        # An accessory app: no Dock icon, no menu bar of its own, only the status item.
+        LSUIElement: true
+        NSHumanReadableCopyright: "Copyright (C) 2026 the oort clean authors. GPL-3.0."
+        NSPrincipalClass: NSApplication
+    settings:
+      base: &menuSettings
+        PRODUCT_BUNDLE_IDENTIFIER: com.oortdrive.clean.menu
+        PRODUCT_NAME: oort clean Menu
+        GENERATE_INFOPLIST_FILE: NO
+        SKIP_INSTALL: YES
+        ENABLE_APP_SANDBOX: NO
+        ENABLE_HARDENED_RUNTIME: YES
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        DEVELOPMENT_TEAM: ""
+        DEAD_CODE_STRIPPING: YES
+        CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
+        SWIFT_STRICT_CONCURRENCY: complete
+      configs:
+        Release: *stripRelease
+
+  # The Dev build's menu bar part: the same code, the Dev app's id with .menu, so the two never share a login item.
+  OortCleanMenuDev:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources/OortCleanMenuApp
+    dependencies:
+      - package: OortClean
+        product: OortCleanMenu
+    info:
+      path: build/generated/Info-MenuDev.plist
+      properties:
+        <<: *menuInfo
+        CFBundleName: oort clean Dev Menu
+        CFBundleDisplayName: oort clean Dev Menu
+    settings:
+      base:
+        <<: *menuSettings
+        PRODUCT_BUNDLE_IDENTIFIER: com.oortdrive.clean.dev.menu
+        PRODUCT_NAME: oort clean Dev Menu

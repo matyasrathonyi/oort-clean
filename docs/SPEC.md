@@ -22,8 +22,13 @@ Written 2026-12-04. This is the product's contract. A change to a rule here is a
 
 Order of building: Overview and Junk first, then Files, then Apps.
 
-Not in the app: malware scan, privacy items, "speed up" tasks, login items, an app updater, cloud or email cleanup, a
-menu bar monitor, language-file removal, thinning of app binaries.
+Not in the app: malware scan, privacy items, "speed up" tasks, login items, an app updater, cloud or email cleanup,
+language-file removal, thinning of app binaries.
+
+A menu bar part, off by default (the owner chose "a small login item", 2026-12-05; it replaces "no menu bar monitor"
+in the list above): a separate small app in the bundle that the person turns on in Settings. It shows free space,
+memory with its pressure, CPU, battery and network, reads only, and hands every action to the app's window
+(`docs/MENU-BAR.md`).
 
 ### Overview
 
@@ -284,7 +289,9 @@ leaves its profile. Close by: before testers (suggested).
    it, and only in one source file, `Sources/OortCleanCore/TuneUp/Elevation.swift` (named in `scripts/budgets.tsv`;
    not written yet), which runs fixed commands and builds none from a value. `scripts/budgets.sh` and `swift test`
    fail when elevation appears in any other file, and when that file names launchd, a `/Library` startup folder, or
-   string interpolation. Changed 2026-12-05 from "no elevation at all", for a Tune up module.
+   string interpolation. Changed 2026-12-05 from "no elevation at all", for a Tune up module. The menu bar part (`docs/MENU-BAR.md`) is
+   registered as a login item only when the person turns on "Show in the menu bar", from Settings only, and
+   unregistered when it is turned off; it never cleans.
 10. Dry run is the default everywhere outside the app's own Clean button.
 11. A person's own lists (decided 2026-12-05 by the builder, from research that people want to name what a cleaner
     must never touch, for example `~/.ssh`). In Settings a person adds files and folders to a keep list and folders
@@ -374,6 +381,9 @@ The scanner reads directories in bulk with `getattrlistbulk` on one thread per c
 - The app counts three events with no identifier: the oort offer was shown, was pressed, led to a purchase. It says
   so in the app. It sends nothing else. As built (2026-12-04): the counts stay in the app's preferences on this Mac
   and are sent nowhere; Settings shows them. A purchase is not counted, because the app cannot see one.
+- The menu bar part, when the person turned it on, shows at most one quiet line at the foot of its menu ("Your own
+  files take 412 GB. Keep them in oort…"), only when the app shows the Overview's own-files line, and hidden by the
+  same switch. Never in the bar, never a badge or a notification (2026-12-05, `docs/MENU-BAR.md`).
 - Settings has one switch that hides the offer everywhere, and shows the counts as plain words ("Shown 3 times,
   pressed once.") with "Set to zero".
 - "Learn about oort" opens `https://oortdrive.com/?from=oortclean` in the browser, or opens oort when it is
@@ -456,6 +466,15 @@ Observed in a test guest on macOS 27.2, 2026-12-04, with the released build (`do
 - A folder macOS allowed is opened once at each launch to see whether access was taken back. If its record in macOS
   was reset (with `tccutil`, not with the switch in System Settings), that open makes macOS ask again. Close by:
   after release (suggested).
+- The menu bar part after the app is replaced (seen 2026-12-05 in a guest on macOS 27.2, ad-hoc signed copies): with
+  "Show in the menu bar" on, a new copy of the app over the old one leaves the menu bar part not starting. macOS keeps
+  the login item's record from the old copy and refuses the new one ("Launch Constraint Violation"). Settings then
+  says "Not running now." and "Start again" registers it afresh, once more by itself about 12 s later, which starts
+  it. Not checked with a Developer ID signed update, where macOS may match the record by team and start it as before
+  (not confirmed). Who it affects: a person who updates the app with the switch on. Close by: before testers
+  (suggested), with a Developer ID signed update in a guest (`docs/MENU-BAR.md`).
+- macOS keeps a disabled record of the menu bar part after the switch is turned off: Login Items lists "oort clean,
+  Not running in background" until the app is removed. Nothing runs. Close by: after release (suggested).
 - The waiting screen's relaunch offer comes after 12 s or when the app is active again. In a test guest on macOS 27.2
   the running app saw Full Disk Access at once and its scan read with it, although macOS's own sheet said it "will
   not have full disk access until it is quit" (the guest steps are below). On other macOS versions this is not
@@ -501,6 +520,8 @@ tab under it stays as it was. How it looks: `docs/DESIGN.md` section 10.
 | Scanning | "Scan again" (the Overview and Junk read afresh) and "Forget what was scanned" (deletes the saved Map and the saved Files read, in the app's own folder only) | | |
 | Appearance | Look: system, light or dark, for this app's windows only (`NSApp.appearance`). Reduce Motion follows the system's switch; the app has no switch of its own for it | `OortCleanAppearance` | system |
 | Agents | Answer agents on this Mac. Off: `oortclean mcp` answers every tool that the person turned it off, and reads nothing. The section also shows what the server is, the one line for Claude Code and for Codex with a Copy button, and where the skills are | `OortCleanAgentsAnswer` | on |
+| Menu bar | Show in the menu bar: registers the menu bar part as a login item, which starts it now and at every login; off tells it to quit and unregisters it (`docs/MENU-BAR.md`). Settings says when macOS reports it turned off in Login Items | `OortCleanMenuBar` | off |
+| Menu bar | Show the free space beside the icon: checked once a minute, the text set only when it changes | `OortCleanMenuBarFreeSpace` | off |
 | oort | Show the offer of oort next to your own files (section 7). The counts as plain words, with "Set to zero" | `OortCleanShowOortOffer` | on |
 | About | No preference: version and build, the licence (GPL-3.0 or later) and the font's (SIL Open Font License 1.1), "Open the source", "Check" the signature of this copy (who signed it and whether a notarisation ticket is there, read on this Mac with no network), and that the app does not update itself | | |
 

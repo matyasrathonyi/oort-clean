@@ -5,6 +5,7 @@ import AppKit
 import Darwin
 import Foundation
 import OortCleanCore
+import OortCleanMenu
 import os
 
 let log = Logger(subsystem: "com.oortdrive.clean", category: "scan")
@@ -104,6 +105,10 @@ public struct Services: Sendable {
 
     /// The person's keep and skip lists (SPEC section 3, rule 11), changed only in Settings.
     public var personalLists: PersonalListsStore = .memory()
+    /// The menu bar part's login item (MenuAgentControl.swift). Touched only from Settings' switch.
+    public var menuAgent: MenuAgentControl = .memory()
+    /// Where the app saves the small summary the menu bar part reads (`MenuSummary`), or nil to save none.
+    public var menuSummaryPath: String?
 
     /// A plan without what the person keeps. Lists that cannot be read leave an empty plan: nothing is removed.
     public func keeping(_ plan: CleanPlan) -> CleanPlan {
@@ -277,6 +282,8 @@ public struct Services: Sendable {
             // Never this Mac's real ~/Library from a test or a render (RealHomeGuard).
             guard (try? RealHomeGuard.check(index.directory)) != nil else { return }
             index.removeAll()
+            // The menu bar part's summary is a saved read too.
+            unlink(supportHome + "/" + AppSupport.relative + "/" + MenuSummary.fileName)
             if alsoFiles, let filesStore { unlink(filesStore) }
         }
         s.denyList = deny
@@ -287,6 +294,8 @@ public struct Services: Sendable {
         s.lastOpened = { LastOpened.read($0) }
         s.offerCounter = inMemory ? MemoryOfferCounter() : LocalOfferCounter()
         s.oortAppURL = { OortOffer.installedURL() }
+        s.menuAgent = inMemory ? .memory() : .live(appBundleId: Bundle.main.bundleIdentifier ?? Prefs.appDomain)
+        s.menuSummaryPath = supportHome + "/" + AppSupport.relative + "/" + MenuSummary.fileName
         s.openURL = openSettings
         let appRules = try AppRuleLoader.loadBundled()
         s.appsReport = {

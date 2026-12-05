@@ -12,7 +12,7 @@ import SwiftUI
 
 /// The sections of Settings, top to bottom: the few things most people want first.
 public enum SettingsSection: String, CaseIterable, Sendable {
-    case cleaning, never, access, files, scanning, appearance, agents, oort, about
+    case cleaning, never, access, files, scanning, appearance, menuBar, agents, oort, about
 
     var title: String {
         switch self {
@@ -22,6 +22,7 @@ public enum SettingsSection: String, CaseIterable, Sendable {
         case .files: "Files"
         case .scanning: "Scanning"
         case .appearance: "Appearance"
+        case .menuBar: "Menu bar"
         case .agents: "Agents"
         case .oort: "oort"
         case .about: "About"
@@ -36,6 +37,7 @@ public enum SettingsSection: String, CaseIterable, Sendable {
         case .files: "doc.on.doc"
         case .scanning: "arrow.clockwise"
         case .appearance: "circle.lefthalf.filled"
+        case .menuBar: "menubar.rectangle"
         case .agents: "terminal"
         case .oort: "icloud"
         case .about: "info.circle"
@@ -69,6 +71,7 @@ public struct SettingsPlace: View {
         .task {
             await app.settings.readHeld()
             app.settings.readCounts()
+            app.settings.readMenuAgent()
         }
     }
 
@@ -96,6 +99,7 @@ public struct SettingsPlace: View {
         case .files: FilesSection(model: m)
         case .scanning: ScanningSection(model: m)
         case .appearance: AppearanceSection(model: m)
+        case .menuBar: MenuBarSection(model: m)
         case .agents: AgentsSection(model: m)
         case .oort: OortSection(app: app, model: m)
         case .about: AboutSection(model: m, open: { app.files.services.openURL($0) })
@@ -491,6 +495,32 @@ struct AppearanceSection: View {
             }
             SettingsLine(text: "Motion follows Reduce Motion in System Settings, Accessibility, Display. oort clean has no switch of its own for it.")
                 .padding(.vertical, Space.xs)
+        }
+    }
+}
+
+// MARK: Menu bar
+
+/// Off by default (SPEC section 3, rule 9): nothing starts at login and nothing shows in the menu bar until the person
+/// turns it on here (docs/MENU-BAR.md).
+struct MenuBarSection: View {
+    var model: SettingsModel
+
+    var body: some View {
+        SettingsGroup(section: .menuBar, reset: (model.menuBarChanged, model.resetMenuBar)) {
+            SettingsSwitch(id: "menu-bar", title: "Show in the menu bar",
+                           help: "Free space, memory, CPU, battery and network, one click away. A small part of oort clean starts when you log in. It only reads; cleaning stays here.",
+                           on: model.menuBar, set: model.setMenuBar)
+            SettingsSwitch(id: "menu-bar-free", title: "Show the free space beside the icon",
+                           help: "Checked once a minute.", on: model.menuBarFreeSpace,
+                           refusal: model.menuBar ? nil : "Turn on Show in the menu bar first.", set: model.setMenuBarFreeSpace)
+            if let p = model.menuBarProblem {
+                SettingsFactRow(title: "Menu bar", value: p.text) {
+                    if let fix = p.fix {
+                        QuietButton(title: fix, action: model.fixMenuAgent)
+                    }
+                }
+            }
         }
     }
 }

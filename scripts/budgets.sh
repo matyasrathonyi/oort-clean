@@ -11,6 +11,11 @@
 #   scripts/budgets.sh --runtime --app <app>    launch the app, read the first Map frame and its memory, quit it.
 #                                               Opens a window: run it only in a VM guest or on the server iMac,
 #                                               never on a development Mac. Needs a saved Map (launch once before).
+#   scripts/budgets.sh --agent [--app <app>]    run the menu bar part's binary from the bundle for 70 s with its
+#                                               --measure-usage flag (menu closed), twice at once: the free space in
+#                                               the bar and the icon only, and check its memory, CPU and wakeups. It
+#                                               shows a status item, opens no window and raises no prompt; it is not
+#                                               registered as a login item, and it quits by itself.
 #
 # Without --dmg, the DMG is made in a temporary folder the way scripts/release-local.sh makes it (hdiutil, UDZO,
 # zlib level 9), without the signature and the notarisation ticket, which add a few KB.
@@ -32,8 +37,9 @@ while [ $# -gt 0 ]; do
     --dmg) dmg="${2:?--dmg needs a path}"; shift ;;
     --runtime) mode=runtime ;;
     --self-test) mode=selftest ;;
+    --agent) mode=agent ;;
     --settle) settle="${2:?--settle needs seconds}"; shift ;;
-    -h|--help) sed -n '5,19p' "$0"; exit 0 ;;
+    -h|--help) sed -n '5,24p' "$0"; exit 0 ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
   shift
@@ -119,10 +125,11 @@ check_bundle() { # check_bundle <app>
   if [ "$bytes" -le "$(limit app-bytes)" ]; then pass "app on disk: $kb KB ($bytes bytes), limit $(limit app-bytes) bytes"
   else fail "app on disk: $kb KB ($bytes bytes), over $(limit app-bytes) bytes"; fi
 
+  # The menu bar part in Contents/Library/LoginItems is counted on its own (check_agent).
   execs=0
   while IFS= read -r -d '' f; do
     file -b --no-dereference "$f" | head -1 | grep -q 'Mach-O' && execs=$((execs + 1))
-  done < <(find "$a" -type f -print0)
+  done < <(find "$a" -path "$a/Contents/Library/LoginItems" -prune -o -type f -print0)
   if [ "$execs" -le "$(limit executables)" ]; then pass "executables in the bundle: $execs, limit $(limit executables)"
   else fail "executables in the bundle: $execs, over $(limit executables)"; fi
 
@@ -148,6 +155,10 @@ check_bundle() { # check_bundle <app>
   else
     pass "login or background items in the bundle: $logins, limit $(limit login-items), each behind a switch"
   fi
+  if [ -d "$a/Contents/Library/LoginItems" ]; then
+    while IFS= read -r -d '' li; do check_agent "$li"; done \
+      < <(find "$a/Contents/Library/LoginItems" -mindepth 1 -maxdepth 1 -name '*.app' -print0)
+  fi
 
   # Entitlements.
   ents="$(codesign -d --entitlements - --xml "$a" 2>/dev/null | plutil -convert json -o - - 2>/dev/null || true)"
@@ -169,29 +180,75 @@ check_bundle() { # check_bundle <app>
   done < <(entries forbid-plist-key)
   [ "$n" -gt 0 ] || pass "Info.plist: no privileged, prompt or background key"
 
-  # The binary: imports, frameworks, strings, URLs.
-  n=0
-  local imports libs strs
+  check_binary "$bin" app
+}
+
+allowed_in() { # allowed_in <app|agent> <entry>: true when allow-in lets that binary have the entry
+  entries allow-in | awk -F'\t' -v w="$1" -v e="$2" '$1 == w && $2 == e { f = 1 } END { exit !f }'
+}
+
+check_binary() { # check_binary <binary> <app|agent>: imports, frameworks, strings, URLs
+  local bin="$1" who="$2" n=0 imports libs strs sym fw s url
   imports="$(nm -u "$bin" 2>/dev/null || true)"
   libs="$(otool -L "$bin" | tail -n +2)"
   strs="$(strings -a "$bin")"
   while IFS=$'\t' read -r sym tag; do
     [ "$tag" = elevation ] && elevation_present && continue
-    if grep -q -x -F -e "$sym" <<< "$imports"; then fail "binary imports $sym"; n=$((n + 1)); fi
+    allowed_in "$who" "$sym" && continue
+    if grep -q -x -F -e "$sym" <<< "$imports"; then fail "$who binary imports $sym"; n=$((n + 1)); fi
   done < <(entries forbid-symbol)
   while IFS=$'\t' read -r fw tag; do
     [ "$tag" = elevation ] && elevation_present && continue
-    if grep -q -F -e "/$fw.framework/" <<< "$libs"; then fail "binary links $fw.framework"; n=$((n + 1)); fi
+    allowed_in "$who" "$fw" && continue
+    if grep -q -F -e "/$fw.framework/" <<< "$libs"; then fail "$who binary links $fw.framework"; n=$((n + 1)); fi
   done < <(entries forbid-framework)
   while IFS=$'\t' read -r s tag; do
     [ "$tag" = elevation ] && elevation_present && continue
-    if grep -q -F -e "$s" <<< "$strs"; then fail "binary contains the text \"$s\""; n=$((n + 1)); fi
+    allowed_in "$who" "$s" && continue
+    if grep -q -F -e "$s" <<< "$strs"; then fail "$who binary contains the text \"$s\""; n=$((n + 1)); fi
   done < <(entries forbid-string)
   while IFS= read -r url; do
     [ -n "$url" ] || continue
-    if ! entries allow-url | grep -q -x -F -e "$url"; then fail "binary names a URL not in allow-url: $url"; n=$((n + 1)); fi
+    if ! entries allow-url | grep -q -x -F -e "$url"; then fail "$who binary names a URL not in allow-url: $url"; n=$((n + 1)); fi
   done < <(grep -o -E 'https?://[A-Za-z0-9.-]+\.[A-Za-z]{2,}[^ "\\)]*' <<< "$strs" | sort -u)
-  [ "$n" -gt 0 ] || pass "binary: no forbidden import, framework or text; URLs only from allow-url"
+  [ "$n" -gt 0 ] || pass "$who binary: no forbidden import, framework or text; URLs only from allow-url"
+}
+
+check_agent() { # check_agent <login item app>: the menu bar part (docs/MENU-BAR.md)
+  local g="$1" info bin kb bytes execs n=0 k pat t keys everything
+  info="$g/Contents/Info.plist"
+  [ -f "$info" ] || { fail "login item $(basename "$g") has no Info.plist"; return; }
+  bin="$g/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$info")"
+  [ -f "$bin" ] || { fail "no executable in $(basename "$g")"; return; }
+  kb="$(du -sk "$g" | cut -f1)"
+  bytes=$((kb * 1024))
+  if [ "$bytes" -le "$(limit agent-bytes)" ]; then pass "menu bar part on disk: $kb KB ($bytes bytes), limit $(limit agent-bytes) bytes"
+  else fail "menu bar part on disk: $kb KB ($bytes bytes), over $(limit agent-bytes) bytes"; fi
+  execs=0
+  while IFS= read -r -d '' f; do
+    file -b --no-dereference "$f" | head -1 | grep -q 'Mach-O' && execs=$((execs + 1))
+  done < <(find "$g" -type f -print0)
+  if [ "$execs" -le "$(limit agent-executables)" ]; then pass "executables in the menu bar part: $execs, limit $(limit agent-executables)"
+  else fail "executables in the menu bar part: $execs, over $(limit agent-executables)"; fi
+  # An accessory app: LSUIElement, and no other background or prompt key.
+  if [ "$(plutil -extract LSUIElement raw -o - "$info" 2>/dev/null)" = "true" ]; then pass "menu bar part: an accessory app (LSUIElement)"
+  else fail "menu bar part: no LSUIElement, so it would show in the Dock"; fi
+  keys="$(plutil -convert json -o - "$info" | /usr/bin/python3 -I -c 'import json,sys; print("\n".join(json.load(sys.stdin)))')"
+  while IFS=$'\t' read -r pat; do
+    [ "$pat" = LSUIElement ] && continue
+    while IFS= read -r k; do
+      # shellcheck disable=SC2053
+      if [[ "$k" == $pat ]]; then fail "menu bar part's Info.plist has $k"; n=$((n + 1)); fi
+    done <<< "$keys"
+  done < <(entries forbid-plist-key)
+  [ "$n" -gt 0 ] || pass "menu bar part's Info.plist: no privileged, prompt or background key"
+  check_binary "$bin" agent
+  everything="$(nm -a "$bin" 2>/dev/null; otool -L "$bin"; strings -a "$bin")"
+  n=0
+  while IFS=$'\t' read -r t; do
+    if grep -q -F -e "$t" <<< "$everything"; then fail "menu bar part contains $t"; n=$((n + 1)); fi
+  done < <(entries forbid-agent)
+  [ "$n" -gt 0 ] || pass "menu bar part: AppKit, Foundation and its own module only"
 }
 
 check_dmg() { # check_dmg <dmg> <label>
@@ -255,6 +312,40 @@ runtime() {
   rm -f "$logf"
 }
 
+# --- the menu bar part's cost: run on any Mac; a status item and no window --------------------------------------
+
+agent_usage() {
+  local a="$1" g bin out1 out2 line
+  g="$(find "$a/Contents/Library/LoginItems" -mindepth 1 -maxdepth 1 -name '*.app' 2>/dev/null | head -1)"
+  [ -n "$g" ] || { fail "no menu bar part in $a"; return; }
+  bin="$g/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$g/Contents/Info.plist")"
+  if pgrep -f "$bin" >/dev/null 2>&1; then echo "the menu bar part is already running; quit it first" >&2; exit 2; fi
+  out1="$(mktemp "${TMPDIR:-/tmp}/oortclean-agent.XXXXXX")"
+  out2="$(mktemp "${TMPDIR:-/tmp}/oortclean-agent.XXXXXX")"
+  echo "      measuring the menu bar part for 70 s, menu closed (free space in the bar, and the icon only)"
+  "$bin" --measure-usage 60 > "$out1" 2>/dev/null &
+  local p1=$!
+  "$bin" --measure-usage 60 --icon-only > "$out2" 2>/dev/null &
+  local p2=$!
+  wait "$p1" "$p2" || true
+  for line in "free space in the bar:$out1" "icon only:$out2"; do
+    local label="${line%%:*}" f="${line#*:}" r
+    r="$(/usr/bin/python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); print("%.4f %.3f %.1f" % (d["cpuPercentOfOneCore"], d["wakeupsPerSecond"], d["footprintMB"]))' "$f" 2>/dev/null || true)"
+    if [ -z "$r" ]; then fail "menu bar part ($label): no measurement: $(cat "$f")"; continue; fi
+    set -- $r
+    if awk -v v="$1" -v l="$(limit agent-cpu-millipercent)" 'BEGIN { exit !(v * 1000 <= l) }'; then
+      pass "menu bar part CPU ($label): $1 % of one core over 60 s, limit $(awk -v l="$(limit agent-cpu-millipercent)" 'BEGIN { print l / 1000 }') %"
+    else fail "menu bar part CPU ($label): $1 % of one core over 60 s, over the limit"; fi
+    if awk -v v="$2" -v l="$(limit agent-wakeups-centi)" 'BEGIN { exit !(v * 100 <= l) }'; then
+      pass "menu bar part wakeups ($label): $2 per s, limit $(awk -v l="$(limit agent-wakeups-centi)" 'BEGIN { print l / 100 }') per s"
+    else fail "menu bar part wakeups ($label): $2 per s, over the limit"; fi
+    if awk -v v="$3" -v l="$(limit agent-memory-mb)" 'BEGIN { exit !(v <= l) }'; then
+      pass "menu bar part memory ($label): $3 MB after 70 s, limit $(limit agent-memory-mb) MB"
+    else fail "menu bar part memory ($label): $3 MB after 70 s, over $(limit agent-memory-mb) MB"; fi
+  done
+  rm -f "$out1" "$out2"
+}
+
 # --- self-test: every check must fail on a planted part --------------------------------------------------------
 
 selftest() {
@@ -275,14 +366,18 @@ selftest() {
     else echo "FAIL  self-test: $what is refused"; selftest_fails=$((selftest_fails + 1)); fi
   }
   selftest_fails=0
-  for planted in daemon login-item two-login-items prompt-key helper-tool; do
+  for planted in daemon login-item two-login-items prompt-key helper-tool agent-dock; do
     rm -rf "$t/app.app"; ditto "$a" "$t/app.app"
     case "$planted" in
       daemon) mkdir -p "$t/app.app/Contents/Library/LaunchDaemons"
               echo '<plist/>' > "$t/app.app/Contents/Library/LaunchDaemons/com.example.planted.plist"
               expect "a planted launch daemon" "privileged part in the bundle" check_bundle_only "$t/app.app" ;;
       login-item) mkdir -p "$t/app.app/Contents/Library/LoginItems/Planted.app"
-              expect "a planted login item with no switch" "no switch registers one" check_bundle_only "$t/app.app" ;;
+              expect "a planted second login item" "over $(limit login-items)" check_bundle_only "$t/app.app" ;;
+      agent-dock) local g
+              g="$(find "$t/app.app/Contents/Library/LoginItems" -mindepth 1 -maxdepth 1 -name '*.app' | head -1)"
+              plutil -remove LSUIElement "$g/Contents/Info.plist"
+              expect "a menu bar part that would show in the Dock" "no LSUIElement" check_bundle_only "$t/app.app" ;;
       two-login-items) mkdir -p "$t/app.app/Contents/Library/LoginItems/A.app" "$t/app.app/Contents/Library/LaunchAgents"
               echo '<plist/>' > "$t/app.app/Contents/Library/LaunchAgents/com.example.planted.plist"
               expect "two planted background items" "over $(limit login-items)" check_bundle_only "$t/app.app" ;;
@@ -339,6 +434,7 @@ fi
 case "$mode" in
   selftest) selftest "$app"; exit 0 ;;
   runtime) runtime "$app" ;;
+  agent) agent_usage "$app" ;;
   static)
     echo "Budgets for $app (commit $(git rev-parse --short HEAD), $(date '+%Y-%m-%d %H:%M'))"
     check_sources "$(pwd)"

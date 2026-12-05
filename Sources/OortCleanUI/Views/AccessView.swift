@@ -6,6 +6,7 @@
 // when access appears. Also the line under the Map that returns here, and the section in Settings.
 
 import AppKit
+import OortCleanMenu
 import SwiftUI
 
 /// The window's content: the choice when it is up, the tabs otherwise.
@@ -24,6 +25,8 @@ public struct AppRoot: View {
             }
         }
         .animation(Motion.reveal(reduceMotion: reduceMotion), value: model.access.screen == .none)
+        // The menu bar part's summary follows the figures it shows, only while its switch is on (docs/MENU-BAR.md).
+        .onChange(of: model.menuFigures) { model.settings.saveMenuSummary() }
     }
 }
 
