@@ -14,12 +14,7 @@ public enum OortOffer {
     public static let website = URL(string: "https://oortdrive.com/?from=oortclean")!
     /// oort's bundle id, to tell through Launch Services whether oort is on this Mac. Read-only: it opens nothing.
     public static let bundleId = "com.oortdrive.app"
-    /// The Settings switch, stored in the app's preferences. On unless the person turns it off.
-    public static let enabledKey = "OortCleanShowOortOffer"
-
-    public static var isEnabled: Bool {
-        UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true
-    }
+    /// The Settings switch is `Prefs.showOortOffer`, read through `Services.prefs`.
 
     /// Where oort is installed, if it is. Launch Services answers from its own database; no folder is read.
     public static func installedURL() -> URL? {

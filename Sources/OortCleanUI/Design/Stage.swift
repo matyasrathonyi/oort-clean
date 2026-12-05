@@ -78,16 +78,19 @@ struct Stage<Picture: View, Quiet: View, Filled: View>: View {
                 .probed(probe, .pictureContent)
                 .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
                 .probed(probe, .picture)
-            HStack(spacing: Space.xs) {
-                quiet
-                Spacer(minLength: Space.m)
-                // The filled button always says its whole name; the quiet controls take what is left.
-                filled.fixedSize().layoutPriority(1)
+            // A place with no buttons (Settings) has no button row, so its list runs to the stage's foot.
+            if !(Quiet.self == EmptyView.self && Filled.self == EmptyView.self) {
+                HStack(spacing: Space.xs) {
+                    quiet
+                    Spacer(minLength: Space.m)
+                    // The filled button always says its whole name; the quiet controls take what is left.
+                    filled.fixedSize().layoutPriority(1)
+                }
+                .frame(height: Size.control)
+                .padding(.top, Space.l)
+                .layoutPriority(1)
+                .probed(probe, .buttons)
             }
-            .frame(height: Size.control)
-            .padding(.top, Space.l)
-            .layoutPriority(1)
-            .probed(probe, .buttons)
         }
         // No cap on the width: the picture scales with the window, so a wide window has no dead band.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

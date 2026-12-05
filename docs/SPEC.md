@@ -420,3 +420,27 @@ Observed in a test guest on macOS 27.2, 2026-12-04, with the released build (`do
   confirmed, hence the offer.
 - A folder refused folder by folder can still be chosen in Files through the open panel; whether macOS then lets the
   app read it is not confirmed.
+
+## 9. Settings
+
+Built 2026-12-05 (the owner: "lets add normal settings same place as in oort same style i want you to add control
+for the users"). Settings is a place in the sidebar, at its foot below the four tabs, not a window of its own. Its
+row, Command-comma and the app menu's "Settings…" open it; Escape, View > Back or a press on a tab leaves it, and the
+tab under it stays as it was. How it looks: `docs/DESIGN.md` section 10.
+
+- Every choice applies at once and is kept in the app's own preferences on this Mac. Each preference has one
+  definition (its key, its default and its type) in `Prefs` (`Sources/OortCleanCore/Support/Preferences.swift`). A
+  stored value that is missing, of another type or out of range reads as the default. Storing the default removes
+  the key. Each section that holds a choice has "Reset to defaults".
+- The tests, the renders and the Dev build's dummy mode keep preferences in memory (`PreferenceStore.memory`), never
+  in the real ones (section 5).
+- No preference weakens a safety rule of section 3: none turns off the review of a person's own files, the deny list,
+  the last-copy guard of duplicates or the identity check at removal.
+
+| Section | Preference | Key | Default |
+|---|---|---|---|
+| Cleaning | Keep removed things for 7 days (rule 8) | `OortCleanKeepRemoved` | off |
+| Never touch | The keep list and the skip list (rule 11) | `OortCleanPersonalLists` | empty |
+| Access | No preference: the real state of Full Disk Access and of Desktop, Documents and Downloads, read at every launch (section 8), with "Change", "Open System Settings" and "Allow in System Settings" | | |
+| oort | Show the offer of oort next to your own files (section 7) | `OortCleanShowOortOffer` | on |
+

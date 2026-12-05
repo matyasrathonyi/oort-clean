@@ -41,6 +41,35 @@ struct CheckMark: View {
     }
 }
 
+/// A switch's look, at the end of a Settings row, with no press of its own: the row around it is the control, as
+/// with a tick. A pill with a circle (the shapes the corner rule allows to be round).
+struct SwitchMark: View {
+    var on: Bool
+    var enabled = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    static let width: CGFloat = 40 // off-scale: the switch's track
+    static let height: CGFloat = 24 // off-scale: the track's height, a control's line
+    static let knobInset: CGFloat = 2 // off-scale: the knob inside the track
+
+    var body: some View {
+        let knob = Self.height - 2 * Self.knobInset
+        ZStack(alignment: .leading) {
+            // Pill: the allowed exception to continuous corners.
+            Capsule().fill(Palette.checkEdge).opacity(0.6)
+            Capsule().fill(Palette.press).opacity(on ? 1 : 0)
+            // Circle: the allowed exception.
+            Circle().fill(Palette.pressLabel)
+                .frame(width: knob, height: knob)
+                .shadow(color: Palette.quietShadow.color(.light), radius: 1, y: 1) // a shadow's blur and offset, not gaps
+                .offset(x: on ? Self.width - knob - Self.knobInset : Self.knobInset)
+        }
+        .frame(width: Self.width, height: Self.height)
+        .opacity(enabled ? 1 : 0.4)
+        .animation(reduceMotion ? nil : Motion.curve(Motion.glide), value: on)
+        .accessibilityHidden(true)
+    }
+}
+
 extension CheckBox.State {
     /// What VoiceOver says for the state.
     var spoken: String {
@@ -239,6 +268,8 @@ struct TickRow<Content: View>: View {
     /// More choices for the context menu, after Tick and before Show in Finder.
     var more: [RowChoice] = []
     var alignment: VerticalAlignment = .center
+    /// A Settings row: a switch at the row's end instead of a tick at its start. The row is the target all the same.
+    var switchStyle = false
     var toggle: () -> Void
     @ViewBuilder var content: Content
 
@@ -254,12 +285,17 @@ struct TickRow<Content: View>: View {
     var body: some View {
         HStack(alignment: alignment, spacing: Space.xs) {
             HStack(alignment: alignment, spacing: Space.xs) {
-                if mark {
-                    CheckMark(state: state, enabled: enabled)
+                if switchStyle {
+                    content.frame(maxWidth: .infinity, alignment: .leading)
+                    SwitchMark(on: state == .on, enabled: enabled)
                 } else {
-                    Color.clear.frame(width: Size.icon, height: Size.icon)
+                    if mark {
+                        CheckMark(state: state, enabled: enabled)
+                    } else {
+                        Color.clear.frame(width: Size.icon, height: Size.icon)
+                    }
+                    content.frame(maxWidth: .infinity, alignment: .leading)
                 }
-                content.frame(maxWidth: .infinity, alignment: .leading)
             }
             .allowsHitTesting(false)
             if revealButton, let reveal {
@@ -287,7 +323,7 @@ struct TickRow<Content: View>: View {
         .helpIfAny(refusal ?? path)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
-        .accessibilityValue(mark ? state.spoken : "")
+        .accessibilityValue(switchStyle ? (state == .on ? "on" : "off") : mark ? state.spoken : "")
         .accessibilityHint(refusal ?? "")
         .accessibilityAddTraits(mark ? .isToggle : [])
         .accessibilityAction { press(keyboard: true) }
@@ -310,7 +346,9 @@ struct TickRow<Content: View>: View {
     }
 
     @ViewBuilder private var menu: some View {
-        if enabled { Button(state == .on ? "Untick" : "Tick") { press(keyboard: false) } }
+        if enabled {
+            Button(switchStyle ? (state == .on ? "Turn Off" : "Turn On") : state == .on ? "Untick" : "Tick") { press(keyboard: false) }
+        }
         ForEach(more) { c in Button(c.title, action: c.action) }
         if let reveal { Button("Show in Finder", action: reveal) }
         if let path {

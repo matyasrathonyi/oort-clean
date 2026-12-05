@@ -110,6 +110,11 @@ if args.contains("--window-pass") {
     await windowPass()
     exit(0)
 }
+if args.contains("--settings-only") {
+    // Dummy Macs only: nothing on this Mac is read. Settings at three sizes, light and dark, scrolled to each section.
+    await settingsPass()
+    exit(0)
+}
 if args.contains("--hover-only") {
     // Dummy Macs only: nothing on this Mac is read. A block pointed at on every picture, and a pointer crossing three.
     await hoverPass()
@@ -747,7 +752,9 @@ if args.contains("--files-only") {
         }
         await m.files.freeNowAfterClean()
         render(window(m), "files-freed-\(sfx)", dark: dark, height: 660)
-        render(SettingsView(app: m).drawnOffscreen().background(Palette.windowGround), "settings-\(sfx)", dark: dark, height: 420)
+        m.openSettings()
+        render(window(m), "settings-\(sfx)", dark: dark, height: 660)
+        m.closeSettings()
         // A relaunch where Documents was saved without the open panel's bookmark: it waits for a press.
         fs.chosenFolders.save([ChosenFolder(path: rh + "/Documents"), ChosenFolder(path: rh + "/Movies")])
         fs.flags.save("OortCleanFilesDetail", false)
@@ -943,8 +950,9 @@ for dark in [false, true] {
     render(StageFilm.window(m, dark: dark), "free-5-files-review-\(sfx)", dark: dark, height: h, scale: 1, width: w)
     m.files.cancel()
     // Settings, with the switch off.
-    render(SettingsView(app: m).frame(width: 520).padding(Space.l).background(Palette.windowGround).drawnOffscreen(),
-           "free-6-settings-\(sfx)", dark: dark, scale: 1, width: 568)
+    m.openSettings()
+    render(StageFilm.window(m, dark: dark), "free-6-settings-\(sfx)", dark: dark, height: h, scale: 1, width: w)
+    m.closeSettings()
     // The switch on: the clean holds what it removed, says so, and offers Put back and Free now quietly.
     guard let k = try? await dummyApp(.typical256) else { return }
     k.keepsRemoved = true
@@ -1256,6 +1264,30 @@ func resolved(_ p: String) -> String {
         }
     }
     sheet(cells, columns: 3, "sheet-files-selection", k: 0.5)
+}
+
+@MainActor func settingsPass() async {
+    let sizes: [(CGFloat, CGFloat)] = [(800, 520), (960, 640), (1600, 1000)]
+    guard let st = StageStates.all.first(where: { $0.name == "settings" }) else { return }
+    var cells: [(CGImage, String)] = []
+    for dark in [false, true] {
+        for (w, h) in sizes {
+            for section in SettingsSection.allCases {
+                let m = await st.model()
+                let view = AppRoot(model: m).drawnOffscreen().environment(\.appIcons, SampleAppIcons.source)
+                    .environment(\.settingsScrolledTo, section == SettingsSection.allCases.first ? nil : section)
+                    .environment(\.colorScheme, dark ? .dark : .light).frame(width: w, height: h)
+                let r = ImageRenderer(content: view)
+                r.scale = 1
+                r.proposedSize = ProposedViewSize(width: w, height: h)
+                guard let cg = r.cgImage else { print("could not draw settings \(section)"); continue }
+                let name = "settings-\(section.rawValue)-\(Int(w))x\(Int(h))-\(dark ? "dark" : "light")"
+                writePNG(cg, name)
+                if w == 960 { cells.append((cg, "\(section.rawValue)\(dark ? ", dark" : "")")) }
+            }
+        }
+    }
+    sheet(cells, columns: SettingsSection.allCases.count, "sheet-settings", k: 0.4)
 }
 
 @MainActor func rowsPass() async {

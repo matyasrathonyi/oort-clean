@@ -13,7 +13,9 @@ extension AppModel {
 
     /// Whether the shown tab can read again now: not while it reads, nor during a clean.
     public var canRescan: Bool {
-        switch tab {
+        // Settings has its own "Scan again"; Command-R acts on a tab that is shown.
+        if settingsOpen { return false }
+        return switch tab {
         case .overview: !overview.isScanning && junk.step == .none && !systemData.isOpen
         case .junk: junk.phase != .scanning && junk.step == .none
         case .files: !files.scanning && files.step == .none && !files.readPaths.isEmpty
@@ -35,7 +37,7 @@ extension AppModel {
     // MARK: Find
 
     /// Find applies where there is a search: Apps' list of apps, shown in its Details.
-    public var canFind: Bool { tab == .apps && apps.open == nil && !apps.leftoversOpen && apps.step == .none }
+    public var canFind: Bool { !settingsOpen && tab == .apps && apps.open == nil && !apps.leftoversOpen && apps.step == .none }
 
     /// Command-F: opens Apps' Details if need be and puts the cursor in its search field.
     public func find() {
@@ -48,6 +50,8 @@ extension AppModel {
 
     /// What Back (Command-[ and Escape) would close, one layer: nil when the tab is at its top layer.
     public var backTarget: String? {
+        // Settings is one layer over the tab it was opened from.
+        if settingsOpen { return "Settings" }
         func running(_ s: JunkModel.Step) -> Bool { s == .cleaning || s == .freeing }
         switch tab {
         case .overview:
@@ -82,6 +86,7 @@ extension AppModel {
     /// zoomed Map up one level, an app's page to the grid, Details to the simple page. Nothing during a clean.
     public func back() {
         guard backTarget != nil else { return }
+        if settingsOpen { closeSettings(); return }
         switch tab {
         case .overview:
             if case .confirming = junk.step { junk.cancel() }
@@ -191,11 +196,12 @@ extension AppModel {
                                         #selector(Target.findInTab(_:)), #selector(Target.goBack(_:))].contains(item.action) }
         switch item.action {
         case #selector(Target.showTab(_:)):
-            item.state = Tab.allCases.indices.contains(item.tag) && Tab.allCases[item.tag] == model.tab ? .on : .off
+            item.state = !model.settingsOpen && Tab.allCases.indices.contains(item.tag) && Tab.allCases[item.tag] == model.tab ? .on : .off
             return model.access.screen == .none
         case #selector(Target.scanAgain(_:)): return model.access.screen == .none && model.canRescan
         case #selector(Target.findInTab(_:)): return model.access.screen == .none && model.canFind
         case #selector(Target.goBack(_:)): return model.access.screen == .none && model.backTarget != nil
+        case #selector(Target.showSettings): return model.access.screen == .none
         default: return true
         }
     }

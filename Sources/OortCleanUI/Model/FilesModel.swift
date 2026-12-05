@@ -185,7 +185,7 @@ public final class FilesModel: CleanFlow {
     /// Set by the app: the system's open panel, opened at a folder or where it last was. Returns the chosen folder
     /// with a security-scoped bookmark made from the panel's own URL.
     public var openPanel: (@MainActor (_ at: String?) async -> ChosenFolder?)?
-    public var offerEnabled: Bool = OortOffer.isEnabled
+    public var offerEnabled: Bool
     /// Set by the app for a session that began with no saved Map: the offer of oort waits for a later launch
     /// (SPEC section 7).
     public var firstLaunch = false
@@ -201,6 +201,7 @@ public final class FilesModel: CleanFlow {
         map = MapModel(services: services)
         folders = Self.usual.map { Folder(path: services.home + "/" + $0, status: .notLooked) }
         detail = services.flags.load(Self.detailKey)
+        offerEnabled = services.prefs.get(Prefs.showOortOffer)
         map.onPick = { [weak self] id in
             guard let self, self.mapFiles[id] != nil else { return false }
             self.pick(id)

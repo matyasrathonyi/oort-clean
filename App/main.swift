@@ -135,8 +135,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppMenu.Target {
         let m = AppModel(services: services)
         m.files.openPanel = folderPanel
         model = m
-        settingsWindow?.close()
-        settingsWindow = nil
         m.begin()
         window?.contentView = makeContent(m)
         m.overview.takeSaved(timeout: 0.05)
@@ -144,8 +142,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppMenu.Target {
         return m
     }
     #endif
-
-    private var settingsWindow: NSWindow?
 
     /// Opens a new copy of this app and quits this one: macOS may give Full Disk Access only to a process started
     /// after it was turned on. Only ever on the person's press ("Open again").
@@ -157,19 +153,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppMenu.Target {
         }
     }
 
-    /// The Settings window: the offer's switch and what the app counts.
+    /// Settings is a place in the main window's sidebar (SettingsPlace.swift), not a window of its own.
     @objc func showSettings() {
         // Off in the menu when the rules did not load (AppMenu.validate): there is nothing to set.
         guard let model else { return }
-        if settingsWindow == nil {
-            let w = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
-            w.title = "Settings"
-            w.isReleasedWhenClosed = false
-            w.contentView = NSHostingView(rootView: SettingsView(app: model))
-            w.center()
-            settingsWindow = w
-        }
-        settingsWindow?.makeKeyAndOrderFront(nil)
+        withAnimation(Motion.curve(Motion.glide)) { model.openSettings() }
+        window?.makeKeyAndOrderFront(nil)
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
