@@ -45,8 +45,7 @@ struct OverviewView: View {
               settle: parts.settle) {
             VStack(alignment: .leading, spacing: Space.m) {
                 MapSection(app: app, showTrail: !active && (model.detail || app.map.trail.count > 1))
-                    .frame(height: active ? MapSection.mapHeight(pane) : model.detail ? Self.detailMapHeight : nil)
-                    .frame(maxHeight: active || model.detail ? nil : .infinity)
+                    .stageBand(active ? MapSection.mapHeight(pane) : model.detail ? Self.detailMapHeight : nil, least: MapSection.leastHeight)
                 if !active {
                     if AccessLine.shows(app.access) {
                         // Part of the disk not looked at: one sentence and the way back to the choice (SPEC section 8).
@@ -110,7 +109,7 @@ struct OverviewView: View {
             if let m = parts.meter(capacity: model.overview?.volume.totalCapacity) {
                 DiskPicture(capacity: m.capacity, before: m.before, given: max(0, m.after - m.before), bands: DiskBand.from(app.map.tree),
                             progress: parts.rolled, after: m.after)
-                    .frame(height: DiskPicture.compactHeight)
+                    .stageBand(DiskPicture.compactHeight, least: DiskPicture.leastHeight)
             }
             // Without the volume's figures there is no meter; the list of what went is the picture then.
                 if (showList || (parts.isFreed && parts.meter(capacity: capacityForMeter) == nil)) && !parts.rows.isEmpty { CleanList(rows: parts.rows) }

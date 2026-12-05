@@ -195,11 +195,13 @@ import Testing
 
     /// Corners are continuous everywhere except pills and circles (the owner, 2026-12-04). Fails on a circular
     /// rounded rectangle, a layer with a corner radius and no continuous curve, or a Core Graphics rounded rect
-    /// (use `blockPath`). A line marked `corner-lint: allowed` is a named exception (a pill or a circle).
+    /// (use `blockPath`). A line marked `corner-lint: allowed` is a named exception (a pill or a circle). A table or
+    /// outline view draws its own selection (a row view with continuous corners, FilesTable.swift) and its own header:
+    /// the system's are square bands.
     @Test func cornersAreContinuous() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         var problems: [String] = []
-        for dir in ["Sources/OortCleanUI", "Sources/oortclean-shots", "App"] {
+        for dir in ["Sources/OortCleanUI", "Sources/OortCleanDev", "Sources/oortclean-shots", "App"] {
             let e = FileManager.default.enumerator(atPath: root.appendingPathComponent(dir).path)
             while let f = e?.nextObject() as? String {
                 guard f.hasSuffix(".swift") else { continue }
@@ -216,6 +218,14 @@ import Testing
                     }
                     if l.contains(".cornerRadius =") && !text.contains("cornerCurve = .continuous") {
                         problems.append(at + " layer corner radius in a file that sets no continuous curve")
+                    }
+                    if (l.contains("NSTableView()") || l.contains("NSOutlineView()") || l.contains(": NSTableView {"))
+                        && !text.contains("rowViewForRow") {
+                        problems.append(at + " a table with the system's square selection: give it a row view that draws its own")
+                    }
+                    if l.contains("NSTableHeaderView()") { problems.append(at + " the system's square header bar: draw the titles only") }
+                    if l.contains(".selectionHighlightStyle = .regular") || l.contains("List(selection:") || l.contains("Table(") && l.contains("selection:") {
+                        problems.append(at + " the system's square selection")
                     }
                 }
             }

@@ -31,21 +31,38 @@ public struct AppRoot: View {
 public struct AccessView: View {
     var model: AccessModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.stageProbe) private var probe
+    @Environment(\.live) private var live
 
     public init(model: AccessModel) { self.model = model }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: Space.l) {
+        let column = VStack(alignment: .leading, spacing: Space.l) {
             switch model.screen {
             case .waiting: waiting.transition(.opacity)
             default: choice.transition(.opacity)
             }
         }
-        // A least width as well: without it the window's hosting view takes the height the text needs at its least
-        // width as the window's least height, and the window grew far taller than the screen (seen in a test guest).
+        // A least width as well, so the text never wraps into a column taller than the window. The window takes no
+        // size from its content at all (WindowShell.swift); a seen case grew it far taller than the screen.
         .frame(minWidth: Size.windowMin.width - 2 * Space.xxl, maxWidth: Self.column, alignment: .leading)
         .padding(Space.xxl)
+        .probed(probe, .pictureContent)
+        Group {
+            if live {
+                // In a short window the choice scrolls; it is centred when it fits.
+                GeometryReader { g in
+                    ScrollView {
+                        column.frame(maxWidth: .infinity, minHeight: g.size.height)
+                    }
+                    .scrollIndicators(.automatic)
+                }
+            } else {
+                column
+            }
+        }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .probed(probe, .picture)
         .background(Palette.windowGround)
         .foregroundStyle(Palette.text)
         .ignoresSafeArea()

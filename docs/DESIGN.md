@@ -98,7 +98,15 @@ white. Folders alternate 16 % and 30 % toward white with depth (30 % and 55 % in
   2 pt with a 4 pt inset.
 - A corner never exceeds half the shorter side, also while a block animates between sizes.
 - `MapTests.cornersAreContinuous` fails on a circular rounded rectangle, a Core Graphics rounded rect (use
-  `blockPath`), or a layer corner radius in a file that sets no continuous curve.
+  `blockPath`), a layer corner radius in a file that sets no continuous curve, a table without its own row view, or
+  the system's header bar.
+- A selected row in a list is drawn by oort clean, never the system's square band (the owner, 2026-12-05: "we should
+  keep the nice corners"). The Files list (`FilesTable.swift`): an inset highlight, 4 pt from the list's sides, with
+  continuous 8 pt corners; adjacent selected rows read as one group, their outer corners rounded and the edges between
+  them joined. With focus it is the press colour with white text (5.76:1 light, 4.66:1 dark); without focus a quiet
+  step of the press colour toward the box with the text colour, both lines (`SelectionTests`). The header draws only
+  its titles and the sort mark. Keyboard, shift and command selection and VoiceOver stay the table's own. The other
+  lists in the app have no selection: they tick.
 - Cost: on the Map's layers the corner curve is drawn by the GPU; the main thread's work per frame does not depend
   on it. The still drawer uses the system's continuous shape for every block; it serves the renders only, so its
   cost is outside the frame budget. No block falls back to a circular corner.
@@ -289,7 +297,8 @@ figure and its line, the legend of kinds, the Map, "Details" and "Keep these in 
 (filled). A chosen folder has a chip only while it needs attention (being read, refused, or waiting for a press);
 a folder read in full is named by the Map's own label (2026-12-04, replaces a chip for every chosen folder). Details
 holds the largest and old list, the folders with "Choose a folder", Full Disk
-Access and Recently removed. With a selection the filled button becomes "Remove", which shows the exact list first.
+Access and Recently removed. With a selection the filled button becomes "Remove", which shows the exact list first. In a
+window too narrow for every quiet control, the offer steps aside until the window is wider (round 3, 2026-12-05).
 A quiet "Duplicates" at the lower left (added 2026-12-04, one more word than that count) turns the pane into the
 duplicates state: the figure copies take, one sentence, the groups with "Keeps" on the copy that stays and a tick on
 each other copy, "Back" at the lower left and "Remove" with the true gain at the lower right
@@ -329,6 +338,34 @@ not: no gradient, glass, 3D object or glow. The stage is `Design/Stage.swift`.
   just before the filled button. The column fills the window, 48 pt from the sides, 24 pt from the top and bottom
   (round 2, 2026-12-05: the 880 pt cap is gone, so a wide window has no dead band; the picture scales and the
   buttons stay at the corners). Checked offscreen at the window's smallest size (680 by 460) and at 1600 by 1000.
+  Round 3 (2026-12-05) changes the sizes below.
+- The window's size belongs to the person (the owner, 2026-12-05: "keep the window size consistent no matter which
+  input the person gives it"). Content never resizes the window: no tab, step of a clean, list, proposal or first-launch
+  screen. The hosting view takes no size from SwiftUI (`WindowShell.host`, `sizingOptions` empty); with the default
+  options a list's least size became the window's least size and the Junk review grew the window off the bottom of the
+  screen. The window opens at 1040 by 700 (smaller only on a smaller screen), its least content size is 800 by 520,
+  it remembers the size and place the person set, and it is put back inside the screen's visible frame at launch and
+  when the screens change (`WindowShell.swift`).
+- Every stage lays out inside whatever size the window has: the header and the anchored button row always show; the
+  middle takes what is left. A band with a height of its own (the Map above a list, the pile as a strip, the meter)
+  gives way down to a least height in a short window (`stageBand`); a list keeps at least two rows and scrolls inside
+  itself (`StageScroll`). The filled button always shows its whole name. The app's page and the leftovers keep their
+  own layout, with their buttons anchored at the bottom too (`Page`'s footer); Duplicates and the oort offer use the
+  stage's own button row. `WindowSizeTests` walks every state (`StageStates.swift`) in a hosted window at 800 by 520,
+  1040 by 700, 1600 by 1000 and 1400 by 560 and fails when the window's frame changes, a button row or header leaves
+  the window, or the middle needs more room than it has. `oortclean-shots <folder> --window-pass` draws them all,
+  light and dark, with one sheet per state.
+- Apps' grid fills the stage like the Map and the pile: every tile grows by the same factor until the rows fill the
+  room (at most 420 pt for the largest), so each still shows its true size against the others. With more apps than
+  fit at their least size, the grid scrolls (`AppsGridLayout.fill`). Dummy Macs and renders show sample icons, a
+  glyph on a continuous plate in palette tints (`SampleAppIcons.swift`); the app shows each app's own icon.
+- A review reads in one order, top to bottom: what will happen (the title "Before anything moves", the figure, one
+  short paragraph), the items, and at the bottom, always in view, "Cancel" and the filled button named by what it
+  does ("Clean 12.45 GB"). An agent's proposal and the items scroll together. A tool's own cleanup is not a file: it
+  has its own group, "Cleaned by its own tool", with a quiet tool glyph where a file has its swatch, the rule's name
+  ("Unavailable simulators"), the command, and "It cannot be put back", in the list's own colours. When only a
+  tool's cleanup runs, the figure is its folder's size as the scan measured it and the button says "Clean".
+  Duplicates use the stage's one headline (the figure copies take), not a second one of their own.
 - The figure rolls its digits when it changes (`numericText` in the app; `RollingText` for the result's count-up).
 - Every picture is made of the same thing: blocks that stand for real bytes, sized by true size, with continuous
   corners, in the palette's colours and their steps. Overview: the Map. Junk: the pile. Files: the Map of the chosen
@@ -354,7 +391,7 @@ not: no gradient, glass, 3D object or glow. The stage is `Design/Stage.swift`.
 - Not built yet, kept for later: Junk's rules arriving one by one while the read runs (the read returns all rules at
   once today; the pile already re-flows if a read ever streams), glyphs on the Files Map's own blocks (the legend and
   the hover card carry them now), the app's page and leftovers pane on the stage (they keep their own layout, with
-  "Back" at the lower left and the filled button at the lower right).
+  "Back" at the lower left and the filled button at the lower right, anchored at the bottom since round 3).
 - Frame budget: measured 2026-12-05 on the M5 Pro MacBook with `oortclean-shots --bench`, which prints a stage table
   after the Map's. The spring for 12 blocks costs 0.002 ms of main-thread time per frame (99th percentile 0.005 ms).
   A whole frame of the pile drawn off screen by SwiftUI (body, layout and drawing with labels) has a median of 1.56 ms

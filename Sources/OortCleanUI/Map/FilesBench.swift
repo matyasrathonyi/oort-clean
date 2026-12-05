@@ -95,4 +95,35 @@ import OortCleanCore
                       model.rows.count, installMs, loadMs, pct(frames, 0.5), pct(frames, 0.99), frames.max() ?? 0, maxRowViews)
         return out
     }
+
+    /// The list as the app draws it, off screen, with rows `selected` (indexes into the list) highlighted; `focused`
+    /// draws the highlight of a list that has focus. In a box of the stage's tone, as the Files page shows it.
+    public static func selectionShot(_ model: FilesModel, selected: IndexSet, focused: Bool, dark: Bool,
+                                     size: CGSize = CGSize(width: 560, height: 260), scale: CGFloat = 2) -> CGImage? {
+        let c = FilesTable.Coordinator(model: model)
+        let scroll = FilesTable.make(c)
+        let box = NSView(frame: NSRect(origin: .zero, size: size))
+        box.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        box.wantsLayer = true
+        box.appearance?.performAsCurrentDrawingAppearance { box.layer?.backgroundColor = Palette.box.nsColor.cgColor }
+        box.layer?.cornerRadius = Radius.box
+        box.layer?.cornerCurve = .continuous
+        // The box's own padding around the table, as Box gives it.
+        scroll.frame = box.bounds.insetBy(dx: Space.m, dy: Space.s)
+        box.addSubview(scroll)
+        c.update(FilesTable.data(model), selection: [])
+        let table = scroll.documentView as! NSTableView
+        table.selectRowIndexes(selected, byExtendingSelection: false)
+        box.layoutSubtreeIfNeeded()
+        table.enumerateAvailableRowViews { v, _ in v.isEmphasized = focused }
+        box.layoutSubtreeIfNeeded()
+        guard let rep = box.bitmapImageRepForCachingDisplay(in: box.bounds) else { return nil }
+        rep.size = size
+        let big = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * scale), pixelsHigh: Int(size.height * scale),
+                                   bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                   bytesPerRow: 0, bitsPerPixel: 0)!
+        big.size = size
+        box.cacheDisplay(in: box.bounds, to: big)
+        return big.cgImage
+    }
 }

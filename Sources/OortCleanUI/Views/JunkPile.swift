@@ -388,6 +388,9 @@ enum JunkScenePhase: Equatable {
         }
     }
 
+    /// The strip's height in a short window.
+    static let stripLeast: CGFloat = 64 // off-scale: the strip at its least
+
 }
 
 /// The disk's figures for a scene: the volume's size and its free space before and after.

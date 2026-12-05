@@ -1,0 +1,114 @@
+// oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+// Licensed under the GNU General Public License version 3 or later. See LICENSE.
+//
+// The window's size belongs to the person (docs/DESIGN.md section 8, WindowShell.swift). Every tab and every step of
+// a clean is laid out in a hosted window at several sizes: the window keeps its frame, the stage's header and its
+// anchored buttons lie inside the window, and the middle's content fits the room it was given (a longer list scrolls
+// inside it). The first time this ran, the Junk review grew the window to 918 pt and the Apps grid to 1714 pt.
+
+import AppKit
+import OortCleanCore
+@testable import OortCleanDev
+@testable import OortCleanUI
+import SwiftUI
+import Testing
+
+@MainActor @Suite struct WindowKeepsItsSize {
+    static let sizes: [CGSize] = [Size.windowMin, Size.window, CGSize(width: 1600, height: 1000), CGSize(width: 1400, height: 560)]
+
+    func window(_ m: AppModel, _ size: CGSize, _ probe: StageProbe) -> NSWindow {
+        let w = NSWindow(contentRect: NSRect(origin: .zero, size: size),
+                         styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                         backing: .buffered, defer: true)
+        w.contentMinSize = Size.windowMin
+        w.contentView = WindowShell.host(AppRoot(model: m).environment(\.stageProbe, probe))
+        return w
+    }
+
+    /// Lays the window out and lets the geometry reports arrive.
+    func settle(_ w: NSWindow) async {
+        w.contentView?.layoutSubtreeIfNeeded()
+        try? await Task.sleep(for: .milliseconds(20))
+        w.contentView?.layoutSubtreeIfNeeded()
+    }
+
+    func check(_ w: NSWindow, _ size: CGSize, _ probe: StageProbe, _ what: String, stage: Bool = true) {
+        let bounds = w.contentView?.bounds ?? .zero
+        #expect(bounds.size == size, "\(what): the window became \(bounds.size)")
+        if let room = probe.frames[.picture], let content = probe.frames[.pictureContent] {
+            #expect(content.height <= room.height + 1, "\(what): the middle needs \(content.height) pt and has \(room.height)")
+        }
+        guard stage else { return }
+        let inside = bounds.insetBy(dx: -0.5, dy: -0.5)
+        guard let header = probe.frames[.header], let buttons = probe.frames[.buttons] else {
+            Issue.record("\(what): no stage was laid out"); return
+        }
+        #expect(inside.contains(header), "\(what): the header \(header) is outside \(bounds.size)")
+        #expect(inside.contains(buttons), "\(what): the buttons \(buttons) are outside \(bounds.size)")
+        #expect(header.maxY <= buttons.minY, "\(what): the header \(header) runs into the buttons \(buttons)")
+    }
+
+    @Test(arguments: StageStates.all)
+    func everyStateFitsEverySize(_ s: StageStates.State) async throws {
+        for size in Self.sizes {
+            let m = await s.model()
+            // The window is made after the state, so no frame left from an earlier state can answer for it.
+            let probe = StageProbe()
+            let w = window(m, size, probe)
+            await settle(w)
+            check(w, size, probe, "\(s.name) at \(Int(size.width))x\(Int(size.height))", stage: !s.name.hasPrefix("access"))
+        }
+    }
+
+    /// One window through a whole clean and every tab: its frame never changes.
+    @Test func aWholeCleanKeepsTheFrame() async throws {
+        let d = DummyDisk(DummyScenario.make(.typical256), clock: DummyClock(.instant))
+        let m = AppModel(services: d.services())
+        let probe = StageProbe()
+        let w = window(m, Size.window, probe)
+        let frame = w.frame
+        var seen: [String] = []
+        func step(_ name: String) async {
+            await settle(w)
+            seen.append(name)
+            #expect(w.frame == frame, "\(name): \(w.frame) after \(seen)")
+            check(w, Size.window, probe, name)
+        }
+        await step("start")
+        for t in Tab.allCases { m.tab = t; await step("tab \(t)") }
+        m.tab = .junk
+        await m.junk.scan(); m.junk.tickedCommands = []; await step("pile")
+        m.junk.detail = true; await step("details")
+        m.junk.detail = false
+        m.junk.askToClean(); await step("review")
+        await m.junk.confirmClean(); await step("moved")
+        await m.junk.freeNowAfterClean(); await step("freed")
+        await m.junk.done(); await step("done")
+        m.tab = .apps; await m.apps.appear(); await step("apps")
+        if let a = m.apps.apps.first { await m.apps.openPage(a); await step("app page"); m.apps.askToRemoveApp(); await step("app review") }
+        m.tab = .files; await m.files.appear(); await step("files")
+        await m.files.showDuplicates(); await step("duplicates")
+    }
+
+    /// The hosting view passes no size to the window, so no content can make the window grow or set its least size.
+    @Test func theHostingViewSizesNothing() {
+        let h = WindowShell.host(Text("x"))
+        #expect(h.sizingOptions.isEmpty)
+    }
+
+    @Test func theFrameStaysOnTheScreen() {
+        let visible = NSRect(x: 0, y: 80, width: 1440, height: 820)
+        let least = Size.windowMin
+        // Taller than the screen and below the Dock: brought inside.
+        let f = WindowShell.clamp(NSRect(x: 200, y: -300, width: 1560, height: 1250), to: visible, least: least)
+        #expect(visible.contains(f))
+        // Already inside: unchanged.
+        let g = NSRect(x: 100, y: 200, width: 1040, height: 700)
+        #expect(WindowShell.clamp(g, to: visible, least: least) == g)
+        // A screen smaller than the least size: the least size, at the screen's corner.
+        let tiny = WindowShell.clamp(g, to: NSRect(x: 0, y: 0, width: 600, height: 400), least: least)
+        #expect(tiny.size == least && tiny.origin == .zero)
+        #expect(WindowShell.defaultSize(in: visible) == Size.window)
+        #expect(WindowShell.defaultSize(in: NSRect(x: 0, y: 0, width: 900, height: 600)) == CGSize(width: 900, height: 600))
+    }
+}

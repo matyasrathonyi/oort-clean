@@ -58,6 +58,7 @@ struct DiskPicture: View, Animatable {
     static let caption: CGFloat = Size.textRow
     /// Under another tab's picture (the Map, the app's tile): a band of the stage, not the whole frame.
     static let compactHeight: CGFloat = 136 // off-scale
+    static let leastHeight: CGFloat = 88 // off-scale: the meter in a short window
 
     /// Where everything of the picture sits for a frame of `size`.
     struct Geometry: Equatable {

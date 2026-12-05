@@ -15,6 +15,22 @@ public enum StageMetrics {
     public static let figureLine: CGFloat = 46 // off-scale: its line height
     /// How far a stage moves when a tab changes, with the crossfade.
     public static let tabShift: CGFloat = 12 // off-scale: the tab change's travel
+    /// The least room a list in the middle keeps when the window is short: about two rows, so it still reads as a list
+    /// that scrolls.
+    public static let listLeast: CGFloat = 88 // off-scale: two rows and a gap
+}
+
+extension View {
+    /// A band of the stage's middle with a height of its own (the Map above a list, the pile as a strip, the meter):
+    /// its full height when there is room, down to `least` when the window is short, so the list below and the
+    /// buttons keep their place. Nil: the band takes all the room there is.
+    @ViewBuilder func stageBand(_ height: CGFloat?, least: CGFloat) -> some View {
+        if let height {
+            frame(minHeight: min(least, height), maxHeight: height).layoutPriority(1)
+        } else {
+            frame(maxHeight: .infinity)
+        }
+    }
 }
 
 /// The headline figure: a value that rolls its digits when it changes, and a short qualifier beside it.
@@ -42,20 +58,30 @@ struct Stage<Picture: View, Quiet: View, Filled: View>: View {
     @ViewBuilder var quiet: Quiet
     @ViewBuilder var filled: Filled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.stageProbe) private var probe
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
                 .padding(.bottom, Space.l)
+                .layoutPriority(1)
+                .probed(probe, .header)
+            // The middle takes what the header and the buttons leave, at any window size; what is longer scrolls
+            // inside it (StageScroll). The window never grows to fit it (WindowShell.swift).
             picture
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .probed(probe, .pictureContent)
+                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
+                .probed(probe, .picture)
             HStack(spacing: Space.xs) {
                 quiet
                 Spacer(minLength: Space.m)
-                filled
+                // The filled button always says its whole name; the quiet controls take what is left.
+                filled.fixedSize().layoutPriority(1)
             }
             .frame(height: Size.control)
             .padding(.top, Space.l)
+            .layoutPriority(1)
+            .probed(probe, .buttons)
         }
         // No cap on the width: the picture scales with the window, so a wide window has no dead band.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -115,6 +141,31 @@ struct Stage<Picture: View, Quiet: View, Filled: View>: View {
     }
 }
 
+/// Where a stage's header and button row were laid out, in the hosting view's coordinates. Tests put one in the
+/// environment to check that both stay inside the window at every size; the app has none.
+@MainActor public final class StageProbe {
+    /// The header, the anchored button row, the middle's room, and what the middle's content took of it.
+    public enum Part: Sendable { case header, buttons, picture, pictureContent }
+    public private(set) var frames: [Part: CGRect] = [:]
+    public init() {}
+    func record(_ p: Part, _ r: CGRect) { frames[p] = r }
+    public func reset() { frames = [:] }
+}
+
+extension EnvironmentValues {
+    @Entry public var stageProbe: StageProbe? = nil
+}
+
+extension View {
+    @ViewBuilder func probed(_ probe: StageProbe?, _ part: StageProbe.Part) -> some View {
+        if let probe {
+            onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { r in MainActor.assumeIsolated { probe.record(part, r) } }
+        } else {
+            self
+        }
+    }
+}
+
 /// The picture's ground where a tab has nothing to draw yet, or nothing left: a quiet block with one glyph and one
 /// line. An empty state is still a picture on the stage, never a blank page.
 struct StageCalm: View {
@@ -170,10 +221,13 @@ struct StageScroll<Content: View>: View {
     @Environment(\.live) private var live
 
     var body: some View {
-        if live {
-            ScrollView { content }.scrollIndicators(.automatic)
-        } else {
-            GeometryReader { _ in content.frame(maxWidth: .infinity, alignment: .topLeading) }.clipped()
+        Group {
+            if live {
+                ScrollView { content }.scrollIndicators(.automatic)
+            } else {
+                GeometryReader { _ in content.frame(maxWidth: .infinity, alignment: .topLeading) }.clipped()
+            }
         }
+        .frame(minHeight: StageMetrics.listLeast)
     }
 }

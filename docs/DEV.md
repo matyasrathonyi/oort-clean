@@ -110,4 +110,6 @@ It opens beside the main window at launch, and from the Dev menu (Command-Shift-
 
 The Apps tab shows the made-up apps of `/Applications`, each with its support files and caches named by its
 identifier, and the leftovers of removed apps. Removing an app or a leftover moves its folders into a held clean of
-the Apps tab, like any other removal.
+the Apps tab, like any other removal. A made-up app has no bundle on disk, so the system would draw its generic document icon: in dummy
+mode each shows a sample icon instead, a glyph on a continuous plate in a palette tint (`SampleAppIcons.swift`). With
+real files each app shows its own icon.

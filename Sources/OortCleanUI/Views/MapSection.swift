@@ -11,6 +11,7 @@ struct MapSection: View {
     static let mapHeight: CGFloat = 420 // off-scale: the Map's height on the Overview at rest, in the 660 pt window
     static let reviewHeight: CGFloat = 200 // off-scale: the Map's height above the exact list
     static let compactHeight: CGFloat = 260 // off-scale: the Map's height above a clean's result and meter
+    static let leastHeight: CGFloat = 120 // off-scale: the Map above a list in a short window
 
     private var map: MapModel { app.map }
 

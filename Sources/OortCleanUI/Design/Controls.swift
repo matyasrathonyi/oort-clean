@@ -186,17 +186,20 @@ struct LegendRow: View {
 }
 
 /// A page: its title at the left with actions at the right, then the content in one column.
-struct Page<Actions: View, Content: View>: View {
+struct Page<Actions: View, Content: View, Footer: View>: View {
     var title: String
     @ViewBuilder var actions: Actions
     @ViewBuilder var content: Content
+    /// The page's buttons, anchored at the bottom: always in the window, whatever scrolls above them.
+    @ViewBuilder var footer: Footer
     @Environment(\.live) private var live
+    @Environment(\.stageProbe) private var probe
 
     var body: some View {
         let column = VStack(alignment: .leading, spacing: Space.xl) { content }
             .frame(maxWidth: Size.column, alignment: .leading)
             .padding(.horizontal, Space.xxl)
-            .padding(.bottom, Space.xxl)
+            .padding(.bottom, Space.l)
             .frame(maxWidth: .infinity)
         VStack(alignment: .leading, spacing: Space.l) {
             HStack(alignment: .center, spacing: Space.xs) {
@@ -209,13 +212,34 @@ struct Page<Actions: View, Content: View>: View {
             .padding(.horizontal, Space.xxl)
             .padding(.top, Space.s)
             .frame(maxWidth: .infinity)
-            if live {
-                ScrollView { column }.scrollIndicators(.automatic)
-            } else {
-                column
+            .layoutPriority(1)
+            .probed(probe, .header)
+            Group {
+                if live {
+                    ScrollView { column }.scrollIndicators(.automatic)
+                } else {
+                    GeometryReader { _ in column }.clipped()
+                }
+            }
+            .frame(minHeight: 0, maxHeight: .infinity)
+            if Footer.self != EmptyView.self {
+                HStack(spacing: Space.xs) { footer }
+                    .frame(height: Size.control)
+                    .frame(maxWidth: Size.column)
+                    .padding(.horizontal, Space.xxl)
+                    .padding(.bottom, Space.l)
+                    .frame(maxWidth: .infinity)
+                    .layoutPriority(1)
+                    .probed(probe, .buttons)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+}
+
+extension Page where Footer == EmptyView {
+    init(title: String, @ViewBuilder actions: () -> Actions, @ViewBuilder content: () -> Content) {
+        self.init(title: title, actions: actions, content: content, footer: { EmptyView() })
     }
 }
 

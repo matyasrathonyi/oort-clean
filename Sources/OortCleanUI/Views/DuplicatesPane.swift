@@ -2,8 +2,8 @@
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 
 // Duplicates as a state of the Files pane (docs/DESIGN.md sections 5 and 7): the figure, one sentence, the groups
-// with "Keeps" on the copy that stays and a tick on each other copy, "Back" at the lower left and the one filled
-// button at the lower right, which says what removing the ticked copies gives back.
+// with "Keeps" on the copy that stays and a tick on each other copy. "Back" and the one filled button, which says what
+// removing the ticked copies gives back, are in the stage's anchored row, so they never scroll away.
 
 import OortCleanCore
 import SwiftUI
@@ -12,35 +12,32 @@ struct DuplicatesPane: View {
     var model: FilesModel
     var state: DupesState
     @Environment(\.live) private var live
-    static let listHeight: CGFloat = 300 // off-scale: the groups' tallest; they scroll inside
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.m) {
-            VStack(alignment: .leading, spacing: Space.xxs) {
-                HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
-                    Text(state.report == nil ? "Duplicates" : Format.bytes(state.possibleFrees))
-                        .font(Fonts.display(size: 28).monospacedDigit()) // off-scale: the page's headline figure
-                        .foregroundStyle(Palette.text)
-                    if state.report != nil {
-                        Text("in copies of the same file").font(TypeStyle.sentence).foregroundStyle(Palette.secondaryText)
-                    }
-                }
-                Text(sentence).font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if let r = state.report, !r.groups.isEmpty { list(r) }
-            HStack(spacing: Space.xs) {
-                QuietButton(title: "Back") { model.closeDuplicates() }.keyboardShortcut(.cancelAction)
-                Spacer()
-                if let r = state.report, !r.groups.isEmpty {
-                    FilledButton(title: state.ticked.isEmpty ? "Remove" : "Remove \(Format.bytes(state.tickedFrees))",
-                                 enabled: !state.ticked.isEmpty) { model.askToRemoveDuplicates() }
-                }
-            }
+        if let r = state.report, !r.groups.isEmpty { list(r) }
+    }
+
+    /// The stage's headline while duplicates are open: one headline, so the page has one order (figure and
+    /// sentence, the copies, the buttons).
+    static func figure(_ state: DupesState) -> StageFigure {
+        guard state.report != nil else { return StageFigure(text: " ", value: 0) }
+        return StageFigure(text: Format.bytes(state.possibleFrees), value: Double(state.possibleFrees), qualifier: "in copies of the same file")
+    }
+
+    /// "Back", in the stage's quiet place at the lower left.
+    static func quiet(_ model: FilesModel) -> some View {
+        QuietButton(title: "Back") { model.closeDuplicates() }.keyboardShortcut(.cancelAction)
+    }
+
+    /// The one filled button, at the lower right: what removing the ticked copies gives back.
+    @ViewBuilder static func filled(_ model: FilesModel, _ state: DupesState) -> some View {
+        if let r = state.report, !r.groups.isEmpty {
+            FilledButton(title: state.ticked.isEmpty ? "Remove" : "Remove \(Format.bytes(state.tickedFrees))",
+                         enabled: !state.ticked.isEmpty) { model.askToRemoveDuplicates() }
         }
     }
 
-    private var sentence: String {
+    static func sentence(_ state: DupesState) -> String {
         guard let r = state.report else { return "Comparing the files of 1 MB or more in the folders you chose." }
         if r.groups.isEmpty { return "No two files of 1 MB or more in the folders you chose are the same." }
         return "One copy of each stays, marked Keeps. Tick the copies to remove."
@@ -53,7 +50,8 @@ struct DuplicatesPane: View {
             }
             .padding(.vertical, Space.xs)
         }
-        if live { ScrollView { rows }.frame(maxHeight: Self.listHeight) } else { rows }
+        // The groups take the room the stage leaves and scroll inside it.
+        StageScroll(content: rows)
     }
 
     private func group(_ g: DuplicateGroup) -> some View {
