@@ -39,6 +39,9 @@ public enum PrivateSize {
             return (priv, born, links, alloc, ext)
         }
         guard let priv = r.priv else { return nil }
+        // Another name for this file stays, so removing this one gives nothing back (the private size of a
+        // hard-linked file reads as if it had one name).
+        if let links = r.links, links > 1 { return 0 }
         guard let links = r.links, let alloc = r.alloc, let ext = r.ext, alloc > priv else { return priv }
         return frees(privateBytes: priv, allocated: alloc, links: links, mayShare: ext & UInt64(EF_MAY_SHARE_BLOCKS) != 0,
                      born: r.born, snapshots: VolumeSnapshots.state(forPath: path))
@@ -80,10 +83,26 @@ public enum PrivateSize {
         }
     }
 
+    /// What removing one item gives back, and why part of it gives nothing back.
+    public struct Reading: Sendable, Equatable {
+        /// Bytes the disk gets back (`read`).
+        public var frees: Int64
+        /// Allocated bytes of hard-linked files in the item that keep another name outside it. Removing the item
+        /// frees none of them, and `frees` counts them as 0.
+        public var heldByOtherNames: Int64
+        public init(frees: Int64, heldByOtherNames: Int64 = 0) { self.frees = frees; self.heldByOtherNames = heldByOtherNames }
+    }
+
     /// Private bytes of a file, or of a whole folder tree, for each given path. A folder is walked with the
     /// scanner in private-size mode. Paths that cannot be read map to nil.
     public static func read(paths: [String], threads: Int = 4) -> [String: Int64?] {
-        var out: [String: Int64?] = [:]
+        readings(paths: paths, threads: threads).mapValues { $0?.frees }
+    }
+
+    /// `read(paths:)`, with the bytes that other names keep. A hard-linked file counts only when every one of
+    /// its names is inside the item (as many as its link count, so a name outside what was walked is never missed).
+    public static func readings(paths: [String], threads: Int = 4) -> [String: Reading?] {
+        var out: [String: Reading?] = [:]
         var opts = ScanOptions()
         opts.privateSizes = true
         opts.keepIndex = false
@@ -92,9 +111,11 @@ public enum PrivateSize {
         for p in paths {
             guard let st = lstatItem(p) else { out[p] = .some(nil); continue }
             if st.st_mode & S_IFMT == S_IFDIR {
-                out[p] = .some(scanner.scan(p).totals.privateBytes)
+                let t = scanner.scan(p).totals
+                out[p] = .some(t.privateBytes.map { Reading(frees: $0, heldByOtherNames: t.privateHeldByOtherNames ?? 0) })
             } else {
-                out[p] = .some(read(p))
+                let held = st.st_mode & S_IFMT == S_IFREG && st.st_nlink > 1 ? Int64(st.st_blocks) * 512 : 0
+                out[p] = .some(read(p).map { Reading(frees: $0, heldByOtherNames: held) })
             }
         }
         return out

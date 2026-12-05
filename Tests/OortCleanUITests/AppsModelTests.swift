@@ -94,6 +94,25 @@ extension TempHome {
         #expect(m.apps.count == 1)
     }
 
+    /// A part whose only file has another name elsewhere frees nothing and says why; the app bundle's figure
+    /// still counts what it owns.
+    @Test func aPartWithAnotherNameElsewhereFreesNothing() async throws {
+        let t = seeded()
+        let cache = t.home + "/Library/Caches/com.example.editor/c.bin"
+        try FileManager.default.createDirectory(atPath: t.home + "/Elsewhere", withIntermediateDirectories: true)
+        #expect(link(cache, t.home + "/Elsewhere/c.bin") == 0)
+        let m = AppsModel(services: try appServices(t))
+        await m.scan()
+        let a = try #require(m.apps.first)
+        await m.openPage(a)
+        let part = try #require(a.parts.first { Format.name($0.path) == "com.example.editor" })
+        #expect(m.frees(part) == 0)
+        #expect(m.otherNameNote(part) == JunkModel.otherNameStays)
+        let bundle = try #require(a.parts.first { Format.name($0.path) == "Editor.app" })
+        #expect(m.frees(bundle) > 0)
+        #expect(m.otherNameNote(bundle) == nil)
+    }
+
     /// An app that was running when its page opened gets its default ticks once it has quit and the list is read again.
     @Test func ticksFollowAnAppThatQuit() async throws {
         let t = seeded()

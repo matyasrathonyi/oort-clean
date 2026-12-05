@@ -74,6 +74,10 @@ public struct ScanTotals: Codable, Sendable, Equatable {
     public var logical: Int64 = 0
     /// Bytes a removal would free, read only when asked. Nil when not read.
     public var privateBytes: Int64?
+    /// Read with `privateBytes`: allocated bytes of hard-linked files that keep a name outside what was scanned
+    /// (fewer of their links were seen than their link count). Removing what was scanned frees none of them, so
+    /// `privateBytes` counts them as 0. Nil when not read.
+    public var privateHeldByOtherNames: Int64?
     public var hardLinkEntries = 0, hardLinkInodes = 0
     public var cloneEntries = 0, cloneGroups = 0
     public var cloudOnlyFiles = 0
@@ -344,7 +348,10 @@ public struct Scanner: Sendable {
         let alloc = Int64(st.st_blocks) * 512
         t.allocated = alloc; t.allocatedClonesSeparately = alloc; t.logical = Int64(st.st_size)
         if st.st_flags & sfDataless != 0 { t.cloudOnlyFiles = 1 }
-        if options.privateSizes { t.privateBytes = PrivateSize.read(path) ?? 0 }
+        if options.privateSizes {
+            t.privateBytes = PrivateSize.read(path) ?? 0
+            t.privateHeldByOtherNames = st.st_nlink > 1 && st.st_mode & S_IFMT == S_IFREG ? alloc : 0
+        }
     }
 }
 
@@ -488,7 +495,7 @@ final class Worker {
                     if flags & sfDataless != 0 { r.extra.cloudOnlyFiles += 1 }
                     if ext & UInt64(EF_IS_PURGEABLE) != 0 { r.extra.purgeableFiles += 1; r.extra.purgeableAllocated += alloc }
                     if nlink > 1 {
-                        r.shared.append(SharedEntry(dir: dirId, kind: .link, key: fileid, allocated: alloc, logical: logical, privateBytes: priv))
+                        r.shared.append(SharedEntry(dir: dirId, kind: .link, links: UInt16(clamping: nlink), key: fileid, allocated: alloc, logical: logical, privateBytes: priv))
                     } else if ext & UInt64(EF_MAY_SHARE_BLOCKS) != 0 && cloneid != 0 && objtype == VREG.rawValue {
                         // Pure clones share one clone id (getattrlist(2)). Count each data stream once.
                         if let limit = sharedLimit, alloc >= limit {

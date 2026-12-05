@@ -407,6 +407,16 @@ leaves its profile. Close by: before testers (suggested).
   (`PrivateSize.frees`, decided 2026-12-05). Otherwise the figure is the private size, a lower bound. It is never
   above the allocated size, and hard links and clones still count once. The after-clean report, read from the
   volume before and after, is the truth.
+- A hard-linked file frees its space only when every one of its names goes. In the "frees" figure it counts only
+  when the item holds as many of its names as its link count (`st_nlink`), so a name outside what was read is never
+  missed; otherwise it counts 0 (decided 2026-12-05, after removing one of two names was shown to free the file's
+  size). An item that frees nothing for that reason says "Another name for this file stays, so removing this one
+  frees no space." in Junk's row and on an app's part. Files lists no hard-linked file, Duplicates offers none, and
+  the Files engine refuses one.
+- Known limit: each item is read on its own. Two names of one file in two items of the same clean each say 0;
+  together they free the file. The figure stays below what is freed, and the done state shows the measured gain.
+  Who it affects: a clean that removes every name of a hard-linked file through separate items. Close by: after
+  release (suggested).
 - After a clean, the app reports what the volume gained and says so when it differs from the plan.
 
 ## 5. Agents and the command line

@@ -44,6 +44,8 @@ public final class AppsModel: CleanFlow {
     public private(set) var held: [HeldClean] = []
     /// What removing each part gives back, by path, read when an app's page opens.
     public private(set) var privateBytes: [String: Int64] = [:]
+    /// Parts with hard-linked files whose other names stay outside them (`PrivateSize.Reading`), by path.
+    public private(set) var heldByOtherNames: [String: Int64] = [:]
     public private(set) var lastUsed: [String: Date] = [:]
     /// The app being removed, so its tile can fold away in the pane.
     public private(set) var removing: AppEntry?
@@ -128,6 +130,11 @@ public final class AppsModel: CleanFlow {
 
     /// What removing a part gives back: its private size when read, else its allocated size.
     public func frees(_ p: AppPart) -> Int64 { privateBytes[p.path] ?? p.allocated }
+
+    /// The sentence a part shows when it frees nothing because another name of its file stays elsewhere.
+    public func otherNameNote(_ p: AppPart) -> String? {
+        privateBytes[p.path] == 0 && heldByOtherNames[p.path] != nil ? JunkModel.otherNameStays : nil
+    }
 
     /// What removing the ticked parts of the open app gives back.
     public var tickedFrees: Int64 {
@@ -229,11 +236,19 @@ public final class AppsModel: CleanFlow {
         open = a.id
         ticked = Set(a.parts.filter(\.tickedByDefault).map(\.id))
         let paths = a.parts.map(\.path).filter { privateBytes[$0] == nil }
-        let read = services.privateSizes
+        let read = services.freesReadings
         let got = await Task.detached { read(paths) }.value
-        for (p, v) in got { if let v { privateBytes[p] = v } }
+        keep(got)
         // The page's line about what runs in the background: read once, then known for every page.
         if background == nil { await readBackground() }
+    }
+
+    private func keep(_ got: [String: PrivateSize.Reading?]) {
+        for (p, v) in got {
+            guard let v else { continue }
+            privateBytes[p] = v.frees
+            if v.heldByOtherNames > 0 { heldByOtherNames[p] = v.heldByOtherNames } else { heldByOtherNames[p] = nil }
+        }
     }
 
     public func closePage() { open = nil; message = nil }
@@ -284,9 +299,9 @@ public final class AppsModel: CleanFlow {
         let items = AppsRemoval.items(leftovers: leftovers, ticked: leftoverTicked)
         guard !items.isEmpty else { return }
         let missing = items.map(\.path).filter { privateBytes[$0] == nil }
-        let read = services.privateSizes
+        let read = services.freesReadings
         let got = await Task.detached { read(missing) }.value
-        for (p, v) in got { if let v { privateBytes[p] = v } }
+        keep(got)
         removing = nil
         step = .confirming(plan(withSizes(items)))
     }

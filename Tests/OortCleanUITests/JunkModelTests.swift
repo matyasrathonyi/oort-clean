@@ -58,6 +58,7 @@ func services(_ t: TempHome, live: FakeLive = FakeLive(), now: Date = Date()) th
         overview: { throw CocoaError(.featureUnsupported) },
         junkReport: { Matcher(rules: rules, denyList: deny, home: home, liveState: live, runner: RefusingCommandRunner()).report() },
         privateSizes: { PrivateSize.read(paths: $0) },
+        freesReadings: { PrivateSize.readings(paths: $0) },
         engine: { create in
             if create { try EngineConfiguration.makeHoldingFolder(home: home) }
             else if !FileManager.default.fileExists(atPath: EngineConfiguration.holdingFolder(home: home)) { return nil }
@@ -329,6 +330,32 @@ func services(_ t: TempHome, live: FakeLive = FakeLive(), now: Date = Date()) th
         #expect(m.groupTick(g) == .none)
         #expect(m.total == 0)
         #expect(m.canClean == !m.tickedCommands.isEmpty)
+    }
+
+    /// A cache folder whose file has another name outside it frees nothing, and says why in one sentence. A
+    /// folder that holds every name of its file frees it.
+    @Test func aHardLinkWithAnotherNameFreesNothing() async throws {
+        let t = TempHome()
+        let lib = t.home + "/Library/Caches"
+        try FileManager.default.createDirectory(atPath: lib + "/com.example.linked", withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(atPath: lib + "/com.example.both", withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(atPath: t.home + "/Elsewhere", withIntermediateDirectories: true)
+        var d = Data(count: 3 << 20); d.withUnsafeMutableBytes { arc4random_buf($0.baseAddress!, $0.count) }
+        FileManager.default.createFile(atPath: lib + "/com.example.linked/blob", contents: d)
+        #expect(link(lib + "/com.example.linked/blob", t.home + "/Elsewhere/blob") == 0)
+        FileManager.default.createFile(atPath: lib + "/com.example.both/one", contents: d)
+        #expect(link(lib + "/com.example.both/one", lib + "/com.example.both/two") == 0)
+        let m = JunkModel(services: try services(t))
+        await m.scan()
+        let g = try #require(m.report?.groups.first { $0.ruleId == "user-caches" })
+        let linked = try #require(g.items.first { Format.name($0.path) == "com.example.linked" })
+        #expect(linked.allocated > 0)
+        #expect(m.frees(linked) == 0)
+        #expect(!m.canTick(linked))
+        #expect(m.reason(linked) == "Another name for this file stays, so removing this one frees no space.")
+        let both = try #require(g.items.first { Format.name($0.path) == "com.example.both" })
+        #expect(m.frees(both) > 0)
+        #expect(m.reason(both) == nil || m.reason(both) != JunkModel.otherNameStays)
     }
 
     /// Seen in a test guest: "App caches" showed a partial tick while the figure said "Zero KB chosen". An empty
