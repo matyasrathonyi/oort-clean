@@ -22,6 +22,10 @@ public struct DenyEntry: Codable, Sendable, Equatable {
     /// True for the folders apps live in and keep their containers in. The Apps tab's engine, and only it, may
     /// remove an item inside one, by the evidence its own rules ask for (`RemovalScope.apps`).
     public var apps: Bool?
+    /// Folders under `pattern`, relative to the home folder like it and without wildcards, that this entry lets
+    /// through: each is one cache folder a rule names on purpose (Safari's `WebKitCache` under `Library/Caches/
+    /// com.apple.*`). The entry still denies every folder above them and everything else it covers. Home scope only.
+    public var except: [String]?
 }
 
 /// Which marked entries let a path inside them through, for one engine.
@@ -99,6 +103,17 @@ public struct DenyList: Codable, Sendable, Equatable {
                 }
             }
         }
+        for e in list.entries {
+            for x in e.except ?? [] {
+                // A plain path strictly inside the pattern, so an exception can never widen past its own folder.
+                let xc = x.split(separator: "/").map(String.init), pc = e.pattern.split(separator: "/").map(String.init)
+                guard e.scope == .home, e.apps != true, e.ownFiles != true, RuleLoader.isSafeRelative(x),
+                      x.rangeOfCharacter(from: CharacterSet(charactersIn: "*?[]\\")) == nil,
+                      xc.count > pc.count, overlaps(xc, pc) else {
+                    throw DenyLoadError.invalid("\(e.pattern): exception \(x) is not a plain folder inside it")
+                }
+            }
+        }
         for (p, s) in required where !list.entries.contains(where: { $0.pattern == p && $0.scope == s }) {
             throw DenyLoadError.invalid("required entry \(p) is missing")
         }
@@ -133,12 +148,19 @@ public struct DenyList: Codable, Sendable, Equatable {
                         let rel = p == h ? [] : String(p.dropFirst(h == "/" ? 1 : h.count + 1)).split(separator: "/").map(String.init)
                         if allowing == .ownFiles && e.ownFiles == true && rel.count > pat.count { continue }
                         if allowing == .apps && e.apps == true && rel.count > pat.count { continue }
+                        if let ex = e.except, ex.contains(where: { Self.startsWith(rel, folder: $0) }) { continue }
                         if Self.overlaps(rel, pat) { return e }
                     }
                 }
             }
         }
         return nil
+    }
+
+    /// True when the components of `item` start with those of the plain relative path `folder`.
+    static func startsWith(_ item: [String], folder: String) -> Bool {
+        let f = folder.split(separator: "/").map(String.init)
+        return item.count >= f.count && Array(item.prefix(f.count)) == f
     }
 
     /// True when `item` equals the pattern, lies under it, or is an ancestor of it.

@@ -90,7 +90,10 @@ struct JunkView: View {
             if case .failed(let why) = model.phase { return why }
             return nil
         case .empty: return "Nothing the rules name was found."
-        case .rule(let id): return group(id)?.whyItRebuilds
+        case .rule(let id):
+            // Why it comes back, then what the person waits for after a clean (`Rule.afterwards`).
+            guard let g = group(id) else { return nil }
+            return [g.whyItRebuilds, g.afterwards.map { "Afterwards: \($0)" }].compactMap { $0 }.joined(separator: " ")
         case .detail: return summaryLine
         default: return simpleLine
         }
@@ -262,7 +265,13 @@ struct JunkView: View {
             if why {
                 Text(g.whyItRebuilds).font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.bottom, Space.xs)
+                    .padding(.bottom, g.afterwards == nil ? Space.xs : 0)
+                // What the person waits for after a clean (`Rule.afterwards`, docs/RULES.md).
+                if let a = g.afterwards {
+                    Text("Afterwards: \(a)").font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.bottom, Space.xs)
+                }
             }
             ForEach(list, id: \.path) { i in
                 let reason = model.reason(i)
@@ -270,9 +279,9 @@ struct JunkView: View {
                 let size = Format.bytes(model.frees(i))
                 TickRow(id: JunkModel.key(i), state: model.isTicked(i) ? .on : .off,
                         refusal: model.canTick(i) ? nil : (reason ?? "This item cannot be ticked"),
-                        label: [Format.name(i.path), reason, place, size].compactMap { $0 }.joined(separator: ", "),
+                        label: [model.title(i), reason, place, size].compactMap { $0 }.joined(separator: ", "),
                         path: i.path, reveal: { model.services.reveal(i.path) }, toggle: { model.toggle(i) }) {
-                    ItemRow(title: Format.name(i.path), detail: reason ?? place, detailTone: Palette.secondaryText) {
+                    ItemRow(title: model.title(i), detail: reason ?? place, detailTone: Palette.secondaryText) {
                         EmptyView()
                     } trailing: {
                         Text(size).font(TypeStyle.amount)

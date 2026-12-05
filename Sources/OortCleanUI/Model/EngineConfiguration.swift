@@ -20,7 +20,7 @@ public enum EngineConfiguration {
         var out: [String] = []
         for r in rules.rules where r.action.kind == .moveToHolding {
             switch r.target.kind {
-            case .childrenOf, .filesIn:
+            case .childrenOf, .filesIn, .foldersMatching:
                 if let b = r.target.base { out.append(home + "/" + b) }
             case .projectArtifacts:
                 out += (r.target.searchRoots ?? []).map { home + "/" + $0 }

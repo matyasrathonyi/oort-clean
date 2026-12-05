@@ -206,6 +206,17 @@ Puppeteer) and Hugging Face models are listed and never ticked: they come back o
 cleaning command, so its rules move folders to the holding folder. A folder one rule names is never an item of
 another rule. The sessions, transcripts, memories, settings and credentials of agent tools are denied whole.
 
+Added 2026-12-05 (`docs/RULES.md`, "Browser caches"): the HTTP and code caches of Chrome, Edge, Brave, Vivaldi, Arc,
+Opera, Firefox, Zen and Orion, every profile, and Safari's when oort clean has Full Disk Access; one group per
+browser ("Chrome cache"), ticked by default, each only while that browser is closed ("Quit Chrome to clean this").
+Never cookies, site storage, sessions, history, passwords, autofill, extensions, bookmarks or settings: the owner's
+rule is that a clean never signs anyone out of a site. Known limits: the cache folders of Edge, Brave and Vivaldi
+were seen once in a test guest and are derived from Chromium's source; Arc, Opera and Zen were seen in that guest
+only, as no vendor documents them. A clean in that guest kept Chrome, Brave, Firefox and Zen signed in to a test
+site; Edge, Vivaldi and Arc were not signed in there, so that is not tested for them, and Safari's rule with Full
+Disk Access is not tested. The browsers' data folders are denied for every engine, so removing a browser in Apps
+leaves its profile. Close by: before testers (suggested).
+
 ## 3. Safety rules
 
 1. Rules, not guesses. A path is removable only when a rule names it. Never decide by an app's name alone. In the
@@ -267,8 +278,13 @@ another rule. The sessions, transcripts, memories, settings and credentials of a
    refuses the holding folder and the folders above it as an item. Its cleans use the same holding folder, receipt,
    freeing, and with the switch on, 7 days and put-back. Owner commands act on the whole Mac, so they run only when the engine's home is
    this user's real home folder.
-9. Never run as root. No helper daemon, no login item, no menu bar item by default. An administrator's approval is
-   asked per action, only where macOS requires it.
+9. The app never runs as root, and nothing privileged stays: no helper daemon, no `SMAppService.daemon`, no privileged
+   helper tool, no job submitted to launchd, nothing installed in `/Library`. No login item and no menu bar item by
+   default. An administrator's approval is asked per action, through macOS's own dialog, only where macOS requires
+   it, and only in one source file, `Sources/OortCleanCore/TuneUp/Elevation.swift` (named in `scripts/budgets.tsv`;
+   not written yet), which runs fixed commands and builds none from a value. `scripts/budgets.sh` and `swift test`
+   fail when elevation appears in any other file, and when that file names launchd, a `/Library` startup folder, or
+   string interpolation. Changed 2026-12-05 from "no elevation at all", for a Tune up module.
 10. Dry run is the default everywhere outside the app's own Clean button.
 11. A person's own lists (decided 2026-12-05 by the builder, from research that people want to name what a cleaner
     must never touch, for example `~/.ssh`). In Settings a person adds files and folders to a keep list and folders

@@ -47,13 +47,13 @@ import Testing
         let s = Sandbox()
         s.tmp.write("home/Library/Caches/com.example.closed/a.bin", bytes: 10_000)
         s.tmp.write("home/Library/Caches/com.example.running/a.bin", bytes: 10_000)
-        s.tmp.write("home/Library/Caches/com.apple.Safari/a.bin", bytes: 10_000)
+        s.tmp.write("home/Library/Caches/com.apple.Maps/a.bin", bytes: 10_000)
         s.tmp.write("home/Library/Caches/SomeTool/a.bin", bytes: 10_000)
         let g = matcher(s, live: FakeLiveState(running: ["com.example.running"]), only: ["user-caches"]).report().groups[0]
         let byName = Dictionary(uniqueKeysWithValues: g.items.map { (($0.path as NSString).lastPathComponent, $0) })
         #expect(byName["com.example.closed"]!.ticked)
         #expect(byName["com.example.running"]!.blockers.map(\.code) == ["ownerRunning"])
-        #expect(byName["com.apple.Safari"]!.blockers.map(\.code) == ["denied"])
+        #expect(byName["com.apple.Maps"]!.blockers.map(\.code) == ["denied"])
         #expect(!byName["SomeTool"]!.ticked && byName["SomeTool"]!.cautions.map(\.code) == ["ownerUnknown"])
         #expect(g.tickedAllocated == byName["com.example.closed"]!.allocated)
 

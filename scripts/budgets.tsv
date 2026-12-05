@@ -10,10 +10,15 @@
 #   limit <name> <number>           a ceiling the release build must stay under or at
 #   mark <name>                     a launch mark allowed before the first Map frame (category "launch")
 #   forbid-source <word> <why>      never in Sources/, App/ or project.yml, as a whole word
-#   allow-source <word> <file>      the one file where a forbidden word may appear (none today)
-#   forbid-symbol <symbol>          never imported by the release binary (nm -u)
-#   forbid-framework <name>         never linked by the release binary (otool -L)
-#   forbid-string <text>            never in the release binary's strings
+#   allow-source <word> <file>      the one file where a forbidden word may appear
+#   elevation-file <file>           the one source file that may ask for an administrator's approval (SPEC section 3,
+#                                   rule 9). It runs fixed commands: no string interpolation in it. It may not exist yet.
+#   forbid-elevation <word> <why>   asks for an administrator's approval: only in the elevation file, never elsewhere
+#   forbid-in-elevation <word> <why>  never in the elevation file: what would install a persistent privileged part
+#   forbid-symbol <symbol> [elevation]   never imported by the release binary (nm -u)
+#   forbid-framework <name> [elevation]  never linked by the release binary (otool -L)
+#   forbid-string <text> [elevation]     never in the release binary's strings
+#                                   "elevation": allowed once the elevation file exists, since only it can bring it in
 #   forbid-plist-key <key>          never in the app's Info.plist; a trailing * matches any end
 #   allow-url <url>                 the only URLs the Swift sources and the binary may name (SPEC section 7)
 
@@ -37,17 +42,32 @@ mark	map tree built
 mark	window ordered front
 mark	map view laid out
 
-# No privileged part.
+# No persistent privileged part, anywhere: no daemon, no privileged helper tool, no job submitted to launchd.
 forbid-source	SMJobBless	a privileged helper tool
 forbid-source	SMJobSubmit	a launchd job submitted by the app
-forbid-source	AuthorizationCreate	an administrator's rights
-forbid-source	AuthorizationCopyRights	an administrator's rights
-forbid-source	AuthorizationExecuteWithPrivileges	a program run as root
-forbid-source	SFAuthorization	an administrator's rights
-forbid-source	with administrator privileges	osascript's password dialog
-forbid-source	osascript	a script runner, and the administrator dialog
-forbid-source	sudo	a program run as root
+forbid-source	daemon(plistName	SMAppService.daemon, a launch daemon
 forbid-source	sfltool	asks for an administrator's password
+# Elevation: an administrator's approval, per action, only in this one file (a future Tune up module).
+elevation-file	Sources/OortCleanCore/TuneUp/Elevation.swift
+forbid-elevation	AuthorizationCreate	an administrator's rights
+forbid-elevation	AuthorizationCopyRights	an administrator's rights
+forbid-elevation	AuthorizationExecuteWithPrivileges	a program run as root
+forbid-elevation	SFAuthorization	an administrator's rights
+forbid-elevation	with administrator privileges	osascript's password dialog
+forbid-elevation	osascript	a script runner, and the administrator dialog
+forbid-elevation	sudo	a program run as root
+# What the elevated commands may never do: install something that stays privileged.
+forbid-in-elevation	/Library/LaunchDaemons	installs a launch daemon
+forbid-in-elevation	/Library/LaunchAgents	installs a launch agent for every user
+forbid-in-elevation	/Library/PrivilegedHelperTools	installs a privileged helper tool
+forbid-in-elevation	/Library/StartupItems	installs a startup item
+forbid-in-elevation	/Library/Extensions	installs a kernel extension
+forbid-in-elevation	launchctl	loads or changes a launchd job
+forbid-in-elevation	installer	installs a package
+forbid-in-elevation	ditto	copies something into place
+forbid-in-elevation	chmod	could set a setuid bit
+forbid-in-elevation	chown	could hand a file to root
+forbid-in-elevation	SMAppService	registers a background item
 # A login item or a background item: only behind a switch the person turns on, in the file an allow-source names.
 forbid-source	SMAppService	a login item, launch agent or daemon
 forbid-source	SMLoginItemSetEnabled	a login item
@@ -83,9 +103,9 @@ forbid-symbol	_SMJobBless
 forbid-symbol	_SMJobSubmit
 forbid-symbol	_SMLoginItemSetEnabled
 forbid-symbol	_OBJC_CLASS_$_SMAppService
-forbid-symbol	_AuthorizationCreate
-forbid-symbol	_AuthorizationCopyRights
-forbid-symbol	_AuthorizationExecuteWithPrivileges
+forbid-symbol	_AuthorizationCreate	elevation
+forbid-symbol	_AuthorizationCopyRights	elevation
+forbid-symbol	_AuthorizationExecuteWithPrivileges	elevation
 forbid-symbol	_LSSharedFileListCreate
 forbid-symbol	_OBJC_CLASS_$_NSAppleScript
 forbid-symbol	_OBJC_CLASS_$_NSUserAppleScriptTask
@@ -111,7 +131,7 @@ forbid-symbol	_CFStreamCreatePairWithSocketToHost
 forbid-symbol	_nw_connection_create
 
 forbid-framework	ServiceManagement
-forbid-framework	SecurityFoundation
+forbid-framework	SecurityFoundation	elevation
 forbid-framework	UserNotifications
 forbid-framework	Network
 forbid-framework	WebKit
@@ -121,9 +141,9 @@ forbid-framework	Contacts
 forbid-framework	EventKit
 forbid-framework	Photos
 
-forbid-string	with administrator privileges
-forbid-string	osascript
-forbid-string	/usr/bin/sudo
+forbid-string	with administrator privileges	elevation
+forbid-string	osascript	elevation
+forbid-string	/usr/bin/sudo	elevation
 forbid-string	sfltool
 forbid-string	SMJobBless
 forbid-string	SMAppService

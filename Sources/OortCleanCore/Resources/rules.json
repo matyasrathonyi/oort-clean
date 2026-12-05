@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "rulesVersion": "2026-12-05.1",
+  "rulesVersion": "2026-12-05.2",
   "rules": [
     {
       "id": "xcode-derived-data",
@@ -458,6 +458,243 @@
         ]
       },
       "action": { "kind": "moveToHolding" }
+    },
+    {
+      "id": "chrome-cache",
+      "group": "Chrome cache",
+      "title": "Chrome cache",
+      "what": "Pages and compiled scripts Chrome keeps so sites open faster, for every profile (its Cache and Code Cache folders). Cookies, sign-ins, site storage, history, bookmarks, passwords, autofill, extensions and settings are elsewhere and never touched.",
+      "whyItRebuilds": "Chrome downloads and compiles them again as sites are visited.",
+      "mustBeClosed": [
+        { "name": "Chrome", "bundleIds": ["com.google.Chrome"], "processNames": ["Google Chrome"] }
+      ],
+      "ownerFromFolderName": false,
+      "tickedByDefault": true,
+      "minAgeDays": 0,
+      "keepNewest": 0,
+      "requireGitIgnored": false,
+      "target": { "kind": "foldersMatching", "base": "Library/Caches/Google/Chrome", "patterns": ["*/Cache", "*/Code Cache"] },
+      "action": { "kind": "moveToHolding" },
+      "evidence": [
+        "https://chromium.googlesource.com/chromium/src/+/main/docs/user_data_dir.md (read 2026-12-05)",
+        "https://raw.githubusercontent.com/chromium/chromium/main/chrome/common/chrome_paths_mac.mm (read 2026-12-05)",
+        "https://raw.githubusercontent.com/chromium/chromium/main/chrome/common/chrome_constants.h (read 2026-12-05)",
+        "https://raw.githubusercontent.com/chromium/chromium/main/content/browser/storage_partition_impl.cc (read 2026-12-05)"
+      ],
+      "afterwards": "Pages load a little slower the first time. Nobody is signed out."
+    },
+    {
+      "id": "edge-cache",
+      "group": "Edge cache",
+      "title": "Edge cache",
+      "what": "Pages and compiled scripts Edge keeps so sites open faster, for every profile (its Cache and Code Cache folders). Cookies, sign-ins, site storage, history, bookmarks, passwords, autofill, extensions and settings are elsewhere and never touched.",
+      "whyItRebuilds": "Edge downloads and compiles them again as sites are visited.",
+      "mustBeClosed": [
+        { "name": "Edge", "bundleIds": ["com.microsoft.edgemac"], "processNames": ["Microsoft Edge"] }
+      ],
+      "ownerFromFolderName": false,
+      "tickedByDefault": true,
+      "minAgeDays": 0,
+      "keepNewest": 0,
+      "requireGitIgnored": false,
+      "target": { "kind": "foldersMatching", "base": "Library/Caches/Microsoft Edge", "patterns": ["*/Cache", "*/Code Cache"] },
+      "action": { "kind": "moveToHolding" },
+      "evidence": [
+        "https://learn.microsoft.com/en-us/deployedge/initial-preferences-support-on-microsoft-edge-browser (read 2026-12-05)",
+        "https://chromium.googlesource.com/chromium/src/+/main/docs/user_data_dir.md (read 2026-12-05)",
+        "https://raw.githubusercontent.com/chromium/chromium/main/chrome/common/chrome_paths_mac.mm (read 2026-12-05)",
+        "https://raw.githubusercontent.com/chromium/chromium/main/chrome/common/chrome_constants.h (read 2026-12-05)",
+        "https://raw.githubusercontent.com/chromium/chromium/main/content/browser/storage_partition_impl.cc (read 2026-12-05)"
+      ],
+      "afterwards": "Pages load a little slower the first time. Nobody is signed out."
+    },
+    {
+      "id": "brave-cache",
+      "group": "Brave cache",
+      "title": "Brave cache",
+      "what": "Pages and compiled scripts Brave keeps so sites open faster, for every profile (its Cache and Code Cache folders). Cookies, sign-ins, site storage, history, bookmarks, passwords, autofill, extensions and settings are elsewhere and never touched.",
+      "whyItRebuilds": "Brave downloads and compiles them again as sites are visited.",
+      "mustBeClosed": [
+        { "name": "Brave", "bundleIds": ["com.brave.Browser"], "processNames": ["Brave Browser"] }
+      ],
+      "ownerFromFolderName": false,
+      "tickedByDefault": true,
+      "minAgeDays": 0,
+      "keepNewest": 0,
+      "requireGitIgnored": false,
+      "target": { "kind": "foldersMatching", "base": "Library/Caches/BraveSoftware/Brave-Browser", "patterns": ["*/Cache", "*/Code Cache"] },
+      "action": { "kind": "moveToHolding" },
+      "evidence": [
+        "https://raw.githubusercontent.com/brave/brave-core/master/build/config.gni (read 2026-12-05)",
+        "https://chromium.googlesource.com/chromium/src/+/main/docs/user_data_dir.md (read 2026-12-05)",
+        "https://raw.githubusercontent.com/chromium/chromium/main/chrome/common/chrome_paths_mac.mm (read 2026-12-05)",
+        "https://raw.githubusercontent.com/chromium/chromium/main/chrome/common/chrome_constants.h (read 2026-12-05)",
+        "https://raw.githubusercontent.com/chromium/chromium/main/content/browser/storage_partition_impl.cc (read 2026-12-05)"
+      ],
+      "afterwards": "Pages load a little slower the first time. Nobody is signed out."
+    },
+    {
+      "id": "vivaldi-cache",
+      "group": "Vivaldi cache",
+      "title": "Vivaldi cache",
+      "what": "Pages and compiled scripts Vivaldi keeps so sites open faster, for every profile (its Cache and Code Cache folders). Cookies, sign-ins, site storage, history, bookmarks, passwords, autofill, extensions and settings are elsewhere and never touched.",
+      "whyItRebuilds": "Vivaldi downloads and compiles them again as sites are visited.",
+      "mustBeClosed": [
+        { "name": "Vivaldi", "bundleIds": ["com.vivaldi.Vivaldi"], "processNames": ["Vivaldi"] }
+      ],
+      "ownerFromFolderName": false,
+      "tickedByDefault": true,
+      "minAgeDays": 0,
+      "keepNewest": 0,
+      "requireGitIgnored": false,
+      "target": { "kind": "foldersMatching", "base": "Library/Caches/Vivaldi", "patterns": ["*/Cache", "*/Code Cache"] },
+      "action": { "kind": "moveToHolding" },
+      "evidence": [
+        "https://help.vivaldi.com/desktop/privacy/preventing-vivaldi-profiles-from-being-uploaded-to-git-repositories/ (read 2026-12-05)",
+        "https://chromium.googlesource.com/chromium/src/+/main/docs/user_data_dir.md (read 2026-12-05)",
+        "https://raw.githubusercontent.com/chromium/chromium/main/chrome/common/chrome_paths_mac.mm (read 2026-12-05)",
+        "https://raw.githubusercontent.com/chromium/chromium/main/chrome/common/chrome_constants.h (read 2026-12-05)",
+        "https://raw.githubusercontent.com/chromium/chromium/main/content/browser/storage_partition_impl.cc (read 2026-12-05)"
+      ],
+      "afterwards": "Pages load a little slower the first time. Nobody is signed out."
+    },
+    {
+      "id": "firefox-cache",
+      "group": "Firefox cache",
+      "title": "Firefox cache",
+      "what": "Pages and compiled scripts Firefox keeps so sites and Firefox open faster, for every profile (its cache2 and startupCache folders). Cookies, sign-ins, site storage, history, bookmarks, passwords, autofill, extensions and settings are in the profile folder and never touched.",
+      "whyItRebuilds": "Firefox downloads pages and compiles scripts again as they are needed. Mozilla documents the profile's local folder as caches that can safely be deleted.",
+      "mustBeClosed": [
+        { "name": "Firefox", "bundleIds": ["org.mozilla.firefox"], "processNames": ["firefox"] }
+      ],
+      "ownerFromFolderName": false,
+      "tickedByDefault": true,
+      "minAgeDays": 0,
+      "keepNewest": 0,
+      "requireGitIgnored": false,
+      "target": { "kind": "foldersMatching", "base": "Library/Caches/Firefox", "patterns": ["Profiles/*/cache2", "Profiles/*/startupCache"] },
+      "action": { "kind": "moveToHolding" },
+      "evidence": [
+        "https://firefox-source-docs.mozilla.org/toolkit/profile/ (read 2026-12-05)",
+        "https://raw.githubusercontent.com/mozilla-firefox/firefox/main/toolkit/xre/nsXREDirProvider.cpp (read 2026-12-05)",
+        "https://raw.githubusercontent.com/mozilla-firefox/firefox/main/netwerk/cache2/CacheFileIOManager.cpp (read 2026-12-05)",
+        "https://raw.githubusercontent.com/mozilla-firefox/firefox/main/startupcache/StartupCache.cpp (read 2026-12-05)"
+      ],
+      "afterwards": "Pages load a little slower the first time, and Firefox may start a little slower once. Nobody is signed out."
+    },
+    {
+      "id": "orion-cache",
+      "group": "Orion cache",
+      "title": "Orion cache",
+      "what": "Pages Orion keeps so sites open faster (WebKit's network cache). Cookies, sign-ins, site storage and Cache Storage, history, bookmarks, extensions and settings are elsewhere and never touched.",
+      "whyItRebuilds": "Orion downloads pages again as sites are visited.",
+      "mustBeClosed": [
+        { "name": "Orion", "bundleIds": ["com.kagi.kagimacOS"], "processNames": [] }
+      ],
+      "ownerFromFolderName": false,
+      "tickedByDefault": true,
+      "minAgeDays": 0,
+      "keepNewest": 0,
+      "requireGitIgnored": false,
+      "target": { "kind": "foldersMatching", "base": "Library/Caches/com.kagi.kagimacOS", "patterns": ["WebKit/NetworkCache"] },
+      "action": { "kind": "moveToHolding" },
+      "evidence": [
+        "https://help.kagi.com/orion/misc/technical.html (read 2026-12-05)",
+        "https://raw.githubusercontent.com/WebKit/WebKit/main/Source/WebKit/UIProcess/WebsiteData/Cocoa/WebsiteDataStoreCocoa.mm (read 2026-12-05)"
+      ],
+      "afterwards": "Pages load a little slower the first time. Nobody is signed out."
+    },
+    {
+      "id": "arc-cache",
+      "group": "Arc cache",
+      "title": "Arc cache",
+      "what": "Pages and compiled scripts Arc keeps so sites open faster, for every profile (its Cache and Code Cache folders). Cookies, sign-ins, site storage, history, bookmarks, passwords, autofill, extensions and settings are elsewhere and never touched.",
+      "whyItRebuilds": "Arc downloads and compiles them again as sites are visited.",
+      "mustBeClosed": [
+        { "name": "Arc", "bundleIds": ["company.thebrowser.Browser"], "processNames": ["Arc"] }
+      ],
+      "ownerFromFolderName": false,
+      "tickedByDefault": true,
+      "minAgeDays": 0,
+      "keepNewest": 0,
+      "requireGitIgnored": false,
+      "target": { "kind": "foldersMatching", "base": "Library/Caches/Arc/User Data", "patterns": ["*/Cache", "*/Code Cache"] },
+      "action": { "kind": "moveToHolding" },
+      "evidence": [
+        "https://chromium.googlesource.com/chromium/src/+/main/docs/user_data_dir.md (read 2026-12-05)",
+        "https://raw.githubusercontent.com/chromium/chromium/main/chrome/common/chrome_paths_mac.mm (read 2026-12-05)",
+        "https://raw.githubusercontent.com/chromium/chromium/main/chrome/common/chrome_constants.h (read 2026-12-05)",
+        "https://raw.githubusercontent.com/chromium/chromium/main/content/browser/storage_partition_impl.cc (read 2026-12-05)"
+      ],
+      "afterwards": "Pages load a little slower the first time. Nobody is signed out."
+    },
+    {
+      "id": "opera-cache",
+      "group": "Opera cache",
+      "title": "Opera cache",
+      "what": "Pages and compiled scripts Opera keeps so sites open faster, for every profile (its Cache and Code Cache folders). Cookies, sign-ins, site storage, history, bookmarks, passwords, autofill, extensions and settings are elsewhere and never touched.",
+      "whyItRebuilds": "Opera downloads and compiles them again as sites are visited.",
+      "mustBeClosed": [
+        { "name": "Opera", "bundleIds": ["com.operasoftware.Opera"], "processNames": ["Opera"] }
+      ],
+      "ownerFromFolderName": false,
+      "tickedByDefault": true,
+      "minAgeDays": 0,
+      "keepNewest": 0,
+      "requireGitIgnored": false,
+      "target": { "kind": "foldersMatching", "base": "Library/Caches/com.operasoftware.Opera", "patterns": ["*/Cache", "*/Code Cache"] },
+      "action": { "kind": "moveToHolding" },
+      "evidence": [
+        "https://chromium.googlesource.com/chromium/src/+/main/docs/user_data_dir.md (read 2026-12-05)",
+        "https://raw.githubusercontent.com/chromium/chromium/main/chrome/common/chrome_paths_mac.mm (read 2026-12-05)",
+        "https://raw.githubusercontent.com/chromium/chromium/main/chrome/common/chrome_constants.h (read 2026-12-05)",
+        "https://raw.githubusercontent.com/chromium/chromium/main/content/browser/storage_partition_impl.cc (read 2026-12-05)"
+      ],
+      "afterwards": "Pages load a little slower the first time. Nobody is signed out."
+    },
+    {
+      "id": "zen-cache",
+      "group": "Zen cache",
+      "title": "Zen cache",
+      "what": "Pages and compiled scripts Zen keeps so sites and Zen open faster, for every profile (its cache2 and startupCache folders). Cookies, sign-ins, site storage, history, bookmarks, passwords, autofill, extensions and settings are in the profile folder and never touched.",
+      "whyItRebuilds": "Zen downloads pages and compiles scripts again as they are needed. Zen is built on Firefox, whose profile's local folder Mozilla documents as caches that can safely be deleted.",
+      "mustBeClosed": [
+        { "name": "Zen", "bundleIds": ["app.zen-browser.zen"], "processNames": ["zen"] }
+      ],
+      "ownerFromFolderName": false,
+      "tickedByDefault": true,
+      "minAgeDays": 0,
+      "keepNewest": 0,
+      "requireGitIgnored": false,
+      "target": { "kind": "foldersMatching", "base": "Library/Caches/zen", "patterns": ["Profiles/*/cache2", "Profiles/*/startupCache"] },
+      "action": { "kind": "moveToHolding" },
+      "evidence": [
+        "https://firefox-source-docs.mozilla.org/toolkit/profile/ (read 2026-12-05)",
+        "https://raw.githubusercontent.com/mozilla-firefox/firefox/main/netwerk/cache2/CacheFileIOManager.cpp (read 2026-12-05)",
+        "https://raw.githubusercontent.com/mozilla-firefox/firefox/main/startupcache/StartupCache.cpp (read 2026-12-05)"
+      ],
+      "afterwards": "Pages load a little slower the first time, and Zen may start a little slower once. Nobody is signed out."
+    },
+    {
+      "id": "safari-cache",
+      "group": "Safari cache",
+      "title": "Safari cache",
+      "what": "Pages Safari keeps so sites open faster (WebKit's network cache). Listed only when oort clean has Full Disk Access, because macOS guards this folder. Cookies, sign-ins, site storage, history, bookmarks, passwords, autofill, extensions and settings are elsewhere and never touched.",
+      "whyItRebuilds": "Safari downloads pages again as sites are visited.",
+      "mustBeClosed": [
+        { "name": "Safari", "bundleIds": ["com.apple.Safari"], "processNames": ["Safari"] }
+      ],
+      "ownerFromFolderName": false,
+      "tickedByDefault": true,
+      "minAgeDays": 0,
+      "keepNewest": 0,
+      "requireGitIgnored": false,
+      "target": { "kind": "foldersMatching", "base": "Library/Caches/com.apple.Safari", "patterns": ["WebKitCache"] },
+      "action": { "kind": "moveToHolding" },
+      "evidence": [
+        "https://raw.githubusercontent.com/WebKit/WebKit/main/Source/WebKit/UIProcess/WebsiteData/Cocoa/WebsiteDataStoreCocoa.mm (read 2026-12-05)"
+      ],
+      "afterwards": "Pages load a little slower the first time. Nobody is signed out."
     },
     {
       "id": "user-caches",

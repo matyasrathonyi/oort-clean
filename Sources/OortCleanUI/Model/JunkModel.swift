@@ -241,6 +241,14 @@ public final class JunkModel {
     /// True when a rule found nothing because the folder it looks in cannot be read without Full Disk Access.
     public func needsAccess(_ g: JunkGroup) -> Bool { g.items.isEmpty && g.command == nil && !g.refused.isEmpty }
 
+    /// An item's name in a list: its folder's name, and for a rule that takes the same folder from several profiles
+    /// (`foldersMatching`, the browser caches) the folder above it too, "Default / Cache".
+    public func title(_ i: JunkItem) -> String {
+        guard services.rules.rule(i.ruleId)?.target.kind == .foldersMatching else { return Format.name(i.path) }
+        let parent = Format.name((i.path as NSString).deletingLastPathComponent)
+        return parent + " / " + Format.name(i.path)
+    }
+
     /// What removing an item gives back: its private size when read, else its allocated size.
     public func frees(_ i: JunkItem) -> Int64 { privateBytes[i.path] ?? i.allocated }
 
@@ -259,6 +267,8 @@ public final class JunkModel {
     static func text(_ f: Finding) -> String {
         switch f.code {
         case "ownerRunning":
+            // A rule's "Quit Chrome to clean this." names the app as the rule does; an owner read from a folder name does not.
+            if f.message.hasPrefix("Quit ") { return String(f.message.dropLast()) }
             return f.data.isEmpty ? "Its app is running" : "Open in \(f.data.joined(separator: ", "))"
         case "open":
             let names = f.data.map { $0.components(separatedBy: " (").first ?? $0 }

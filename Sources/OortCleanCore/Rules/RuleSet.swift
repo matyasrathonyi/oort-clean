@@ -26,6 +26,10 @@ public enum TargetKind: String, Codable, Sendable {
     /// Regular files inside the folders a person chose in the Files tab. It names no folder: the Files tab's engine
     /// takes the chosen folders as its allowed roots, and only that engine accepts this rule (SPEC section 3).
     case chosenFiles
+    /// Folders under `base` that match one of `patterns`, each folder whole one item. A pattern is a relative path
+    /// whose parts may use `fnmatch(3)` wildcards, except its last part, which is a plain name: `*/Cache` matches the
+    /// `Cache` folder of every browser profile, never a profile itself. Added 2026-12-05 for browser caches.
+    case foldersMatching
     /// No paths. Used by rules whose action is an owner's command.
     case none
 }
@@ -40,6 +44,20 @@ public struct RuleTarget: Codable, Sendable, Equatable {
     public var artifacts: [ArtifactKind]?
     /// Folders, relative to home, whose size is shown for a command rule. They are never removed by path.
     public var sizeFrom: [String]?
+    /// `foldersMatching` only: relative to `base`, see `TargetKind.foldersMatching`.
+    public var patterns: [String]? = nil
+
+    /// For `foldersMatching`: whether `relative` (a path below `base`, without a leading slash) is one of the
+    /// folders a pattern names. Each part is matched alone, so a wildcard never spans a slash.
+    public func matches(relative: String) -> Bool {
+        guard kind == .foldersMatching else { return false }
+        let parts = relative.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        guard !parts.isEmpty, !parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }) else { return false }
+        return (patterns ?? []).contains { p in
+            let pp = p.split(separator: "/").map(String.init)
+            return pp.count == parts.count && zip(pp, parts).allSatisfy { fnmatch($0, $1, FNM_PERIOD) == 0 }
+        }
+    }
 }
 
 public enum ActionKind: String, Codable, Sendable {
@@ -179,9 +197,21 @@ public enum RuleLoader {
                 // A person's own files are never ticked by default (SPEC section 2).
                 guard !r.tickedByDefault else { throw bad("\(r.id): chosenFiles is never ticked by default") }
                 guard r.action.kind == .moveToHolding else { throw bad("\(r.id): chosenFiles moves to the holding folder") }
+            case .foldersMatching:
+                guard r.target.base != nil, let pats = r.target.patterns, !pats.isEmpty else {
+                    throw bad("\(r.id): foldersMatching needs base and patterns")
+                }
+                for p in pats {
+                    let parts = p.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+                    guard !p.hasPrefix("/"), parts.allSatisfy(isSafeName), let last = parts.last, last.rangeOfCharacter(from: CharacterSet(charactersIn: "*?[]\\")) == nil else {
+                        throw bad("\(r.id): pattern \(p) must be relative, with a plain name as its last part")
+                    }
+                }
+                guard r.action.kind == .moveToHolding else { throw bad("\(r.id): foldersMatching moves to the holding folder") }
             case .none:
                 break
             }
+            if r.target.kind != .foldersMatching && r.target.patterns != nil { throw bad("\(r.id): patterns needs foldersMatching") }
             switch r.action.kind {
             case .moveToHolding:
                 guard r.target.kind != .none else { throw bad("\(r.id): moveToHolding needs a path target") }
@@ -242,11 +272,11 @@ enum StrictKeys {
         "Rule": ["id", "group", "title", "what", "whyItRebuilds", "mustBeClosed", "ownerFromFolderName", "tickedByDefault",
                  "minAgeDays", "keepNewest", "requireGitIgnored", "target", "action", "evidence", "afterwards"],
         "CloseRequirement": ["name", "bundleIds", "processNames"],
-        "RuleTarget": ["kind", "base", "extensions", "searchRoots", "maxDepth", "artifacts", "sizeFrom"],
+        "RuleTarget": ["kind", "base", "extensions", "searchRoots", "maxDepth", "artifacts", "sizeFrom", "patterns"],
         "ArtifactKind": ["folderName", "markers"],
         "RuleAction": ["kind", "executableCandidates", "arguments"],
         "DenyList": ["schemaVersion", "listVersion", "entries"],
-        "DenyEntry": ["pattern", "scope", "reason", "ownFiles", "apps"],
+        "DenyEntry": ["pattern", "scope", "reason", "ownFiles", "apps", "except"],
     ]
 
     static func check(_ obj: Any, _ type: Any.Type) throws {

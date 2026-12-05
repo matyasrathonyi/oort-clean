@@ -75,9 +75,38 @@ func services(_ t: TempHome, live: FakeLive = FakeLive(), now: Date = Date()) th
         t.write("Library/Caches/com.example.browser/cache.db", bytes: 300_000)
         t.write("Library/Caches/com.example.music/art.bin", bytes: 200_000)
         t.write("Library/Caches/somefolder/x.bin", bytes: 100_000)          // not a bundle id: listed, not ticked
-        t.write("Library/Caches/com.apple.Safari/x.bin", bytes: 100_000)    // on the deny list
+        t.write("Library/Caches/com.apple.Maps/x.bin", bytes: 100_000)    // on the deny list
         t.write("Downloads/Old.dmg", bytes: 100_000)                        // old installers are never ticked
         return t
+    }
+
+    /// Browser caches (docs/RULES.md): one group per browser, ticked while it is closed; with it open each row says
+    /// "Quit Chrome to clean this" and cannot be ticked; each item names its profile; the group says what comes after.
+    @Test func browserCachesShowAsOneGroupPerBrowser() async throws {
+        let t = TempHome()
+        t.write("Library/Caches/Google/Chrome/Default/Cache/Cache_Data/f_000001", bytes: 300_000)
+        t.write("Library/Caches/Google/Chrome/Profile 1/Code Cache/js/index", bytes: 200_000)
+        t.write("Library/Caches/Firefox/Profiles/x.default-release/cache2/entries/A", bytes: 200_000)
+        t.write("Library/Application Support/Google/Chrome/Default/Cookies", bytes: 100_000)
+        for running in [false, true] {
+            let m = JunkModel(services: try services(t, live: FakeLive(running: running ? ["com.google.Chrome"] : [])))
+            await m.scan()
+            let chrome = try #require(m.report?.groups.first { $0.ruleId == "chrome-cache" })
+            #expect(chrome.group == "Chrome cache")
+            #expect(chrome.afterwards == "Pages load a little slower the first time. Nobody is signed out.")
+            #expect(chrome.items.map(m.title).sorted() == ["Default / Cache", "Profile 1 / Code Cache"])
+            let firefox = try #require(m.report?.groups.first { $0.ruleId == "firefox-cache" })
+            #expect(firefox.items.allSatisfy(m.isTicked))
+            for i in chrome.items {
+                #expect(m.isTicked(i) == !running)
+                #expect(m.canTick(i) == !running)
+                if running { #expect(m.reason(i) == "Quit Chrome to clean this") }
+            }
+            #expect(m.sections.map(\.name).contains("Chrome cache"))
+            // App caches does not list the browsers' folders: each is its own rule's.
+            let caches = m.report?.groups.first { $0.ruleId == "user-caches" }
+            #expect(!(caches?.items ?? []).contains { $0.path.contains("/Google") || $0.path.contains("/Firefox") })
+        }
     }
 
     @Test func onlyWhatRebuildsIsTickedAndTheTotalIsOneFigure() async throws {
@@ -133,11 +162,11 @@ func services(_ t: TempHome, live: FakeLive = FakeLive(), now: Date = Date()) th
         await m.scan()
         let items = try #require(m.report?.groups.first { $0.ruleId == "user-caches" }).items
         func item(_ n: String) -> JunkItem { items.first { Format.name($0.path) == n }! }
-        #expect(m.reason(item("com.apple.Safari")) == "On the deny list")
+        #expect(m.reason(item("com.apple.Maps")) == "On the deny list")
         #expect(m.reason(item("com.example.browser")) == "Open in com.example.browser")
         #expect(m.reason(item("com.example.music")) == "Open in Editor")
         #expect(m.reason(item("somefolder")) == "Its app is not known")
-        for n in ["com.apple.Safari", "com.example.browser", "com.example.music"] {
+        for n in ["com.apple.Maps", "com.example.browser", "com.example.music"] {
             #expect(!m.canTick(item(n)))
             m.toggle(item(n))
             #expect(!m.isTicked(item(n)))
@@ -162,7 +191,7 @@ func services(_ t: TempHome, live: FakeLive = FakeLive(), now: Date = Date()) th
         #expect(o.moved.count == 2 && o.notMoved.isEmpty)
         #expect(o.movedBytes == m.bytes(of: try #require(m.plan())) || o.movedBytes > 0)
         #expect(!t.exists("Library/Caches/com.example.browser") && !t.exists("Library/Caches/com.example.music"))
-        #expect(t.exists("Library/Caches/somefolder") && t.exists("Library/Caches/com.apple.Safari") && t.exists("Downloads/Old.dmg"))
+        #expect(t.exists("Library/Caches/somefolder") && t.exists("Library/Caches/com.apple.Maps") && t.exists("Downloads/Old.dmg"))
         // The items are held under the holding folder, not gone.
         let folder = try #require(o.cleanFolder)
         #expect(folder.hasPrefix(EngineConfiguration.holdingFolder(home: t.home) + "/"))
@@ -222,7 +251,7 @@ func services(_ t: TempHome, live: FakeLive = FakeLive(), now: Date = Date()) th
         #expect(f.freedItems == 2 && f.failed.isEmpty && f.putBack.isEmpty && f.notRemoved.isEmpty)
         #expect(f.gained != nil && f.freeBefore != nil && f.freeAfter != nil)
         #expect(!t.exists("Library/Caches/com.example.browser") && !t.exists("Library/Caches/com.example.music"))
-        #expect(t.exists("Library/Caches/somefolder") && t.exists("Library/Caches/com.apple.Safari"))
+        #expect(t.exists("Library/Caches/somefolder") && t.exists("Library/Caches/com.apple.Maps"))
         #expect(m.held.isEmpty)
         let holding = EngineConfiguration.holdingFolder(home: t.home)
         #expect(((try? FileManager.default.contentsOfDirectory(atPath: holding)) ?? []).isEmpty)
