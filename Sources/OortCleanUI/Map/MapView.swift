@@ -37,6 +37,19 @@ let launchLog = Logger(subsystem: "com.oortdrive.clean", category: "launch")
         let ms = msSinceProcessStart() ?? -1
         launchLog.log("\(what, privacy: .public): \(ms, format: .fixed(precision: 1), privacy: .public) ms after process start")
     }
+
+    /// One line in the launch log: how this process was started, or why it is quitting.
+    public static func note(_ what: String) {
+        launchLog.log("\(what, privacy: .public)")
+    }
+
+    /// The name of the process that started this one, or that sent an Apple Event: "launchd" for a launch by
+    /// LaunchServices (the Dock, Finder, `open`, a system relaunch).
+    public static func processName(_ pid: pid_t) -> String {
+        if let a = NSRunningApplication(processIdentifier: pid), let n = a.localizedName { return "\(n) (\(pid))" }
+        var buf = [CChar](repeating: 0, count: 256)
+        return proc_name(pid, &buf, UInt32(buf.count)) > 0 ? "\(String(cString: buf)) (\(pid))" : "pid \(pid)"
+    }
 }
 
 /// Milliseconds since this process started, from the kernel's record of its start time.

@@ -100,6 +100,38 @@ if args.contains("--window-pass") {
     await windowPass()
     exit(0)
 }
+if args.contains("--dev-panel-only") {
+    // The Dev window's panel, hosted in a window that is never shown: Dummy and Real, light and dark, at its default
+    // size and at the height a 1280 by 800 screen leaves it. Nothing is loaded or scanned.
+    for mode in ["--dummy", "--real"] {
+        let dev = DevSettings(launch: DevLaunch(arguments: ["shots", mode], saved: nil))
+        for dark in [false, true] {
+            // 800 less the menu bar (25), a Dock (70), the margin (12 each side) and the title bar (28).
+            let short: CGFloat = 641
+            let heights: [(CGFloat, String)] = [(DevWindowController.defaultSize.height, "default"), (short, "1280x800"), (1300, "whole")]
+            for (h, tag) in heights {
+                let size = CGSize(width: DevWindowController.defaultSize.width, height: h)
+                let w = NSWindow(contentRect: NSRect(origin: CGPoint(x: -10000, y: -10000), size: size), styleMask: [.borderless],
+                                 backing: .buffered, defer: true)
+                w.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+                let host = WindowShell.host(DevPanel(dev: dev))
+                host.frame = NSRect(origin: .zero, size: size)
+                w.contentView = host
+                host.layoutSubtreeIfNeeded()
+                try? await Task.sleep(for: .milliseconds(150))
+                host.layoutSubtreeIfNeeded()
+                guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { continue }
+                host.cacheDisplay(in: host.bounds, to: rep)
+                let name = "dev-panel-\(mode.dropFirst(2))-\(tag)-\(dark ? "dark" : "light")"
+                if let png = rep.representation(using: .png, properties: [:]) {
+                    try? png.write(to: URL(fileURLWithPath: outDir + "/" + name + ".png"))
+                    print("\(name): \(rep.pixelsWide)x\(rep.pixelsHigh)")
+                }
+            }
+        }
+    }
+    exit(0)
+}
 if args.contains("--press-films-only") {
     // A zero-length press, as a tap on a touchscreen gives, on a button, a pile block, a sidebar row and a Map
     // block. Dummy Macs and sample trees only: nothing on this Mac is read.

@@ -93,6 +93,42 @@ public struct DummyScenario: Sendable {
             case .systemUnexplained: "System Data: most not looked at, no full access"
             }
         }
+
+        /// The Dev window's groups of scenarios, in the order its menu shows them.
+        public enum Group: String, CaseIterable, Sendable, Identifiable {
+            case macs = "Macs", firstLaunch = "First launch", systemData = "System Data", edgeCases = "Edge cases"
+            public var id: String { rawValue }
+            public var kinds: [Kind] { Kind.allCases.filter { $0.group == self } }
+        }
+
+        public var group: Group {
+            switch self {
+            case .typical256, .big2TB, .ownFiles, .developer: .macs
+            case .firstLaunch, .accessChoice, .accessOneRefused, .accessAllRefused: .firstLaunch
+            case .systemSnapshots, .systemUpdate, .systemUnexplained: .systemData
+            case .nothingLeft, .partlyHidden, .skippedAndFailed: .edgeCases
+            }
+        }
+
+        /// One line for the Dev window: what this made-up Mac is for.
+        public var detail: String {
+            switch self {
+            case .typical256: "A 256 GB disk, nearly full: the common case."
+            case .big2TB: "A large disk with little junk."
+            case .ownFiles: "The disk is full of photos and films, with little junk."
+            case .developer: "Large build leftovers to review."
+            case .firstLaunch: "No saved Map yet: the first scan runs from nothing."
+            case .accessChoice: "The first-launch question about access, with every folder allowed."
+            case .accessOneRefused: "Folder by folder, with Documents refused."
+            case .accessAllRefused: "Every request refused: what the app can still show."
+            case .systemSnapshots: "System Data is mostly local snapshots."
+            case .systemUpdate: "System Data holds a downloaded macOS update."
+            case .systemUnexplained: "Without full access, most of System Data cannot be looked at."
+            case .nothingLeft: "Everything that could go is gone."
+            case .partlyHidden: "Some folders could only be read in part."
+            case .skippedAndFailed: "A clean where some items are skipped and some fail."
+            }
+        }
     }
 
     public struct Held: Sendable {

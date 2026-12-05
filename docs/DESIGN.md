@@ -379,16 +379,19 @@ not: no gradient, glass, 3D object or glow. The stage is `Design/Stage.swift`.
   input the person gives it"). Content never resizes the window: no tab, step of a clean, list, proposal or first-launch
   screen. The hosting view takes no size from SwiftUI (`WindowShell.host`, `sizingOptions` empty); with the default
   options a list's least size became the window's least size and the Junk review grew the window off the bottom of the
-  screen. The window opens at 1040 by 700 (smaller only on a smaller screen), its least content size is 800 by 520,
-  it remembers the size and place the person set, and it is put back inside the screen's visible frame at launch and
-  when the screens change (`WindowShell.swift`).
+  screen. The window opens at 960 by 640, centred (smaller only on a smaller screen; the owner, 2026-12-05: "make the
+  default window size a bit smaller", was 1040 by 700), its least content size is 800 by 520, it remembers the size
+  and place the person set, and it is put back inside the screen's visible frame at launch and when the screens
+  change (`WindowShell.swift`). The frame is saved under `main-2`: builds before PR 30 saved under `main` a frame
+  their content had grown to most of the screen, most likely the frame that kept opening the window that large (not confirmed on the owner's Mac). A saved frame
+  larger than the screen it opens on is not used; the window opens at the default instead.
 - Every stage lays out inside whatever size the window has: the header and the anchored button row always show; the
   middle takes what is left. A band with a height of its own (the Map above a list, the pile as a strip, the meter)
   gives way down to a least height in a short window (`stageBand`); a list keeps at least two rows and scrolls inside
   itself (`StageScroll`). The filled button always shows its whole name. The app's page and the leftovers keep their
   own layout, with their buttons anchored at the bottom too (`Page`'s footer); Duplicates and the oort offer use the
   stage's own button row. `WindowSizeTests` walks every state (`StageStates.swift`) in a hosted window at 800 by 520,
-  1040 by 700, 1600 by 1000 and 1400 by 560 and fails when the window's frame changes, a button row or header leaves
+  960 by 640, 1600 by 1000 and 1400 by 560 and fails when the window's frame changes, a button row or header leaves
   the window, or the middle needs more room than it has. `oortclean-shots <folder> --window-pass` draws them all,
   light and dark, with one sheet per state.
 - Apps' grid fills the stage like the Map and the pile: every tile grows by the same factor until the rows fill the

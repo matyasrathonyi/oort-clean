@@ -10,13 +10,13 @@ import Testing
 
 @MainActor @Suite struct DevInputTests {
     @Test func theTouchExperimentIsOffByDefault() {
-        let dev = DevSettings(launch: DevLaunch(arguments: ["oortclean-dev"]))
+        let dev = DevSettings(launch: DevLaunch(arguments: ["oortclean-dev", "--dummy"]))
         #expect(dev.touchGestures == false)
         #expect(TouchInput.gestures == false)
     }
 
     @Test func replayingTheLastPressAsATapRunsItsAction() {
-        let dev = DevSettings(launch: DevLaunch(arguments: ["oortclean-dev"]))
+        let dev = DevSettings(launch: DevLaunch(arguments: ["oortclean-dev", "--dummy"]))
         #expect(dev.mode == .dummy)
         let f = PressFeedback()
         var runs = 0

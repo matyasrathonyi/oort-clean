@@ -10,8 +10,10 @@ import AppKit
 import SwiftUI
 
 @MainActor public enum WindowShell {
-    /// The name the window's frame is saved under.
-    public static let autosaveName = "main"
+    /// The name the window's frame is saved under. Builds before PR 30 saved under "main" a frame their content
+    /// could have grown to most of the screen; a new name leaves those frames unread, so the window opens at the
+    /// default once.
+    public static let autosaveName = "main-2"
 
     /// The SwiftUI content in a hosting view that passes no size to the window. With the default options the
     /// content's least size became the window's least size, and a long list made the window taller than the screen.
@@ -35,9 +37,20 @@ import SwiftUI
         w.contentMinSize = Size.windowMin
         w.contentView = content
         w.setFrameAutosaveName(autosaveName)
-        if !(restore && w.setFrameUsingName(autosaveName)) { w.center() }
-        clampToScreen(w)
+        let restored = restore && w.setFrameUsingName(autosaveName)
+        // A saved frame larger than the screen it opens on is not the person's choice for this screen: the default.
+        if !restored || visible.map({ !keepsSaved(w.frame, visible: $0) }) == true {
+            w.setContentSize(size)
+            w.center()
+        }
+        clampToScreen(w, screen: screen)
         return w
+    }
+
+    /// Whether a saved frame is used: only when it fits the screen it opens on. A larger one came from another screen
+    /// or an older build, and the window opens at the default, centred, instead.
+    public static func keepsSaved(_ frame: NSRect, visible: NSRect) -> Bool {
+        frame.width <= visible.width + 1 && frame.height <= visible.height + 1
     }
 
     /// The default size, made smaller only when the screen is.
@@ -56,9 +69,11 @@ import SwiftUI
         return f
     }
 
-    /// Puts the window back inside its screen's visible frame: at launch, and when the screen or its Dock changes.
-    public static func clampToScreen(_ w: NSWindow) {
-        guard let visible = (w.screen ?? NSScreen.main)?.visibleFrame, !w.styleMask.contains(.fullScreen) else { return }
+    /// Puts the window back inside its screen's visible frame, `margin` in from its edges: at launch, and when the
+    /// screen or its Dock changes.
+    public static func clampToScreen(_ w: NSWindow, screen: NSScreen? = nil, margin: CGFloat = 0) {
+        guard let full = (w.screen ?? screen ?? NSScreen.main)?.visibleFrame, !w.styleMask.contains(.fullScreen) else { return }
+        let visible = full.insetBy(dx: min(margin, full.width / 4), dy: min(margin, full.height / 4))
         let least = w.frameRect(forContentRect: NSRect(origin: .zero, size: w.contentMinSize)).size
         let f = clamp(w.frame, to: visible, least: least)
         if f != w.frame { w.setFrame(f, display: true) }
@@ -66,10 +81,10 @@ import SwiftUI
 
     /// Keeps `w` inside the visible frame when the screens change (a display unplugged, the Dock moved or resized)
     /// or the window moves to another screen. The returned tokens live as long as the window.
-    public static func followScreens(_ w: NSWindow) -> [NSObjectProtocol] {
+    public static func followScreens(_ w: NSWindow, margin: CGFloat = 0) -> [NSObjectProtocol] {
         let nc = NotificationCenter.default
         let again: @Sendable (Notification) -> Void = { [weak w] _ in
-            MainActor.assumeIsolated { if let w { clampToScreen(w) } }
+            MainActor.assumeIsolated { if let w { clampToScreen(w, margin: margin) } }
         }
         return [nc.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main, using: again),
                 nc.addObserver(forName: NSWindow.didChangeScreenNotification, object: w, queue: .main, using: again)]

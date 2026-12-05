@@ -395,7 +395,11 @@ final class Opened: @unchecked Sendable {
 
 @Suite struct DevLaunchFlags {
     @Test func dummyUnlessRealIsAsked() {
-        #expect(DevLaunch(arguments: ["app"]).mode == .dummy)
+        #expect(DevLaunch(arguments: ["app"], saved: nil).mode == .dummy)
+        // A launch with no flag (a system relaunch, the Dock) comes back in the mode last chosen; a flag wins.
+        #expect(DevLaunch(arguments: ["app"], saved: .real).mode == .real)
+        #expect(DevLaunch(arguments: ["app", "--dummy"], saved: .real).mode == .dummy)
+        #expect(DevLaunch(arguments: ["app", "--real"], saved: .dummy).mode == .real)
         #expect(DevLaunch(arguments: ["app", "--dummy"]).mode == .dummy)
         #expect(DevLaunch(arguments: ["app", "--real"]).mode == .real)
         #expect(DevLaunch(arguments: ["app", "--scenario", "developer"]).scenario == .developer)

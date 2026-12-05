@@ -35,6 +35,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return s
     }
 
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        // How this process was started, so a launch that does not come back (a system "Quit & Reopen") can be told
+        // apart from one started by hand or by the dev script. Read with: log show --predicate 'category == "launch"'.
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        let kind = event.map { e -> String in
+            let id = e.eventID
+            return id == kAEOpenApplication ? "open application" : id == kAEReopenApplication ? "reopen" : "event \(id)"
+        } ?? "no Apple Event"
+        let args = CommandLine.arguments.dropFirst().filter { $0.hasPrefix("--") }.joined(separator: " ")
+        LaunchMarks.note("started by \(LaunchMarks.processName(getppid())), \(kind), flags: \(args.isEmpty ? "none" : args)")
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        // Why this process is quitting: the Quit menu, a window closed, or another process's quit event (System
+        // Settings' "Quit & Reopen", a logout).
+        var why = "quit from inside the app"
+        if let e = NSAppleEventManager.shared().currentAppleEvent, e.eventID == kAEQuitApplication {
+            let pid = e.attributeDescriptor(forKeyword: keySenderPIDAttr)?.int32Value ?? 0
+            why = "quit event from \(pid > 0 ? LaunchMarks.processName(pid) : "an unknown process")"
+        }
+        LaunchMarks.note("quitting: \(why)")
+        return .terminateNow
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         LaunchMarks.mark("did finish launching")
         // Never download a cloud-only file while reading the disk.
@@ -89,6 +113,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         w.title = "oort clean Dev"
         NSApp.dockTile.badgeLabel = "DEV"
         dev.install = { [weak self] s in self?.reinstall(s) }
+        dev.relaunch = { Task { @MainActor in AppDelegate.relaunch() } }
+        LaunchMarks.note("Dev mode \(dev.mode.rawValue)")
         devWindow.show()
         #endif
     }
