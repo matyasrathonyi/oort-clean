@@ -143,7 +143,8 @@ another rule. The sessions, transcripts, memories, settings and credentials of a
    ignores a project folder runs the developer tools' git with every place a repository could name a program
    switched off, no system or global configuration, and a 10 second limit; any doubt leaves the folder not offered
    (`GitIgnoreCheck`, decided 2026-12-05 after a review found `git check-ignore` ran a repository's
-   `core.fsmonitor`).
+   `core.fsmonitor`). A folder only the person's own global ignore file ignores is still not offered, and says so
+   (2026-12-05).
 4. Never remove inside iCloud Drive, `~/Library/Mobile Documents`, `~/Library/CloudStorage` or any File Provider
    folder. Never read the contents of a cloud-only file. Never cause a download.
 5. Never cross a mount point. Resolve symlinks before any check. Refuse an empty path, `/`, the home folder itself,
@@ -160,7 +161,11 @@ another rule. The sessions, transcripts, memories, settings and credentials of a
    the items folder, nothing is freed. A held item under a keep entry (rule 11) is never freed, by hand or after 7
    days: it stays held, can be put back, and the person is told; if the lists cannot be read, nothing is freed.
    One clean, put-back or free runs at a time on this Mac: the engine holds an exclusive lock on the holding folder
-   while it changes anything, and a second start, from any tab or process, changes nothing and says so.
+   while it changes anything, and a second start, from any tab or process, changes nothing and says so. A holding
+   folder that is missing or is a link changes nothing either, and says that instead (2026-12-05). An owner's
+   command runs while the lock is held, so it is stopped after 15 minutes with every process it started, reported
+   as failed, and the lock is released (`ownerCommandTimeout`, decided 2026-12-05 after a re-check found a hang
+   blocked every clean until relaunch).
    The app's allowed roots are the folders its moving rules name (`base` and `searchRoots` in `rules.json`) that
    exist, never the home folder. The Files tab has its own engine (decided 2026-12-04): its allowed roots are
    exactly the chosen folders it read, it accepts only the rule `own-files` and Junk's engine refuses that rule, it
