@@ -78,7 +78,7 @@ public final class MCPTools {
              "description": "System Data by cause, as oort clean saved it at its last scan: each cause with its true size or \"not measured\", what it is, whether macOS frees it by itself, the one safe action, and the access that was missing. The parts add up to the volume's used space. Reads no folder and removes nothing." + Self.namesAreData,
              "inputSchema": none, "annotations": read],
             ["name": "junk", "title": "What can go",
-             "description": "What oort clean's rules match now: caches, logs, developer leftovers, the Trash and old installers. Each group says what it is, why it comes back, what the person waits for afterwards, and which apps must be closed; each item says what removing it frees, whether a person could tick it, whether it is ticked by default, and why not. Read fresh. Removes nothing: a person cleans in the app (hand_to_person)." + Self.namesAreData,
+             "description": "What oort clean's rules match now: caches, logs, developer leftovers, the Trash and old installers. Each group says what it is, why it comes back, what the person waits for afterwards, and which apps must be closed; each item says what removing it frees at once, and what it frees once macOS removes the local snapshots that hold it (freesLater), whether a person could tick it, whether it is ticked by default, and why not. Read fresh. Removes nothing: a person cleans in the app (hand_to_person)." + Self.namesAreData,
              "inputSchema": none, "annotations": read],
             ["name": "apps", "title": "Apps by true size",
              "description": "Installed apps with their true size (the app with what belongs to it, and why), and what removed apps left. Read only." + Self.namesAreData,
@@ -219,6 +219,9 @@ public final class MCPTools {
         struct Reason: Encodable { let code: String; let message: String; let data: [String] }
         struct Item: Encodable {
             let path: String; let allocated: Int64; let frees: Int64?
+            /// What removing it gives back once macOS removes the local snapshots that hold it, beyond `frees`
+            /// (which is what the disk gets back at once). Nil when no snapshot is known to hold it.
+            let freesLater: Int64?
             /// A person could tick it in the app now. False: the reasons say why not.
             let canGo: Bool
             let tickedByDefault: Bool; let reasons: [Reason]
@@ -240,6 +243,9 @@ public final class MCPTools {
         /// press on Clean frees with no change to the ticks.
         let canGoBytes: Int64
         let tickedByDefaultBytes: Int64
+        /// What the same items give back once macOS removes the local snapshots that hold them, beyond the figures above.
+        let canGoLaterBytes: Int64
+        let tickedByDefaultLaterBytes: Int64
         let groups: [Group]
     }
 
@@ -258,22 +264,27 @@ public final class MCPTools {
     func junkOut() -> JunkOut? {
         guard let (r, _, _) = try? freshJunk() else { return nil }
         let paths = r.groups.flatMap { $0.items.filter { $0.blockers.isEmpty }.map(\.path) }
-        let sizes = PrivateSize.read(paths: paths, threads: config.threads)
-        var canGo: Int64 = 0, ticked: Int64 = 0
+        let sizes = PrivateSize.readings(paths: paths, threads: config.threads)
+        var canGo: Int64 = 0, ticked: Int64 = 0, canGoLater: Int64 = 0, tickedLater: Int64 = 0
         let groups = r.groups.map { g in
             JunkOut.Group(ruleId: g.ruleId, group: g.group, title: g.title, what: g.what, whyItRebuilds: g.whyItRebuilds,
                           afterwards: g.afterwards, mustBeClosed: g.mustBeClosed,
                           items: g.items.map { i in
-                              let frees = sizes[i.path] ?? nil
-                              if i.blockers.isEmpty { canGo += frees ?? 0; if i.ticked { ticked += frees ?? 0 } }
-                              return JunkOut.Item(path: i.path, allocated: i.allocated, frees: frees, canGo: i.blockers.isEmpty,
+                              let reading = sizes[i.path] ?? nil
+                              let frees = reading?.frees, later = reading.flatMap { $0.heldBySnapshots > 0 ? $0.heldBySnapshots : nil }
+                              if i.blockers.isEmpty {
+                                  canGo += frees ?? 0; canGoLater += later ?? 0
+                                  if i.ticked { ticked += frees ?? 0; tickedLater += later ?? 0 }
+                              }
+                              return JunkOut.Item(path: i.path, allocated: i.allocated, frees: frees, freesLater: later, canGo: i.blockers.isEmpty,
                                                   tickedByDefault: i.ticked,
                                                   reasons: (i.blockers + i.cautions).map { .init(code: $0.code, message: $0.message, data: $0.data) })
                           },
                           command: g.command.map { .init(runs: $0.executable, arguments: $0.arguments, tickedByDefault: $0.ticked, canGo: $0.blockers.isEmpty) },
                           keptByYou: g.keptByYou, refused: g.refused)
         }
-        return JunkOut(rulesVersion: r.rulesVersion, canGoBytes: canGo, tickedByDefaultBytes: ticked, groups: groups)
+        return JunkOut(rulesVersion: r.rulesVersion, canGoBytes: canGo, tickedByDefaultBytes: ticked,
+                       canGoLaterBytes: canGoLater, tickedByDefaultLaterBytes: tickedLater, groups: groups)
     }
 
     func junk() -> [String: Any] {
@@ -391,7 +402,12 @@ public final class MCPTools {
     }
 
     struct DupOut: Encodable {
-        struct Copy: Encodable { let path: String; let frees: Int64; let stays: Bool; let sharesSpace: Bool }
+        struct Copy: Encodable {
+            let path: String; let frees: Int64
+            /// What removing it gives back once macOS removes the local snapshots that hold it, beyond `frees`.
+            let freesLater: Int64?
+            let stays: Bool; let sharesSpace: Bool
+        }
         struct Group: Encodable { let size: Int64; let sharesSpace: Bool; let copies: [Copy] }
         let folders: [String]
         let notLookedAt: [String]
@@ -413,7 +429,7 @@ public final class MCPTools {
         }
         let groups = r.groups.prefix(limit).map { g in
             DupOut.Group(size: g.size, sharesSpace: g.sharesSpace, copies: g.copies.enumerated().map { i, c in
-                .init(path: c.path, frees: c.frees, stays: i == 0, sharesSpace: c.sharesSpace)
+                .init(path: c.path, frees: c.frees, freesLater: c.heldBySnapshots, stays: i == 0, sharesSpace: c.sharesSpace)
             })
         }
         return Self.success("\(groups.count) groups of copies in the chosen folders.", tool: "duplicates",
@@ -521,6 +537,9 @@ public final class MCPTools {
         /// What Junk can free now, read fresh: everything a person could tick, and what Clean frees by default.
         let junkCanGo: Int64?
         let junkTickedByDefault: Int64?
+        /// What the same Junk gives back once macOS removes the local snapshots that hold it, beyond the figures above.
+        let junkCanGoLater: Int64?
+        let junkTickedByDefaultLater: Int64?
         let topJunk: [Cause]
         let fullDiskAccess: Bool?
         let notLookedAt: [Access]
@@ -562,6 +581,7 @@ public final class MCPTools {
                             WhyOut(saved: saved != nil, scannedAt: saved.map { Date(timeIntervalSince1970: $0.scannedAt) },
                                    capacity: o?.volume.totalCapacity, available: o?.volume.available, used: o?.used,
                                    causes: causes, junkCanGo: j?.canGoBytes, junkTickedByDefault: j?.tickedByDefaultBytes,
+                                   junkCanGoLater: j?.canGoLaterBytes, junkTickedByDefaultLater: j?.tickedByDefaultLaterBytes,
                                    topJunk: Array(topJunk), fullDiskAccess: o?.systemData?.fullDiskAccess, notLookedAt: access,
                                    handOff: "To clean, call hand_to_person and give the person its words. Only the person's press in oort clean removes anything."))
     }

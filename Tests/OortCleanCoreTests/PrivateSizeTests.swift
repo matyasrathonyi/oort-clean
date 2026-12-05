@@ -126,6 +126,45 @@ import Testing
         #expect(PrivateSize.frees(privateBytes: 400, allocated: 300, links: 1, mayShare: false, born: 2, snapshots: .none) == 300)
     }
 
+    /// Held by a snapshot only on evidence (SPEC section 4): a snapshot taken after the file was made, the file frees
+    /// less than it takes, one name, and not flagged as able to share blocks with another file. Otherwise 0.
+    @Test func heldBySnapshotsOnlyOnEvidence() {
+        let h = { (s: SnapshotState, born: Double?, frees: Int64) in
+            PrivateSize.heldBySnapshots(frees: frees, allocated: 300, links: 1, mayShare: false, born: born, snapshots: s)
+        }
+        #expect(h(.newest(2_000), 1_000, 0) == 300)
+        #expect(h(.newest(2_000), 1_000, 100) == 200)
+        // The same second of margin as `frees`: made in the second of the snapshot counts as held.
+        #expect(h(.newest(2_000), 2_000.5, 0) == 300)
+        // Made after the newest snapshot, no snapshot, or snapshots that cannot be listed: nothing is said.
+        #expect(h(.newest(1_000), 2_000, 0) == 0)
+        #expect(h(.none, 1_000, 0) == 0)
+        #expect(h(.unknown, 1_000, 0) == 0)
+        #expect(h(.newest(2_000), nil, 0) == 0)
+        // Frees what it takes: nothing held.
+        #expect(h(.newest(2_000), 1_000, 300) == 0)
+        // Another name stays, or a clone shares the blocks: those have their own sentences.
+        #expect(PrivateSize.heldBySnapshots(frees: 0, allocated: 300, links: 2, mayShare: false, born: 1, snapshots: .newest(2)) == 0)
+        #expect(PrivateSize.heldBySnapshots(frees: 0, allocated: 300, links: 1, mayShare: true, born: 1, snapshots: .newest(2)) == 0)
+        // frees and held never add up to more than the file takes.
+        for s in [SnapshotState.none, .unknown, .newest(1_500)] {
+            for born in [1_000.0, 2_000.0] {
+                let f = PrivateSize.frees(privateBytes: 100, allocated: 300, links: 1, mayShare: false, born: born, snapshots: s)
+                #expect(f + h(s, born, f) <= 300)
+            }
+        }
+    }
+
+    /// The scan's own walk sums the held bytes with the frees; on a temporary folder with no newer snapshot, none.
+    @Test func aFolderNoSnapshotHoldsHasNoHeldBytes() throws {
+        let t = TempDir()
+        t.write("c/a.bin", bytes: 200_000)
+        let r = try #require(PrivateSize.readings(paths: [t.path + "/c"])[t.path + "/c"] ?? nil)
+        if noSnapshotHolds(t.path + "/c/a.bin") { #expect(r.heldBySnapshots == 0 && r.upTo == r.frees) }
+        let f = try #require(PrivateSize.reading(t.path + "/c/a.bin"))
+        #expect(f.frees + f.heldBySnapshots <= Int64(Scanner().scan(t.path + "/c/a.bin").totals.allocated))
+    }
+
     @Test func snapshotsAreListedWithoutPrivilege() {
         // The sealed system volume is mounted from a snapshot on every supported macOS, so "/" always has one.
         guard case .newest(let t) = VolumeSnapshots.read(mount: "/") else { Issue.record("no snapshot listed for /"); return }

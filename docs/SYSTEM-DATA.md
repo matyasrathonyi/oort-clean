@@ -56,7 +56,7 @@ itself: it reads the scan's sizes, and the scan enters a guarded place only with
 
 | Cause | Places measured | Needs | macOS gives it back | Safe action |
 |---|---|---|---|---|
-| Local snapshots | listed by `tmutil listlocalsnapshots /` and `diskutil apfs listSnapshots -plist <volume>`; counted, never sized | no app can read the size | yes, as they age or when space is needed | nothing to do |
+| Local snapshots | listed by `tmutil listlocalsnapshots /` and `diskutil apfs listSnapshots -plist <volume>`; counted, never sized; while one is listed, says up to how much of your large files' blocks a snapshot also holds (`yourFilesBlocksUpTo`, 2026-12-05) | no app can read the size | yes, as they age or when space is needed | nothing to do |
 | macOS updates and installers | `/System/Library/AssetsV2/com_apple_MobileAsset_MacSoftwareUpdate*` and `..._MacSplatSoftwareUpdate*`, `/Library/Updates`, `/macOS Install Data`, `/Applications/Install macOS*.app` | none | a staged update, yes; an installer app, no | Software Update in System Settings |
 | Sleep image | `/private/var/vm` | none | no | nothing to do |
 | Caches and logs | `~/Library/Caches`, `~/Library/Logs`, `/Library/Caches`, `/Library/Logs`, `/private/var/log` | an administrator for parts | partly | Junk |
@@ -164,7 +164,10 @@ The app ran from its Release build with "folder by folder" answered "refused" fo
 - **Apple Intelligence models** (`/System/Library/AssetsV2/com_apple_MobileAsset_UAF_FM_*`): on macOS 27.2 Storage
   settings shows them under macOS. Not a cause; when readable they are in "other", otherwise in the unexplained part.
 - **Large files that share blocks with a local snapshot** count by their private part (SPEC section 4); the rest is in
-  the unexplained part, and the report says how much at most (`largeFilesSharedNotCounted`).
+  the unexplained part, and the report says how much at most (`largeFilesSharedNotCounted`). While a snapshot is
+  listed, the "Local snapshots" cause names it: "Up to X of it is blocks of your files that a snapshot also holds"
+  (the owner chose this, 2026-12-05). An upper bound, not the snapshots' size: two large files that share blocks
+  with each other look the same to the scan.
 - **The person's folders not looked at** (Desktop, Documents and Downloads without access) are in the unexplained part,
   and so in the figure; the report names them (`yourFilesNotLookedAt`).
 - **Simulator runtimes under `/System/Library/AssetsV2`** and **UTM's folder**: the places are from names seen on

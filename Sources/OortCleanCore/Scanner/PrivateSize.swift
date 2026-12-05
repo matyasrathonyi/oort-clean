@@ -10,7 +10,11 @@ public enum PrivateSize {
     /// What removing one object gives back, without following a symlink: its private size, plus the resource fork
     /// and compressed storage the private size leaves out when the file provably owns them (`frees`). Nil when it
     /// cannot be read.
-    public static func read(_ path: String) -> Int64? {
+    public static func read(_ path: String) -> Int64? { reading(path)?.frees }
+
+    /// `read`, with what the file gives back once macOS removes the snapshots that hold its blocks
+    /// (`heldBySnapshots`). Nil when it cannot be read.
+    public static func reading(_ path: String) -> Reading? {
         var al = attrlist()
         al.bitmapcount = UInt16(ATTR_BIT_MAP_COUNT)
         al.commonattr = attrgroup_t(ATTR_CMN_RETURNED_ATTRS) | attrgroup_t(ATTR_CMN_CRTIME)
@@ -41,10 +45,13 @@ public enum PrivateSize {
         guard let priv = r.priv else { return nil }
         // Another name for this file stays, so removing this one gives nothing back (the private size of a
         // hard-linked file reads as if it had one name).
-        if let links = r.links, links > 1 { return 0 }
-        guard let links = r.links, let alloc = r.alloc, let ext = r.ext, alloc > priv else { return priv }
-        return frees(privateBytes: priv, allocated: alloc, links: links, mayShare: ext & UInt64(EF_MAY_SHARE_BLOCKS) != 0,
-                     born: r.born, snapshots: VolumeSnapshots.state(forPath: path))
+        if let links = r.links, links > 1 { return Reading(frees: 0, heldByOtherNames: r.alloc ?? 0) }
+        guard let links = r.links, let alloc = r.alloc, let ext = r.ext, alloc > priv else { return Reading(frees: priv) }
+        let mayShare = ext & UInt64(EF_MAY_SHARE_BLOCKS) != 0
+        let snaps = VolumeSnapshots.state(forPath: path)
+        let f = frees(privateBytes: priv, allocated: alloc, links: links, mayShare: mayShare, born: r.born, snapshots: snaps)
+        return Reading(frees: f, heldBySnapshots: heldBySnapshots(frees: f, allocated: alloc, links: links, mayShare: mayShare,
+                                                                  born: r.born, snapshots: snaps))
     }
 
     /// Private size of `name` inside the open folder `dirFd`, without following a symlink. Nil when it cannot be
@@ -83,6 +90,19 @@ public enum PrivateSize {
         }
     }
 
+    /// What removing one file gives back once macOS removes the snapshots that hold its blocks, beyond `frees`.
+    /// Counted only on evidence (SPEC section 4): the volume has a snapshot taken after the file was made, the file
+    /// frees less than it takes, it has one name, and APFS does not flag it as able to share blocks with another
+    /// file (a clone's shared part stays with the clone, snapshot or not). Otherwise 0: when the snapshots cannot be
+    /// listed, only what is known is said.
+    static func heldBySnapshots(frees: Int64, allocated: Int64, links: UInt32, mayShare: Bool, born: @autoclosure () -> Double?,
+                                snapshots: SnapshotState) -> Int64 {
+        guard allocated > max(0, frees), links <= 1, !mayShare, case .newest(let t) = snapshots else { return 0 }
+        // The same second of margin as `frees`: a file made in the second of a snapshot counts as held by it.
+        guard let b = born(), b <= t + 1 else { return 0 }
+        return allocated - max(0, frees)
+    }
+
     /// What removing one item gives back, and why part of it gives nothing back.
     public struct Reading: Sendable, Equatable {
         /// Bytes the disk gets back (`read`).
@@ -90,7 +110,14 @@ public enum PrivateSize {
         /// Allocated bytes of hard-linked files in the item that keep another name outside it. Removing the item
         /// frees none of them, and `frees` counts them as 0.
         public var heldByOtherNames: Int64
-        public init(frees: Int64, heldByOtherNames: Int64 = 0) { self.frees = frees; self.heldByOtherNames = heldByOtherNames }
+        /// Bytes a local snapshot holds, which removing the item gives back once macOS removes that snapshot, beyond
+        /// `frees` (`heldBySnapshots`). Not counted in `frees`: "frees" is what the disk gets back at once.
+        public var heldBySnapshots: Int64
+        public init(frees: Int64, heldByOtherNames: Int64 = 0, heldBySnapshots: Int64 = 0) {
+            self.frees = frees; self.heldByOtherNames = heldByOtherNames; self.heldBySnapshots = heldBySnapshots
+        }
+        /// What the item gives back once macOS removes its snapshots: `frees` plus `heldBySnapshots`.
+        public var upTo: Int64 { frees + heldBySnapshots }
     }
 
     /// Private bytes of a file, or of a whole folder tree, for each given path. A folder is walked with the
@@ -112,10 +139,12 @@ public enum PrivateSize {
             guard let st = lstatItem(p) else { out[p] = .some(nil); continue }
             if st.st_mode & S_IFMT == S_IFDIR {
                 let t = scanner.scan(p).totals
-                out[p] = .some(t.privateBytes.map { Reading(frees: $0, heldByOtherNames: t.privateHeldByOtherNames ?? 0) })
+                out[p] = .some(t.privateBytes.map {
+                    Reading(frees: $0, heldByOtherNames: t.privateHeldByOtherNames ?? 0, heldBySnapshots: t.privateHeldBySnapshots ?? 0)
+                })
             } else {
                 let held = st.st_mode & S_IFMT == S_IFREG && st.st_nlink > 1 ? Int64(st.st_blocks) * 512 : 0
-                out[p] = .some(read(p).map { Reading(frees: $0, heldByOtherNames: held) })
+                out[p] = .some(reading(p).map { var r = $0; r.heldByOtherNames = held; return r })
             }
         }
         return out

@@ -319,7 +319,9 @@ struct FilesView: View {
             folderGrid
             fullDiskLine
             if !model.selection.isEmpty {
-                Text("Removing the selection frees \(Format.bytes(model.selectedFrees)) on this disk, read as each file's private size. " +
+                Text((model.selectedLater > 0
+                      ? "Removing the selection frees \(Format.bytes(model.selectedNow)) on this disk now, up to \(Format.bytes(model.selectedFrees)) once macOS removes its snapshots. "
+                      : "Removing the selection frees \(Format.bytes(model.selectedFrees)) on this disk, read as each file's private size. ") +
                      (model.services.keepsRemoved ? "Removed files are kept 7 days unless you free the space." : "Removed files are deleted for good."))
                     .font(TypeStyle.body).monospacedDigit().foregroundStyle(Palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)

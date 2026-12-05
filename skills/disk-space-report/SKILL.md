@@ -25,7 +25,8 @@ Answer "where did my disk go" from what oort clean measured. Every tool here onl
 ## Rules for the numbers
 
 - Use the figures as given. They are allocated bytes; hard links and clones count once. Do not add up `allocated`
-  to say what a clean frees: use `frees`, `junkCanGo` or `junkTickedByDefault`.
+  to say what a clean frees: use `frees`, `junkCanGo` or `junkTickedByDefault`. `freesLater` and the `...Later`
+  totals come back only once macOS removes its local snapshots; name them as later.
 - "Not measured" (a null size) stays not measured. Never guess a size for it.
 - oort clean's figures will differ from Storage settings. macOS computes its own figure privately; say that if asked.
 - Purgeable space and swap are reported beside the figures, never added to them.

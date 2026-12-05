@@ -172,6 +172,9 @@ public final class FilesModel: CleanFlow {
     }
     /// What removing each selected file gives back, by path: its APFS private size.
     public private(set) var privateBytes: [String: Int64] = [:]
+    /// What removing each selected file gives back once macOS removes the local snapshots that hold it, beyond its
+    /// private size, by path.
+    public private(set) var heldBySnapshots: [String: Int64] = [:]
     /// When Spotlight last saw a file opened, for the files that look old by their last change.
     public private(set) var lastOpened: [String: Date] = [:]
     public var step: JunkModel.Step = .none
@@ -555,10 +558,14 @@ public final class FilesModel: CleanFlow {
         rebuildMap(arrival: .reflow)
         let missing = selectedPaths.filter { privateBytes[$0] == nil }
         guard !missing.isEmpty else { return }
-        let read = services.privateSizes
+        let read = services.freesReadings
         Task {
             let got = await Task.detached(priority: .userInitiated) { read(missing) }.value
-            for (p, v) in got { if let v { privateBytes[p] = v } }
+            for (p, v) in got {
+                guard let v else { continue }
+                privateBytes[p] = v.frees
+                if v.heldBySnapshots > 0 { heldBySnapshots[p] = v.heldBySnapshots }
+            }
         }
     }
 
@@ -568,13 +575,23 @@ public final class FilesModel: CleanFlow {
         return selection.reduce(0) { $0 + (Int($1) < idx.files.count ? idx.files[Int($1)].allocated : 0) }
     }
 
-    /// What removing the selection would give back: each file's private size where read, else its allocated size.
-    public var selectedFrees: Int64 {
+    /// What removing the selection would give back: each file's private size where read, else its allocated size,
+    /// plus what local snapshots hold of it, which comes back once macOS removes them (`selectedLater`).
+    public var selectedFrees: Int64 { selectedNow + selectedLater }
+
+    /// What removing the selection gives back at once.
+    public var selectedNow: Int64 {
         guard let idx = index else { return 0 }
         return selection.reduce(0) { t, i in
             guard Int(i) < idx.files.count else { return t }
             return t + (privateBytes[idx.path(file: Int(i))] ?? idx.files[Int(i)].allocated)
         }
+    }
+
+    /// What removing the selection gives back only once macOS removes the local snapshots that hold it.
+    public var selectedLater: Int64 {
+        guard let idx = index else { return 0 }
+        return selection.reduce(0) { t, i in Int(i) < idx.files.count ? t + (heldBySnapshots[idx.path(file: Int(i))] ?? 0) : t }
     }
 
     // MARK: removing (the same engine, plan, checks, holding folder and question as Junk)
@@ -591,7 +608,7 @@ public final class FilesModel: CleanFlow {
         return "These are your own files. \(Format.count(plan.items.count, "file moves", "files move")) to Recently removed and \(plan.items.count == 1 ? "is" : "are") kept 7 days, so you can put \(plan.items.count == 1 ? "it" : "them") back, unless you free the space. Nothing else is touched."
     }
 
-    public func bytes(of plan: CleanPlan) -> Int64 { plan.items.reduce(0) { $0 + ($1.privateBytes ?? $1.allocated) } }
+    public func bytes(of plan: CleanPlan) -> Int64 { plan.upTo }
 
     /// The exact list of the selection, before anything moves.
     public func askToRemove() {
@@ -601,7 +618,7 @@ public final class FilesModel: CleanFlow {
             let p = idx.path(file: Int(i))
             let f = idx.files[Int(i)]
             items.append(PlanItem(ruleId: HeldClean.ownFilesRule, path: p, identity: f.identity, allocated: f.allocated,
-                                  privateBytes: privateBytes[p]))
+                                  privateBytes: privateBytes[p], heldBySnapshots: heldBySnapshots[p]))
         }
         items.sort { $0.allocated > $1.allocated }
         offer = nil
@@ -629,12 +646,13 @@ public final class FilesModel: CleanFlow {
         case .failure(let e): step = .failed("Nothing was removed. \(e)")
         case .success(let rep):
             let shown = Dictionary(plan.items.map { ($0.path, $0.privateBytes ?? $0.allocated) }, uniquingKeysWith: { a, _ in a })
+            let later = plan.heldBySnapshotsByPath
             let moved = rep.items.filter { $0.status == .moved }
             if frees {
-                step = .freed(FreeOutcome(freedAtOnce: rep, shown: shown))
+                step = .freed(FreeOutcome(freedAtOnce: rep, shown: shown, later: later))
             } else {
                 step = .cleaned(CleanOutcome(moved: moved, notMoved: rep.items.filter { $0.status != .moved }, commands: [],
-                                             movedBytes: moved.reduce(0) { $0 + (shown[$1.path] ?? $1.allocated) },
+                                             movedBytes: moved.reduce(0) { $0 + (shown[$1.path] ?? $1.allocated) + (later[$1.path] ?? 0) },
                                              cleanFolder: rep.holdingFolder,
                                              gained: zip2(rep.availableBefore, rep.availableAfter).map { $1 - $0 }))
             }

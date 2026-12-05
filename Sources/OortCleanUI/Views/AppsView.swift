@@ -490,7 +490,8 @@ struct AppPage: View {
             VStack(alignment: .leading, spacing: Space.xxs) {
                 HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
                     Text(Format.bytes(app.notRemovable == nil ? model.tickedFrees : app.trueSize)).font(TypeStyle.figure)
-                    Text(app.notRemovable == nil ? "frees, of \(Format.bytes(app.trueSize)) with what belongs to it" : "with what belongs to it")
+                    // "can go" when a local snapshot holds part of it, as Junk's total: each part's line says what comes at once.
+                    Text(app.notRemovable == nil ? "\(model.tickedLater > 0 ? "can go" : "frees"), of \(Format.bytes(app.trueSize)) with what belongs to it" : "with what belongs to it")
                         .font(TypeStyle.amount).foregroundStyle(Palette.secondaryText)
                 }
                 if let why = app.notRemovable {
@@ -504,8 +505,8 @@ struct AppPage: View {
             Box {
                 VStack(alignment: .leading, spacing: Space.xxs) {
                     ForEach(app.parts) { p in
-                        PartRow(part: p, ticked: model.ticked.contains(p.id), frees: model.frees(p), home: model.home,
-                                freesNote: model.otherNameNote(p), reveal: { model.services.reveal($0) }, appRefusal: app.notRemovable) { model.toggle(p) }
+                        PartRow(part: p, ticked: model.ticked.contains(p.id), frees: model.upTo(p), home: model.home,
+                                freesNote: model.freesNote(p), reveal: { model.services.reveal($0) }, appRefusal: app.notRemovable) { model.toggle(p) }
                     }
                 }
                 .tickList(ids: { app.parts.map(\.id) }, isTicked: { model.ticked.contains($0) },
@@ -622,8 +623,8 @@ struct LeftoversPane: View {
                         Box {
                             VStack(alignment: .leading, spacing: Space.xxs) {
                                 ForEach(l.parts) { p in
-                                    PartRow(part: p, ticked: model.leftoverTicked.contains(p.id), frees: model.frees(p), home: model.home,
-                                            freesNote: model.otherNameNote(p), reveal: { model.services.reveal($0) }) { model.toggleLeftover(p) }
+                                    PartRow(part: p, ticked: model.leftoverTicked.contains(p.id), frees: model.upTo(p), home: model.home,
+                                            freesNote: model.freesNote(p), reveal: { model.services.reveal($0) }) { model.toggleLeftover(p) }
                                 }
                             }
                         }

@@ -26,16 +26,17 @@ public struct DupesState: Equatable, Sendable {
 
     public func keeps(_ g: DuplicateGroup) -> String { keeper[g.id] ?? g.keepsByDefault }
 
-    /// What removing the ticked copies gives back: each copy's private size where it was read.
+    /// What removing the ticked copies gives back: each copy's private size where it was read, plus what a local
+    /// snapshot holds of it, which comes back once macOS removes the snapshot (`DuplicateCopy.upTo`).
     public var tickedFrees: Int64 {
         guard let r = report else { return 0 }
-        return r.groups.reduce(0) { t, g in t + g.copies.filter { ticked.contains($0.path) }.reduce(0) { $0 + $1.frees } }
+        return r.groups.reduce(0) { t, g in t + g.copies.filter { ticked.contains($0.path) }.reduce(0) { $0 + $1.upTo } }
     }
 
     /// What removing every copy but the kept one would give back, in every group.
     public var possibleFrees: Int64 {
         guard let r = report else { return 0 }
-        return r.groups.reduce(0) { t, g in t + g.copies.filter { $0.path != keeps(g) }.reduce(0) { $0 + $1.frees } }
+        return r.groups.reduce(0) { t, g in t + g.copies.filter { $0.path != keeps(g) }.reduce(0) { $0 + $1.upTo } }
     }
 }
 
@@ -112,7 +113,8 @@ extension FilesModel {
             guard let k = g.copies.first(where: { $0.path == keep }) else { continue }
             for c in g.copies where c.path != keep && d.ticked.contains(c.path) {
                 items.append(PlanItem(ruleId: HeldClean.ownFilesRule, path: c.path, identity: c.identity, allocated: c.allocated,
-                                      privateBytes: c.privateBytes, keeps: KeptCopy(path: k.path, identity: k.identity)))
+                                      privateBytes: c.privateBytes, keeps: KeptCopy(path: k.path, identity: k.identity),
+                                      heldBySnapshots: c.heldBySnapshots))
             }
         }
         guard !items.isEmpty else { return }

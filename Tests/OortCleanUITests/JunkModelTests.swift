@@ -377,4 +377,70 @@ func services(_ t: TempHome, live: FakeLive = FakeLive(), now: Date = Date()) th
         #expect(!m.isTicked(empty))
         #expect(m.plan()?.items.isEmpty == true)
     }
+
+    /// The owner's choice of 2026-12-05 ("Clean, say it comes later"): an item a local snapshot holds stays ticked by
+    /// default with two true figures, the total is the "up to" figure with one line that splits it, and the done
+    /// state shows the disk's measured gain and names the rest as later, never as gained. A snapshot cannot be made
+    /// in a test, so the readings stand for one (`freesReadings`); the real case is checked in a guest.
+    @Test func anItemASnapshotHoldsIsTickedWithBothFiguresAndItsSpaceComesLater() async throws {
+        let t = TempHome()
+        t.write("Library/Caches/com.example.held/a.bin", bytes: 300_000)
+        t.write("Library/Caches/com.example.part/b.bin", bytes: 200_000)
+        t.write("Library/Caches/com.example.free/c.bin", bytes: 100_000)
+        var s = try services(t)
+        s.freesReadings = { paths in
+            var out = PrivateSize.readings(paths: paths)
+            for (p, r) in out {
+                guard let r else { continue }
+                if p.hasSuffix("com.example.held") { out[p] = .some(PrivateSize.Reading(frees: 0, heldBySnapshots: r.frees)) }
+                if p.hasSuffix("com.example.part") { out[p] = .some(PrivateSize.Reading(frees: r.frees / 2, heldBySnapshots: r.frees - r.frees / 2)) }
+            }
+            return out
+        }
+        let m = JunkModel(services: s)
+        await m.scan()
+        let g = try #require(m.report?.groups.first { $0.ruleId == "user-caches" })
+        let held = try #require(g.items.first { Format.name($0.path) == "com.example.held" })
+        let part = try #require(g.items.first { Format.name($0.path) == "com.example.part" })
+        let free = try #require(g.items.first { Format.name($0.path) == "com.example.free" })
+        #expect(m.frees(held) == 0 && m.later(held) > 0 && m.upTo(held) == m.later(held))
+        #expect(m.isTicked(held) && m.canTick(held) && m.isTicked(part) && m.isTicked(free))
+        #expect(m.reason(held) == "Frees nothing now, up to \(Format.bytes(m.upTo(held))) once macOS removes its snapshots.")
+        #expect(m.reason(part) == "Frees \(Format.bytes(m.frees(part))) now, up to \(Format.bytes(m.upTo(part))) once macOS removes its snapshots.")
+        #expect(m.reason(free) == nil)
+        // One total: the "up to" figure, split by one line.
+        #expect(m.total == m.totalNow + m.totalLater)
+        #expect(m.totalLater == m.later(held) + m.later(part))
+        #expect(m.totalNow == m.frees(part) + m.frees(free))
+        #expect(m.totalSplitLine == "\(Format.bytes(m.totalNow)) comes back at once, up to \(Format.bytes(m.totalLater)) more once macOS removes its snapshots.")
+        let plan = try #require(m.plan())
+        #expect(m.bytes(of: plan) == m.total && plan.heldBySnapshots == m.totalLater)
+        // The review says once when macOS removes a snapshot.
+        m.askToClean()
+        let review = try #require(CleanParts(flow: m, step: m.step, progress: 1).sentence)
+        #expect(review.contains(try #require(m.totalSplitLine)) && review.contains(JunkModel.snapshotWhen))
+        m.cancel()
+        // The done state: the measured gain is the figure; the held part is named as later, never as gained.
+        let later = m.totalLater, now = m.totalNow
+        await m.clean()
+        guard case .freed(let o) = m.step else { Issue.record("not freed: \(m.step)"); return }
+        #expect(o.later == later)
+        #expect(o.expected == now)
+        let parts = CleanParts(flow: m, step: m.step, progress: 1)
+        #expect(parts.figure?.value == Double(max(0, o.gained ?? 0)))
+        #expect(try #require(parts.sentence).hasSuffix("Up to \(Format.bytes(later)) more comes back once macOS removes its snapshots."))
+        #expect(!t.exists("Library/Caches/com.example.held"))
+    }
+
+    /// No snapshot holds anything: no split line, no "later" sentence, the rows as before.
+    @Test func withoutASnapshotNothingSaysLater() async throws {
+        let t = seeded()
+        let m = JunkModel(services: try services(t))
+        await m.scan()
+        #expect(m.totalLater == 0 && m.totalSplitLine == nil && m.total == m.totalNow)
+        await m.clean()
+        guard case .freed(let o) = m.step else { Issue.record("not freed"); return }
+        #expect(o.later == 0)
+        #expect(CleanParts(flow: m, step: m.step, progress: 1).sentence?.contains("snapshot") == false)
+    }
 }
