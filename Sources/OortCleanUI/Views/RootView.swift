@@ -195,6 +195,7 @@ public final class AppModel {
 public struct RootView: View {
     @Bindable var model: AppModel
     @Environment(\.live) private var live
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(model: AppModel) { self.model = model }
 
@@ -209,6 +210,17 @@ public struct RootView: View {
                 .clipped()
         }
         .background(Palette.windowGround)
+        // Escape goes back one layer in the shown tab, whatever has the focus: a review to its stage, a rule or
+        // System Data to the pile or the Map, a zoomed Map up a level, an app's page to the grid, Details to the
+        // simple page (AppCommands.swift; View > Back, Command-[, does the same).
+        .background {
+            Button("Back") { withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.back() } }
+                .keyboardShortcut(.escape, modifiers: [])
+                .disabled(model.backTarget == nil)
+                .opacity(0)
+                .frame(width: 0, height: 0)
+                .accessibilityHidden(true)
+        }
         .foregroundStyle(Palette.text)
         // The pane floats from the window's top edge, with the traffic lights inside it.
         .ignoresSafeArea()

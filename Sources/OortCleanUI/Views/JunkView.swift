@@ -99,8 +99,8 @@ struct JunkView: View {
     @ViewBuilder private func quiet(_ phase: JunkScenePhase) -> some View {
         switch phase {
         case .rule:
+            // Escape and Command-[ go back too: one Back for the window (AppCommands.swift).
             QuietButton(title: "Back") { withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.openRule = nil } }
-                .keyboardShortcut(.cancelAction)
         case .detail:
             QuietButton(title: "Hide") { withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.detail = false } }
             QuietButton(title: "Scan again", enabled: model.phase != .scanning) { Task { await model.scan() } }
@@ -118,7 +118,7 @@ struct JunkView: View {
 
     private var cleanButton: some View {
         // One press: the clean goes straight to work (the owner, 2026-12-05). "Review" shows every item first.
-        FilledButton(title: model.total > 0 ? "Clean \(Format.bytes(model.total))" : "Clean", enabled: model.canClean) {
+        FilledButton(title: model.total > 0 ? "Clean \(Format.bytes(model.total))" : "Clean", enabled: model.canClean, returnKey: false) {
             Task { await model.clean(from: .junk) }
         }
     }
@@ -206,7 +206,9 @@ struct JunkView: View {
                 }
                 // The box lines up with the rows' ticks; its target is still a full control.
                 .padding(.horizontal, -(Size.control - Size.icon) / 2)
-                Button { withAnimation(Motion.curve(Motion.fade)) { model.toggleExpanded(g) } } label: {
+                PlateButton(help: open ? "Hide the items" : "Show the items") {
+                    withAnimation(Motion.curve(Motion.fade)) { model.toggleExpanded(g) }
+                } label: {
                     HStack(spacing: Space.xs) {
                         VStack(alignment: .leading, spacing: 0) {
                             Text(g.title).font(TypeStyle.medium).foregroundStyle(Palette.text)
@@ -232,9 +234,10 @@ struct JunkView: View {
                             .rotationEffect(.degrees(open ? 90 : 0))
                             .frame(width: Size.check)
                     }
-                    .contentShape(Rectangle())
+                    .frame(minHeight: Size.row)
                 }
-                .buttonStyle(.plain)
+                .accessibilityLabel("\(g.title), \(ruleDetail(g, count))")
+                .accessibilityValue(open ? "open" : "closed")
             }
             .frame(minHeight: Size.row + Space.xs)
             if open { items(g) }
@@ -333,7 +336,7 @@ struct JunkView: View {
         let open = openHeld.contains(h.id)
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: Space.xs) {
-                Button {
+                PlateButton(help: open ? "Hide the items" : "Show the items") {
                     withAnimation(Motion.curve(Motion.fade)) { if open { openHeld.remove(h.id) } else { openHeld.insert(h.id) } }
                 } label: {
                     HStack(spacing: Space.xs) {
@@ -349,9 +352,8 @@ struct JunkView: View {
                         }
                         Spacer(minLength: Space.m)
                     }
-                    .contentShape(Rectangle())
+                    .frame(minHeight: Size.row)
                 }
-                .buttonStyle(.plain)
                 QuietButton(title: "Put back") { Task { await model.putBack(h) } }
                 QuietButton(title: "Free now") { Task { await model.freeNow(h.folder) } }
             }

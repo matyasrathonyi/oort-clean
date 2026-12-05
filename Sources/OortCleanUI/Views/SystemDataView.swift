@@ -32,7 +32,6 @@ struct SystemDataView: View {
             QuietButton(title: "Back") {
                 withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.close() }
             }
-            .keyboardShortcut(.cancelAction)
         } filled: {
             if let report, let a = model.action(report) {
                 FilledButton(title: a.label) { model.perform(a) }

@@ -454,6 +454,12 @@ public final class JunkModel {
         let rep = await Task.detached { () -> RemovalReport? in
             (try? make(false))?.putBack(cleanFolder: folder, only: only, mode: .remove)
         }.value
+        // Nothing fails silently: what was not put back is said in the stage, as a failed step with its reason.
+        let notBack = rep?.items.filter { $0.status != .putBack }.count ?? 1
+        if notBack > 0 {
+            step = .failed(rep == nil ? "Nothing was put back: the items could not be read. They stay in Recently removed."
+                : "\(Format.count(notBack, "item was", "items were")) not put back. A put-back never overwrites, and the item stays held.")
+        }
         await loadHeld()
         if phase == .ready { await scan() }
         return rep

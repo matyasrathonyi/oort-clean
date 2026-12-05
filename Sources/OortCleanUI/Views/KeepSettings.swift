@@ -40,7 +40,8 @@ struct KeepSettings: View {
             }
             ForEach(paths, id: \.self) { p in
                 HStack(spacing: Space.s) {
-                    Text(model.display(p)).font(TypeStyle.body).lineLimit(1).truncationMode(.middle)
+                    Text(model.display(p)).font(TypeStyle.body).lineLimit(1).truncationMode(.head)
+                        .help(model.display(p))
                     Spacer(minLength: Space.m)
                     QuietButton(title: "Remove", enabled: model.problem == nil) { remove(p) }
                 }

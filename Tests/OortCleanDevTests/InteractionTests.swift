@@ -176,3 +176,232 @@ import Testing
         #expect(f.on == ["a", "b", "c", "e"])
     }
 }
+
+/// The stage's header is the window's title bar: a press there (over its words too) reaches the drag area.
+@MainActor @Suite struct HeaderMovesTheWindow {
+    @Test(arguments: ["overview", "junk pile", "files map", "apps"])
+    func aPressOnTheHeaderMovesTheWindow(_ name: String) async throws {
+        let s = try #require(StageStates.all.first { $0.name == name })
+        let m = await s.model()
+        let probe = StageProbe()
+        let w = Hosted.window(m, Size.window, probe: probe)
+        await Hosted.settle(w)
+        let header = try #require(probe.frames[.header])
+        let fv = try #require(w.contentView?.superview)
+        // Above the header, on the title, and in the header's empty right part.
+        for p in [CGPoint(x: header.midX, y: 6), CGPoint(x: header.minX + 10, y: header.minY + 8),
+                  CGPoint(x: header.maxX - 10, y: header.minY + 8)] {
+            let hit = fv.hitTest(fv.convert(NSPoint(x: p.x, y: w.frame.height - p.y), from: nil))
+            #expect(hit is DragAreaView, "\(name) at \(p) in \(header): \(String(describing: hit)) has the press")
+        }
+    }
+}
+
+@MainActor enum Keys {
+    /// A key press as the window's key equivalents see it (SwiftUI's keyboard shortcuts), with no window on screen.
+    @discardableResult
+    static func press(_ w: NSWindow, _ chars: String, code: UInt16, flags: NSEvent.ModifierFlags = []) -> Bool {
+        guard let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                                       windowNumber: w.windowNumber, context: nil, characters: chars,
+                                       charactersIgnoringModifiers: chars, isARepeat: false, keyCode: code) else { return false }
+        return w.performKeyEquivalent(with: e)
+    }
+    static func escape(_ w: NSWindow) -> Bool { press(w, "\u{1b}", code: 53) }
+    static func returnKey(_ w: NSWindow) -> Bool { press(w, "\r", code: 36) }
+}
+
+/// Escape goes back one layer on every stage, whatever has the focus; at a tab's top layer it does nothing.
+@MainActor @Suite struct EscapeGoesBack {
+    struct Case: Sendable, CustomStringConvertible {
+        var state: String
+        var back: @MainActor @Sendable (AppModel) -> Bool
+        var description: String { state }
+    }
+
+    nonisolated static let cases: [Case] = [
+        Case(state: "overview details") { !$0.overview.detail },
+        Case(state: "system data") { !$0.systemData.isOpen },
+        Case(state: "overview review") { $0.junk.step == .none },
+        Case(state: "junk review list") { !$0.junk.detail },
+        Case(state: "junk rule") { $0.junk.openRule == nil },
+        Case(state: "junk clean review") { $0.junk.step == .none },
+        Case(state: "files details") { !$0.files.detail },
+        Case(state: "files review") { $0.files.step == .none },
+        Case(state: "duplicates") { $0.files.dupes == nil },
+        Case(state: "offer") { $0.files.offer == nil },
+        Case(state: "apps details") { !$0.apps.detail },
+        Case(state: "app page") { $0.apps.open == nil },
+        Case(state: "app review") { $0.apps.step == .none },
+        Case(state: "leftovers") { !$0.apps.leftoversOpen },
+    ]
+
+    @Test(arguments: cases)
+    func escapeGoesBackOneLayer(_ c: Case) async throws {
+        let s = try #require(StageStates.all.first { $0.name == c.state }, "no state \(c.state)")
+        let m = await s.model()
+        let tab = m.tab
+        #expect(m.backTarget != nil, "\(c.state): nothing to go back from")
+        let w = Hosted.window(m, Size.window)
+        await Hosted.settle(w)
+        #expect(Keys.escape(w), "\(c.state): Escape was not taken")
+        await Hosted.settle(w)
+        #expect(c.back(m), "\(c.state): Escape did not go back")
+        #expect(m.tab == tab, "\(c.state): Escape changed the tab")
+    }
+
+    @Test(arguments: ["overview", "junk pile", "files map", "apps", "junk cleaning"])
+    func atTheTopLayerEscapeDoesNothing(_ name: String) async throws {
+        let s = try #require(StageStates.all.first { $0.name == name })
+        let m = await s.model()
+        #expect(m.backTarget == nil, "\(name): Back would close \(m.backTarget ?? "")")
+    }
+}
+
+/// Return presses the filled button, except a Clean that removes at once with no list before it.
+@MainActor @Suite struct ReturnPressesTheFilledButton {
+    func ready(_ name: String, _ more: @MainActor (AppModel) async -> Void = { _ in }) async throws -> (AppModel, NSWindow) {
+        let s = try #require(StageStates.all.first { $0.name == name })
+        let m = await s.model()
+        await more(m)
+        let w = Hosted.window(m, Size.window)
+        await Hosted.settle(w)
+        return (m, w)
+    }
+
+    func pressReturn(_ w: NSWindow) async -> Bool {
+        let taken = Keys.returnKey(w)
+        // The press shows before its action runs (PressTiming.actionDelay).
+        try? await Task.sleep(for: .milliseconds(250))
+        await Hosted.settle(w)
+        return taken
+    }
+
+    func confirming(_ s: JunkModel.Step) -> Bool { if case .confirming = s { return true }; return false }
+
+    @Test func anAppsPageRemoveOpensItsList() async throws {
+        let (m, w) = try await ready("app page")
+        #expect(await pressReturn(w))
+        #expect(confirming(m.apps.step))
+    }
+
+    @Test func duplicatesRemoveOpensItsList() async throws {
+        let (m, w) = try await ready("duplicates") { m in
+            if let g = m.files.dupes?.report?.groups.first, let state = m.files.dupes,
+               let c = g.copies.first(where: { $0.path != state.keeps(g) }) { m.files.toggleDuplicate(c.path) }
+        }
+        #expect(await pressReturn(w))
+        #expect(confirming(m.files.step))
+    }
+
+    @Test func theListsCleanRuns() async throws {
+        let (m, w) = try await ready("files review")
+        #expect(await pressReturn(w))
+        #expect(!confirming(m.files.step), "Return on the exact list runs its button")
+    }
+
+    /// One press of Junk's or the Overview's Clean removes at once: Return must never do it.
+    @Test(arguments: ["junk pile", "overview"])
+    func returnNeverCleansWithoutAList(_ name: String) async throws {
+        let (m, w) = try await ready(name)
+        let total = m.junk.total
+        #expect(total > 0)
+        _ = await pressReturn(w)
+        #expect(m.junk.step == .none, "\(name): Return started a clean")
+        #expect(m.junk.total == total)
+    }
+}
+
+/// The menu bar has the shortcuts a Mac person expects, and they turn off where they do not apply.
+@MainActor @Suite struct MenuBar {
+    final class Target: NSObject, AppMenu.Target {
+        func showSettings() {}
+        func showTab(_ sender: NSMenuItem) {}
+        func scanAgain(_ sender: Any?) {}
+        func findInTab(_ sender: Any?) {}
+        func goBack(_ sender: Any?) {}
+    }
+
+    func item(_ menu: NSMenu, _ title: String) -> NSMenuItem? {
+        for i in menu.items {
+            if i.title == title { return i }
+            if let sub = i.submenu, let found = item(sub, title) { return found }
+        }
+        return nil
+    }
+
+    @Test func theShortcutsAreThere() throws {
+        let menu = AppMenu.build(target: Target())
+        let expected: [(String, String, NSEvent.ModifierFlags)] = [
+            ("Settings…", ",", .command), ("Quit oort clean", "q", .command), ("Hide oort clean", "h", .command),
+            ("Undo", "z", .command), ("Cut", "x", .command), ("Copy", "c", .command), ("Paste", "v", .command),
+            ("Select All", "a", .command), ("Find", "f", .command),
+            ("Overview", "1", .command), ("Junk", "2", .command), ("Files", "3", .command), ("Apps", "4", .command),
+            ("Back", "[", .command), ("Scan Again", "r", .command), ("Enter Full Screen", "f", [.command, .control]),
+            ("Minimize", "m", .command), ("Close", "w", .command),
+        ]
+        for (title, key, flags) in expected {
+            let i = try #require(item(menu, title), "no menu item \(title)")
+            #expect(i.keyEquivalent == key && i.keyEquivalentModifierMask == flags, "\(title): \(i.keyEquivalent)")
+        }
+        #expect(menu.items.last?.title == "Help")
+        // No item removes anything from a key alone.
+        #expect(!menu.items.flatMap { $0.submenu?.items ?? [] }.contains { $0.keyEquivalent == "\u{8}" || $0.keyEquivalent == "\u{7f}" })
+    }
+
+    @Test func itemsTurnOffWhereTheyDoNotApply() async throws {
+        let menu = AppMenu.build(target: Target())
+        let pile = try #require(StageStates.all.first { $0.name == "junk pile" })
+        let m = await pile.model()
+        let back = try #require(item(menu, "Back")), find = try #require(item(menu, "Find")), scan = try #require(item(menu, "Scan Again"))
+        #expect(!AppMenu.validate(back, model: m), "Back at the top layer")
+        #expect(!AppMenu.validate(find, model: m), "Find where there is no search")
+        #expect(AppMenu.validate(scan, model: m))
+        m.junk.openRule = m.junk.report?.groups.first { !$0.items.isEmpty }?.ruleId
+        #expect(AppMenu.validate(back, model: m))
+        m.select(.apps)
+        #expect(AppMenu.validate(find, model: m))
+        m.find()
+        #expect(m.apps.detail && m.apps.wantsSearchFocus)
+        let junk = try #require(item(menu, "Junk"))
+        #expect(AppMenu.validate(junk, model: m) && junk.state == .off)
+        let settings = try #require(item(menu, "Settings…"))
+        #expect(!AppMenu.validate(back, model: nil) && !AppMenu.validate(settings, model: nil))
+    }
+}
+
+/// Every control has a name VoiceOver can read: a button whose label has no words carries an accessibility label.
+/// Read from the source, since the hosted window builds no accessibility tree without a client.
+@Suite struct EveryControlHasALabel {
+    static let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("Sources/OortCleanUI")
+
+    @Test func noButtonIsOnlyAPicture() throws {
+        var faults: [String] = []
+        let files = FileManager.default.enumerator(at: Self.root, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL }
+            .filter { $0.pathExtension == "swift" } ?? []
+        #expect(files.count > 20)
+        for f in files {
+            let lines = try String(contentsOf: f, encoding: .utf8).components(separatedBy: "\n")
+            for (n, line) in lines.enumerated() where line.contains("PressButton(") || line.contains("Button {") || line.contains("Button(action:") {
+                if line.contains("struct ") || line.trimmingCharacters(in: .whitespaces).hasPrefix("//") { continue }
+                // The label: the lines until the braces opened on this line close again.
+                var depth = 0, end = n
+                for k in n..<min(lines.count, n + 40) {
+                    depth += lines[k].filter { $0 == "{" }.count - lines[k].filter { $0 == "}" }.count
+                    end = k
+                    if depth <= 0 && k > n { break }
+                }
+                let block = lines[n...end].joined(separator: "\n")
+                let after = lines[end..<min(lines.count, end + 8)].joined(separator: "\n")
+                let words = block.contains("Text(") || block.contains("label") || block.contains("Label(") || block.contains("title")
+                // The label may be set on the content just above the button (a pile block, an app tile), or the button
+                // may stand behind an element that carries it (a tick row's target).
+                let before = lines[max(0, n - 6)..<n].joined(separator: "\n")
+                let named = block.contains("accessibilityLabel") || after.contains("accessibilityLabel")
+                    || before.contains("accessibilityLabel") || after.contains("accessibilityHidden(true)")
+                if !words && !named { faults.append("\(f.lastPathComponent):\(n + 1)") }
+            }
+        }
+        #expect(faults.isEmpty, "buttons with no words and no accessibility label: \(faults)")
+    }
+}

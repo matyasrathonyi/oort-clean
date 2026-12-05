@@ -26,7 +26,7 @@ struct DuplicatesPane: View {
 
     /// "Back", in the stage's quiet place at the lower left.
     static func quiet(_ model: FilesModel) -> some View {
-        QuietButton(title: "Back") { model.closeDuplicates() }.keyboardShortcut(.cancelAction)
+        QuietButton(title: "Back") { model.closeDuplicates() }
     }
 
     /// The one filled button, at the lower right: what removing the ticked copies gives back.

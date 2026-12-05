@@ -334,3 +334,26 @@ struct TickRow<Content: View>: View {
         if !keyboard { focused = true }
     }
 }
+
+/// A row that opens or shows something (a rule's header, a held clean): the whole row is the target, with the same
+/// plate, hover and press as a tick row, and the text never moves.
+struct PlateButton<Label: View>: View {
+    var help: String? = nil
+    var action: () -> Void
+    @ViewBuilder var label: Label
+    @State private var hover = false
+
+    var body: some View {
+        PressButton(target: .none, action: action) {
+            label
+                .padding(.horizontal, Space.xs)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background { RowPlate(hover: hover, ring: false) }
+                .padding(.horizontal, -Space.xs)
+                .contentShape(Rectangle())
+        }
+        .environment(\.pressLook, .fill)
+        .onHover { hover = $0 }
+        .helpIfAny(help)
+    }
+}

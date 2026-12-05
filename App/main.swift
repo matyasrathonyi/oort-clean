@@ -13,7 +13,7 @@ import OortCleanDev
 #endif
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, AppMenu.Target {
     var window: NSWindow?
     var model: AppModel?
     private var screenTokens: [NSObjectProtocol] = []
@@ -159,6 +159,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// The Settings window: the offer's switch and what the app counts.
     @objc func showSettings() {
+        // Off in the menu when the rules did not load (AppMenu.validate): there is nothing to set.
         guard let model else { return }
         if settingsWindow == nil {
             let w = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
@@ -187,37 +188,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func buildMenu() {
-        let main = NSMenu()
-        let appItem = NSMenuItem()
-        main.addItem(appItem)
-        let app = NSMenu()
-        app.addItem(withTitle: "About oort clean", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
-        app.addItem(.separator())
-        app.addItem(withTitle: "Settings…", action: #selector(showSettings), keyEquivalent: ",").target = self
-        app.addItem(.separator())
-        app.addItem(withTitle: "Hide oort clean", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
-        app.addItem(withTitle: "Quit oort clean", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        appItem.submenu = app
-
-        let editItem = NSMenuItem()
-        main.addItem(editItem)
-        let edit = NSMenu(title: "Edit")
-        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
-        editItem.submenu = edit
-
-        let windowItem = NSMenuItem()
-        main.addItem(windowItem)
-        let win = NSMenu(title: "Window")
-        win.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
-        win.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-        windowItem.submenu = win
-        NSApp.windowsMenu = win
+        // The menu bar is built in OortCleanUI (AppMenu), so the tests read the same items and shortcuts.
+        let main = AppMenu.build(target: self)
         #if OORTCLEAN_DEV
         devWindow.addMenu(to: main)
         #endif
         NSApp.mainMenu = main
     }
+
+    // MARK: the menu bar's commands (AppCommands.swift)
+
+    @objc func showTab(_ sender: NSMenuItem) {
+        guard let model, Tab.allCases.indices.contains(sender.tag) else { return }
+        model.select(Tab.allCases[sender.tag])
+        window?.makeKeyAndOrderFront(nil)
+    }
+
+    @objc func scanAgain(_ sender: Any?) { model?.rescan() }
+    @objc func findInTab(_ sender: Any?) { model?.find() }
+    @objc func goBack(_ sender: Any?) { model?.back() }
+
+    @objc func validateMenuItem(_ item: NSMenuItem) -> Bool { AppMenu.validate(item, model: model) }
 }
 
 #if OORTCLEAN_DEV

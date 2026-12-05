@@ -59,11 +59,17 @@ struct Stage<Picture: View, Quiet: View, Filled: View>: View {
     @ViewBuilder var filled: Filled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.stageProbe) private var probe
+    @Environment(\.live) private var live
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
+                // Words only, nothing to press: a press on them is the title bar's.
+                .allowsHitTesting(false)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.bottom, Space.l)
+                // The header and the band above it are the window's title bar: drag to move, double click to zoom.
+                .background { if live { WindowDragArea().padding(.top, -Space.l).padding(.horizontal, -Space.xxl) } }
                 .layoutPriority(1)
                 .probed(probe, .header)
             // The middle takes what the header and the buttons leave, at any window size; what is longer scrolls
