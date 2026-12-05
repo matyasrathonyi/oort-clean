@@ -56,7 +56,7 @@ public struct MapFolders: Sendable {
         case .system: "macOS manages most of this. Caches and logs are in Junk."
         case .canGo: "Junk tab. It rebuilds by itself."
         case .held: "Junk tab, Recently removed. Put it back, or free the space now."
-        case .notVisible: "Folders that need Full Disk Access or an administrator, and space no app can see. The lists below name them."
+        case .notVisible: "Folders that need Full Disk Access or an administrator, and space no app can see. Press it to see what is in System Data."
         }
     }
 
@@ -246,6 +246,9 @@ public enum MapAdapter {
 
     /// The Map's tree: the volume's used space, in five groups, with what can go in blue and what no app can see
     /// hatched. Free space is not drawn.
+    /// The hatched block of what no scan could name. Pressing it opens "What is in System Data".
+    public static let remainderID = mapID("remainder")
+
     public static func tree(overview o: Overview, folders: MapFolders?, facts: MapFacts) -> MapNode {
         var groups: [MapNode] = []
         if var f = folders {
@@ -278,7 +281,7 @@ public enum MapAdapter {
                                   place: MapFolders.place(.held)))
         }
         if o.remainder > 0 {
-            groups.append(MapNode(id: mapID("remainder"), name: MapFolders.groupName(.notVisible), bytes: o.remainder, kind: .notVisible,
+            groups.append(MapNode(id: remainderID, name: MapFolders.groupName(.notVisible), bytes: o.remainder, kind: .notVisible,
                                   place: MapFolders.place(.notVisible)))
         }
         return MapNode(id: rootID, name: "Whole disk", bytes: groups.reduce(0) { $0 + $1.bytes }, kind: .system, children: groups)

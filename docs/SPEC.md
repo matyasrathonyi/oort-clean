@@ -70,7 +70,19 @@ sources: `docs/SYSTEM-DATA.md`.
 - The keep and skip lists hold: no scan enters a skip folder, and a cause with one names it as kept out by the list.
   No new prompt: every size comes from the scan, which enters a protected place only with the access it already
   has (section 8).
-- `oortclean system-data [--json]` prints it, read only; names are in data fields (section 5).
+- `oortclean system-data [--json]` prints it, read only; names are in data fields (section 5). The MCP tool
+  `system_data` returns the report the app saved; it never scans (`docs/MCP.md`).
+- In the app (2026-12-05): "What is in System Data" is a state of the Overview's stage, opened by pressing the Map's
+  hatched block or from Details; no new tab. How it looks: `docs/DESIGN.md` section 7.
+- The report also names the person's own folders the scan did not look at (Desktop, Documents and Downloads without
+  access; their bytes are in the unexplained part and so in the figure), and how many bytes of large files share
+  blocks beyond what the scan counted (at most that much of the unexplained part is large files).
+- Known limit, found in a test guest 2026-12-05 (`docs/SYSTEM-DATA.md`): after a local snapshot, every large file
+  older than it shares blocks with it, and section 4 counts the shared part of large files once for the whole
+  volume. Those files then count by their private part, and the rest moves from their folder (your files, in the
+  guest) to the unexplained part, so the figure grows. The report says how much at most. Who it affects: every Mac
+  with Time Machine's local snapshots, in the Overview and here. Changing the rule of section 4 is parked for the
+  owner. Close by: before testers (suggested).
 - Known limits: Storage settings computes its own figure privately, so the two differ, and the report says so. The
   update and simulator runtime folders under `/System/Library/AssetsV2` are taken from names seen on macOS 27.2
   and from user reports, not from Apple documentation. UTM's default folder is from a user report.

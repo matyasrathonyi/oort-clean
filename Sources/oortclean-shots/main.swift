@@ -162,6 +162,38 @@ if args.contains("--offer-only") {
     exit(0)
 }
 
+// MARK: "What is in System Data", in dummy mode: the state of the Overview the hatched block opens, with nothing
+// pressed and with a block pressed, on three dummy Macs. Touches no file.
+
+if args.contains("--system-data-only") {
+    for dark in [false, true] {
+        let sfx = dark ? "dark" : "light"
+        for (k, name) in [(DummyScenario.Kind.systemSnapshots, "snapshots"), (.systemUpdate, "update"),
+                         (.systemUnexplained, "unexplained")] {
+            let disk = DummyDisk(DummyScenario.make(k), clock: DummyClock(.instant))
+            let s = disk.services()
+            let (o, f) = try s.overviewWithFolders!()
+            let m = AppModel(overview: OverviewModel(services: s, overview: o, folders: f), junk: JunkModel(services: s), tab: .overview)
+            m.overview.detail = false
+            await m.junk.scan()
+            await m.refreshMap()
+            if k == .systemSnapshots { render(window(m), "system-data-map-\(sfx)", dark: dark, height: 660) }
+            m.systemData.open()
+            if let r = o.systemData {
+                print("\(name): total \(Format.bytes(r.total)), adds up \(r.addsUp), blocks \(SystemDataModel.blocks(r).map { "\($0.title) \(Format.bytes($0.bytes))" })")
+            }
+            render(window(m), "system-data-\(name)-\(sfx)", dark: dark, height: 660)
+            let pick: String = switch k {
+            case .systemUpdate: "macosUpdates"
+            default: SystemDataModel.unexplainedID
+            }
+            m.systemData.press(pick)
+            render(window(m), "system-data-\(name)-pressed-\(sfx)", dark: dark, height: 660)
+        }
+    }
+    exit(0)
+}
+
 // MARK: an agent's proposal, in dummy mode: the line in the sidebar and the review it opens. Touches no file.
 
 if args.contains("--proposals-only") {

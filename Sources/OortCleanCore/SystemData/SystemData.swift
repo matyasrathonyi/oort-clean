@@ -133,10 +133,28 @@ public struct SystemDataReport: Codable, Sendable, Equatable {
     public var swapUsed: Int64?
     /// True when oort clean had Full Disk Access for this scan.
     public var fullDiskAccess: Bool
+    /// The person's own folders the scan did not look at (Desktop, Documents, Downloads without access). Their bytes
+    /// are in `unexplained`, so `total` holds them too. Nil in a report saved before it was added.
+    public var yourFilesNotLookedAt: [SystemDataPlace]?
+    /// Bytes of large files that share blocks with another file or with a local snapshot, beyond what the scan
+    /// counted (`ScanTotals.sharedLargeBytesCountedOnce`). Where they share with a snapshot, these bytes are used and
+    /// in `unexplained`; where they share with a copy, they are not used at all. So at most this much of
+    /// `unexplained` is large files. Nil in a report saved before it was added.
+    public var largeFilesSharedNotCounted: Int64?
     /// One sentence on why this will not match Storage settings.
     public var storageSettingsNote: String
 
     public static let notLookedAtLimit = 40
+
+    public init(volumeUsed: Int64, otherVolumes: Int64, yourFiles: Int64, apps: Int64, total: Int64, causes: [SystemDataCause],
+                other: Int64, unexplained: Int64, unexplainedNotLookedAt: [SystemDataPlace], notLookedAtCounts: [String: Int],
+                namedExceedsUsed: Bool, purgeable: Int64?, swapUsed: Int64?, fullDiskAccess: Bool, storageSettingsNote: String) {
+        self.volumeUsed = volumeUsed; self.otherVolumes = otherVolumes; self.yourFiles = yourFiles; self.apps = apps
+        self.total = total; self.causes = causes; self.other = other; self.unexplained = unexplained
+        self.unexplainedNotLookedAt = unexplainedNotLookedAt; self.notLookedAtCounts = notLookedAtCounts
+        self.namedExceedsUsed = namedExceedsUsed; self.purgeable = purgeable; self.swapUsed = swapUsed
+        self.fullDiskAccess = fullDiskAccess; self.storageSettingsNote = storageSettingsNote
+    }
 
     /// The causes with a measured size above zero.
     public var measured: [SystemDataCause] { causes.filter { ($0.bytes ?? 0) > 0 } }

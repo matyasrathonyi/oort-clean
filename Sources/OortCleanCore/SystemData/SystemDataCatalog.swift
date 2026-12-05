@@ -52,9 +52,9 @@ public enum SystemDataCatalog {
     }
 
     /// The person's own files: the visible folders of the home folder (not Library), and the Trash.
-    static let yourFiles: [SystemDataPlaceSpec] = [.home("", .visible(except: ["Library"])), .home(".Trash")]
+    public static let yourFiles: [SystemDataPlaceSpec] = [.home("", .visible(except: ["Library"])), .home(".Trash")]
     /// Apps. The macOS installers inside are a cause of their own and are taken out.
-    static let apps: [SystemDataPlaceSpec] = [.root("Applications"), .home("Applications")]
+    public static let apps: [SystemDataPlaceSpec] = [.root("Applications"), .home("Applications")]
 
     public static let snapshotsId = "snapshots"
 

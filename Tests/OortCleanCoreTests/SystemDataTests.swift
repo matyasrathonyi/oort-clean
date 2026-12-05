@@ -112,6 +112,13 @@ import Testing
         #expect(r.unexplainedNotLookedAt.contains(SystemDataPlace(path: skip, access: .skipList)))
         #expect((r.notLookedAtCounts["fullDiskAccess"] ?? 0) > 0)
         #expect(r.addsUp && r.unexplained == 1_100_000)
+        // Desktop, Documents and Downloads without access: named as the person's, their bytes unexplained.
+        t.write("Users/me/Desktop/d.bin", bytes: 500_000)
+        let again = Scanner(options: opts).scan(t.path)
+        let r2 = SystemDataBuilder.build(volume: facts(used: again.totals.allocated + 500_000), scan: again, home: home,
+                                         inputs: SystemDataInputs(snapshots: SnapshotList.parse(""), skipped: [skip]))
+        #expect(r2.yourFilesNotLookedAt?.contains(SystemDataPlace(path: home + "/Desktop", access: .fullDiskAccess)) == true)
+        #expect(r2.addsUp)
     }
 
     @Test func snapshotsAreCountedFromBothListsAndNeverSized() {

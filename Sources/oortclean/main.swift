@@ -199,6 +199,12 @@ case "system-data":
     print("  \(bytes(r.unexplained).padding(toLength: 18, withPad: " ", startingAt: 0)) Unexplained: not looked at, local snapshots, and space no app can see.")
     let counts = r.notLookedAtCounts.sorted { $0.key < $1.key }.map { "\($0.value) \($0.key)" }.joined(separator: ", ")
     if !counts.isEmpty { print("      Places not looked at: \(counts).") }
+    if let mine = r.yourFilesNotLookedAt, !mine.isEmpty {
+        print("      Of your own folders, \(mine.count) not looked at; their bytes are in this part.")
+    }
+    if let shared = r.largeFilesSharedNotCounted, shared > 0 {
+        print("      Up to \(bytes(shared)) of it is large files that share blocks with a copy or a local snapshot.")
+    }
     if let p = r.purgeable { print("  macOS counts \(bytes(p)) as purgeable and already shows it as free.") }
     print(r.addsUp ? "  The parts add up to the volume's used space." : "  The scan named more than the volume reports used; see --json.")
     print(r.storageSettingsNote)

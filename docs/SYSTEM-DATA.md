@@ -118,6 +118,37 @@ Applications.
   `com.apple.Spotlight-Settings.extension` in `/System/Library/ExtensionKit/Extensions` on macOS 27.2, opened as
   `x-apple.systempreferences:<identifier>`. Apple does not document this form.
 
+## Checked in a test guest, 2026-12-05
+
+A throwaway macOS 27.2 guest (Tart, headless, 84.11 GB container), deleted afterwards. The command-line tool ran over
+ssh, whose sessions had Full Disk Access in that guest, and as a launch agent in the person's session, which had none.
+The app ran from its Release build with "folder by folder" answered "refused" for all three folders.
+
+| Run | Used (volume) | Parts minus used | System Data here | Unexplained | Your files |
+|---|---|---|---|---|---|
+| Tool, full access | 15,899,082,752 B | 0 B | 10.22 GB | 1.86 GB | 5.62 GB |
+| Tool, no access | 15,906,918,400 B | 0 B | 13.53 GB | 6.83 GB | 2.32 GB |
+| Tool, full access, after a 3 GB file was snapshotted and deleted | 19,154,477,056 B | 0 B | 17.54 GB | 9.38 GB | 1.55 GB |
+| App, no access, same snapshot | not read | not read | 19.07 GB | 11.98 GB | not read |
+
+- The guest's Storage settings, read after the snapshot: 40.4 GB of 84.11 GB used; Applications 471.5 MB, Documents
+  5.61 GB, macOS 26.23 GB, System Data 8.09 GB, 43.71 GB available.
+- Before the snapshot, oort clean's System Data (10.22 GB) was 2.13 GB more than Storage settings' (8.09 GB). The
+  unexplained part then was 1.86 GB: 183 places only an administrator reads, and what no app can see.
+- `tmutil localsnapshot` ran without an administrator in the guest. Deleting the 3 GB file after the snapshot left
+  the volume's used space where it was (19.2 GB before and after): the snapshot's space is in the volume's used
+  figure, so it is in the unexplained part. Storage settings counts it as available, as Apple says. The purgeable
+  figure did not change (3.59 GB before and after).
+- After the snapshot, large files older than it shared their blocks with it. The guest's Movies folder took
+  2,099,212 KB by `du` and 398.5 MB by the scan, which counts the shared part of large files once for the whole
+  volume (SPEC section 4). Your files fell from 5.62 to 1.55 GB, and the report gave "up to 4.29 GB of it is large
+  files that share blocks with a copy or a local snapshot". Storage settings still showed Documents at 5.61 GB. The
+  rule is parked for the owner (SPEC section 2, known limits).
+- Without access, the person's three folders are in the unexplained part and the app says so when the hatched block
+  is pressed: "Without Full Disk Access, oort clean could not look inside Desktop, Documents, Downloads and more."
+- Not checked: the app with Full Disk Access. Turning it on in the guest needs the administrator's password in macOS's
+  own secure sheet, which the guest's accessibility driver cannot type into.
+
 ## Not measured, and why
 
 - **The size of a local snapshot.** macOS gives no app this figure, with or without an administrator, through any
@@ -132,5 +163,9 @@ Applications.
   Photos, not System Data, and the scan enters the library only with Full Disk Access. Not a cause.
 - **Apple Intelligence models** (`/System/Library/AssetsV2/com_apple_MobileAsset_UAF_FM_*`): on macOS 27.2 Storage
   settings shows them under macOS. Not a cause; when readable they are in "other", otherwise in the unexplained part.
+- **Large files that share blocks with a local snapshot** count by their private part (SPEC section 4); the rest is in
+  the unexplained part, and the report says how much at most (`largeFilesSharedNotCounted`).
+- **The person's folders not looked at** (Desktop, Documents and Downloads without access) are in the unexplained part,
+  and so in the figure; the report names them (`yourFilesNotLookedAt`).
 - **Simulator runtimes under `/System/Library/AssetsV2`** and **UTM's folder**: the places are from names seen on
   macOS 27.2 and user reports, not from Apple or UTM documentation.

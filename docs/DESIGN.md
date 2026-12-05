@@ -262,6 +262,21 @@ The trail shows only once the Map is inside a block. Details adds "Scan again", 
 the sentence about the orange mark, the disk's bar with the
 remainder and the sentence about Storage settings, and the four bands with the Full Disk Access offer.
 
+What is in System Data (built 2026-12-05; SPEC section 2, "System Data by cause"), 25 words by default in
+`docs/shots/system-data-snapshots-light.png`, the same as Files and Apps (`SystemDataStageTests`): a state of the
+Overview's stage, not a tab. Pressing the Map's hatched block opens it, and so does a quiet "What is in System Data"
+in the Overview's Details. The title, the figure (what is neither the person's files nor apps) with "not your files
+or apps", one sentence ("Press a block to see what it is and what to do."), the picture and a quiet "Back" (Escape).
+The picture is the block language: one block per cause measured above zero, sized by its true size and packed by
+Junk's pile layout, in categorySystem; the other named files in its step; the unexplained part in the unseen grey
+with the Map's hatch. A cause too small for its name and figure is a chip under the picture. Pressing a block keeps
+it and quiets the others (38 %); the sentence becomes what it is, the note whether macOS gives the space back, and
+its one safe action is the filled button (Software Update, Finder, Mail, Messages, Full Disk Access settings, or
+Junk or Apps, which close the state and change the tab). A cause whose answer is "nothing to do" has no button and
+says so. Blocks arrive on the Map's spring, biggest first, 18 ms apart and at most 140 ms after the first; with
+Reduce Motion they fade. Renders: `system-data-snapshots-pressed-dark.png`, `system-data-update-pressed-light.png`,
+`system-data-unexplained-pressed-dark.png`; the real app in a test guest: `guest-system-data.png`.
+
 Junk, by default (16 words in `docs/shots/junk-light.png`): the tab's name, the figure that can go, one sentence
 ("Only what rebuilds by itself is ticked."), the filled Clean button, a quiet "Review", around the pile. The ticked
 blocks of the pile add up to the Clean button's figure (`StageSceneTests`); the tiles' figures, which the model still
@@ -317,7 +332,7 @@ not: no gradient, glass, 3D object or glow. The stage is `Design/Stage.swift`.
 - The figure rolls its digits when it changes (`numericText` in the app; `RollingText` for the result's count-up).
 - Every picture is made of the same thing: blocks that stand for real bytes, sized by true size, with continuous
   corners, in the palette's colours and their steps. Overview: the Map. Junk: the pile. Files: the Map of the chosen
-  folders. Apps: the grid. A clean's result: the disk.
+  folders. Apps: the grid. A clean's result: the disk. System Data: its causes (section 7).
 - Junk's pile (`Views/JunkPile.swift`): one block per rule that found something, sized by what it frees (the ticked
   bytes, or what was found when nothing is ticked), packed by the Map's squarified layout with an 8 pt gap. Ticked
   blocks first, largest first. Each block names its rule, its figure (Funnel Display 26 pt on a large block) and a
