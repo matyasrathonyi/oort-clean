@@ -90,7 +90,10 @@ final class MenuController: NSObject, NSMenuDelegate {
             bar = BarText()
         }
         if reminds {
-            if reminder == nil { reminder = Reminder(open: { [weak self] in self?.open($0) }) }
+            if reminder == nil {
+                reminder = Reminder(open: { [weak self] in self?.open($0) },
+                                    recheck: { [weak self] in self.map { $0.remind(DiskReader.read($0.home)) } })
+            }
             // macOS asks for notifications here, after the person turned the reminder on, and only once.
             reminder?.askOnce()
         } else {
