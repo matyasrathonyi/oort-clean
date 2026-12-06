@@ -24,9 +24,9 @@ struct BackgroundStage: View {
               sentence: sentence(count: items.count, left: left)) {
             VStack(alignment: .leading, spacing: Space.m) {
                 if model.background == nil {
-                    StageCalm(symbol: "clock.arrow.circlepath", line: "Reading what starts at login and runs in the background.")
+                    StageCalm(symbol: .clock, line: "Reading what starts at login and runs in the background.")
                 } else if items.isEmpty {
-                    StageCalm(symbol: "checkmark", line: "Nothing starts at login or runs in the background, beyond macOS itself.")
+                    StageCalm(symbol: .check, line: "Nothing starts at login or runs in the background, beyond macOS itself.")
                 } else {
                     StageScroll(content: VStack(alignment: .leading, spacing: Space.l) {
                         ForEach(model.backgroundGroups) { g in BackgroundGroupView(model: model, group: g) }
@@ -149,8 +149,7 @@ struct BackgroundBlock: View {
                 if let app, let img = icons.icon(app) {
                     Image(nsImage: img).resizable().interpolation(.high).frame(width: Self.iconSide, height: Self.iconSide)
                 } else {
-                    Image(systemName: item.leftover != nil ? "app.dashed" : "gearshape")
-                        .font(.system(size: TypeStyle.headingSize, weight: .medium)).opacity(0.7)
+                    Icon(item.leftover != nil ? .appMissing : .system, size: TypeStyle.headingSize).opacity(0.7)
                         .frame(width: Self.iconSide, height: Self.iconSide)
                 }
                 VStack(alignment: .leading, spacing: 0) {
@@ -160,7 +159,7 @@ struct BackgroundBlock: View {
                 }
                 Spacer(minLength: 0)
                 if look == .leftAlone {
-                    Image(systemName: "lock.fill").font(.system(size: TypeStyle.bodySize - 2, weight: .semibold)).opacity(0.7)
+                    Icon(.encrypted, size: TypeStyle.bodySize - 2).opacity(0.7)
                         .frame(maxHeight: .infinity, alignment: .top).padding(.top, Space.s)
                         .accessibilityHidden(true)
                 }
@@ -231,8 +230,7 @@ struct BackgroundItemPage: View {
                 } else {
                     RoundedRectangle(cornerRadius: AppTile.radius, style: .continuous)
                         .fill(BackgroundBlock.fill(BackgroundBlock.look(item)))
-                        .overlay(Image(systemName: item.leftover != nil ? "app.dashed" : "gearshape")
-                            .font(.system(size: 26, weight: .medium)) // off-scale: the calm glyph's size
+                        .overlay(Icon(item.leftover != nil ? .appMissing : .system, size: 26) // off-scale: the calm glyph's size
                             .foregroundStyle(BackgroundBlock.label(BackgroundBlock.look(item))))
                         .frame(width: 64, height: 64)
                 }

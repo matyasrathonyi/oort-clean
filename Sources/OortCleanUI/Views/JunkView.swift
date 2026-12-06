@@ -272,8 +272,7 @@ struct JunkView: View {
                                 // A fixed column, so every bar starts at the same place and nothing moves when a figure changes width.
                                 .frame(minWidth: GroupBar.amountWidth, alignment: .trailing)
                         }
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: TypeStyle.bodySize - 2, weight: .semibold))
+                        Icon(.chevron, size: TypeStyle.bodySize - 2)
                             .foregroundStyle(Palette.secondaryText)
                             .rotationEffect(.degrees(open ? 90 : 0))
                             .frame(width: Size.check)
@@ -391,8 +390,7 @@ struct JunkView: View {
                     withAnimation(Motion.curve(Motion.fade)) { if open { openHeld.remove(h.id) } else { openHeld.insert(h.id) } }
                 } label: {
                     HStack(spacing: Space.xs) {
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: TypeStyle.bodySize - 2, weight: .semibold))
+                        Icon(.chevron, size: TypeStyle.bodySize - 2)
                             .foregroundStyle(Palette.secondaryText)
                             .rotationEffect(.degrees(open ? 90 : 0))
                             .frame(width: Size.icon)

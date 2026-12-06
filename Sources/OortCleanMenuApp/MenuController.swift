@@ -110,13 +110,24 @@ final class MenuController: NSObject, NSMenuDelegate {
         reminder.check(free: disk.free, thresholdGB: thresholdGB)
     }
 
+    /// oort clean's mark for the bar (MenuGlyph, icons/svg/menubar/), 16 pt, as a template image so the bar colours it.
+    static func glyph() -> NSImage {
+        let side: CGFloat = 16
+        let image = NSImage(size: NSSize(width: side, height: side), flipped: true) { rect in
+            guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
+            IconPath.draw(MenuGlyph.clean, in: ctx, rect: rect, color: CGColor(gray: 0, alpha: 1))
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = "oort clean"
+        return image
+    }
+
     private func makeItem() {
         let i = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         i.autosaveName = "oort clean"
         if let b = i.button {
-            let image = NSImage(systemSymbolName: "internaldrive", accessibilityDescription: "oort clean")
-            image?.isTemplate = true
-            b.image = image
+            b.image = Self.glyph()
             b.imagePosition = .imageLeading
             b.toolTip = "oort clean"
         }

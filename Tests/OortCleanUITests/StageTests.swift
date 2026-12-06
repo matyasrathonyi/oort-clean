@@ -32,7 +32,7 @@ import Testing
     /// Every block carries its name, at its true size: no floor, no gathering. A rule too small for its name is a
     /// chip under the pile, with its own name and figure; nothing is lost.
     @MainActor @Test func everyBlockIsNamedAndSmallRulesAreChips() {
-        func item(_ id: String, _ b: Int64, _ t: Bool) -> PileItem { PileItem(id: id, title: id, glyph: "x", bytes: b, ticked: t, rules: [id]) }
+        func item(_ id: String, _ b: Int64, _ t: Bool) -> PileItem { PileItem(id: id, title: id, glyph: .box, bytes: b, ticked: t, rules: [id]) }
         let raw = [item("a", 1_000, true), item("b", 600, false), item("c", 20, true), item("d", 15, true), item("e", 5, false)]
         for size in [CGSize(width: 672, height: 420), CGSize(width: 380, height: 200), CGSize(width: 1240, height: 640)] {
             let rect = CGRect(origin: .zero, size: size)

@@ -289,13 +289,13 @@ extension View {
 struct Chip: View {
     var title: String
     var detail: String? = nil
-    var symbol: String? = nil
+    var symbol: OortIcon? = nil
     var action: (() -> Void)? = nil
     @State private var hover = false
 
     var body: some View {
         let label = HStack(spacing: Space.xxs) {
-            if let symbol { Image(systemName: symbol).font(.system(size: TypeStyle.bodySize - 1, weight: .semibold)) }
+            if let symbol { Icon(symbol, size: TypeStyle.bodySize - 1) }
             Text(title).font(TypeStyle.medium)
             if let detail { Text(detail).font(TypeStyle.amount).foregroundStyle(Palette.secondaryText) }
         }

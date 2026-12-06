@@ -106,7 +106,7 @@ struct Stage<Picture: View, Quiet: View, Filled: View>: View {
                 Text(title).font(TypeStyle.heading).foregroundStyle(Palette.secondaryText)
                     .accessibilityAddTraits(.isHeader)
                 if let settle {
-                    Image(systemName: "checkmark.circle.fill").font(.system(size: TypeStyle.headingSize))
+                    Icon(.done, size: TypeStyle.headingSize)
                         .foregroundStyle(Palette.safe)
                         .opacity(settle)
                         .scaleEffect(0.7 + 0.3 * settle)
@@ -185,7 +185,7 @@ extension View {
 /// The picture's ground where a tab has nothing to draw yet, or nothing left: a quiet block with one glyph and one
 /// line. An empty state is still a picture on the stage, never a blank page.
 struct StageCalm: View {
-    var symbol: String
+    var symbol: OortIcon
     var line: String
     /// A ring of blocks around the glyph, faint, so the empty stage still reads as made of blocks.
     var blocks = true
@@ -196,7 +196,7 @@ struct StageCalm: View {
             if blocks { CalmBlocks().padding(Space.l) }
             // The glyph and the line on one plate of the window's ground, so the outlines never cross the words.
             VStack(spacing: Space.s) {
-                Image(systemName: symbol).font(.system(size: 26, weight: .medium)) // off-scale: the calm glyph
+                Icon(symbol, size: 26) // off-scale: the calm glyph
                     .foregroundStyle(Palette.secondaryText)
                     .frame(height: 40) // off-scale: the glyph's line
                 Text(line).font(TypeStyle.body).foregroundStyle(Palette.secondaryText)

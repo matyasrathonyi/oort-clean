@@ -122,16 +122,16 @@ public enum FilesMap {
         }
     }
 
-    /// The SF Symbol of a kind: the list's quiet cue, in the secondary text colour.
-    public static func symbol(_ k: FileKind) -> String {
+    /// The mark of a kind (`OortIcon`): the list's quiet cue, in the secondary text colour.
+    public static func symbol(_ k: FileKind) -> OortIcon {
         switch k {
-        case .movie: "film"
-        case .picture: "photo"
-        case .audio: "waveform"
-        case .archive: "archivebox"
-        case .diskImage: "externaldrive"
-        case .document: "doc.text"
-        case .other: "doc"
+        case .movie: .film
+        case .picture: .image
+        case .audio: .music
+        case .archive: .box
+        case .diskImage: .drive
+        case .document: .documents
+        case .other: .file
         }
     }
 }

@@ -110,10 +110,10 @@ extension Place {
         case .settings: "Settings"
         }
     }
-    var symbol: String {
+    var symbol: OortIcon {
         switch self {
         case .tab(let t): t.symbol
-        case .settings: "gearshape"
+        case .settings: .settings
         }
     }
     /// The squircle's colour. Settings is about no part of the disk, so it takes the neutral graphite of the bars.
@@ -155,8 +155,7 @@ struct SidebarRow: View {
             HStack(spacing: Space.xs) {
                 ZStack {
                     RoundedRectangle(cornerRadius: Sidebar.glyphRadius, style: .continuous).fill(p.squircle)
-                    Image(systemName: p.symbol)
-                        .font(.system(size: TypeStyle.bodySize - 1, weight: .semibold))
+                    Icon(p.symbol, size: TypeStyle.bodySize - 1)
                         .foregroundStyle(p.glyphTone)
                 }
                 .frame(width: Sidebar.glyphBlock, height: Sidebar.glyphBlock)

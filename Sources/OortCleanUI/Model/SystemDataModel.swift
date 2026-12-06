@@ -39,7 +39,7 @@ public final class SystemDataModel {
         public enum Kind: Equatable, Sendable { case cause, other, unexplained }
         public var id: String
         public var title: String
-        public var glyph: String
+        public var glyph: OortIcon
         public var bytes: Int64
         public var kind: Kind
     }
@@ -48,29 +48,29 @@ public final class SystemDataModel {
     /// Together they add up to the headline figure (`SystemDataModelTests`).
     public static func blocks(_ r: SystemDataReport) -> [Block] {
         var out = r.measured.map { Block(id: $0.id, title: $0.name, glyph: glyph($0.id), bytes: $0.bytes ?? 0, kind: .cause) }
-        if r.other > 0 { out.append(Block(id: otherID, title: "Other system files", glyph: "ellipsis", bytes: r.other, kind: .other)) }
+        if r.other > 0 { out.append(Block(id: otherID, title: "Other system files", glyph: .more, bytes: r.other, kind: .other)) }
         if r.unexplained > 0 {
-            out.append(Block(id: unexplainedID, title: "Not explained", glyph: "eye.slash", bytes: r.unexplained, kind: .unexplained))
+            out.append(Block(id: unexplainedID, title: "Not explained", glyph: .unknown, bytes: r.unexplained, kind: .unexplained))
         }
         return out.sorted { $0.bytes != $1.bytes ? $0.bytes > $1.bytes : $0.id < $1.id }
     }
 
-    static func glyph(_ id: String) -> String {
+    static func glyph(_ id: String) -> OortIcon {
         switch id {
-        case "snapshots": "clock.arrow.circlepath"
-        case "macosUpdates": "arrow.down.circle"
-        case "sleepImage": "moon"
-        case "cachesAndLogs": "square.stack.3d.up"
-        case "developer": "hammer"
-        case "virtualMachines": "cube"
-        case "deviceBackups": "iphone"
-        case "mail": "envelope"
-        case "messages": "message"
-        case "spotlight": "magnifyingglass"
-        case "appContainers": "square.grid.2x2"
-        case "appSupport": "gearshape"
-        case "hiddenFolders": "terminal"
-        default: "archivebox"
+        case "snapshots": .clock
+        case "macosUpdates": .download
+        case "sleepImage": .sleep
+        case "cachesAndLogs": .caches
+        case "developer": .code
+        case "virtualMachines": .cube
+        case "deviceBackups": .phone
+        case "mail": .mail
+        case "messages": .message
+        case "spotlight": .search
+        case "appContainers": .apps
+        case "appSupport": .system
+        case "hiddenFolders": .terminal
+        default: .box
         }
     }
 

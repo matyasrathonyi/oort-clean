@@ -29,18 +29,18 @@ public enum SettingsSection: String, CaseIterable, Sendable {
         }
     }
 
-    var symbol: String {
+    var symbol: OortIcon {
         switch self {
-        case .cleaning: "sparkles"
-        case .never: "hand.raised"
-        case .access: "lock.open"
-        case .files: "doc.on.doc"
-        case .scanning: "arrow.clockwise"
-        case .appearance: "circle.lefthalf.filled"
-        case .menuBar: "menubar.rectangle"
-        case .agents: "terminal"
-        case .oort: "icloud"
-        case .about: "info.circle"
+        case .cleaning: .clean
+        case .never: .privacy
+        case .access: .key
+        case .files: .file
+        case .scanning: .reload
+        case .appearance: .half
+        case .menuBar: .menuBar
+        case .agents: .terminal
+        case .oort: .cloud
+        case .about: .info
         }
     }
 }
@@ -137,8 +137,7 @@ struct SettingsGroup<Content: View>: View {
             .frame(minHeight: Size.control)
             .padding(.leading, Space.m)
             .overlay(alignment: .leading) {
-                Image(systemName: section.symbol)
-                    .font(.system(size: TypeStyle.headingSize, weight: .medium))
+                Icon(section.symbol, size: TypeStyle.headingSize)
                     .foregroundStyle(Palette.secondaryText)
                     .frame(width: Size.icon, height: Size.icon)
                     .offset(x: -SettingsMetrics.gutter)
@@ -251,7 +250,7 @@ struct CleaningSection: View {
                             .font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
                     }
                     Spacer(minLength: Space.m)
-                    Image(systemName: "chevron.right").font(.system(size: TypeStyle.bodySize, weight: .semibold))
+                    Icon(.chevron, size: TypeStyle.bodySize)
                         .foregroundStyle(Palette.secondaryText)
                         .rotationEffect(.degrees(open ? 90 : 0))
                         .accessibilityHidden(true)
@@ -326,7 +325,7 @@ struct NeverTouchSection: View {
             }
             ForEach(paths, id: \.self) { p in
                 HStack(spacing: Space.s) {
-                    Image(systemName: "folder").font(.system(size: TypeStyle.bodySize)).foregroundStyle(Palette.secondaryText)
+                    Icon(.folder, size: TypeStyle.bodySize).foregroundStyle(Palette.secondaryText)
                         .frame(width: Size.icon)
                         .accessibilityHidden(true)
                     Text(model.display(p)).font(TypeStyle.body).lineLimit(1).truncationMode(.head)

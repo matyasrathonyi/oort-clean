@@ -213,7 +213,7 @@ struct OverviewView: View {
                         let readable = p.bytes != nil && !(b.kind != .namedWithoutPermission && p.partlyRefused)
                         ItemRow(title: Format.path(p.path, home: model.home),
                                 detail: b.kind == .namedWithoutPermission ? p.dealtWith : nil) {
-                            Image(systemName: "folder.fill").foregroundStyle(Palette.graphite)
+                            Icon(.folder, size: TypeStyle.bodySize).foregroundStyle(Palette.graphite)
                                 .frame(width: Size.icon, height: Size.icon)
                         } trailing: {
                             Text(readable ? Format.bytes(p.bytes ?? 0) + (p.partlyRefused ? " or more" : "") : unreadable)

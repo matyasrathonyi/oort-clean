@@ -17,12 +17,12 @@ public enum Tab: String, CaseIterable, Identifiable, Sendable {
         case .apps: "Apps"
         }
     }
-    var symbol: String {
+    var symbol: OortIcon {
         switch self {
-        case .overview: "internaldrive"
-        case .junk: "archivebox"
-        case .files: "doc.on.doc"
-        case .apps: "square.grid.2x2"
+        case .overview: .drive
+        case .junk: .clean
+        case .files: .file
+        case .apps: .apps
         }
     }
 }

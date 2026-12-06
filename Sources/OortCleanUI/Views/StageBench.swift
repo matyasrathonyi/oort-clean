@@ -15,7 +15,7 @@ import SwiftUI
         let sizes = (0..<n).map { Double(n - $0) * Double(n - $0) }
         func target(_ r: CGRect) -> [SceneBlock<PileContent>] {
             zip(0..<n, PileLayout.squarify(sizes, in: r, gap: Space.xs)).map { i, rr in
-                SceneBlock(id: "b\(i)", rect: rr, content: PileContent(title: "Rule \(i)", glyph: "archivebox",
+                SceneBlock(id: "b\(i)", rect: rr, content: PileContent(title: "Rule \(i)", glyph: .box,
                                                                       figure: "\(n - i).\(i) GB", tone: .ticked, opens: nil), rank: i)
             }
         }

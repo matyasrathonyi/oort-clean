@@ -30,7 +30,7 @@ struct SystemDataView: View {
                     SystemDataDetailLine(model: model, blocks: SystemDataModel.blocks(report))
                 }
             } else {
-                StageCalm(symbol: "internaldrive", line: "Reading the disk.")
+                StageCalm(symbol: .drive, line: "Reading the disk.")
             }
         } quiet: {
             QuietButton(title: "Back") {
@@ -167,7 +167,7 @@ struct SystemDataBlock: View {
                 if size.height >= 96 && size.width >= 120 {
                     HStack {
                         Spacer(minLength: 0)
-                        Image(systemName: block.glyph).font(.system(size: big ? 28 : 15, weight: .medium)) // off-scale: the block's glyph
+                        Icon(block.glyph, size: big ? 28 : 15) // off-scale: the block's glyph
                     }
                 }
             }

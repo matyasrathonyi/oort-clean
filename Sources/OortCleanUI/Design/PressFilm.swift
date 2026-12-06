@@ -24,7 +24,7 @@ import SwiftUI
 
     /// A block of Junk's pile that opens its rule's review.
     public static func pileBlock(dark: Bool) -> CGImage {
-        let c = PileContent(title: "Browser caches", glyph: "globe", figure: "4.2 GB", tone: .ticked, opens: "browser")
+        let c = PileContent(title: "Browser caches", glyph: .globe, figure: "4.2 GB", tone: .ticked, opens: "browser")
         return strip(size: CGSize(width: 200, height: 140), dark: dark) {
             PileBlockView(content: c, size: CGSize(width: 168, height: 112), labelAlpha: 1, press: { _ in })
                 .frame(width: 168, height: 112)

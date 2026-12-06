@@ -340,12 +340,12 @@ final class FilesCell: NSTableCellView {
 
     private var installed: [NSLayoutConstraint] = []
 
-    func set(title: String, detail: String?, symbol: String?, right: Bool) {
+    func set(title: String, detail: String?, symbol: OortIcon?, right: Bool) {
         titleField.stringValue = title
         detailField.stringValue = detail ?? ""
         detailField.isHidden = detail == nil
         symbolView.isHidden = symbol == nil
-        if let symbol { symbolView.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) }
+        if let symbol { symbolView.image = IconImages.image(symbol, size: TypeStyle.bodySize) }
         titleField.alignment = right ? .right : .left
         // A name or a folder cut short shows whole on hover.
         toolTip = detail.map { "\(title)\n\($0)" } ?? title

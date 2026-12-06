@@ -111,6 +111,11 @@ if args.contains("--window-pass") {
     await windowPass()
     exit(0)
 }
+if args.contains("--icons-only") {
+    // The icon library's contact sheet; reads nothing from the disk.
+    for s in iconSheets() { render(s.view, s.name, dark: s.dark, scale: 1) }
+    exit(0)
+}
 if args.contains("--tune-up-only") {
     // Dummy Macs only: nothing on this Mac is read or run. The Overview's Details with the Tune up control, Tune up at
     // rest, and Tune up after runs (done, failed, running), light and dark, at 800x520, 960x640 and 1440x900.
