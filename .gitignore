@@ -12,3 +12,4 @@ dist/
 .secrets/
 # Generated from project.yml
 OortClean.xcodeproj/
+__pycache__/

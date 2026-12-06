@@ -313,7 +313,9 @@ import Testing
     }
 
     @Test func itLinksOnlyAppKitFoundationAndItsOwnModule() throws {
-        let allowed: Set<String> = ["AppKit", "Foundation", "Darwin", "IOKit.ps", "OortCleanMenu"]
+        // CoreGraphics: the icon reader and the menu bar glyph (IconPath.swift, MenuGlyph.swift) build a CGPath. AppKit
+        // loads it anyway; it is no view framework.
+        let allowed: Set<String> = ["AppKit", "Foundation", "Darwin", "IOKit.ps", "OortCleanMenu", "CoreGraphics"]
         let files = try Self.sources("OortCleanMenuApp") + Self.sources("OortCleanMenu")
         #expect(files.count >= 5)
         for (name, code) in files {

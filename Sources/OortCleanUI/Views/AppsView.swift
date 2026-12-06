@@ -144,11 +144,11 @@ struct AppsView: View {
     @ViewBuilder private func grid(room: CGSize) -> some View {
         switch model.phase {
         case .idle:
-            StageCalm(symbol: "square.grid.2x2", line: "Reading the apps in Applications.").frame(height: 320)
+            StageCalm(symbol: .apps, line: "Reading the apps in Applications.").frame(height: 320)
         case .scanning where model.report == nil:
-            StageCalm(symbol: "square.grid.2x2", line: "Reading the apps in Applications.").frame(height: 320)
+            StageCalm(symbol: .apps, line: "Reading the apps in Applications.").frame(height: 320)
         case .failed(let why):
-            StageCalm(symbol: "arrow.clockwise", line: "The apps could not be read. \(why)").frame(height: 320)
+            StageCalm(symbol: .reload, line: "The apps could not be read. \(why)").frame(height: 320)
         default:
             let largest = model.apps.first?.trueSize ?? 1
             let k = AppsGridLayout.fill(model.shown.map { AppTile.side($0.trueSize, largest: largest) }, in: room, spacing: Space.xs)
@@ -184,7 +184,7 @@ struct AppsView: View {
             SearchField(text: Binding(get: { model.search }, set: { model.search = $0 }),
                         wantsFocus: Binding(get: { model.wantsSearchFocus }, set: { model.wantsSearchFocus = $0 }))
             ForEach(AppsModel.Sort.allCases, id: \.self) { s in
-                Chip(title: sortTitle(s), symbol: model.sort == s ? "checkmark" : nil) { model.sort = s }
+                Chip(title: sortTitle(s), symbol: model.sort == s ? .check : nil) { model.sort = s }
                     .accessibilityAddTraits(model.sort == s ? .isSelected : [])
             }
             Spacer(minLength: 0)
@@ -443,7 +443,7 @@ struct SearchField: View {
 
     var body: some View {
         HStack(spacing: Space.xxs) {
-            Image(systemName: "magnifyingglass").foregroundStyle(Palette.secondaryText)
+            Icon(.search, size: TypeStyle.bodySize).frame(width: 16).foregroundStyle(Palette.secondaryText) // off-scale: the width the symbol took
             if live {
                 TextField("Search apps", text: $text).textFieldStyle(.plain).font(TypeStyle.body)
                     .focused($focused)

@@ -87,7 +87,7 @@ public struct AccessView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack(alignment: .top, spacing: Space.m) {
-                option(symbol: "internaldrive", title: "Full access",
+                option(symbol: .drive, title: "Full access",
                        line: "See the whole disk, with no more questions. Take it back any time in System Settings.",
                        button: "Allow full access") { model.chooseFull() }
                 foldersOption
@@ -106,20 +106,19 @@ public struct AccessView: View {
         let refused = model.record.refused
         if model.record.choice == .folders && model.notAsked.isEmpty && !refused.isEmpty {
             // macOS asks once per folder; a refused one is allowed in System Settings, never asked again by the app.
-            option(symbol: "folder", title: "Folder by folder",
+            option(symbol: .folder, title: "Folder by folder",
                    line: "\(AccessModel.list(refused)) was refused. macOS asks once, so allow it in System Settings.",
                    button: "Allow \(refused[0])") { model.allowLater(refused[0]) }
         } else {
-            option(symbol: "folder", title: "Folder by folder", line: model.foldersLine,
+            option(symbol: .folder, title: "Folder by folder", line: model.foldersLine,
                    button: "Ask me folder by folder") { model.chooseFolders() }
         }
     }
 
-    private func option(symbol: String, title: String, line: String, button: String, action: @escaping () -> Void) -> some View {
+    private func option(symbol: OortIcon, title: String, line: String, button: String, action: @escaping () -> Void) -> some View {
         Box {
             VStack(alignment: .leading, spacing: Space.s) {
-                Image(systemName: symbol)
-                    .font(.system(size: TypeStyle.titleSize - 6)) // off-scale: the option's picture
+                Icon(symbol, size: TypeStyle.titleSize - 6) // off-scale: the option's picture
                     .foregroundStyle(Palette.press)
                     .frame(height: Space.xl, alignment: .leading)
                     .accessibilityHidden(true)

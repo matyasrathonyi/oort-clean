@@ -81,7 +81,7 @@ enum PileLayout {
 struct PileItem: Equatable, Identifiable {
     var id: String
     var title: String
-    var glyph: String
+    var glyph: OortIcon
     /// What the block stands for: the ticked bytes when something is ticked, else what was found.
     var bytes: Int64
     var ticked: Bool
@@ -112,22 +112,22 @@ extension PileItem {
         return g.title
     }
 
-    static func glyph(_ rule: String) -> String {
+    static func glyph(_ rule: String) -> OortIcon {
         switch rule {
-        case "xcode-derived-data": "hammer"
-        case "xcode-device-support-ios": "iphone"
-        case "simulators-unavailable": "ipad.and.iphone"
+        case "xcode-derived-data": .code
+        case "xcode-device-support-ios": .phone
+        case "simulators-unavailable": .phone
         case "uv-cache-prune", "go-build-cache", "npm-cache", "homebrew-cleanup", "pip-cache", "pnpm-store-prune",
-             "go-module-cache", "cocoapods-cache", "cargo-registry-src", "cargo-git-checkouts", "cargo-registry-cache": "shippingbox"
-        case "playwright-browsers", "puppeteer-browsers": "globe"
-        case "huggingface-hub": "cpu"
-        case "vscode-code-cache", "vscode-logs", "jetbrains-caches", "jetbrains-logs": "chevron.left.forwardslash.chevron.right"
-        case "simulator-dyld-cache": "ipad.and.iphone"
-        case "project-artifacts": "folder"
-        case "user-caches": "square.stack.3d.up"
-        case "trash": "trash"
-        case "old-installers": "arrow.down.circle"
-        default: "archivebox"
+             "go-module-cache", "cocoapods-cache", "cargo-registry-src", "cargo-git-checkouts", "cargo-registry-cache": .box
+        case "playwright-browsers", "puppeteer-browsers": .globe
+        case "huggingface-hub": .chip
+        case "vscode-code-cache", "vscode-logs", "jetbrains-caches", "jetbrains-logs": .code
+        case "simulator-dyld-cache": .phone
+        case "project-artifacts": .folder
+        case "user-caches": .caches
+        case "trash": .trash
+        case "old-installers": .download
+        default: .box
         }
     }
 }
@@ -208,7 +208,7 @@ enum PileTone: Equatable {
 /// What one block of the pile draws.
 struct PileContent: Equatable {
     var title: String
-    var glyph: String
+    var glyph: OortIcon
     var figure: String
     var tone: PileTone
     /// What a press opens: a rule's review. Nil: not pressable.
@@ -284,8 +284,7 @@ struct PileBlockView: View {
                 if size.height >= 96 && size.width >= 120 {
                     HStack {
                         Spacer(minLength: 0)
-                        Image(systemName: content.glyph)
-                            .font(.system(size: big ? 28 : 15, weight: .medium)) // off-scale: the block's glyph
+                        Icon(content.glyph, size: big ? 28 : 15) // off-scale: the block's glyph
                     }
                 }
             }
@@ -448,11 +447,11 @@ struct JunkScene: View {
                         .transition(.opacity)
                 }
                 if phase == .reading {
-                    StageCalm(symbol: "magnifyingglass", line: "Looking for what rebuilds by itself.").transition(.opacity)
+                    StageCalm(symbol: .search, line: "Looking for what rebuilds by itself.").transition(.opacity)
                 } else if phase == .empty {
-                    StageCalm(symbol: "checkmark", line: "Nothing left that rebuilds by itself.").transition(.opacity)
+                    StageCalm(symbol: .check, line: "Nothing left that rebuilds by itself.").transition(.opacity)
                 } else if phase == .failed {
-                    StageCalm(symbol: "arrow.clockwise", line: "The rules could not run. Nothing will be removed.").transition(.opacity)
+                    StageCalm(symbol: .reload, line: "The rules could not run. Nothing will be removed.").transition(.opacity)
                 }
             }
             .animation(Motion.curve(Motion.fade), value: phase)
@@ -506,7 +505,7 @@ struct JunkScene: View {
 
     static let heldID = "held"
     static let heldTitle = "Held for 7 days"
-    static let heldGlyph = "clock.arrow.circlepath"
+    static let heldGlyph = OortIcon.clock
 
     /// What the held block stands for: what the clean moved, or while it runs, what it will move.
     @MainActor static func heldBytes(_ model: JunkModel) -> Int64 {

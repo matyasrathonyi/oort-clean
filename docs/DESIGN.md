@@ -164,6 +164,23 @@ white. Folders alternate 16 % and 30 % toward white with depth (30 % and 55 % in
   on it. The still drawer uses the system's continuous shape for every block; it serves the renders only, so its
   cost is outside the frame budget. No block falls back to a circular corner.
 
+### Icons
+
+- oort clean draws its own interface with the oort icon set, the same marks as oort, and never with system symbols
+  (2026-12-06). One library: `OortIcon` and `Icon` (`Sources/OortCleanUI/Design/Icons.swift`), from the generator in
+  `icons/` (its README has the set's rules and how to add a mark). Marks shared with oort keep its names and drawings;
+  the ones oort clean needed are drawn to the same rules.
+- A mark is template only: it takes the foreground style like the text beside it; a part behind is the set's second
+  tone. Palette tokens only. `size` is the text size it stands with: the mark is drawn 1.4 times that (an 18 pt
+  mark beside 13 pt text, as in oort), and in the layout it takes its ink's width and `size` in height, as a symbol
+  did, so the ink matches the symbols it replaced and nothing around it moves.
+- The set has no sharp corner and one line weight, so a mark sits with the continuous corners of section 3.
+- Kept as they are: each app's own icon, pictures of macOS, and the controls macOS draws (a menu's checkmark, a
+  disclosure macOS draws). Chevrons, ticks and checks oort clean draws itself are the set's.
+- The sample icons of dummy Macs and renders stand in for other apps' icons, so they stay system symbols on a plate.
+- The menu bar glyph is the oort mark with its near disc as a pie, a quarter out: the disk in use.
+- `IconLibraryTests` fails when a system symbol comes back into the interface or a mark has no vector.
+
 ## 4. Motion
 
 - What may animate: position, size, corner radius and opacity. Never colour, never blur, never shadow.
@@ -657,7 +674,7 @@ stays oort clean's own: the tokens of this file, continuous corners on every pla
 with circular corners; the corner rule here has no such exception), the stage's header instead of a big title, and
 "Reset to defaults" as the heading's capsule.
 
-- The row: Settings' glyph (`gearshape`) on a squircle of `Palette.graphite` (section 2), at the sidebar's foot,
+- The row: Settings' mark (`settings`, two sliders) on a squircle of `Palette.graphite` (section 2), at the sidebar's foot,
   `Space.xs` above the panel's edge. The Dev build's marks sit above it.
 - The page uses the stage's header: "Settings" and one sentence, no figure. It has no button row (`Stage` drops it when
   a page gives neither quiet nor filled controls), so the list scrolls inside the stage from under the header to

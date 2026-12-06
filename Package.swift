@@ -85,7 +85,7 @@ let package = Package(
         ),
         .testTarget(
             name: "OortCleanUITests",
-            dependencies: ["OortCleanUI", "OortCleanCore"],
+            dependencies: ["OortCleanUI", "OortCleanCore", "OortCleanMenu"],
             path: "Tests/OortCleanUITests",
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),

@@ -25,7 +25,7 @@ struct TuneUpView: View {
                     section("Opens macOS's own place", list.entries(.guide))
                 })
             } else {
-                StageCalm(symbol: "exclamationmark.triangle", line: "The list of tasks could not be read, so nothing runs here.")
+                StageCalm(symbol: .attention, line: "The list of tasks could not be read, so nothing runs here.")
             }
         } quiet: {
             QuietButton(title: "Back") { withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.close() } }
@@ -69,7 +69,7 @@ struct TuneUpRow: View {
                 Text(entry.sentence).font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
                 if let line = Self.line(state) {
-                    Label(line.text, systemImage: line.symbol)
+                    Label { Text(line.text) } icon: { Icon(line.symbol, size: TypeStyle.bodySize) }
                         .font(TypeStyle.body).foregroundStyle(line.tone)
                         .fixedSize(horizontal: false, vertical: true)
                         .transition(.opacity)
@@ -93,11 +93,11 @@ struct TuneUpRow: View {
     }
 
     /// The row's state line: how the last run ended, as a state of the row, not an alert.
-    static func line(_ s: TuneUpModel.RowState) -> (text: String, symbol: String, tone: Tone)? {
+    static func line(_ s: TuneUpModel.RowState) -> (text: String, symbol: OortIcon, tone: Tone)? {
         switch s {
         case .rest, .running: nil
-        case .done(let t): (t, "checkmark.circle.fill", Palette.safe)
-        case .failed(let t): (t, "exclamationmark.circle.fill", Palette.problem)
+        case .done(let t): (t, .done, Palette.safe)
+        case .failed(let t): (t, .attention, Palette.problem)
         }
     }
 }
@@ -111,14 +111,14 @@ struct TuneUpEntryRow: View {
         Box {
             PlateButton(action: { withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { app.tuneUp.open() } }) {
                 HStack(spacing: Space.s) {
-                    Image(systemName: "wrench.and.screwdriver").font(.system(size: TypeStyle.bodySize, weight: .medium))
+                    Icon(.tools, size: TypeStyle.bodySize)
                         .foregroundStyle(Palette.graphite).frame(width: Size.icon, height: Size.icon)
                     Text("Tune up").font(TypeStyle.medium).foregroundStyle(Palette.text).fixedSize()
                     Text("Restart the Finder, flush the DNS cache, verify the disk and more, each only on your press.")
                         .font(TypeStyle.body).foregroundStyle(Palette.secondaryText).lineLimit(1).truncationMode(.tail)
                         .help("Restart the Finder, flush the DNS cache, verify the disk and more, each only on your press.")
                     Spacer(minLength: Space.m)
-                    Image(systemName: "chevron.right").font(.system(size: TypeStyle.bodySize - 2, weight: .semibold))
+                    Icon(.chevron, size: TypeStyle.bodySize - 2)
                         .foregroundStyle(Palette.secondaryText)
                 }
                 .frame(height: Size.row)

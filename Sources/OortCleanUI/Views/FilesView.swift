@@ -123,7 +123,7 @@ struct FilesView: View {
         VStack(alignment: .leading, spacing: Space.m) {
             folderGrid
             // The calm picture of a page with nothing chosen yet.
-            StageCalm(symbol: "folder", line: "Nothing is read until you choose a folder.")
+            StageCalm(symbol: .folder, line: "Nothing is read until you choose a folder.")
         }
     }
 
@@ -132,7 +132,7 @@ struct FilesView: View {
             ForEach(model.folders) { f in FolderTile(folder: f, model: model) }
             PressButton(action: { Task { await model.chooseOther() } }) {
                 HStack(spacing: Space.xs) {
-                    Image(systemName: "folder.badge.plus").font(.system(size: TypeStyle.bodySize + 2))
+                    Icon(.folderAdd, size: TypeStyle.bodySize + 2)
                         .foregroundStyle(Palette.press).frame(width: Size.icon)
                     Text("Choose a folder").font(TypeStyle.medium).foregroundStyle(Palette.press)
                     Spacer(minLength: 0)
@@ -296,7 +296,7 @@ struct FilesView: View {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(streamed.prefix(8).enumerated()), id: \.offset) { _, e in
                             ItemRow(title: e.record.name, detail: Format.folder(e.path, home: model.home)) {
-                                Image(systemName: FilesMap.symbol(e.record.kind)).foregroundStyle(Palette.secondaryText).frame(width: Size.icon)
+                                Icon(FilesMap.symbol(e.record.kind), size: TypeStyle.bodySize).foregroundStyle(Palette.secondaryText).frame(width: Size.icon)
                             } trailing: { Text(Format.bytes(e.record.allocated)).font(TypeStyle.amount) }
                             .transition(.opacity)
                         }
@@ -368,7 +368,7 @@ struct FolderTile: View {
     var body: some View {
         PressButton(action: { if folder.status == .notLooked || folder.status == .askAgain { Task { await model.press(folder.path) } } }) {
             HStack(spacing: Space.xs) {
-                Image(systemName: symbol).font(.system(size: TypeStyle.bodySize + 2))
+                Icon(symbol, size: TypeStyle.bodySize + 2)
                     .foregroundStyle(folder.status == .notLooked ? Palette.press : Palette.graphite).frame(width: Size.icon)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(folder.name).font(TypeStyle.medium).foregroundStyle(Palette.text).lineLimit(1)
@@ -389,15 +389,15 @@ struct FolderTile: View {
         .accessibilityLabel("\(folder.name), \(statusText)")
     }
 
-    private var symbol: String {
+    private var symbol: OortIcon {
         switch folder.name {
-        case "Desktop": "menubar.dock.rectangle"
-        case "Documents": "doc"
-        case "Downloads": "arrow.down.circle"
-        case "Movies": "film"
-        case "Pictures": "photo"
-        case "Music": "music.note"
-        default: "folder"
+        case "Desktop": .desktop
+        case "Documents": .documents
+        case "Downloads": .download
+        case "Movies": .film
+        case "Pictures": .image
+        case "Music": .music
+        default: .folder
         }
     }
 
@@ -470,7 +470,7 @@ struct FilesTrail: View {
         HStack(spacing: Space.xxs) {
             ForEach(Array(t.enumerated()), id: \.element.id) { i, step in
                 if i > 0 {
-                    Image(systemName: "chevron.right").font(.system(size: TypeStyle.bodySize - 3, weight: .semibold))
+                    Icon(.chevron, size: TypeStyle.bodySize - 3)
                         .foregroundStyle(Palette.secondaryText)
                 }
                 if i == t.count - 1 {
@@ -507,7 +507,7 @@ struct StillRows: View {
                     let f = idx.files[Int(i)]
                     let selected = model.selection.contains(i)
                     HStack(spacing: Space.xs) {
-                        Image(systemName: FilesMap.symbol(f.kind)).foregroundStyle(selected ? Palette.pressLabel : Palette.secondaryText)
+                        Icon(FilesMap.symbol(f.kind), size: TypeStyle.bodySize).foregroundStyle(selected ? Palette.pressLabel : Palette.secondaryText)
                             .frame(width: Size.icon)
                         VStack(alignment: .leading, spacing: 0) {
                             Text(f.name).font(TypeStyle.body).lineLimit(1)
@@ -581,7 +581,7 @@ struct KindLegend: View {
                         ZStack {
                             RoundedRectangle(cornerRadius: 4, style: .continuous) // off-scale: the swatch's corner
                                 .fill(Tone(Category.fileTint(k.rawValue, dark: false), Category.fileTint(k.rawValue, dark: true)))
-                            Image(systemName: Self.symbol(k)).font(.system(size: 9, weight: .bold)) // off-scale: a glyph in a swatch
+                            Icon(Self.symbol(k), size: 9) // off-scale: a glyph in a swatch
                                 .foregroundStyle(Tone(Category.label(on: Category.fileTint(k.rawValue, dark: false)),
                                                       Category.label(on: Category.fileTint(k.rawValue, dark: true))))
                         }
@@ -614,15 +614,15 @@ struct KindLegend: View {
         }
     }
 
-    static func symbol(_ k: Category.FileTint) -> String {
+    static func symbol(_ k: Category.FileTint) -> OortIcon {
         switch k {
-        case .movie: "film"
-        case .diskImage: "externaldrive"
-        case .picture: "photo"
-        case .archive: "archivebox"
-        case .document: "doc.text"
-        case .other, .setAside: "doc"
-        case .folder: "folder"
+        case .movie: .film
+        case .diskImage: .drive
+        case .picture: .image
+        case .archive: .box
+        case .document: .documents
+        case .other, .setAside: .file
+        case .folder: .folder
         }
     }
 }

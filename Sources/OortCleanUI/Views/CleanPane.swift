@@ -358,7 +358,7 @@ struct ToolCleanupBox: View {
                     .frame(height: Size.textRow).accessibilityAddTraits(.isHeader)
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, r in
                     ItemRow(title: r.0, detail: r.1) {
-                        Image(systemName: "wrench.and.screwdriver").font(.system(size: TypeStyle.bodySize))
+                        Icon(.tools, size: TypeStyle.bodySize)
                             .foregroundStyle(Palette.secondaryText).frame(width: Size.icon)
                             .accessibilityHidden(true)
                     } trailing: {

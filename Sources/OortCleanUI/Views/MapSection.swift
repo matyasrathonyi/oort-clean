@@ -21,7 +21,7 @@ struct MapSection: View {
             if showTrail { trail.transition(.opacity) }
             ZStack(alignment: .topLeading) {
                 if map.tree == nil {
-                    StageCalm(symbol: "internaldrive", line: app.overview.isScanning || app.overview.overview == nil
+                    StageCalm(symbol: .drive, line: app.overview.isScanning || app.overview.overview == nil
                               ? "Reading the disk." : "Nothing to draw.")
                 }
                 MapCanvas(model: map)
@@ -45,8 +45,7 @@ struct MapSection: View {
         return HStack(spacing: Space.xxs) {
             ForEach(Array(t.enumerated()), id: \.element.id) { i, step in
                 if i > 0 {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: TypeStyle.bodySize - 3, weight: .semibold))
+                    Icon(.chevron, size: TypeStyle.bodySize - 3)
                         .foregroundStyle(Palette.secondaryText)
                 }
                 if i == t.count - 1 {
