@@ -12,6 +12,11 @@ scripts/dev-app.sh --real              # this Mac's real files
 scripts/dev-app.sh --build-only        # build and check only
 ```
 
+The script signs the Dev build with the first Apple Development certificate in the keychain, so that a Full Disk
+Access grant survives a rebuild. With an ad hoc signature macOS ties the grant to one exact build and refuses the
+next one, while System Settings still shows the switch on. `OORTCLEAN_DEV_SIGN=<identity>` names another certificate,
+and `OORTCLEAN_DEV_SIGN=-` keeps the ad hoc signature. With no certificate the build stays ad hoc and the script says so.
+
 The script runs `xcodegen` and `xcodebuild` through the shared lock, with DerivedData at `build/DD`, and builds
 `build/DD/Build/Products/Release/oort clean Dev.app`. Before it launches, it runs the built app with
 `--dev-self-check`, which prints the mode, the bundle id, the support folder and the engine and session the launch

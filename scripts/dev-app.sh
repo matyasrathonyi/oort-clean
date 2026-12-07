@@ -48,6 +48,19 @@ if [ "$build" = 1 ]; then
 fi
 
 [ -d "$app" ] || { echo "No Dev app at $app" >&2; exit 1; }
+
+# A stable signature, so a Full Disk Access grant survives a rebuild. An ad hoc signature ties the grant to one exact
+# build, and macOS then refuses the next one while System Settings still shows the switch on. Uses the first Apple
+# Development certificate in the keychain, or the one named in OORTCLEAN_DEV_SIGN. Set it to "-" to stay ad hoc.
+if [ "$build" = 1 ]; then
+  identity="${OORTCLEAN_DEV_SIGN:-$(security find-identity -v -p codesigning 2>/dev/null | awk '/Apple Development/{print $2; exit}')}"
+  if [ -n "$identity" ] && [ "$identity" != "-" ]; then
+    codesign --force --deep --options runtime --timestamp=none -s "$identity" "$app"
+    echo "signed: Apple Development"
+  else
+    echo "signed: ad hoc (Full Disk Access will not survive a rebuild)"
+  fi
+fi
 bin="$app/Contents/MacOS/oort clean Dev"
 args=("$mode")
 [ -z "$scenario" ] || args+=(--scenario "$scenario")
