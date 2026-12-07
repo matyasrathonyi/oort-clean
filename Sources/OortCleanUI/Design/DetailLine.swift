@@ -2,8 +2,9 @@
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 
 // The detail line (docs/DESIGN.md sections 1 and 9): one row under a picture that says what the block under the
-// pointer is. Nothing floats over the picture: the block itself shows the highlight, this row tells about it. The row
-// keeps its height whether a block is pointed at or not, so nothing on the stage moves. The same row serves the
+// pointer is. Nothing floats over the picture: the block itself shows the highlight, this row tells about it. At rest
+// it is empty: the blocks' own hover and press say they can be pointed at, so no hint explains it. The row keeps its
+// height whether a block is pointed at or not, so nothing on the stage moves. The same row serves the
 // keyboard's focus on a block and a finger resting on one. Every picture uses it: the Map, Junk's pile, the Apps grid,
 // System Data and the Files Map.
 
@@ -37,8 +38,8 @@ public struct DetailInfo: Equatable, Sendable {
 }
 
 /// The row under a picture. `info` is the block pointed at (or focused, or rested on), nil for none. With none the
-/// row shows `rest`: a quiet hint, or a line of its own that the page keeps in that place (the Overview's access line
-/// or offer of oort). `rest` stays laid out underneath, so the row's height never changes and its buttons come back
+/// row shows `rest`: nothing, or a line of its own that the page keeps in that place (the Overview's access line or
+/// offer of oort). `rest` stays laid out underneath, so the row's height never changes and its buttons come back
 /// as they were.
 struct DetailLine<Rest: View>: View {
     var info: DetailInfo?
@@ -88,7 +89,7 @@ extension DetailLine where Rest == DetailHint {
     }
 }
 
-/// The quiet line when nothing is pointed at.
+/// The quiet line when nothing is pointed at. Every picture passes nil today: the row is empty at rest.
 struct DetailHint: View {
     var text: String?
     var body: some View {
@@ -219,7 +220,7 @@ extension EnvironmentValues {
 
 /// For the offscreen renders of hover: the detail line alone, and the cross-fade's curve.
 @MainActor public enum HoverStills {
-    /// The detail line at `width`, showing `info`, or `hint` when it is nil.
+    /// The detail line at `width`, showing `info`, or `hint` when it is nil (nil: the empty row at rest).
     public static func line(_ info: DetailInfo?, hint: String?, width: CGFloat) -> AnyView {
         AnyView(DetailLine(info: info, hint: hint).frame(width: width).drawnOffscreen())
     }

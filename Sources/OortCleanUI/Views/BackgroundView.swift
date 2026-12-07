@@ -263,16 +263,19 @@ struct BackgroundItemPage: View {
         VStack(alignment: .leading, spacing: Space.l) {
             identity
                 .onHover { pointed = $0 ? .label : nil }
-            HStack(spacing: Space.xs) {
+            // The tiles take the height of the tallest one's words, the same in the three.
+            HStack(alignment: .top, spacing: Space.xs) {
                 ForEach(marks) { m in
                     BackgroundMarkTile(mark: m)
                         .onHover { inside in pointed = inside ? m.part : (pointed == m.part ? nil : pointed) }
                 }
             }
+            .fixedSize(horizontal: false, vertical: true)
             .contextMenu { menu }
             states
-            Spacer(minLength: 0)
+            // The raw line sits with the rest of the page, under the tiles, at one height whatever it shows.
             rawLine(shown)
+            Spacer(minLength: 0)
         }
     }
 
@@ -441,23 +444,19 @@ struct BackgroundMark: Identifiable, Equatable {
     }
 }
 
-/// A mark's tile: the mark and what it answers, its state in a few words, and one quiet line. Even width, one height.
+/// A mark's tile: the mark and what it answers, its state in a few words, and one quiet line. Even width; as tall as
+/// its words, and the row gives the three the height of the tallest.
 struct BackgroundMarkTile: View {
     var mark: BackgroundMark
 
-    /// One height at every window size: the mark, a gap and the words. A taller tile was only an empty band.
-    static let height: CGFloat = 168 // off-scale: the tile
-    static let words: CGFloat = 96 // off-scale: the title, two lines of state and two quiet lines
     static let markSize: CGFloat = 24 // off-scale: the mark as the tile's picture (drawn 1.4 times this)
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.xxs) {
-            // The mark is the tile's picture, at its top; the words sit at its foot.
+        VStack(alignment: .leading, spacing: Space.s) {
+            // The mark is the tile's picture, at its top; the words follow it. The mark has one height in every tile,
+            // so the three titles share a line.
             Icon(mark.mark, size: Self.markSize).foregroundStyle(mark.tone ?? Palette.text)
                 .accessibilityHidden(true)
-            Spacer(minLength: Space.s)
-            // One band of words at the foot, the same height in every tile, so the three states share a line even
-            // when one of them takes two.
             VStack(alignment: .leading, spacing: Space.xxs) {
                 Text(mark.title).font(TypeStyle.body).foregroundStyle(Palette.secondaryText).lineLimit(1)
                 Text(mark.value).font(TypeStyle.heading).foregroundStyle(Palette.text).lineLimit(2)
@@ -467,10 +466,9 @@ struct BackgroundMarkTile: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .frame(height: Self.words, alignment: .topLeading)
         }
         .padding(Space.s)
-        .frame(maxWidth: .infinity, minHeight: Self.height, maxHeight: Self.height, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Palette.box, in: RoundedRectangle(cornerRadius: Radius.box, style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(mark.title): \(mark.value)")

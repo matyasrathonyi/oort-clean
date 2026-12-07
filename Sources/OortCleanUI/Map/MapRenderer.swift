@@ -67,7 +67,7 @@ public final class MapRenderer {
         var nameWidth: CGFloat
         var sizeLine: CTLine
         var sizeWidth: CGFloat
-        var truncated: (bucket: Int, line: CTLine)?
+        var truncated: (bucket: Int, line: CTLine?)?
         init(name: String, size: String, nameLine: CTLine, nameWidth: CGFloat, sizeLine: CTLine, sizeWidth: CGFloat) {
             self.name = name; self.size = size; self.nameLine = nameLine; self.nameWidth = nameWidth
             self.sizeLine = sizeLine; self.sizeWidth = sizeWidth
@@ -221,19 +221,22 @@ public final class MapRenderer {
         ctx.setAlpha(alpha)
         ctx.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
         let x = r.minX + Self.labelInset
+        var name: CTLine?
         if both {
-            let line: CTLine
             if l.nameWidth <= available {
-                line = l.nameLine
+                name = l.nameLine
             } else {
+                // Cut in the middle, or no name (`MapLabels.fitted`), as the app's layers draw it.
                 let bucket = Int(available / 6)
-                if let t = l.truncated, t.bucket == bucket { line = t.line }
+                if let t = l.truncated, t.bucket == bucket { name = t.line }
                 else {
                     let ell = CTLineCreateWithAttributedString(NSAttributedString(string: "\u{2026}", attributes: attrs(nameFont, b.block, s.dark, 1)))
-                    line = CTLineCreateTruncatedLine(l.nameLine, Double(CGFloat(bucket) * 6), .end, ell) ?? l.nameLine
-                    l.truncated = (bucket, line)
+                    name = MapLabels.fitted(l.nameLine, available: CGFloat(bucket) * 6, ellipsis: ell)
+                    l.truncated = (bucket, name)
                 }
             }
+        }
+        if let line = name {
             ctx.textPosition = CGPoint(x: x, y: (r.minY + Self.labelTop + 11).rounded())
             CTLineDraw(line, ctx)
             ctx.textPosition = CGPoint(x: x, y: (r.minY + Self.labelTop + 11 + 16).rounded())

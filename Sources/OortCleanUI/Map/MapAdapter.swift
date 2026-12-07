@@ -76,7 +76,7 @@ public struct MapFolders: Sendable {
         for i in m.folders.indices {
             let p = rename(m.folders[i].path)
             m.folders[i].path = p
-            m.folders[i].name = tops.contains(Int32(i)) ? Format.path(p, home: home) : (p as NSString).lastPathComponent
+            m.folders[i].name = tops.contains(Int32(i)) ? MapPlaceNames.name(p, home: home) : (p as NSString).lastPathComponent
         }
         if !m.scanPrefix.isEmpty { m.scanPrefix = rename(m.scanPrefix) }
         return m
@@ -177,7 +177,7 @@ public struct MapFolders: Sendable {
         func add(_ i: Int, kind: MapKind, top: Bool) -> Int32 {
             let path = idx.path(i)
             let id = Int32(out.folders.count)
-            out.folders.append(Folder(path: path, name: top ? Format.path(path, home: home) : idx.name(i),
+            out.folders.append(Folder(path: path, name: top ? MapPlaceNames.name(path, home: home) : idx.name(i),
                                       bytes: bytes(i), children: [], kind: kind))
             heap.push(bytes(i), id, Int32(i))
             return id
@@ -249,7 +249,7 @@ public enum MapAdapter {
     /// Labels the adapter writes itself. Everything else in a node's name came from the file system.
     public static let labels: Set<String> = Set(MapFolders.groupOrder.map(MapFolders.groupName))
         .union([MapFolders.groupName(.canGo), MapFolders.groupName(.held), MapFolders.groupName(.notVisible),
-                "Smaller items", "Rebuilds by itself", "macOS and other volumes", "Loose files", "Whole disk"])
+                "Smaller items", "Rebuilds by itself", MapPlaceNames.otherVolumes, "Loose files", "Whole disk"])
 
     public static let rootID = mapID("root")
 
@@ -271,7 +271,7 @@ public enum MapAdapter {
                 if kind == .system {
                     let others = max(0, o.volume.containerUsed - o.used)
                     if others > 0 {
-                        kids.append(MapNode(id: mapID("othervolumes"), name: "macOS and other volumes", bytes: others, kind: .system,
+                        kids.append(MapNode(id: mapID("othervolumes"), name: MapPlaceNames.otherVolumes, bytes: others, kind: .system,
                                             place: "macOS manages this. It cannot be removed here."))
                     }
                 }
@@ -317,7 +317,7 @@ public enum MapAdapter {
             } else {
                 k = .system
             }
-            byKind[k, default: []].append(MapNode(id: mapID(part.path), name: Format.path(part.path, home: home), bytes: b, kind: k,
+            byKind[k, default: []].append(MapNode(id: mapID(part.path), name: MapPlaceNames.name(part.path, home: home), bytes: b, kind: k,
                                                   place: MapFolders.place(k)))
         }
         let groups = MapFolders.groupOrder.compactMap { k -> MapNode? in
@@ -445,4 +445,72 @@ public enum MapAdapter {
 /// True when `path` is `root` or inside it.
 func mapUnder(_ path: String, _ root: String) -> Bool {
     path == root || root == "/" && path.hasPrefix("/") || path.hasPrefix(root + "/")
+}
+
+/// The names the Map gives the places of the disk (docs/DESIGN.md section 8, "One row for every list"): a place macOS
+/// or apps keep has a plain name a person knows ("App data" for `~/Library/Application Support`); a folder of the
+/// person's own, and any place not in the table, keeps its real name. One table, so the Map, its trail and the first
+/// scan's Map say the same. The real path stays in the detail line under the Map and in the block's menu.
+public enum MapPlaceNames {
+    /// The part of the system volume and the other volumes of the container that no folder stands for.
+    public static let otherVolumes = "macOS itself"
+
+    /// Folders right in the home folder's Library.
+    static let library: [String: String] = [
+        "Application Support": "App data",          // apps' own data and settings files
+        "Containers": "App sandboxes",               // the data of sandboxed apps, each in its own container
+        "Group Containers": "Shared app data",       // data an app shares with its extensions and sibling apps
+        "Caches": "Caches",
+        "Logs": "Logs",
+        "Developer": "Xcode and simulators",         // Xcode's build data, device support and the simulators
+        "Mobile Documents": "iCloud Drive",          // iCloud Drive's local copy
+        "CloudStorage": "Cloud drives",              // Dropbox, Google Drive and others that use File Provider
+        "Preferences": "App settings",
+        "Saved Application State": "Saved windows",  // what apps reopen with
+        "Metadata": "Search data",                   // Spotlight's per-app data
+        "Biome": "Activity data",                    // what macOS learns from use, for suggestions
+        "HTTPStorages": "Web storage",
+        "WebKit": "Web data",
+    ]
+    /// Folders right at the top of the disk.
+    static let root: [String: String] = [
+        "System": "macOS",
+        "private": "macOS working files",            // /private/var: caches, swap, temporary files and logs
+        "Library": "App data, all users",            // shared app data, fonts, audio content, printers
+        "usr": "Command-line tools",
+        "bin": "Command-line tools",
+        "sbin": "Command-line tools",
+        "opt": "Add-on tools",                       // Homebrew on Apple silicon, and others
+        "sw": "Add-on tools",
+        "cores": "Crash dumps",
+        "Volumes": "Other disks",
+    ]
+    /// Places with a path of two parts at the top of the disk.
+    static let rootNested: [String: String] = [
+        "Library/Developer": "Simulators and tools", // the command-line tools and the simulators' runtimes
+    ]
+    /// Folders right in the home folder that are not the person's own.
+    static let home: [String: String] = [
+        ".Trash": "Trash",
+    ]
+
+    /// The name of the place at `path`. `home` is the home folder's plain path; a scan of the data volume puts its
+    /// mount point before both, and that is set aside here.
+    public static func name(_ path: String, home: String) -> String {
+        var p = path
+        if p.hasPrefix(Format.dataVolume + "/") { p = String(p.dropFirst(Format.dataVolume.count)) }
+        let last = (p as NSString).lastPathComponent
+        if p.hasPrefix(home + "/") {
+            let rel = String(p.dropFirst(home.count + 1))
+            if rel.hasPrefix("Library/"), !rel.dropFirst(8).contains("/") { return library[String(rel.dropFirst(8))] ?? last }
+            if !rel.contains("/") { return self.home[rel] ?? last }
+            return last
+        }
+        if p.hasPrefix("/") {
+            let rel = String(p.dropFirst())
+            if !rel.contains("/") { return root[rel] ?? last }
+            if let n = rootNested[rel] { return n }
+        }
+        return last.isEmpty ? p : last
+    }
 }

@@ -12,14 +12,29 @@ import OortCleanCore
 extension AppModel {
     /// The menu of a block of the Overview's Map.
     public func overviewMenu(_ id: MapID) -> MapMenu {
-        // A chain of folders drawn as one block stands for the folder its name ends with (`MapNode.standsFor`).
-        guard let node = map.tree?.find(id)?.node,
-              let path = node.standsFor.flatMap({ overview.folders?.path(of: $0) }) ?? overview.folders?.path(of: id) else { return .none }
+        guard let node = map.tree?.find(id)?.node, let path = overviewPath(node) else { return .none }
         let lists = try? files.services.personalLists.load()
         let kept = lists.map { $0.protecting(path) != nil } ?? true
         let why = overviewRemoveRefusal(path, kind: node.kind)
         return MapMenu(path: path, canRemove: why == nil && files.step == .none, remove: { [weak self] in self?.removeFromMap(path) },
                        canNeverTouch: !kept && lists != nil, neverTouch: { [weak self] in self?.neverTouch(path) })
+    }
+
+    /// The folder a block of the Overview's Map stands for, or nil for a block that is not one folder. A chain of
+    /// folders drawn as one block stands for the folder its name ends with (`MapNode.standsFor`).
+    func overviewPath(_ node: MapNode) -> String? {
+        node.standsFor.flatMap({ overview.folders?.path(of: $0) }) ?? overview.folders?.path(of: node.id)
+    }
+
+    /// What the detail line under the Overview's Map says about the block pointed at: the block's own words, with the
+    /// folder's real path as its second part in place of its category, which the block's colour already shows.
+    func overviewDetail(_ hover: MapHover) -> DetailInfo {
+        var d = hover.detail
+        if let node = map.tree?.find(hover.id)?.node, let path = overviewPath(node) {
+            let shown = Format.path(path, home: overview.home)
+            d.kind = shown == d.name ? "" : shown
+        }
+        return d
     }
 
     /// Why a folder of the Overview's Map cannot go through the Files page, or nil when it can. The Files page and its

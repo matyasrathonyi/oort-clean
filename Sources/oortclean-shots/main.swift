@@ -1638,7 +1638,7 @@ func resolved(_ p: String) -> String {
     for dark in [false, true] {
         for (info, label) in infos {
             for width: CGFloat in [Size.windowMin.width - Size.pane - 2 * Space.xxl, Size.window.width - Size.pane - 2 * Space.xxl, 1600 - Size.pane - 2 * Space.xxl] {
-                let v = HoverStills.line(info, hint: "Point at a block to see what it is", width: width)
+                let v = HoverStills.line(info, hint: nil, width: width)
                     .padding(Space.s).background(Palette.windowGround).environment(\.colorScheme, dark ? .dark : .light)
                 let r = ImageRenderer(content: v)
                 r.scale = 2

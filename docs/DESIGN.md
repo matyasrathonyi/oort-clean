@@ -14,8 +14,8 @@ The app is visual where a picture says more than a list, and only there. Each ta
 | Files | The same Map, drawn only inside the folders the person chose, each kind of file in its own tint of the files colour with a legend that is also a filter, and "Keep in oort" beside it (SPEC section 7: the oort offer appears only next to a person's own files) | Built |
 | Apps | An icon grid, each tile sized by the app's true size (the app plus its data), largest first, in a quiet tint so the icons carry the colour; pointing at a tile outlines it and the detail line under the grid gives its name, its size and when it was last opened, when that is known; pressing a tile opens the app's page in the pane | Built |
 | Apps, what removed apps left | A state of the Apps pane, opened by "Review leftovers": one bar of everything removed apps left, split by app in the colour of what can go, the ticked share filling in; then one row per removed app, largest first, with the set's `app-missing` mark on the apps tint where its icon would be, a name made from its identifier with the identifier under it, a thin bar of its share, its size and one tick for the whole app. A row opens in place to its parts | Built 2026-12-07 |
-| Apps, what runs in the background | A state of the Apps pane, opened by the quiet "Runs in the background": blocks of even width that fill the row, in three sections (left by removed apps, in the colour of what can go; belongs to an app, in the apps tint with the app's icon in the block; tied to no app); an item oort clean leaves alone is in the grey of what no app may touch, with a lock. Each block is titled with a readable name (a label such as `com.sample.nightly-backup` reads "Nightly backup"). The count is said once per section; no sentence under the figure, and the detail line is empty at rest. Pointing at a block gives the detail line (how it runs, the app, who signed it); pressing it opens its page on the same stage: the app's icon and name as the title (without an app, the item's block and its readable name, the raw label as the quiet line under it), then three tiles of even width, each a mark from the set with its state in a few words: Runs (how, and whose), Program (on this Mac, or gone as the dashed `app-missing` mark in the colour of what can go) and Signed (the signer, a macOS tool, or not known). What keeps it from oort clean's action is a mark and a few words under the tiles (the lock and why it is left alone, left by a removed app, a label another item uses). The paths, the label and the command are one quiet line above the buttons: the plist's place at rest, the pointed tile's raw string on hover, selectable, with Show in Finder and Copy in its context menu. Back and the one action in the button row; no sentence explains the button | Built 2026-12-05; page and names 2026-12-07 |
-| Overview, Tune up | A state of the Overview's pane, opened by the quiet "Tune up" chip at the top of Details (2026-12-07): a grid of equal tiles in three bands set apart by space (runs as you, asks for an administrator's password, opens macOS's own place), no headers and no dividers. A tile is the task's mark from the set, its title and its one sentence, and the whole tile is the button. The top corner draws its state: a lock on a task that asks for the password, an arrow on one that opens macOS's place, a ring while it runs, the done coin or the attention coin after; how it ended takes the sentence's place (the whole reason on hover). The sentence keeps two lines whatever it says, so a tile never changes size; while one task runs the others dim. Hover outlines the tile, as an Apps tile | Built 2026-12-05, tiles 2026-12-07 |
+| Apps, what runs in the background | A state of the Apps pane, opened by the quiet "Runs in the background": blocks of even width that fill the row, in three sections (left by removed apps, in the colour of what can go; belongs to an app, in the apps tint with the app's icon in the block; tied to no app); an item oort clean leaves alone is in the grey of what no app may touch, with a lock. Each block is titled with a readable name (a label such as `com.sample.nightly-backup` reads "Nightly backup"). The count is said once per section; no sentence under the figure, and the detail line is empty at rest. Pointing at a block gives the detail line (how it runs, the app, who signed it); pressing it opens its page on the same stage: the app's icon and name as the title (without an app, the item's block and its readable name, the raw label as the quiet line under it), then three tiles of even width, each a mark from the set with its state in a few words: Runs (how, and whose), Program (on this Mac, or gone as the dashed `app-missing` mark in the colour of what can go) and Signed (the signer, a macOS tool, or not known). What keeps it from oort clean's action is a mark and a few words under the tiles (the lock and why it is left alone, left by a removed app, a label another item uses). The tiles are as tall as the tallest one's words (2026-12-07; they had a fixed 168 pt with empty space inside). The paths, the label and the command are one quiet line under the tiles, with the rest of the page: the plist's place at rest, the pointed tile's raw string on hover, selectable, with Show in Finder and Copy in its context menu. Back and the one action in the button row; no sentence explains the button | Built 2026-12-05; page and names 2026-12-07 |
+| Overview, Tune up | A state of the Overview's pane, opened by the quiet "Tune up" chip at the top of Details (2026-12-07): a grid of equal tiles in three bands set apart by space (runs as you, asks for an administrator's password, opens macOS's own place), no headers and no dividers. A tile is the task's mark from the set, its title and its one sentence, and the whole tile is the button. The top corner draws its state: a lock on a task that asks for the password, an arrow on one that opens macOS's place, a ring while it runs, the done coin or the attention coin after; how it ended takes the sentence's place (the whole reason on hover). The sentence keeps two lines whatever it says, so a tile never changes size; while one task runs the others dim, and the tile that runs or has run keeps its mark and title at full strength (2026-12-07). Hover outlines the tile, as an Apps tile | Built 2026-12-05, tiles 2026-12-07 |
 
 Every tab draws its picture on the same stage (section 8).
 
@@ -36,13 +36,16 @@ Every picture (the Map, Junk's pile, the Apps grid, System Data, the Files Map) 
   colour as a chip, its whole name (cut in the middle only when the row is too narrow, so the last part of a path
   stays), its kind in secondary text, one short sentence when there is something useful to say ("Build leftovers are
   in Junk."), and its size at the right in tabular digits. When the row is narrow the sentence goes first, then the
-  kind. With nothing pointed at it shows a quiet hint ("Point at a block to see what it is"). On the Overview it is
-  the row of the access line and the offer of oort: those show when nothing is pointed at and come back after.
+  kind. With nothing pointed at it is empty and keeps its height (2026-12-07: the hints "Point at a block to see what
+  it is" and "Press a block to go inside it" are gone; the blocks' own hover and press say they can be pointed at).
+  On the Overview it is the row of the access line and the offer of oort: those show when nothing is pointed at and
+  come back after. On the Overview's Map the second part of the row is the folder's real path, in place of its
+  category, which the block's colour already shows.
 - The row is always there while the picture is the whole middle, so nothing moves when a block is pointed at or left
   (`WindowSizeTests.pointingAtABlockMovesNothing`). Where a list shares the middle (a rule's items, the review list,
   Files with Details open, a clean's steps) the line is not shown and the picture keeps the room.
 - Moving between blocks cross-fades the outline and the row in 100 ms on the ease-out curve; the size does not roll.
-  Crossing a gap keeps the last block for 120 ms, so the hint does not flash between blocks. With Reduce Motion both
+  Crossing a gap keeps the last block for 120 ms, so the row does not flash empty between blocks. With Reduce Motion both
   swap at once.
 - The same line serves the keyboard's focus on a block and a finger resting on one (the Dev touch experiment).
   VoiceOver reads the same words for the same block (`DetailInfo.accessibilityLabel` and `accessibilityHelp`).
@@ -72,8 +75,15 @@ Every picture (the Map, Junk's pile, the Apps grid, System Data, the Files Map) 
   keeps its colour when the Map zooms, because the step comes from its depth from the whole disk, not from the zoom.
 - At least two levels show at once. A block draws its children only when its label fits above them, so no block is
   left without a name. A folder that is nearly all one folder is drawn as one block named for both.
-- Labels only where they fit whole: the name (truncated with an ellipsis) and the size with tabular digits. Below
-  42 pt of height only the size shows; below 24 pt, nothing. A label is never clipped.
+- Labels only where they fit whole: the name and the size with tabular digits. Below 42 pt of height only the size
+  shows; below 24 pt, nothing. A label is never clipped. A name too long is cut in the middle while 10 characters or
+  more stay, else the block shows its size alone: a name never ends in a stump (2026-12-07, `MapLabels.fitted`).
+- Names (2026-12-07, `MapPlaceNames` in `Map/MapAdapter.swift`): a place macOS or apps keep has a plain name from one
+  table ("App data" for `~/Library/Application Support`, "App sandboxes", "Shared app data", "Xcode and simulators",
+  "macOS working files" for `/private`, "App data, all users" for `/Library`, "macOS itself" for the system volume
+  and the container's other volumes); a folder of the person's own, and any place not in the table, keeps its real
+  name ("Pictures", not "~/Pictures"). The real path is the detail line's second part on hover and the menu's Copy
+  Path.
 - What I pressed is what responds (the owner, 2026-12-05, replaces "go inside the block one level under the current
   one"). A press acts on the deepest block under the point that is drawn with its own label, the block the person
   can read and aim at; a block too small for a label belongs to its nearest labelled ancestor, and a press within 6
@@ -369,7 +379,10 @@ CleanMyMac's (the content area itself becomes the result, the sidebar stays, a q
 - A block wide and tall enough carries its name and figure at its lower left (name over a 26 pt Funnel Display
   figure, then name over a 13 pt figure, then the name alone), as the Map labels do; labels drop out by width before
   anything is cut, and fade over the last 4 pt of a resize instead of switching. A band's figure is the Map's own
-  reading. The block given back carries "Freed" and "+N" when they fit.
+  reading. The block given back carries "Freed" and "+N" when they fit. Since 2026-12-07 the parts of the disk that
+  stay (the bands) carry one label size, name over a 13 pt figure, whatever their width, so only what was given back
+  is loud; a band too narrow for that label, but tall, carries its name and figure turned to read upward along its
+  left edge, so every coloured block of the result is named. A band under 20 pt wide stays unnamed.
 - When "+N" does not fit inside the block given back, it stands in a callout: a pill of canGo with the ink label
   (a pill, the allowed exception to continuous corners), 24 pt tall, in a lane of its own above the row, with a 2 pt
   stem down to the middle of the block. The pill stays inside the picture's left and right edges while the stem stays
@@ -395,7 +408,8 @@ CleanMyMac's (the content area itself becomes the result, the sidebar stays, a q
   (its figure in a callout above the row when the block is too narrow for it), "Free before" and "Free now" with the
   true figures, "Free
   now" rolling. One calm line:
-  what the disk gained and how many items were deleted for good. A difference from the list's figure is said in one
+  that the figure was measured on the disk before and after, and how many items were deleted for good; it does not
+  repeat the figure (2026-12-07). A difference from the list's figure is said in one
   more line. "See what was removed" at the lower left, one filled "Done" at the lower right, which returns to the
   fresh Map.
 - It settles with one finishing touch, a check that settles in beside the title when the figure has rolled, and on
@@ -442,7 +456,7 @@ size, one sentence ("2.54 GB can go without losing anything." in that render), t
 "Details", around the Map. When the person's own files are the largest part of the disk and little can be cleaned, one quiet line under the Map
 offers oort (SPEC section 7; 17 more words, the figure and its unit counted as two, in `docs/shots/overview-offer-light.png`, moved out of Details on
 2026-12-05 because it never showed there).
-The trail shows only once the Map is inside a block. Details adds "Scan again", the trail's hint, the legend with
+The trail shows only once the Map is inside a block. Details adds "Scan again", the trail, the legend with
 the sentence about the orange mark, the disk's bar with the
 remainder and the sentence about Storage settings, and the four bands with the Full Disk Access offer.
 
@@ -450,7 +464,8 @@ What is in System Data (built 2026-12-05; SPEC section 2, "System Data by cause"
 `docs/shots/system-data-snapshots-light.png`, the same as Files and Apps (`SystemDataStageTests`): a state of the
 Overview's stage, not a tab. Pressing the Map's hatched block opens it, and so does a quiet "What is in System Data"
 in the Overview's Details. The title, the figure (what is neither the person's files nor apps) with "not your files
-or apps", one sentence ("Press a block to see what it is and what to do."), the picture and a quiet "Back" (Escape).
+or apps", no sentence until a block is pressed (2026-12-07), the picture and a quiet "Back" (Escape). Every block
+carries its name and its figure in one size, and its mark in one size, whatever the block's size.
 The picture is the block language: one block per cause measured above zero, sized by its true size and packed by
 Junk's pile layout, in categorySystem; the other named files in its step; the unexplained part in the unseen grey
 with the Map's hatch. A cause too small for its name and figure is a chip under the picture. Pressing a block keeps
@@ -462,7 +477,13 @@ Reduce Motion they fade. Renders: `system-data-snapshots-pressed-dark.png`, `sys
 `system-data-unexplained-pressed-dark.png`; the real app in a test guest: `guest-system-data.png`.
 
 Junk, by default (16 words in `docs/shots/junk-light.png`): the tab's name, the figure that can go, one sentence
-("Only what rebuilds by itself is ticked."), the filled Clean button, a quiet "Review", around the pile. The ticked
+("Only what rebuilds by itself is ticked."), the filled Clean button, a quiet "Review", around the pile. Only ticked
+blocks (and the held block of a clean) take the large figure and mark; a block not ticked keeps one quiet size.
+With something found and nothing ticked (after a clean's Done, or by the person's choice) the figure is the headline
+"Nothing ticked" with no sentence, over the pale pile (2026-12-07); with only a tool's own cleanup ticked it is that
+tool's folder size "for its own tool to clean", as the review says it. The Overview's line then reads "Nothing is
+ticked to clean.", led by what a clean holds when it holds something ("2.5 GB is held for undo."), since that block of
+the Map is often too small to carry its name. The ticked
 blocks of the pile add up to the Clean button's figure (`StageSceneTests`); the tiles' figures, which the model still
 computes, too (`JunkModelTests`). "Review" shows the
 figure as "chosen of ... found", the tools that run their own cleanup, every item with its tick and its reason,

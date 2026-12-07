@@ -172,7 +172,8 @@ enum CleanPaneState: Equatable {
             return "\(Format.count(o.moved.count, "item is", "items are")) held for 7 days and can be put back. The space is freed after 7 days, or when you say."
         case .freed(let o):
             guard o.freedItems > 0 || o.removed.count > 0 else { return "Nothing on the list could be removed." }
-            let s = "The disk gained \(Format.bytes(o.gained ?? 0)), read before and after. \(Format.count(o.freedItems, "item was", "items were")) deleted for good."
+            // The figure says how much; the sentence says it was measured, not counted, and does not repeat it.
+            let s = "Measured on the disk before and after. \(Format.count(o.freedItems, "item was", "items were")) deleted for good."
             // What a local snapshot still holds is never shown as gained: it is named as later (SPEC rule 2).
             return o.later > 0 ? s + " " + JunkModel.laterLine(o.later) : s
         case .failed(let why): return why

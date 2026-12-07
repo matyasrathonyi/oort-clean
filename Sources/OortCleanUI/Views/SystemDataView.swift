@@ -18,7 +18,7 @@ struct SystemDataView: View {
         let report = app.overview.overview?.systemData
         Stage(title: "What is in System Data",
               figure: report.map { StageFigure(text: Format.bytes($0.total), value: Double($0.total), qualifier: SystemDataModel.qualifier) },
-              sentence: report.map(model.sentence) ?? "The next scan names what is in it.",
+              sentence: report == nil ? "The next scan names what is in it." : report.flatMap { model.sentence($0) },
               note: report.flatMap(model.note)) {
             if let report {
                 VStack(alignment: .leading, spacing: Space.m) {
@@ -26,7 +26,7 @@ struct SystemDataView: View {
                         withAnimation(Motion.curve(Motion.fade)) { model.press(id) }
                         InputLog.shared.followed(String(format: "System Data: the explanation fades in over %.0f ms", Motion.fade * 1000))
                     }, hovering: { id, inside in HoverTarget.update(&model.hovered, id: id, inside: inside) })
-                    // The detail line under the blocks: the block pointed at, or the hint.
+                    // The detail line under the blocks: the block pointed at, empty at rest.
                     SystemDataDetailLine(model: model, blocks: SystemDataModel.blocks(report))
                 }
             } else {
@@ -155,19 +155,19 @@ struct SystemDataBlock: View {
         .accessibilityHint(SystemDataTone.detail(block).accessibilityHelp)
     }
 
+    /// One figure size and one mark size in every block, whatever its size: nothing here goes, so no block is louder
+    /// than another; its area says how large it is.
     @ViewBuilder private var label: some View {
-        let big = size.width >= 200 && size.height >= 140
         if PileArrangement.fits(CGRect(origin: .zero, size: size)) {
             VStack(alignment: .leading, spacing: Space.xxs) {
                 Text(block.title).font(TypeStyle.medium).lineLimit(size.height >= 96 ? 2 : 1).truncationMode(.tail)
-                Text(Format.bytes(block.bytes))
-                    .font(big ? Fonts.display(size: PileBlockView.bigFigure).monospacedDigit() : TypeStyle.emphasis.monospacedDigit())
+                Text(Format.bytes(block.bytes)).font(TypeStyle.emphasis.monospacedDigit())
                     .lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 0)
                 if size.height >= 96 && size.width >= 120 {
                     HStack {
                         Spacer(minLength: 0)
-                        Icon(block.glyph, size: big ? 28 : 15) // off-scale: the block's glyph
+                        Icon(block.glyph, size: 15) // off-scale: the block's glyph
                     }
                 }
             }
@@ -228,11 +228,11 @@ struct SystemDataChip: View {
 extension SystemDataTone {
     /// What the detail line and VoiceOver say about a block of System Data.
     static func detail(_ b: SystemDataModel.Block) -> DetailInfo {
-        let kind: String, sentence: String
+        let kind: String, sentence: String?
         switch b.kind {
-        case .cause: kind = "Part of System Data"; sentence = "Press it to see what it is."
+        case .cause: kind = "Part of System Data"; sentence = nil
         case .other: kind = "Named files"; sentence = "Files oort clean names that fit no cause here."
-        case .unexplained: kind = "Not explained"; sentence = "Press it to see why."
+        case .unexplained: kind = "Not explained"; sentence = nil
         }
         return DetailInfo(id: b.id, name: b.title, kind: kind, sentence: sentence, size: Format.bytes(b.bytes),
                           chip: tone(b.kind), hatched: b.kind == .unexplained)
@@ -245,7 +245,6 @@ struct SystemDataDetailLine: View {
     var blocks: [SystemDataModel.Block]
 
     var body: some View {
-        DetailLine(info: model.hovered.flatMap { id in blocks.first { $0.id == id } }.map(SystemDataTone.detail),
-                   hint: "Point at a block to see what it is")
+        DetailLine(info: model.hovered.flatMap { id in blocks.first { $0.id == id } }.map(SystemDataTone.detail), hint: nil)
     }
 }

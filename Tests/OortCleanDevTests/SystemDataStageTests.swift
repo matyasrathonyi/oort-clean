@@ -67,7 +67,8 @@ final class URLBox: @unchecked Sendable {
         let (m, r) = try app(.systemUpdate, opened: opened)
         let sd = m.systemData
         sd.open()
-        #expect(sd.sentence(r) == "Press a block to see what it is and what to do.")
+        // At rest no sentence explains the picture; the blocks' hover and press say they can be pressed.
+        #expect(sd.sentence(r) == nil)
         #expect(sd.action(r) == nil && sd.note(r) == nil)
         sd.press("macosUpdates")
         #expect(sd.sentence(r) == r.causes.first { $0.id == "macosUpdates" }?.what)
@@ -92,7 +93,7 @@ final class URLBox: @unchecked Sendable {
         let (m, r) = try app(.systemUnexplained)
         m.systemData.open()
         m.systemData.press(SystemDataModel.unexplainedID)
-        #expect(m.systemData.sentence(r).hasPrefix("Without Full Disk Access"))
+        #expect(m.systemData.sentence(r)?.hasPrefix("Without Full Disk Access") == true)
         #expect(m.systemData.action(r)?.target == Services.fullDiskAccessURL.absoluteString)
         #expect(m.systemData.note(r) == "It holds 1 local snapshot. macOS frees it when it needs the space.")
     }
@@ -101,7 +102,7 @@ final class URLBox: @unchecked Sendable {
     @Test func theSimplePageKeepsToTheWordBudget() throws {
         let (m, r) = try app(.systemSnapshots)
         m.systemData.open()
-        let words = ["What is in System Data", Format.bytes(r.total), SystemDataModel.qualifier, m.systemData.sentence(r), "Back"]
+        let words = ["What is in System Data", Format.bytes(r.total), SystemDataModel.qualifier, m.systemData.sentence(r) ?? "", "Back"]
             .joined(separator: " ").split(whereSeparator: \.isWhitespace).count
         #expect(words <= 25, "\(words) words")
     }

@@ -272,13 +272,15 @@ struct PileBlockView: View {
     }
 
     /// Every block at rest carries its name and its figure (the arrangement sends smaller rules to the chips).
-    /// While a block moves, its label shows only near its resting size.
+    /// While a block moves, its label shows only near its resting size. Only what goes (and the held block it becomes)
+    /// takes the large figure and mark on a large block; what is not ticked keeps one quiet size in every block.
     @ViewBuilder private var label: some View {
         let ink = content.tone.labelTone
-        let big = size.width >= 200 && size.height >= 140
+        let big = content.tone != .notTicked && size.width >= 200 && size.height >= 140
         if PileArrangement.fits(CGRect(origin: .zero, size: size)) {
             VStack(alignment: .leading, spacing: Space.xxs) {
-                Text(content.title).font(TypeStyle.medium).lineLimit(size.height >= 96 ? 2 : 1).truncationMode(.tail)
+                // Two lines where the block has room for them, else one cut in the middle: a title never ends in a stump.
+                Text(content.title).font(TypeStyle.medium).lineLimit(size.height >= 72 ? 2 : 1).truncationMode(.middle)
                 Text(content.figure)
                     .font(big ? Fonts.display(size: Self.bigFigure).monospacedDigit() : TypeStyle.emphasis.monospacedDigit())
                     .lineLimit(1).minimumScaleFactor(0.8)
@@ -681,7 +683,6 @@ struct PileDetailLine: View {
     var model: JunkModel
 
     var body: some View {
-        DetailLine(info: model.hovered.flatMap { PileItem.detail(model, rule: $0) },
-                   hint: "Point at a block to see what it holds")
+        DetailLine(info: model.hovered.flatMap { PileItem.detail(model, rule: $0) }, hint: nil)
     }
 }
