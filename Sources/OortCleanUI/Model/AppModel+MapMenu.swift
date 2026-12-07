@@ -12,7 +12,9 @@ import OortCleanCore
 extension AppModel {
     /// The menu of a block of the Overview's Map.
     public func overviewMenu(_ id: MapID) -> MapMenu {
-        guard let node = map.tree?.find(id)?.node, let path = overview.folders?.path(of: id) else { return .none }
+        // A chain of folders drawn as one block stands for the folder its name ends with (`MapNode.standsFor`).
+        guard let node = map.tree?.find(id)?.node,
+              let path = node.standsFor.flatMap({ overview.folders?.path(of: $0) }) ?? overview.folders?.path(of: id) else { return .none }
         let lists = try? files.services.personalLists.load()
         let kept = lists.map { $0.protecting(path) != nil } ?? true
         let why = overviewRemoveRefusal(path, kind: node.kind)

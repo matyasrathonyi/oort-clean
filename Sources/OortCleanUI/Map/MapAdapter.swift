@@ -402,8 +402,10 @@ public enum MapAdapter {
         let total = kids.isEmpty ? x.bytes : kids.reduce(0) { $0 + $1.bytes }
         // A folder that is nearly all one folder is drawn as one block, named for both, so no block only frames another.
         if kids.count == 1, let only = kids.first, only.kind == x.kind {
-            return MapNode(id: mapID(x.path), name: x.name + "/" + only.name, bytes: total, kind: x.kind, place: only.place,
-                           children: only.children)
+            var merged = MapNode(id: mapID(x.path), name: x.name + "/" + only.name, bytes: total, kind: x.kind, place: only.place,
+                                 children: only.children)
+            merged.standsFor = only.standsFor ?? only.id
+            return merged
         }
         return MapNode(id: mapID(x.path), name: x.name, bytes: total, kind: x.kind, place: MapFolders.place(x.kind), children: kids)
     }

@@ -144,8 +144,9 @@ sources: `docs/SYSTEM-DATA.md`.
   at any depth, on the Overview and on Files, opens a menu: "Remove", then the Files list's items (Quick Look, Show in
   Finder, Copy Path, Never Touch This). "Remove" opens the same exact list for that block alone: a file block is that
   file, a folder block is the whole folder as one item, with its size and how many items it holds. The rest of the
-  flow is the one above: the same sentence, engine, checks, holding or freeing per Settings, and result; the Map
-  closes over what left without a new read. "Remove" is disabled, never hidden, for a block that is no single place
+  flow is the one above: the same sentence, engine, checks, holding or freeing per Settings, and result; the Files
+  Map closes over what left without a new read, and the Overview's Map follows through its live read (seen in a
+  guest, 2026-12-07). "Remove" is disabled, never hidden, for a block that is no single place
   (a group, "Smaller files", System Data), a chosen folder itself, a folder that holds a keep entry, another chosen
   folder, a place macOS guards or a part the read did not enter, and for what the deny list, the cloud rules or the
   libraries of Photos, Music and TV refuse. On the Overview it is enabled only for folders of the person's own files

@@ -41,6 +41,9 @@ public struct MapNode: Sendable, Identifiable, Equatable {
     /// What kind of thing it is, when that is narrower than its colour's category (a file's kind in the Files Map).
     /// Empty: the category's name.
     public var label: String = ""
+    /// A chain of folders drawn as one block named for all of them ("proj/website") stands for the folder its name
+    /// ends with: the block's menu acts on that one. Nil: the block stands for itself.
+    public var standsFor: MapID?
 
     public init(id: MapID, name: String, bytes: Int64, kind: MapKind, place: String = "", children: [MapNode] = [], tint: UInt8 = 0,
                 label: String = "") {

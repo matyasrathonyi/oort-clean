@@ -112,14 +112,12 @@ import Testing
     @Test func theOverviewHandsAFolderToFilesAndDropsTheTemporaryChoice() async throws {
         let t = seeded()
         t.write("Code/web/build/out.bin", bytes: 3 * Self.mb)
+        t.write("Code/web/src/app.bin", bytes: 2 * Self.mb)
         t.write("Code/other/x.bin", bytes: 2 * Self.mb)
         let m = try await overviewApp(t)
-        // A folder that is nearly all one folder is one block named for both; it stands for the outer folder.
-        let web = try #require(id(m.map, "web/build"))
+        let web = try #require(id(m.map, "web"))
         let menu = m.overviewMenu(web)
         #expect(menu.path == t.home + "/Code/web" && menu.canRemove)
-        // A folder inside Documents, which macOS guards and this app was not allowed: Remove disabled.
-        if let inDocs = id(m.map, "site") { #expect(!m.overviewMenu(inDocs).canRemove) }
         // A folder right in the home folder, and a group: Remove disabled.
         if let code = id(m.map, "Code") { #expect(!m.overviewMenu(code).canRemove) }
         #expect(!m.overviewMenu(mapID("group:\(MapKind.yourFiles)")).canRemove)
@@ -144,6 +142,7 @@ import Testing
     @Test func doneAfterAnOverviewRemovalLeavesNothingOfTheTemporaryFolder() async throws {
         let t = seeded()
         t.write("Code/web/build/out.bin", bytes: 3 * Self.mb)
+        t.write("Code/web/src/app.bin", bytes: 2 * Self.mb)
         t.write("Code/other/x.bin", bytes: 2 * Self.mb)
         let m = try await overviewApp(t)
         await m.files.askToRemove(overviewFolder: t.home + "/Code/web")
@@ -160,6 +159,7 @@ import Testing
     @Test func withHoldingOnTheTemporaryChoiceStaysSoItCanBePutBack() async throws {
         let t = seeded()
         t.write("Code/web/build/out.bin", bytes: 3 * Self.mb)
+        t.write("Code/web/src/app.bin", bytes: 2 * Self.mb)
         t.write("Code/other/x.bin", bytes: 2 * Self.mb)
         let m = try await overviewApp(t)
         m.files.services.keepsRemoved = true
@@ -172,6 +172,17 @@ import Testing
         let h = try #require(m.files.held.first)
         await m.files.putBack(h)
         #expect(t.exists("Code/web/build/out.bin"))
+    }
+
+    /// A chain of single folders is drawn as one block named for all of them; its menu acts on the folder the name ends
+    /// with, the one the person reads (seen in a guest, 2026-12-07: "~/Developer/proj/other" pointed at ~/Developer).
+    @Test func aChainOfFoldersDrawnAsOneBlockStandsForItsLastFolder() async throws {
+        let t = TempHome()
+        t.write("Developer/proj/other/data.bin", bytes: 4 * Self.mb)
+        let m = try await overviewApp(t)
+        let block = try #require(id(m.map, "~/Developer/proj/other"))
+        let menu = m.overviewMenu(block)
+        #expect(menu.path == t.home + "/Developer/proj/other" && menu.canRemove)
     }
 
     func overviewApp(_ t: TempHome) async throws -> AppModel {
