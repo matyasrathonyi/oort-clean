@@ -99,7 +99,7 @@ extension AppModel {
     /// and no clean runs. Nil otherwise, and nothing is saved.
     public var menuFigures: MenuSummary? {
         guard settings.menuBar, junk.phase == .ready, junk.step == .none else { return nil }
-        return MenuSummary(savedAt: 0, canGo: junk.total, ownFilesOffer: ownFilesOffer)
+        return MenuSummary(savedAt: 0, canGo: junk.total, ownFilesOffer: ownFilesOffer, scannedAt: junk.readAt?.timeIntervalSince1970)
     }
 }
 

@@ -152,23 +152,22 @@ import Testing
         #expect(calls.v == [false] && app.settings.scanNote != nil)
         app.settings.forgetScans()
         #expect(calls.v == [false, true])
-        app.settings.setScanAtOpen(false)
-        #expect(s.prefs.get(Prefs.scanAtOpen) == false)
+        app.settings.setScanAtOpen(true)
+        #expect(s.prefs.get(Prefs.scanAtOpen))
         app.settings.resetScanning()
-        #expect(s.prefs.get(Prefs.scanAtOpen) && s.prefs.get(Prefs.keepSavedMap))
+        #expect(!s.prefs.get(Prefs.scanAtOpen) && s.prefs.get(Prefs.keepSavedMap))
     }
 
-    @Test func scanAtOpenOffLeavesJunkUnreadUntilItsTabIsShown() async throws {
+    @Test func scanAtOpenOffLeavesJunkUnreadWhenItsTabIsShown() async throws {
         let d = DummyDisk(DummyScenario.make(.typical256), clock: DummyClock(.instant))
         let s = d.services()
-        s.prefs.set(Prefs.scanAtOpen, false)
         let m = AppModel(services: s)
         await m.junk.freeExpired()
         #expect(m.junk.phase == .idle)
         m.select(.junk)
-        for _ in 0..<200 where m.junk.phase != .ready { await Task.yield() }
         try await Task.sleep(for: .milliseconds(50))
-        #expect(m.junk.phase == .ready)
+        // Showing the tab reads nothing; its Scan does (ScanOnRequestTests).
+        #expect(m.junk.phase == .idle && m.needsScan(.junk))
     }
 
     @Test func theLookIsKeptAndHandedToTheApp() async throws {
@@ -228,7 +227,7 @@ import Testing
         let st = m.settings!
         #expect(!m.keepsRemoved && !st.askBeforeClean && st.junkTicks.isEmpty)
         #expect(st.largeMinMB == 1 && st.oldAfterDays == 365 && st.duplicatesMinMB == 1 && st.listsHidden)
-        #expect(st.scanAtOpen && st.keepSavedMap && st.appearance == 0 && st.agentsAnswer && m.files.offerEnabled)
+        #expect(!st.scanAtOpen && st.keepSavedMap && st.appearance == 0 && st.agentsAnswer && m.files.offerEnabled)
         #expect(!st.cleaningChanged && !st.filesChanged && !st.scanningChanged && !st.appearanceChanged && !st.agentsChanged && !st.oortChanged)
     }
 
@@ -237,7 +236,7 @@ import Testing
         let st = m.settings!
         m.keepsRemoved = true; st.setAskBeforeClean(true)
         st.setLargeMinMB(10); st.setOldAfterDays(182); st.setDuplicatesMinMB(10); st.setListsHidden(false)
-        st.setScanAtOpen(false); st.setKeepSavedMap(false); st.setAppearance(1); st.setAgentsAnswer(false); st.setOffer(false)
+        st.setScanAtOpen(true); st.setKeepSavedMap(false); st.setAppearance(1); st.setAgentsAnswer(false); st.setOffer(false)
         #expect(st.cleaningChanged && st.filesChanged && st.scanningChanged && st.appearanceChanged && st.agentsChanged && st.oortChanged)
         st.resetCleaning(); st.resetFiles(); st.resetScanning(); st.resetAppearance(); st.resetAgents(); st.resetOort()
         #expect(!st.cleaningChanged && !st.filesChanged && !st.scanningChanged && !st.appearanceChanged && !st.agentsChanged && !st.oortChanged)

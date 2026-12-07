@@ -4,8 +4,10 @@
 import OortCleanCore
 import SwiftUI
 
-// The Overview's stage (docs/DESIGN.md sections 7 and 8): the free space as the figure, what can go as the sentence,
-// the Map as the picture, "Details" at the lower left and the Clean button at the lower right. Details keeps the Map
+// The Overview's stage (docs/DESIGN.md sections 7 and 8): what can go as the figure (since 2026-12-07, the owner; the
+// free space before), the free space as the quiet line under it, the Map as the picture, "Details" at the lower left and
+// the Clean button at the lower right. Before any scan the free space is the figure and Scan takes the Clean button's
+// place, so the main button never moves. Details keeps the Map
 // and opens the legend, the bands, the remainder, the sentence about Storage settings and the Full Disk Access offer
 // below it. A clean's steps are states of this stage around the same Map.
 struct OverviewView: View {
@@ -56,22 +58,23 @@ struct OverviewView: View {
             offerStage
         } else {
         Stage(title: active ? parts.title : "Overview",
-              figure: active ? parts.figure : lens.map { OverviewLens.figure($0, files) } ?? freeFigure,
+              figure: active ? parts.figure : lens.map { OverviewLens.figure($0, files) } ?? CanGo.overviewFigure(app),
               sentence: active ? parts.sentence : lens != nil ? OverviewLens.sentence(files)
-                  : failed.map { "The disk could not be read. \($0)" } ?? canGoLine,
-              note: active ? parts.note : lens != nil ? OverviewLens.note(files) : savedNote,
+                  : failed.map { "The disk could not be read. \($0)" } ?? headlineLine,
+              note: active ? parts.note : lens != nil ? OverviewLens.note(files) : headlineNote,
               noteTone: parts.problem ? Palette.problem : Palette.secondaryText,
               settle: parts.settle) {
             VStack(alignment: .leading, spacing: Space.m) {
-                // Details: Everything, Largest, Old and Duplicates. Not on the simple page.
-                let bar = !active && model.detail && model.overview != nil
+                // Details: Everything, Largest, Old and Duplicates. Not on the simple page, and not before a scan.
+                let detail = model.detail && model.overview != nil
+                let bar = !active && detail
                 if bar { LensBar(app: app) }
                 // Zoomed in, the trail and its Back always show, also during a clean's steps.
                 let shown = app.shownMap
-                MapSection(app: app, map: shown, showTrail: shown.trail.count > 1 || (!active && model.detail && lens == nil))
+                MapSection(app: app, map: shown, showTrail: shown.trail.count > 1 || (!active && detail && lens == nil))
                     .stageBand(listBelow ? MapSection.mapHeight(pane)
                                : lens != nil ? MapSection.reviewHeight
-                               : !active && model.detail ? Self.detailMapHeight : nil,
+                               : !active && detail ? Self.detailMapHeight : nil,
                                least: bar ? OverviewLens.mapLeast : MapSection.leastHeight)
                 if let lens {
                     // The view's list shares the middle with the Map, as Junk's review does. The row between them
@@ -82,7 +85,7 @@ struct OverviewView: View {
                 } else if !active {
                     // The detail line, always there while the Map is: the block under the pointer, or the access
                     // line, the offer of oort or, in Details, the way into Tune up in its place.
-                    OverviewDetailLine(app: app, tuneUp: model.detail)
+                    OverviewDetailLine(app: app, tuneUp: detail)
                 }
                 if active {
                     below(parts)
@@ -110,7 +113,7 @@ struct OverviewView: View {
                 CleanQuiet(parts: parts, showList: $showList)
             } else if let lens {
                 OverviewLens.quiet(lens, app: app)
-            } else {
+            } else if model.overview != nil {
                 QuietButton(title: model.detail ? "Hide details" : "Details") {
                     withAnimation(Motion.reveal(reduceMotion: reduceMotion)) {
                         if model.detail { app.closeLens() }
@@ -118,7 +121,8 @@ struct OverviewView: View {
                     }
                 }
                 if model.detail {
-                    QuietButton(title: "Scan again", enabled: !model.isScanning) { Task { await model.scan() } }
+                    // The whole disk afresh, with Junk and Apps: one scan, as one press.
+                    QuietButton(title: "Scan again", enabled: !app.isScanning) { Task { await app.scanAgain() } }
                     if model.overview?.systemData != nil {
                         QuietButton(title: "What is in System Data") {
                             withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { app.systemData.open() }
@@ -132,10 +136,14 @@ struct OverviewView: View {
                 CleanFilled(parts: parts)
             } else if let lens {
                 OverviewLens.filled(lens, files)
+            } else if !CanGo.hasResult(app.junk) && app.junk.phase != .scanning {
+                // Before a scan: Scan, where Clean sits once there is a result, so the main button never moves. Nothing
+                // is read until it is pressed (the owner, 2026-12-07).
+                FilledButton(title: "Scan", enabled: !app.isScanning) { Task { await app.scan() } }
             } else {
-                // One press cleans what Junk ticked, the orange blocks of the Map (the owner, 2026-12-05).
-                FilledButton(title: app.junk.total > 0 ? "Clean \(Format.bytes(app.junk.total))" : "Clean", enabled: app.junk.canClean,
-                             returnKey: false) {
+                // One press cleans what Junk ticked, the orange blocks of the Map (the owner, 2026-12-05). On an earlier
+                // run's result it reads the rules again first (`JunkModel.clean`).
+                FilledButton(title: CanGo.cleanTitle(app.junk), enabled: app.junk.canClean, returnKey: false) {
                     Task { await app.junk.clean(from: .overview) }
                 }
             }
@@ -189,33 +197,32 @@ struct OverviewView: View {
 
     private var capacityForMeter: Int64? { model.overview?.volume.totalCapacity }
 
-    private var freeFigure: StageFigure {
-        let o = model.overview
-        let free = app.map.free ?? o?.volume.available ?? 0
-        guard o != nil else { return StageFigure(text: "Looking…", value: 0) }
-        return StageFigure(text: Format.bytes(free), value: Double(free), qualifier: "free of \(Format.bytes(o?.volume.totalCapacity ?? 0))")
+    /// The quiet line under the figure: the free space, the one true number before a scan too, and the age of a
+    /// result from an earlier run. When the figure is the free space it is not said twice.
+    private var headlineLine: String? {
+        let j = app.junk
+        let age = CanGo.overviewAge(app)
+        if case .failed = j.phase {
+            return ["The rules could not run, so nothing is marked to go.", age].compactMap { $0 }.joined(separator: " ")
+        }
+        let free = CanGo.hasResult(j) || j.phase == .scanning ? CanGo.freeLine(app) : nil
+        let words = [free, age].compactMap { $0 }
+        // Before any scan: the promise, which also holds the line the free space takes later, so nothing moves.
+        if words.isEmpty && !app.scanAsked { return CanGo.beforeScan }
+        return words.isEmpty ? nil : words.joined(separator: " ")
     }
 
-    private var canGoLine: String? {
-        let b = app.junk.total
-        switch app.junk.phase {
-        case .ready where b > 0: return "\(Format.bytes(b)) can go without losing anything." + (app.junk.totalSplitLine.map { " " + $0 } ?? "")
-        // Found, and nothing ticked to clean: a calm line beside the quiet Clean, not a task. A tool's own cleanup ticked
-        // alone has no bytes to say here; the review says it.
-        case .ready where app.junk.found > 0:
-            if app.junk.canClean { return nil }
+    /// A second quiet line, only when there is more to say about the figure: what comes back only once macOS removes
+    /// its snapshots, or what a clean holds while nothing is ticked.
+    private var headlineNote: String? {
+        let j = app.junk
+        guard CanGo.hasResult(j) else { return nil }
+        if j.nothingTicked {
             // What a clean holds is a small pale block of the Map, often too small to carry its name: the line names it.
             let held = app.map.tree?.bytes(of: .held) ?? 0
-            return held > 0 ? "\(Format.bytes(held)) is held for undo. Nothing is ticked to clean." : "Nothing is ticked to clean."
-        case .ready: return "Nothing left that rebuilds by itself."
-        case .failed: return "The rules could not run, so nothing is marked to go."
-        default: return "Finding what can go."
+            return held > 0 ? "\(Format.bytes(held)) is held for undo." : nil
         }
-    }
-
-    /// The saved Map is shown at once at launch; it says quietly that it is from an earlier scan.
-    private var savedNote: String? {
-        model.savedAt.map { "From the scan of \(Format.when($0, now: model.services.now())). Updating." }
+        return j.totalSplitLine
     }
 
     private func tone(_ k: OverviewModel.BarPart.Kind) -> Tone? {

@@ -212,7 +212,8 @@ public final class SettingsModel {
         keepSavedMap = v
         if !v {
             services.forgetScans(false)
-            scanNote = "The saved Map was deleted. The next launch reads the disk before it shows the Map."
+            scanNote = scanAtOpen ? "The saved Map was deleted. The next launch reads the disk before it shows the Map."
+                : "The saved Map was deleted."
         } else {
             scanNote = nil
         }
@@ -227,19 +228,19 @@ public final class SettingsModel {
         setKeepSavedMap(Prefs.keepSavedMap.defaultValue)
     }
 
-    /// "Scan again": the Overview, and Junk's list, read afresh.
+    /// "Scan again": the Overview, Junk's list and the apps read afresh, as the Overview's "Scan again" reads them.
     public func scanAgain() async {
         scanNote = nil
-        await app.readAgain()
+        await app.scanAgain()
     }
 
-    public var canScanAgain: Bool { !app.overview.isScanning && app.junk.step == .none && app.junk.phase != .scanning }
+    public var canScanAgain: Bool { !app.isScanning && app.junk.step == .none }
 
     /// "Forget what was scanned": deletes the saved Map and the saved Files read. What is on screen stays until
     /// the next read; nothing on the disk outside the app's own folder is touched.
     public func forgetScans() {
         services.forgetScans(true)
-        scanNote = "Forgotten. The next launch reads the disk afresh."
+        scanNote = "Forgotten. The next scan reads the disk afresh."
     }
 
     // MARK: Appearance
@@ -459,7 +460,8 @@ public final class SettingsModel {
     func saveMenuSummary(force: Bool = false) {
         guard menuBar, let path = services.menuSummaryPath, let f = app.menuFigures else { return }
         if !force && f.sameFigures(savedMenuSummary) { return }
-        let s = MenuSummary(savedAt: services.now().timeIntervalSince1970, canGo: f.canGo, ownFilesOffer: f.ownFilesOffer)
+        let s = MenuSummary(savedAt: services.now().timeIntervalSince1970, canGo: f.canGo, ownFilesOffer: f.ownFilesOffer,
+                            scannedAt: f.scannedAt)
         guard RealHomeGuard.allows(path) else { return }
         do { try s.write(path); savedMenuSummary = s } catch { log.error("menu summary not saved: \(error.localizedDescription, privacy: .public)") }
     }

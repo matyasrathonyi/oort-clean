@@ -162,9 +162,9 @@ struct SidebarRow: View {
                 .markBeside(.medium)
                 Text(p.title).foregroundStyle(Palette.text)
                 Spacer(minLength: 0)
-                if p == .tab(.junk), model.junk.phase == .ready, model.junk.total > 0 {
+                if p == .tab(.junk), let figure = CanGo.sidebar(model.junk) {
                     // What can go, live: the same figure as Junk's headline and the Clean button.
-                    Text(Format.bytes(model.junk.total)).font(TypeStyle.amount).foregroundStyle(Palette.secondaryText)
+                    Text(figure).font(TypeStyle.amount).foregroundStyle(Palette.secondaryText)
                         .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(model.junk.total)))
                         .animation(Motion.curve(Motion.roll), value: model.junk.total)
                         .lineLimit(1)
@@ -180,7 +180,7 @@ struct SidebarRow: View {
         }
         .onHover { hover = $0 }
         .environment(\.pressFilmID, p.filmID)
-        .accessibilityLabel(p == .tab(.junk) && model.junk.total > 0 ? "Junk, \(Format.bytes(model.junk.total)) can go" : p.title)
+        .accessibilityLabel(p == .tab(.junk) ? CanGo.sidebar(model.junk).map { "Junk, \($0) can go" } ?? p.title : p.title)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

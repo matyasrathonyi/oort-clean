@@ -68,8 +68,12 @@ public final class AppsModel: CleanFlow {
 
     // MARK: reading
 
+    /// Whether the tab reads the apps when it is first shown: with Settings' "Scan when oort clean opens" on, or
+    /// once the person asked for a scan. Off (the default), the tab shows its state before a scan until then.
+    public var readsWhenShown = true
+
     public func appear() async {
-        if phase == .idle { await scan() }
+        if phase == .idle && readsWhenShown { await scan() }
     }
 
     public func scan() async {

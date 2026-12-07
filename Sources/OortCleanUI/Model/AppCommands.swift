@@ -15,20 +15,32 @@ extension AppModel {
     public var canRescan: Bool {
         // Settings has its own "Scan again"; Command-R acts on a tab that is shown.
         if settingsOpen { return false }
+        // Before a scan, or on an earlier run's result, it is the page's Scan: one scan for every tab.
+        if needsScan(tab) { return !isScanning && junk.step == .none && apps.step == .none && files.step == .none }
         return switch tab {
         case .overview where files.lens != nil: !files.scanning && files.step == .none && files.offer == nil
-        case .overview: !overview.isScanning && junk.step == .none && files.step == .none && !systemData.isOpen && !tuneUp.isOpen
+        case .overview: !isScanning && junk.step == .none && files.step == .none && !systemData.isOpen && !tuneUp.isOpen
         case .junk: junk.phase != .scanning && junk.step == .none
         case .apps: apps.phase != .scanning && apps.step == .none
         }
     }
 
-    /// Reads the shown tab again: the same as its own "Scan again" or "Look again".
+    /// True when a tab shows its state before a scan, or the result of an earlier run: its Scan reads every tab.
+    public func needsScan(_ t: Tab) -> Bool {
+        switch t {
+        case .overview: !scanAsked
+        case .junk: junk.phase == .idle || junk.savedAt != nil
+        case .apps: apps.phase == .idle
+        }
+    }
+
+    /// Reads the shown tab again: the same as its own "Scan again" or "Look again", or its Scan.
     public func rescan() {
         guard canRescan else { return }
+        if needsScan(tab) { Task { await scan() }; return }
         switch tab {
         case .overview where files.lens != nil: Task { await files.scan() }
-        case .overview: Task { await overview.scan() }
+        case .overview: Task { await scanAgain() }
         case .junk: Task { await junk.scan() }
         case .apps: Task { await apps.scan() }
         }

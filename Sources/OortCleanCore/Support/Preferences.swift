@@ -163,8 +163,9 @@ public enum Prefs {
     public static let listHidden = Preference.bool("OortCleanListHidden", true)
 
     // Scanning
-    /// Read the disk when the app opens. Off: the Map saved by the last scan shows until "Scan again".
-    public static let scanAtOpen = Preference.bool("OortCleanScanAtOpen", true)
+    /// Read the disk when the app opens. Off (the default since 2026-12-07, the owner): nothing is read until the
+    /// person presses Scan; the result of the last scan shows, with its age.
+    public static let scanAtOpen = Preference.bool("OortCleanScanAtOpen", false)
     /// Keep the saved Map for an instant launch. Off: nothing is saved, and what was saved is deleted.
     public static let keepSavedMap = Preference.bool("OortCleanKeepSavedMap", true)
 

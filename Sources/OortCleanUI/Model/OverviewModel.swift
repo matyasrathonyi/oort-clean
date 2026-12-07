@@ -32,6 +32,8 @@ public final class OverviewModel {
     public private(set) var arrival: MapArrival = .reflow
     private var session: (any OverviewSource)?
     private var early: AsyncStream<Received>?
+    /// Whether the early session shows only what was saved (`begin(savedOnly:)`).
+    private var earlySavedOnly = false
     /// Called with the saved Map's tree as soon as it is read, before any view asks for it.
     public var onSavedTree: ((MapNode) -> Void)?
     /// Called once when this session's first scan starts streaming because no Map was saved: a first launch.
@@ -69,10 +71,13 @@ public final class OverviewModel {
     /// app runs. Without a session in the services, one full read.
     /// Starts reading at once, before the window is built: the saved Overview and Map are read and turned into
     /// the Map's tree off the main thread while AppKit and SwiftUI set up. `start()` then takes them.
-    public func begin() {
+    /// `savedOnly`: the saved Overview and Map only, and nothing read of the disk (Settings' "Scan when oort clean
+    /// opens" off, the default).
+    public func begin(savedOnly: Bool = false) {
         guard early == nil, session == nil, let make = services.session else { return }
-        let s = make()
+        let s = make(savedOnly)
         session = s
+        earlySavedOnly = savedOnly
         LaunchMarks.mark("session started")
         early = Self.received(s.updates(forceFullScan: false), home: home, first: firstBox)
     }
@@ -89,32 +94,34 @@ public final class OverviewModel {
     }
 
     /// Shows the saved Overview and Map at once when there are any, then the fresh ones, then changes while the
-    /// app runs. Without a session in the services, one full read.
-    public func start(forceFullScan: Bool = false) async {
-        guard let make = services.session else { await scan(); return }
+    /// app runs. Without a session in the services, one full read. `savedOnly`: what was saved, and nothing read.
+    public func start(forceFullScan: Bool = false, savedOnly: Bool = false) async {
+        guard let make = services.session else { if !savedOnly { await scan() }; return }
         let updates: AsyncStream<Received>
         let s: any OverviewSource
         var skipFirst = false
-        if let e = early, !forceFullScan, let current = session {
+        if let e = early, !forceFullScan, earlySavedOnly == savedOnly, let current = session {
             updates = e; s = current; early = nil
             skipFirst = firstBox.consumed
         } else {
             early = nil
             session?.cancel()
-            s = make()
+            s = make(savedOnly && !forceFullScan)
             session = s
             LaunchMarks.mark("session started")
             updates = Self.received(s.updates(forceFullScan: forceFullScan), home: home)
         }
-        updating = true
-        if overview == nil { phase = .scanning }
+        if !savedOnly {
+            updating = true
+            if overview == nil { phase = .scanning }
+        }
         for await r in updates {
             guard session === s else { break }
             // The saved update was already shown by `takeSaved`.
             if skipFirst { skipFirst = false; continue }
             receive(r)
         }
-        // The stream ended by itself (Settings' "Scan when the app opens" off, or no watching): nothing is updating.
+        // The stream ended by itself (a launch that shows only what was saved, or no watching): nothing is updating.
         if session === s { updating = false }
     }
 

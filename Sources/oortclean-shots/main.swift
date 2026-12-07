@@ -1399,9 +1399,14 @@ func resolved(_ p: String) -> String {
 @MainActor func windowPass() async {
     let sizes: [(CGFloat, CGFloat, String)] = [(Size.windowMin.width, Size.windowMin.height, "min"), (Size.window.width, Size.window.height, "default"),
                                                (1600, 1000, "large"), (1400, 560, "short")]
-    // `--only <word>`: only the states whose name starts with it ("junk", "overview largest").
+    // `--only <word>`: only the states whose name starts with it ("junk", "overview largest"); a word ending in "$" names
+    // one state exactly ("overview$").
     let only = args.firstIndex(of: "--only").flatMap { args.indices.contains($0 + 1) ? args[$0 + 1] : nil }
-    for st in StageStates.all where only.map({ st.name.hasPrefix($0) }) ?? true {
+    func picked(_ name: String) -> Bool {
+        guard let only else { return true }
+        return only.hasSuffix("$") ? name == String(only.dropLast()) : name.hasPrefix(only)
+    }
+    for st in StageStates.all where picked(st.name) {
         let slug = st.name.replacingOccurrences(of: " ", with: "-")
         var cells: [(CGImage, String)] = []
         for dark in [false, true] {

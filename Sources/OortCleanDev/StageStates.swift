@@ -16,20 +16,22 @@ public struct StageState: Sendable, CustomStringConvertible {
     public var read = true
     /// A change to the dummy Mac before it is read, for a state the scenario alone does not show.
     public var edit: (@Sendable (inout DummyScenario) -> Void)? = nil
+    /// How long the dummy's reads take: none, or as measured, for a state caught while a scan runs.
+    public var timing: DummyTiming = .instant
     public var setup: @MainActor @Sendable (AppModel) async -> Void
     public var description: String { name }
 
-    public init(name: String, kind: DummyScenario.Kind = .typical256, read: Bool = true,
+    public init(name: String, kind: DummyScenario.Kind = .typical256, read: Bool = true, timing: DummyTiming = .instant,
                 edit: (@Sendable (inout DummyScenario) -> Void)? = nil,
                 setup: @escaping @MainActor @Sendable (AppModel) async -> Void) {
-        self.name = name; self.kind = kind; self.read = read; self.edit = edit; self.setup = setup
+        self.name = name; self.kind = kind; self.read = read; self.timing = timing; self.edit = edit; self.setup = setup
     }
 
     /// A fresh dummy Mac in this state, with its Overview and Map read as the app has them after launch.
     @MainActor public func model() async -> AppModel {
         var scenario = DummyScenario.make(kind)
         edit?(&scenario)
-        let d = DummyDisk(scenario, clock: DummyClock(.instant))
+        let d = DummyDisk(scenario, clock: DummyClock(timing))
         let s = d.services()
         let m: AppModel
         if !read {
@@ -46,6 +48,20 @@ public struct StageState: Sendable, CustomStringConvertible {
         await setup(m)
         await m.refreshMap()
         return m
+    }
+
+    /// A launch as the app makes it: nothing read, the last scan's result if one was saved (the owner, 2026-12-07).
+    @MainActor static func launched(_ m: AppModel) async {
+        await m.start()
+        await m.refreshMap()
+    }
+
+    /// A launch, then the person's Scan, caught `seconds` in while it runs (with measured timing).
+    @MainActor static func scanning(_ m: AppModel, after seconds: Double) async {
+        await launched(m)
+        Task { await m.scan() }
+        try? await Task.sleep(for: .seconds(seconds))
+        await m.refreshMap()
     }
 
     @MainActor static func junkReady(_ m: AppModel) async {
@@ -77,9 +93,24 @@ public struct StageState: Sendable, CustomStringConvertible {
     public static let all: [StageState] = [
         StageState(name: "access choice", kind: .accessChoice) { _ in },
         StageState(name: "access waiting", kind: .accessChoice) { m in m.access.chooseFull() },
+        // What a launch shows since 2026-12-07: nothing is read until the person presses Scan.
+        StageState(name: "overview before a scan", read: false, edit: { $0.savedMap = false }) { m in await launched(m) },
+        // Without Full Disk Access the first launch asks first; the person chose folder by folder.
+        StageState(name: "overview before a scan without full access", kind: .partlyHidden, read: false,
+                    edit: { $0.savedMap = false }) { m in m.access.chooseFolders(); await launched(m) },
+        StageState(name: "overview old result", read: false) { m in await launched(m) },
+        StageState(name: "overview old result updating", read: false, timing: .realistic) { m in await scanning(m, after: 0.5) },
+        StageState(name: "overview scanning", read: false, timing: .realistic, edit: { $0.savedMap = false }) { m in
+            await scanning(m, after: 0.6)
+        },
         StageState(name: "overview reading", kind: .firstLaunch, read: false) { _ in },
         StageState(name: "overview") { m in await m.junk.scan(); await m.refreshMap() },
         StageState(name: "overview details") { m in await m.junk.scan(); await m.refreshMap(); m.overview.detail = true },
+        StageState(name: "overview nothing left", kind: .nothingLeft) { m in await m.junk.scan(); await m.refreshMap() },
+        StageState(name: "overview nothing ticked") { m in await junkReady(m); m.junk.ticked = []; await m.refreshMap() },
+        StageState(name: "overview without full access", kind: .partlyHidden) { m in
+            await m.junk.scan(); await m.refreshMap()
+        },
         StageState(name: "system data") { m in await m.refreshMap(); m.systemData.open() },
         StageState(name: "tune up") { m in await m.refreshMap(); m.overview.detail = true; m.tuneUp.open() },
         StageState(name: "tune up after runs") { m in
@@ -98,7 +129,9 @@ public struct StageState: Sendable, CustomStringConvertible {
         StageState(name: "overview after done") { m in
             await junkReady(m); m.junk.askToClean(); await m.junk.confirmClean(); await m.junk.freeNowAfterClean(); await m.junk.done()
         },
-        StageState(name: "junk reading") { m in m.tab = .junk },
+        StageState(name: "junk before a scan", read: false, edit: { $0.savedMap = false }) { m in await launched(m); m.tab = .junk },
+        StageState(name: "junk old result", read: false) { m in await launched(m); m.tab = .junk },
+        StageState(name: "junk reading", timing: .realistic) { m in m.tab = .junk; Task { await m.junk.scan() }; try? await Task.sleep(for: .seconds(0.3)) },
         StageState(name: "junk nothing left", kind: .nothingLeft) { m in m.tab = .junk; await m.junk.scan() },
         StageState(name: "junk pile") { m in m.tab = .junk; await junkReady(m) },
         StageState(name: "junk review list") { m in m.tab = .junk; await junkReady(m); m.junk.detail = true },
@@ -217,6 +250,8 @@ public struct StageState: Sendable, CustomStringConvertible {
             await m.junk.scan(); await m.refreshMap()
             if let t = m.map.tree { m.files.showOffer(t.children.reduce(0) { $0 + $1.bytes(of: .yourFiles) }) }
         },
+        StageState(name: "apps before a scan", read: false, edit: { $0.savedMap = false }) { m in await launched(m); m.tab = .apps },
+        StageState(name: "apps old result", read: false) { m in await launched(m); m.tab = .apps },
         StageState(name: "apps") { m in m.tab = .apps; await m.apps.appear() },
         StageState(name: "apps details") { m in m.tab = .apps; await m.apps.appear(); m.apps.detail = true },
         StageState(name: "app page") { m in

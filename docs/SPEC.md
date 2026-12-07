@@ -46,11 +46,30 @@ memory with its pressure, CPU, battery and network, reads only, and hands every 
   only the clean it started: a clean started in Junk never shows its headline on the Overview, nor the reverse; a
   clean running elsewhere shows at most as the sidebar's figure changing (2026-12-05, after the owner saw the
   Overview say "Moved to Recently removed" over the Map while a Junk clean waited).
-- At launch the Map and the Overview saved by the last scan are shown at once and marked as from that scan. They are
-  never a basis for a removal: Junk's list comes only from its own fresh read.
-- It opens simple (`docs/DESIGN.md` section 7): the Map, the free space, one sentence and the Clean button. The bar,
-  the bands, the remainder and the Full Disk Access offer are behind "Details", one step away. Decided by the owner
-  2026-12-04.
+- Nothing scans until the person asks (the owner, 2026-12-07; it replaces "the app reads the disk at launch"). A
+  launch, a change of tab, a change of access or of the keep and skip lists, the menu bar part and a link read
+  nothing of the disk. Instant facts of the file system, the volume's free space and size, are read at any time. One
+  press of Scan reads what a launch read before: the Overview (brought up to date from the saved scan when it can),
+  Junk's rules, and the apps, so no tab needs its own press. After it, changes on disk are followed while the app
+  runs, as before. Junk's "Scan again" and Apps' "Look again" still read their own tab; the Overview's "Scan again",
+  Command-R on it and Settings' "Scan again" read all three. A put-back and a clean's "Done" read Junk again, as
+  before: they follow the person's press. Settings' "Scan when oort clean opens" (off) brings back the reads at launch.
+- Before any scan the Overview shows the free space as its figure ("9.4 GB free of 245.11 GB", the one true figure
+  there is then, never a zero or a made-up one), the sentence "Nothing is scanned until you press Scan.", the quiet box
+  the Map will fill with "Not scanned yet.", and Scan where Clean sits after a scan, so the main button never moves.
+  Junk shows the same, and Apps the same without the sentence (its page has none after a read either).
+- At launch the Map, the Overview and Junk's read saved by the last scan are shown at once with their age, in one
+  short clause after the free space ("Scanned 2 hours ago."), on the Overview and on Junk. The sidebar shows no
+  figure of an earlier run: its row has no room for the age. Junk's saved read is never a basis for a removal: a Clean
+  pressed on it reads the rules again first, and cleans only what that fresh read finds of what was ticked; the
+  removal engine then checks every item again as for any clean (section 3, rules 1, 2, 4 to 7 and 11). What the keep
+  and skip lists hold is left out of a saved read when it is shown. Apps keeps no read between launches.
+- It opens simple (`docs/DESIGN.md` section 7): the Map, what can go as the figure ("12.45 GB can go"), the free space
+  as the quiet line under it, and the Clean button (2026-12-07, the owner: the figure was the free space, with what can
+  go as the sentence). The figure is the Clean button's and the sidebar's, in every state (`CanGo`;
+  `ScanOnRequestTests.theHeadlineTheCleanButtonAndTheSidebarCannotDisagree`). With nothing found it says Junk's words, "Nothing left" "that rebuilds by itself", never a
+  large "Zero KB"; with something found and nothing ticked, "Nothing ticked", as Junk does. The bar, the bands, the
+  remainder and the Full Disk Access offer are behind "Details", one step away. Decided by the owner 2026-12-04.
 - One bar for the whole volume.
 - System Data is not a set of folders; macOS computes it privately as what is left over. The app never claims to
   match the figure in Storage settings and says why.
@@ -111,7 +130,9 @@ sources: `docs/SYSTEM-DATA.md`.
   No new prompt: every size comes from the scan, which enters a protected place only with the access it already
   has (section 8).
 - `oortclean system-data [--json]` prints it, read only; names are in data fields (section 5). The MCP tool
-  `system_data` returns the report the app saved; it never scans (`docs/MCP.md`).
+  `system_data` returns the report the app saved; it never scans (`docs/MCP.md`). Neither does `why_is_disk_full`
+  since 2026-12-07: it returns the app's saved Junk read with its time; `junk`, `apps`, `background_items` and
+  `duplicates` say in their description that a call reads the disk now.
 - In the app (2026-12-05): "What is in System Data" is a state of the Overview's stage, opened by pressing the Map's
   hatched block or from Details; no new tab. How it looks: `docs/DESIGN.md` section 7.
 - The report also names the person's own folders the scan did not look at (Desktop, Documents and Downloads without
@@ -830,9 +851,9 @@ tab under it stays as it was. How it looks: `docs/DESIGN.md` section 10.
 | Your files | Old means: 6 months, a year, 2 years. The Old view's segments change the same preference, when the window has the room for them | `OortCleanOldAfterDays` | a year |
 | Your files | Duplicates from: copies smaller than this are not compared (1 MB, 10 MB, 100 MB, 1 GB). Open Duplicates compares again at once | `OortCleanDuplicatesMinMB` | 1 MB |
 | Your files | List hidden files: a name with a leading dot, or inside such a folder, below the folder read. Off, they are left out of the lists and their figures; the Map shows their space either way | `OortCleanListHidden` | on |
-| Scanning | Scan when the app opens. Off: the Map saved by the last scan shows and nothing is read until "Scan again"; Junk reads when its tab is first shown. With nothing saved, the first launch reads all the same | `OortCleanScanAtOpen` | on |
+| Scanning | Scan when oort clean opens (named "Scan when the app opens" until 2026-12-07). Off: nothing is read until the person presses Scan; the last scan's result shows with its age, and with nothing saved the state before a scan (section 2, Overview). On: the disk is read at launch as before 2026-12-07 | `OortCleanScanAtOpen` | off (the owner, 2026-12-07; on before) |
 | Scanning | Keep the Map for an instant launch. Off: nothing is saved or read back from that moment, and the saved Map is deleted | `OortCleanKeepSavedMap` | on |
-| Scanning | "Scan again" (the Overview and Junk read afresh) and "Forget what was scanned" (deletes the saved Map and the saved read of the person's own folders, in the app's own folder only) | | |
+| Scanning | "Scan again" (the Overview, Junk and Apps read afresh) and "Forget what was scanned" (deletes the saved Map, Junk's saved read and the saved read of the person's own folders, in the app's own folder only) | | |
 | Appearance | Look: system, light or dark, for this app's windows only (`NSApp.appearance`). Reduce Motion follows the system's switch; the app has no switch of its own for it | `OortCleanAppearance` | system |
 | Agents | Answer agents on this Mac. Off: `oortclean mcp` answers every tool that the person turned it off, and reads nothing. The section also shows what the server is, the one line for Claude Code and for Codex with a Copy button, and where the skills are | `OortCleanAgentsAnswer` | on |
 | Menu bar | Show in the menu bar: registers the menu bar part as a login item, which starts it now and at every login; off tells it to quit and unregisters it (`docs/MENU-BAR.md`). Settings says when macOS reports it turned off in Login Items | `OortCleanMenuBar` | off |
@@ -848,7 +869,7 @@ entries as rows with a remove button, and end in a drop well that adds through t
 section 10).
 
 Decided by the builder on 2026-12-05, revertible: the defaults keep the app as it was (1 MB, a year, 1 MB, hidden
-files listed, scan at launch, saved Map kept). Parked for the owner: whether hidden files should be off by default.
+files listed, scan at launch, saved Map kept). Scan at launch is off by default since 2026-12-07 (the owner). Parked for the owner: whether hidden files should be off by default.
 
 ## 10. What the app keeps on this Mac
 
@@ -858,7 +879,7 @@ Written 2026-12-07. Everything is in the app's own folder, `~/Library/Applicatio
 | What | Where | Holds |
 |---|---|---|
 | Preferences | the app's preferences, `com.oortdrive.clean` | the choices of section 9, the keep and skip lists, the offer's counts |
-| The saved Map and reads | `Index/` | the last scan of the disk, with the names of its folders; the read of the folders of the person's own files that Largest, Old and Duplicates made, with the names of their files (`files.ocfiles`) |
+| The saved Map and reads | `Index/` | the last scan of the disk, with the names of its folders; Junk's last read, with the paths of what its rules found and their sizes (`junk-read.json`, since 2026-12-07, shown at launch with its age, never cleaned from; not kept with "Keep the Map for an instant launch" off); the read of the folders of the person's own files that Largest, Old and Duplicates made, with the names of their files (`files.ocfiles`) |
 | The holding folder | `Held/` | what a clean holds, with each clean's receipt (rule 8); empty when nothing is held |
 | The agents' share | `Agents/read-folders.json` | the folders Largest, Old and Duplicates read, for `oortclean mcp` (named `chosen-folders.json`, with the folders chosen in Files, until 2026-12-07) |
 | The menu bar part's summary | `menu-summary.json` | what Junk's ticks would free and the own files' bytes for the offer, only while the menu bar part is on (`docs/MENU-BAR.md`) |

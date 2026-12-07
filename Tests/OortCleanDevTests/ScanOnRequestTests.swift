@@ -1,0 +1,166 @@
+// oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+// Licensed under the GNU General Public License version 3 or later. See LICENSE.
+//
+// Nothing scans until the person asks (the owner, 2026-12-07; docs/SPEC.md section 2, Overview): a launch, a tab, a
+// change of access or of the keep list reads nothing of the disk; one Scan reads the Overview, Junk and Apps; a Clean
+// on an earlier run's result reads the rules again first. And the Overview's headline is what can go, the same number
+// as Junk's headline, the Clean button and the sidebar in every state (`CanGo`). On dummy Macs only.
+
+import Foundation
+import OortCleanCore
+@testable import OortCleanDev
+@testable import OortCleanMenu
+@testable import OortCleanUI
+import Testing
+
+/// Counts what reads the disk.
+final class ReadCount: @unchecked Sendable {
+    private let lock = NSLock()
+    private var counts: [String: Int] = [:]
+    func add(_ k: String) { lock.lock(); counts[k, default: 0] += 1; lock.unlock() }
+    subscript(_ k: String) -> Int { lock.lock(); defer { lock.unlock() }; return counts[k] ?? 0 }
+}
+
+@MainActor @Suite struct ScanOnRequest {
+    /// A dummy Mac whose reads are counted: Junk's rules, the apps, and each Overview session that may read the disk.
+    func counted(savedMap: Bool = true, kind: DummyScenario.Kind = .typical256) -> (AppModel, ReadCount, DummyDisk) {
+        var sc = DummyScenario.make(kind)
+        sc.savedMap = savedMap
+        let d = DummyDisk(sc, clock: DummyClock(.instant))
+        var s = d.services()
+        let n = ReadCount()
+        let junk = s.junkReport, apps = s.appsReport, session = s.session
+        s.junkReport = { n.add("junk"); return try junk() }
+        s.appsReport = { n.add("apps"); return try apps() }
+        s.session = { savedOnly in n.add(savedOnly ? "saved" : "scan"); return session!(savedOnly) }
+        return (AppModel(services: s), n, d)
+    }
+
+    func settle(_ until: @MainActor () -> Bool) async {
+        for _ in 0..<400 where !until() { try? await Task.sleep(for: .milliseconds(5)) }
+    }
+
+    @Test func theDefaultIsOffAndALaunchReadsNothing() async throws {
+        #expect(Prefs.scanAtOpen.defaultValue == false)
+        let (m, n, _) = counted(savedMap: false)
+        m.begin()
+        await m.start()
+        await m.refreshMap()
+        #expect(n["junk"] == 0 && n["apps"] == 0 && n["scan"] == 0)
+        #expect(m.overview.overview == nil && !m.overview.isScanning && m.junk.phase == .idle)
+        // The free space and the volume's size are facts of the file system, read without a scan.
+        #expect(m.map.free != nil && m.map.capacity != nil)
+        // Showing a tab reads nothing either.
+        m.select(.junk)
+        m.select(.apps)
+        await m.apps.appear()
+        m.select(.overview)
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(n["junk"] == 0 && n["apps"] == 0 && n["scan"] == 0)
+        #expect(m.needsScan(.overview) && m.needsScan(.junk) && m.needsScan(.apps))
+    }
+
+    @Test func nothingElseStartsAReadBeforeTheFirstScan() async throws {
+        let (m, n, _) = counted()
+        await m.start()
+        // More access, and a change of the keep or skip list, read nothing until a scan was asked for.
+        await m.access.onGained?()
+        await m.personalListsChanged(skipChanged: true)
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(n["junk"] == 0 && n["apps"] == 0 && n["scan"] == 0)
+    }
+
+    @Test func oneScanFeedsTheOverviewJunkAndApps() async throws {
+        let (m, n, _) = counted(savedMap: false)
+        await m.start()
+        await m.scan()
+        await settle { m.overview.overview != nil }
+        #expect(n["junk"] == 1 && n["apps"] == 1 && n["scan"] == 1)
+        #expect(m.overview.overview != nil && m.junk.phase == .ready && m.apps.phase == .ready)
+        #expect(!m.needsScan(.overview) && !m.needsScan(.junk) && !m.needsScan(.apps))
+        m.overview.stop()
+    }
+
+    @Test func theSwitchOnReadsAtLaunchAsBefore() async throws {
+        let (m, n, _) = counted()
+        m.overview.services.prefs.set(Prefs.scanAtOpen, true)
+        let started = Task { await m.start() }
+        await settle { m.junk.phase == .ready && !m.overview.isScanning }
+        #expect(n["junk"] == 1 && n["scan"] == 1)
+        m.overview.stop(); started.cancel()
+    }
+
+    @Test func anEarlierRunsResultShowsWithItsAgeAndIsNeverCleanedFrom() async throws {
+        let (m, n, d) = counted()
+        await m.start()
+        await m.refreshMap()
+        #expect(n["junk"] == 0 && n["saved"] == 1)
+        // The Map and Junk's figure of the earlier run, said with their age.
+        #expect(m.overview.savedAt != nil && m.junk.savedAt != nil && m.junk.total > 0)
+        let age = try #require(CanGo.overviewAge(m))
+        #expect(age.hasPrefix("Scanned ") && age.contains("hours ago"))
+        // The sidebar has no room for the age, so it shows no figure from an earlier run.
+        #expect(CanGo.sidebar(m.junk) == nil)
+        // A Clean reads the rules again first and takes only what that read finds of what was ticked.
+        let shown = m.junk.ticked
+        await m.junk.clean(from: .overview)
+        #expect(n["junk"] == 1)
+        #expect(m.junk.savedAt == nil)
+        guard case .freed(let o) = m.junk.step else { Issue.record("no clean: \(m.junk.step)"); return }
+        let ids = Set(shown.compactMap { $0.split(separator: "\u{0}", maxSplits: 1).last.map(String.init) })
+        #expect(!o.removed.isEmpty && o.removed.allSatisfy { ids.contains($0.path) })
+        _ = d
+    }
+
+    @Test func eachReadIsSavedForTheNextLaunch() async throws {
+        let (m, _, d) = counted(savedMap: false)
+        await m.start()
+        await m.scan()
+        let total = m.junk.total
+        m.overview.stop()
+        // The next launch on the same Mac shows that read, without reading.
+        let next = AppModel(services: d.services())
+        next.junk.showSaved()
+        #expect(next.junk.phase == .ready && next.junk.savedAt != nil && next.junk.total == total)
+    }
+
+    // MARK: one figure
+
+    /// Every state: the Overview's headline, Junk's, the Clean button and the sidebar say the same number.
+    @Test func theHeadlineTheCleanButtonAndTheSidebarCannotDisagree() async throws {
+        let names = ["overview before a scan", "overview old result", "overview", "overview nothing left", "overview nothing ticked",
+                     "overview without full access", "overview after a clean", "overview after done", "junk pile", "junk old result"]
+        for name in names {
+            let st = try #require(StageStates.all.first { $0.name == name }, "no state \(name)")
+            let m = await st.model()
+            let j = m.junk
+            let fig = CanGo.overviewFigure(m)
+            if CanGo.hasResult(j) {
+                if j.found == 0 {
+                    #expect(fig?.text == "Nothing left", "\(name)")
+                } else {
+                    #expect(fig == CanGo.figure(j), "\(name): the Overview and Junk say one figure")
+                    if !j.nothingTicked && j.toolBytes == 0 { #expect(fig?.value == Double(j.total), "\(name)") }
+                }
+                #expect(CanGo.cleanTitle(j) == (j.total > 0 ? "Clean \(Format.bytes(j.total))" : "Clean"), "\(name)")
+                if let side = CanGo.sidebar(j) { #expect(side == Format.bytes(j.total), "\(name)") }
+            } else {
+                // No result: never a zero or a made-up figure; the free space, said as such.
+                #expect(fig?.qualifier.hasPrefix("free of") == true, "\(name)")
+                #expect(fig?.value == Double(CanGo.free(m) ?? -1), "\(name)")
+                #expect(CanGo.sidebar(j) == nil, "\(name)")
+            }
+            m.overview.stop()
+        }
+    }
+
+    @Test func theMenuBarPanelSaysTheAgeOfItsFigure() {
+        #expect(ScanAge.ago(30) == "just now" && ScanAge.ago(60) == "1 minute ago" && ScanAge.ago(2 * 3600 + 5) == "2 hours ago")
+        #expect(ScanAge.ago(3 * 86_400) == "3 days ago")
+        #expect(MenuText.junk(3_214_000_000, scannedAgo: 7200) == "Junk: 3.21 GB can go, scanned 2 hours ago…")
+        #expect(MenuText.junk(0, scannedAgo: 7200) == "Junk: nothing to clean, scanned 2 hours ago")
+        // The summary carries the read's time, and an old read is not shown as current: it ages out by its scan's time.
+        let s = MenuSummary(savedAt: 1_000_000, canGo: 1, ownFilesOffer: nil, scannedAt: 1_000_000 - 8 * 86_400)
+        #expect(s.checked(now: Date(timeIntervalSince1970: 1_000_000), disk: DiskSpace(free: 10, total: 100)) == nil)
+    }
+}

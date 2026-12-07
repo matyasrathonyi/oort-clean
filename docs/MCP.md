@@ -41,11 +41,11 @@ Every tool is marked `readOnlyHint: true`, `destructiveHint: false`. None takes 
 
 | Tool | What it returns |
 |---|---|
-| `why_is_disk_full` | One call for "why is my disk full": capacity, free and used space, the largest causes largest first (your files, apps, each measured part of System Data, other app and system files, what no app can see inside), what Junk can free now (`junkCanGo`) and what Clean frees by default (`junkTickedByDefault`), with what each frees only once macOS removes its local snapshots (`junkCanGoLater`, `junkTickedByDefaultLater`), the largest Junk groups with what comes after, the places not looked at by the access that would show them, and the hand-off sentence. Reads the saved scan and runs Junk's rules fresh. |
+| `why_is_disk_full` | One call for "why is my disk full": capacity, free and used space, the largest causes largest first (your files, apps, each measured part of System Data, other app and system files, what no app can see inside), what Junk could free at the app's last read (`junkCanGo`) and what Clean frees by default (`junkTickedByDefault`), with what each frees only once macOS removes its local snapshots (`junkCanGoLater`, `junkTickedByDefaultLater`), the largest Junk groups with what comes after, the places not looked at by the access that would show them, and the hand-off sentence. Reads only what the app saved at its last scan, with when (`scannedAt`, `junkScannedAt`); it scans nothing (since 2026-12-07; before, it ran Junk's rules fresh). With no saved Junk read the Junk figures are null. |
 | `overview` | The disk's size, free space and the four bands, as the app saved them at its last scan. Reads no folder. |
 | `system_data` | System Data by cause, as the app saved it with its last Overview: each cause with its true size or "not measured", what it is, whether macOS frees it by itself, the one safe action and the access that was missing (`docs/SYSTEM-DATA.md`). Reads no folder and never scans. |
-| `junk` | What the rules match now. Each group: what it is, why it comes back, `afterwards` (what the person waits for after a clean, when the rule names it), the apps that must be closed, what is kept by the person's lists, and places it could not read. Each item: what removing it frees at once, `freesLater` (what it frees once macOS removes Time Machine's local snapshots that hold it), `heldBySnapshotOfAnotherApp` (what a snapshot another app made holds: it comes back only when that snapshot is removed, and such an item is not ticked by default), `canGo`, `tickedByDefault`, and the reasons it cannot go now. Totals: `canGoBytes`, `tickedByDefaultBytes` (an item whose size cannot be read counts by its allocated size, as in the app), and their `...LaterBytes`. |
-| `apps` | Installed apps with their true size and parts, why each part belongs, and removed apps' leftovers. |
+| `junk` | Scans for junk now: what the rules match. Its description says a call is a scan of the home folder, so an agent calls it only when the person wants Junk read now. Each group: what it is, why it comes back, `afterwards` (what the person waits for after a clean, when the rule names it), the apps that must be closed, what is kept by the person's lists, and places it could not read. Each item: what removing it frees at once, `freesLater` (what it frees once macOS removes Time Machine's local snapshots that hold it), `heldBySnapshotOfAnotherApp` (what a snapshot another app made holds: it comes back only when that snapshot is removed, and such an item is not ticked by default), `canGo`, `tickedByDefault`, and the reasons it cannot go now. Totals: `canGoBytes`, `tickedByDefaultBytes` (an item whose size cannot be read counts by its allocated size, as in the app), and their `...LaterBytes`. |
+| `apps` | Reads the installed apps now (its description says so): their true size and parts, why each part belongs, and removed apps' leftovers. |
 | `background_items` | What starts at login or runs in the background: how each runs, whether its program is still there, who signed it, the app it belongs to and why, what removed apps left (first), and why oort clean leaves an item alone. Read from files only, with no prompt; changes nothing. |
 | `large_files` | The largest files of the person's own folders, from the app's saved read. |
 | `duplicates` | Groups of copies in those folders: the copy that stays, and what removing each other copy frees. |
@@ -58,6 +58,18 @@ Every tool is marked `readOnlyHint: true`, `destructiveHint: false`. None takes 
 `~/Library/Application Support/oort clean/Agents/read-folders.json` when Largest, Old or Duplicates opens in the
 Overview's Details. No tool takes a folder or a path from the agent. Without Full Disk Access the server does not open Desktop,
 Documents or Downloads (macOS would ask the person about the agent's app); `duplicates` names them in `notLookedAt`.
+
+## What a call reads (2026-12-07)
+
+Nothing scans until the person asks (SPEC section 2, Overview), and an agent's call follows the same rule: a tool
+whose job is to explain reads only what the app saved, and a tool that scans says so in its description.
+
+| Reads only what the app saved | Reads the disk now, as its stated job |
+|---|---|
+| `why_is_disk_full`, `overview`, `system_data`, `large_files`, `recently_removed`, `journal`, `keep_list`, `hand_to_person` | `junk` (Junk's rules), `apps` (the apps and their data), `background_items` (launch agents and login items, files only), `duplicates` (file contents in the folders the app read) |
+
+Before 2026-12-07 `why_is_disk_full` also ran Junk's rules. No tool starts the app's scan, and the app does not read
+because an agent called.
 
 ## The rule: agents read, people clean
 

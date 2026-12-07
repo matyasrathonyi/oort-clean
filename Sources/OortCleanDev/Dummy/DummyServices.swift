@@ -98,15 +98,31 @@ public final class DummyEngine: CleanEngine, @unchecked Sendable {
 /// scan streaming biggest first over about 3 s; then a fresh Overview after every change to the made-up disk.
 public final class DummySession: OverviewSource, @unchecked Sendable {
     let disk: DummyDisk
+    /// The saved Overview only, and nothing read (a launch with "Scan when oort clean opens" off).
+    let savedOnly: Bool
     private let lock = NSLock()
     private var tasks: [Task<Void, Never>] = []
     private var listener: Int?
 
-    init(_ disk: DummyDisk) { self.disk = disk }
+    init(_ disk: DummyDisk, savedOnly: Bool = false) { self.disk = disk; self.savedOnly = savedOnly }
 
     public func updates(forceFullScan: Bool) -> AsyncStream<OverviewUpdate> {
         let disk = self.disk
         let (stream, cont) = AsyncStream<OverviewUpdate>.makeStream(bufferingPolicy: .unbounded)
+        if savedOnly && !forceFullScan {
+            // What the last scan saved, at once, and nothing more: no read until the person presses Scan.
+            let t = Task.detached(priority: .userInitiated) {
+                if disk.hasSavedScan {
+                    await disk.clock.pause(0.015)
+                    let (saved, sf) = disk.overview(saved: true)
+                    cont.yield(.saved(saved, scannedAt: disk.savedScanAt, summary: sf.encoded()))
+                }
+                cont.finish()
+            }
+            cont.onTermination = { _ in t.cancel() }
+            lock.lock(); tasks.append(t); lock.unlock()
+            return stream
+        }
         // Changes to the disk arrive while the app runs, the first at once, the rest at most every 3 s in a real app.
         let changes = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
         let id = disk.listen { changes.continuation.yield() }
@@ -115,7 +131,7 @@ public final class DummySession: OverviewSource, @unchecked Sendable {
                 // docs/PERFORMANCE.md: the saved Overview in about 15 ms, the replayed fresh one in about 65 ms.
                 await disk.clock.pause(0.015)
                 let (saved, sf) = disk.overview(saved: true)
-                cont.yield(.saved(saved, scannedAt: Date().addingTimeInterval(-2 * 3600), summary: sf.encoded()))
+                cont.yield(.saved(saved, scannedAt: disk.savedScanAt, summary: sf.encoded()))
                 await disk.clock.pause(0.05)
                 let (o, f) = disk.overview()
                 cont.yield(.ready(o, .replay, summary: f.encoded()))
@@ -181,7 +197,11 @@ extension DummyDisk {
             },
             overviewWithFolders: { disk.clock.wait(2.9); let (o, f) = disk.overview(); return (o, f) },
             freeSpace: { disk.available },
-            session: { DummySession(disk) })
+            session: { savedOnly in DummySession(disk, savedOnly: savedOnly) })
+        s.capacity = { disk.scenario.capacity }
+        // Junk's last read, kept by this disk as the app keeps it in its index folder.
+        s.savedJunk = { disk.savedJunk() }
+        s.saveJunk = { disk.keepJunk($0) }
         s.fullDiskAccess = { disk.fullAccessNow }
         s.access = .memory()
         s.relaunch = { disk.notice("Dummy mode. Would quit oort clean and open it again.") }

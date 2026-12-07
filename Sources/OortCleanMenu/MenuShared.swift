@@ -54,13 +54,21 @@ public struct MenuSummary: Codable, Equatable, Sendable {
     public var canGo: Int64?
     /// The bytes of the person's own files when the offer of oort shows in the app (SPEC section 7), else nil.
     public var ownFilesOffer: Int64?
+    /// When the read behind `canGo` was made, seconds since 1970. The panel says its age. Nil in a summary of an
+    /// earlier build: then `savedAt` stands for it.
+    public var scannedAt: Double?
 
-    public init(savedAt: Double, canGo: Int64?, ownFilesOffer: Int64?) {
-        self.savedAt = savedAt; self.canGo = canGo; self.ownFilesOffer = ownFilesOffer
+    public init(savedAt: Double, canGo: Int64?, ownFilesOffer: Int64?, scannedAt: Double? = nil) {
+        self.savedAt = savedAt; self.canGo = canGo; self.ownFilesOffer = ownFilesOffer; self.scannedAt = scannedAt
     }
 
-    /// The same summary without the time, to tell whether it must be written again.
-    public func sameFigures(_ o: MenuSummary?) -> Bool { o?.canGo == canGo && o?.ownFilesOffer == ownFilesOffer }
+    /// The same summary without the time it was saved, to tell whether it must be written again.
+    public func sameFigures(_ o: MenuSummary?) -> Bool {
+        o?.canGo == canGo && o?.ownFilesOffer == ownFilesOffer && o?.scannedAt == scannedAt
+    }
+
+    /// When the figures were read: the scan's time, or the save's in a summary of an earlier build.
+    public var readAt: Double { scannedAt ?? savedAt }
 
     /// Read only from a regular file of this user, not a link, of at most `maxBytes` (`MenuFile`).
     public static func read(_ path: String) -> MenuSummary? {
@@ -78,7 +86,8 @@ public struct MenuSummary: Codable, Equatable, Sendable {
     /// use. Any process of this user can write the file; this bounds what a forged one can show, it does not stop it.
     public func checked(now: Date, disk: DiskSpace?) -> MenuSummary? {
         let t = now.timeIntervalSince1970
-        guard savedAt.isFinite, savedAt <= t + Self.clockSlack, t - savedAt <= Self.maxAge, let disk else { return nil }
+        guard savedAt.isFinite, savedAt <= t + Self.clockSlack, readAt.isFinite, readAt <= t + Self.clockSlack, t - readAt <= Self.maxAge,
+              let disk else { return nil }
         let used = max(0, disk.total - disk.free)
         for v in [canGo, ownFilesOffer].compactMap({ $0 }) where v < 0 || v > used { return nil }
         return self

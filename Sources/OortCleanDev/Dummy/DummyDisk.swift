@@ -93,6 +93,10 @@ public final class DummyDisk: @unchecked Sendable {
     private var nextListener = 0
     /// True once a scan finished: a later scan in the same run replays instead of walking.
     private var scanned = false
+    /// When this disk was made: the dummy's "now" for the age of an earlier run's scan.
+    let madeAt = Date()
+    /// Junk's read as the app saved it in this run (`Services.saveJunk`).
+    private var junkKept: SavedJunkRead?
     /// Full access now, in the scenarios of the first-launch choice (`DummyScenario.access`). It can appear while the
     /// app runs, as it does when the person turns it on in System Settings.
     private var fullAccess: Bool
@@ -289,6 +293,24 @@ public final class DummyDisk: @unchecked Sendable {
 
     var hasSavedScan: Bool { lock.lock(); defer { lock.unlock() }; return scenario.savedMap || scanned }
     func markScanned() { lock.lock(); scanned = true; lock.unlock() }
+
+    /// When the saved Map of an earlier run was made: two hours before the disk was made.
+    var savedScanAt: Date { madeAt.addingTimeInterval(-2 * 3600) }
+
+    /// Junk's read as the app last saved it: the one it saved in this run, else, when the scenario has a saved Map,
+    /// the read of the same earlier run.
+    func savedJunk() -> SavedJunkRead? {
+        lock.lock(); let kept = junkKept; let saved = scenario.savedMap; lock.unlock()
+        if let kept { return kept }
+        guard saved else { return nil }
+        let r = junkReport()
+        let paths = r.groups.flatMap { $0.items.filter { $0.blockers.isEmpty }.map(\.path) }
+        var frees: [String: Int64] = [:]
+        for p in paths where contains(p) { frees[p] = bytes(under: p) }
+        return SavedJunkRead(scannedAt: savedScanAt.timeIntervalSince1970, report: r, frees: frees)
+    }
+
+    func keepJunk(_ r: SavedJunkRead) { lock.lock(); junkKept = r; lock.unlock() }
 
     // MARK: Junk
 

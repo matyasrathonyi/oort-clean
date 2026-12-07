@@ -102,11 +102,15 @@ public final class MapModel {
         if t.find(focus) == nil { focus = t.id }
     }
 
-    /// Reads the free space again.
+    /// The volume's size, read with the free space: facts of the file system, not a scan.
+    public private(set) var capacity: Int64?
+
+    /// Reads the free space again, and the volume's size.
     public func readFree() async {
-        let read = services.freeSpace
-        let f = await Task.detached { read() }.value
+        let read = services.freeSpace, size = services.capacity
+        let (f, c) = await Task.detached { (read(), size()) }.value
         if let f { free = f }
+        if let c { capacity = c }
     }
 
     /// What can go (the ticked items), what is no longer where the scan saw it, and what is held.

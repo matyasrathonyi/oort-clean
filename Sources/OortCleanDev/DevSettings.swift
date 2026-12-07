@@ -332,7 +332,7 @@ public struct DevLaunch: Sendable {
         var ok = Bundle.main.bundleIdentifier == "com.oortdrive.clean.dev" && AppSupport.folderName == "oort clean Dev"
         if launch.mode == .dummy {
             let s = DummyDisk(DummyScenario.make(launch.scenario)).services()
-            let engine = try? s.engine(true), files = try? s.filesEngine([], true), session = s.session?()
+            let engine = try? s.engine(true), files = try? s.filesEngine([], true), session = s.session?(true)
             lines.append("engine: \(engine.map { String(describing: type(of: $0)) } ?? "none")")
             lines.append("files engine: \(files.map { String(describing: type(of: $0)) } ?? "none")")
             lines.append("session: \(session.map { String(describing: type(of: $0)) } ?? "none")")

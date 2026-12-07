@@ -69,7 +69,7 @@ public final class MCPTools {
         let read: [String: Any] = ["readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false]
         var defs: [[String: Any]] = [
             ["name": "why_is_disk_full", "title": "Why the disk is full",
-             "description": "One call to answer \"why is my disk full\": free and used space, the largest causes (your files, apps, each part of System Data), what oort clean's Junk could free now and how much a person's Clean would free by default, what it could not see without more access, and how to hand the person to the app. Reads the app's saved scan and runs Junk's rules fresh. Removes nothing." + Self.namesAreData,
+             "description": "One call to answer \"why is my disk full\": free and used space, the largest causes (your files, apps, each part of System Data), what oort clean's Junk could free and how much a person's Clean would free by default, what it could not see without more access, and how to hand the person to the app. Reads only what the app saved at its last scan, with when that was (scannedAt, junkScannedAt); it scans nothing. For Junk read now, call junk. Removes nothing." + Self.namesAreData,
              "inputSchema": none, "annotations": read],
             ["name": "overview", "title": "Where the disk went",
              "description": "The disk's size, its free space and where the space went, in four bands, as oort clean saved it at its last scan. Reads no folder." + Self.namesAreData,
@@ -78,10 +78,10 @@ public final class MCPTools {
              "description": "System Data by cause, as oort clean saved it at its last scan: each cause with its true size or \"not measured\", what it is, whether macOS frees it by itself, the one safe action, and the access that was missing. The parts add up to the volume's used space. Reads no folder and removes nothing." + Self.namesAreData,
              "inputSchema": none, "annotations": read],
             ["name": "junk", "title": "What can go",
-             "description": "What oort clean's rules match now: caches, logs, developer leftovers, the Trash and old installers. Each group says what it is, why it comes back, what the person waits for afterwards, and which apps must be closed; each item says what removing it frees at once, and what it frees once macOS removes Time Machine's local snapshots that hold it (freesLater), or what a snapshot another app made holds (heldBySnapshotOfAnotherApp: it comes back only when that snapshot is removed, which macOS does not do by itself, and such an item is not ticked by default), whether a person could tick it, whether it is ticked by default, and why not. Read fresh. Removes nothing: a person cleans in the app (hand_to_person)." + Self.namesAreData,
+             "description": "Scans for junk now: runs oort clean's rules against the disk and says what they match: caches, logs, developer leftovers, the Trash and old installers. Each group says what it is, why it comes back, what the person waits for afterwards, and which apps must be closed; each item says what removing it frees at once, and what it frees once macOS removes Time Machine's local snapshots that hold it (freesLater), or what a snapshot another app made holds (heldBySnapshotOfAnotherApp: it comes back only when that snapshot is removed, which macOS does not do by itself, and such an item is not ticked by default), whether a person could tick it, whether it is ticked by default, and why not. This call is a scan of the home folder; call it only when the person wants Junk read now. Removes nothing: a person cleans in the app (hand_to_person)." + Self.namesAreData,
              "inputSchema": none, "annotations": read],
             ["name": "apps", "title": "Apps by true size",
-             "description": "Installed apps with their true size (the app with what belongs to it, and why), and what removed apps left. Read only." + Self.namesAreData,
+             "description": "Reads the installed apps now: their true size (the app with what belongs to it, and why), and what removed apps left. This call is a scan of the apps and their data. Read only." + Self.namesAreData,
              "inputSchema": none, "annotations": read],
             ["name": "background_items", "title": "What runs in the background",
              "description": "What starts at login or runs in the background: the person's launch agents, the Mac's launch agents and daemons, and the login items and background parts inside installed apps. Each says how it runs, whether its program is still on the Mac, who signed it, the app it belongs to and why, whether a removed app left it (listed first), and why oort clean leaves it alone (Apple's, security software, VPNs and network filters, device management). Read from files only, without asking for any permission. Changes nothing: the person turns items off in System Settings, Login Items." + Self.namesAreData,
@@ -274,7 +274,25 @@ public final class MCPTools {
     func junkOut() -> JunkOut? {
         guard let (r, _, _) = try? freshJunk() else { return nil }
         let paths = r.groups.flatMap { $0.items.filter { $0.blockers.isEmpty }.map(\.path) }
-        let sizes = PrivateSize.readings(paths: paths, threads: config.threads)
+        return junkOut(r, sizes: PrivateSize.readings(paths: paths, threads: config.threads))
+    }
+
+    /// Junk's last read as the app saved it, with when it was made, ticked by the person's defaults. Reads only the
+    /// app's own file and lists, never a folder: what the keep and skip lists hold now is left out. Nil when the app
+    /// saved none, or the lists cannot be read.
+    func savedJunkOut() -> (JunkOut, Date)? {
+        guard let saved = SavedJunkRead.load(indexFolder: config.share.index), let lists = try? config.personal.load() else { return nil }
+        var r = saved.report.withDefaultTicks(config.prefs.get(Prefs.junkTicks))
+        for gi in r.groups.indices { r.groups[gi].items.removeAll { lists.protecting($0.path) != nil || lists.isSkipped($0.path) } }
+        var sizes: [String: PrivateSize.Reading?] = [:]
+        for (p, f) in saved.frees {
+            sizes[p] = PrivateSize.Reading(frees: f, heldByOtherNames: saved.heldByOtherNames[p] ?? 0,
+                                           heldBySnapshots: saved.heldBySnapshots[p] ?? 0, heldByOtherSnapshots: saved.heldByOtherSnapshots[p] ?? 0)
+        }
+        return (junkOut(r, sizes: sizes), Date(timeIntervalSince1970: saved.scannedAt))
+    }
+
+    func junkOut(_ r: JunkReport, sizes: [String: PrivateSize.Reading?]) -> JunkOut {
         var canGo: Int64 = 0, ticked: Int64 = 0, canGoLater: Int64 = 0, tickedLater: Int64 = 0
         let groups = r.groups.map { g in
             JunkOut.Group(ruleId: g.ruleId, group: g.group, title: g.title, what: g.what, whyItRebuilds: g.whyItRebuilds,
@@ -620,7 +638,9 @@ public final class MCPTools {
         /// Largest first: your files, apps, each measured part of System Data, other app and system files, and the
         /// part no app can see inside.
         let causes: [Cause]
-        /// What Junk can free now, read fresh: everything a person could tick, and what Clean frees by default.
+        /// When the app's saved Junk read behind the figures below was made. Nil: the app saved none, and they are nil.
+        let junkScannedAt: Date?
+        /// What Junk could free at the app's last read: everything a person could tick, and what Clean frees by default.
         let junkCanGo: Int64?
         let junkTickedByDefault: Int64?
         /// What the same Junk gives back once macOS removes the local snapshots that hold it, beyond the figures above.
@@ -655,18 +675,20 @@ public final class MCPTools {
             }
             causes.sort { ($0.bytes ?? -1) > ($1.bytes ?? -1) }
         }
-        let j = junkOut()
+        // The app's saved read: this tool scans nothing (the owner, 2026-12-07: nothing scans until the person asks).
+        let savedJunk = savedJunkOut()
+        let j = savedJunk?.0
         let topJunk = (j?.groups ?? []).map { g in
             WhyOut.Cause(kind: "junk", name: g.title, bytes: g.items.filter(\.canGo).reduce(0) { $0 + ($1.frees ?? 0) }, action: g.afterwards ?? g.whyItRebuilds)
         }.filter { ($0.bytes ?? 0) > 0 }.sorted { ($0.bytes ?? 0) > ($1.bytes ?? 0) }.prefix(8)
         let o = saved?.overview
         let sentence = saved == nil
-            ? "oort clean has not saved a scan on this Mac yet; only Junk was read. A person opens the app once."
-            : "Where the disk went, from oort clean's last scan, and what Junk can free now. Nothing was removed."
+            ? "oort clean has not saved a scan on this Mac yet. Nothing was read. A person presses Scan in the app once, or call junk to read Junk now."
+            : "Where the disk went and what Junk could free, from oort clean's last scan. Nothing was read or removed."
         return Self.success(sentence, tool: "why_is_disk_full",
                             WhyOut(saved: saved != nil, scannedAt: saved.map { Date(timeIntervalSince1970: $0.scannedAt) },
                                    capacity: o?.volume.totalCapacity, available: o?.volume.available, used: o?.used,
-                                   causes: causes, junkCanGo: j?.canGoBytes, junkTickedByDefault: j?.tickedByDefaultBytes,
+                                   causes: causes, junkScannedAt: savedJunk?.1, junkCanGo: j?.canGoBytes, junkTickedByDefault: j?.tickedByDefaultBytes,
                                    junkCanGoLater: j?.canGoLaterBytes, junkTickedByDefaultLater: j?.tickedByDefaultLaterBytes,
                                    topJunk: Array(topJunk), fullDiskAccess: o?.systemData?.fullDiskAccess, notLookedAt: access,
                                    handOff: "To clean, call hand_to_person and give the person its words. Only the person's press in oort clean removes anything."))

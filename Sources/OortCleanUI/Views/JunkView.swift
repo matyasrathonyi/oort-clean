@@ -15,6 +15,10 @@ struct JunkView: View {
     var free: Int64? = nil
     /// The Map's categories, for the disk's used part.
     var bands: [DiskBand] = []
+    /// The age of a read saved by an earlier run, in words ("Scanned 2 hours ago."), said after the sentence.
+    var age: String? = nil
+    /// The page's Scan before any read: one scan for every tab (`AppModel.scan`). Nil: none offered.
+    var scan: (() -> Void)? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.stillProgress) private var still
     @Environment(\.live) private var live
@@ -32,7 +36,7 @@ struct JunkView: View {
         let parts = CleanParts(flow: model, step: step, progress: still ?? progress)
         let active = step != .none
         Stage(title: active ? parts.title : title(phase), figure: active ? parts.figure : figure(phase),
-              sentence: active ? parts.sentence : sentence(phase), note: active ? parts.note : nil,
+              sentence: active ? parts.sentence : withAge(sentence(phase), phase), note: active ? parts.note : nil,
               noteTone: parts.problem ? Palette.problem : Palette.secondaryText, settle: parts.settle) {
             VStack(alignment: .leading, spacing: Space.m) {
                 // Only a tool's own cleanup to review: no block moves, so there is no strip to draw. A rule's page and
@@ -50,7 +54,14 @@ struct JunkView: View {
         } quiet: {
             if active { CleanQuiet(parts: parts, showList: $showList) } else { quiet(phase) }
         } filled: {
-            if active { CleanFilled(parts: parts) } else { cleanButton }
+            if active {
+                CleanFilled(parts: parts)
+            } else if phase == .notScanned, let scan {
+                // Where the Clean button sits once there is something to clean, so the main button never moves.
+                FilledButton(title: "Scan", action: scan)
+            } else {
+                cleanButton
+            }
         }
         .cleanRoll(step, progress: $progress)
         .onChange(of: step) { showList = false }
@@ -74,6 +85,10 @@ struct JunkView: View {
 
     private func figure(_ phase: JunkScenePhase) -> StageFigure? {
         switch phase {
+        case .notScanned:
+            // No figure of what can go before a scan, and no made-up one: the free space, the one true figure there is.
+            guard let c = capacity, let f = free else { return nil }
+            return StageFigure(text: Format.bytes(f), value: Double(f), qualifier: "free of \(Format.bytes(c))")
         case .reading: return StageFigure(text: "Looking…", value: 0)
         case .failed: return nil
         case .rule(let id):
@@ -83,13 +98,9 @@ struct JunkView: View {
             return StageFigure(text: Format.bytes(chosen), value: Double(chosen), qualifier: chosen == found ? "chosen" : "chosen of \(Format.bytes(found))")
         case .detail:
             return StageFigure(text: Format.bytes(model.total), value: Double(model.total), qualifier: "chosen of \(Format.bytes(model.found)) found")
-        case .pile where nothingTicked:
-            // Found, and nothing of it ticked (after a clean, or the person's own choice): a calm headline, not "Zero
-            // KB can go" over a pile of what stays.
-            return StageFigure(text: "Nothing ticked", value: 0)
-        case .pile where model.total == 0 && toolBytes > 0:
-            // Only tools' own cleanups ticked: their folders' size as the scan measured it, as the review says it.
-            return StageFigure(text: Format.bytes(toolBytes), value: Double(toolBytes), qualifier: "for its own tool to clean")
+        case .pile:
+            // The one figure of what can go, as the Overview, the Clean button and the sidebar say it (`CanGo`).
+            return CanGo.figure(model)
         default:
             return StageFigure(text: Format.bytes(model.total), value: Double(model.total), qualifier: "can go")
         }
@@ -97,6 +108,7 @@ struct JunkView: View {
 
     private func sentence(_ phase: JunkScenePhase) -> String? {
         switch phase {
+        case .notScanned: return CanGo.beforeScan
         case .reading: return nil
         case .failed:
             if case .failed(let why) = model.phase { return why }
@@ -112,6 +124,12 @@ struct JunkView: View {
     }
 
     private func group(_ id: String) -> JunkGroup? { model.report?.groups.first { $0.ruleId == id } }
+
+    /// The page's sentence, then the age of a read saved by an earlier run, on the pile and in Review.
+    private func withAge(_ s: String?, _ phase: JunkScenePhase) -> String? {
+        guard let age, phase == .pile || phase == .detail || phase == .empty else { return s }
+        return s.map { $0 + " " + age } ?? age
+    }
 
     @ViewBuilder private func quiet(_ phase: JunkScenePhase) -> some View {
         switch phase {
@@ -135,7 +153,7 @@ struct JunkView: View {
 
     private var cleanButton: some View {
         // One press: the clean goes straight to work (the owner, 2026-12-05). "Review" shows every item first.
-        FilledButton(title: model.total > 0 ? "Clean \(Format.bytes(model.total))" : "Clean", enabled: model.canClean, returnKey: false) {
+        FilledButton(title: CanGo.cleanTitle(model), enabled: model.canClean, returnKey: false) {
             Task { await model.clean(from: .junk) }
         }
     }
@@ -178,13 +196,7 @@ struct JunkView: View {
     /// The largest group's size, so each group's bar is to the same scale.
     private var largestGroup: Int64 { model.report?.groups.map(model.foundBytes).max() ?? 0 }
 
-    /// The folders' size of the tools whose own cleanup is ticked.
-    private var toolBytes: Int64 {
-        model.report?.groups.filter { model.tickedCommands.contains($0.ruleId) }.compactMap { $0.command?.folderBytes }.reduce(0, +) ?? 0
-    }
-
-    /// Something was found and nothing is ticked, not even a tool's own cleanup.
-    private var nothingTicked: Bool { model.found > 0 && model.ticked.isEmpty && model.tickedCommands.isEmpty }
+    private var nothingTicked: Bool { model.nothingTicked }
 
     private var simpleLine: String? {
         if model.found == 0 { return "Nothing the rules name was found." }

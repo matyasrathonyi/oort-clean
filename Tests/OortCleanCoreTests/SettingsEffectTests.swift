@@ -107,8 +107,10 @@ import Testing
             s.savedOnly = savedOnly
             return s
         }
-        // Nothing saved yet: it reads all the same, so a first launch still has a Map.
-        #expect(await run(session(savedOnly: true)) == ["progress", "ready"])
+        // Nothing saved yet: it reads nothing, and ends (since 2026-12-07 only the person's Scan reads).
+        #expect(await run(session(savedOnly: true)) == [])
+        // The person's Scan reads, and saves what it read.
+        #expect(await run(session(savedOnly: false)) == ["progress", "ready"])
         // Saved: the saved Overview only.
         #expect(await run(session(savedOnly: true)) == ["saved"])
         // Scan again (a full scan) always reads.
@@ -172,7 +174,8 @@ import Testing
         #expect(Set(Prefs.allKeys).count == Prefs.allKeys.count)
         let defaults = PreferenceStore.memory()
         #expect(defaults.get(Prefs.largeMinMB) == 1 && defaults.get(Prefs.oldAfterDays) == 365 && defaults.get(Prefs.duplicatesMinMB) == 1)
-        #expect(defaults.get(Prefs.listHidden) && defaults.get(Prefs.scanAtOpen) && defaults.get(Prefs.keepSavedMap))
+        // Nothing scans until the person asks (the owner, 2026-12-07).
+        #expect(defaults.get(Prefs.listHidden) && !defaults.get(Prefs.scanAtOpen) && defaults.get(Prefs.keepSavedMap))
         #expect(defaults.get(Prefs.appearance) == 0 && defaults.get(Prefs.agentsAnswer) && !defaults.get(Prefs.askBeforeClean))
         #expect(defaults.get(Prefs.junkTicks).isEmpty)
         // Nothing runs in the background and nothing shows in the menu bar until the person turns it on (rule 9).
