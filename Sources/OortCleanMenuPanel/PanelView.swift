@@ -444,33 +444,26 @@ final class PanelTarget: NSView {
 /// The drawings: the pie, the rings and the text.
 @MainActor
 public enum PanelDrawing {
-    /// The disk as the pie of the glyph and the app's icon: the part in use, and the free slice standing out from it
-    /// at the lower right, where the glyph cuts it. Nil: the disk was not read, a whole disc of the track.
+    /// The disk as the pie of the app's icon: the part in use in the accent, the free slice at the lower right in the
+    /// icon's light tone, kept in place a constant gap from the rest. Every tip and the slice's corner are rounded at
+    /// one radius; the notch's corner is concentric with it, so the gap keeps its width round the corner too. The
+    /// slice is the real free share, held between a floor and a ceiling so both pieces stay whole. Nil: the disk was
+    /// not read, a whole disc in the light tone.
     public static func pie(_ ctx: CGContext, in r: CGRect, used: Double?, look: PanelLook) {
         let c = CGPoint(x: r.midX, y: r.midY)
-        let radius = r.width / 2 - PanelMetrics.sliceOut
-        func disc(_ o: CGPoint) -> CGPath {
-            CGPath(ellipseIn: CGRect(x: o.x - radius, y: o.y - radius, width: 2 * radius, height: 2 * radius), transform: nil)
-        }
-        func wedge(from a: CGFloat, to b: CGFloat, out: CGFloat) -> CGPath {
-            let mid = (a + b) / 2
-            let o = CGPoint(x: c.x + cos(mid) * out, y: c.y + sin(mid) * out)
-            let p = CGMutablePath()
-            p.move(to: o)
-            p.addArc(center: o, radius: radius, startAngle: a, endAngle: b, clockwise: false)
-            p.closeSubpath()
-            return p
-        }
-        var parts: [(CGPath, CGColor)] = []
-        let free = 2 * CGFloat.pi * CGFloat(1 - min(1, max(0, used ?? 0)))
+        let radius = r.width / 2
         let at = CGFloat.pi / 4   // the slice's middle: the lower right, y down
-        if used == nil || free >= 2 * .pi - 0.001 {
-            parts.append((disc(c), look.c(PanelPalette.track)))
-        } else if free <= 0.001 {
-            parts.append((disc(c), look.c(PanelPalette.categorySystem)))
+        var parts: [(CGPath, CGColor)] = []
+        if let used {
+            let free = PieShape.shown(free: 1 - used)
+            let shape = PieShape(radius: radius, gap: PanelMetrics.pieSliceGap, round: PanelMetrics.pieRound,
+                                 free: free, at: at)
+            var place = CGAffineTransform(translationX: c.x, y: c.y)
+            parts.append((shape.used.copy(using: &place) ?? shape.used, look.c(PanelPalette.press)))
+            parts.append((shape.slice.copy(using: &place) ?? shape.slice, look.c(PanelPalette.pieSlice)))
         } else {
-            parts.append((wedge(from: at + free / 2, to: at - free / 2 + 2 * .pi, out: 0), look.c(PanelPalette.categorySystem)))
-            parts.append((wedge(from: at - free / 2, to: at + free / 2, out: PanelMetrics.sliceOut), look.c(PanelPalette.track)))
+            parts.append((CGPath(ellipseIn: CGRect(x: c.x - radius, y: c.y - radius, width: 2 * radius, height: 2 * radius),
+                                 transform: nil), look.c(PanelPalette.pieSlice)))
         }
         for (p, color) in parts {
             ctx.addPath(p)
