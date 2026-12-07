@@ -12,8 +12,8 @@ The app is visual where a picture says more than a list, and only there. Each ta
 | Overview | The Map: a squarified treemap of the disk's used space | Built |
 | Junk | The pile (section 8): one block per rule that found something, sized by what it frees, packed like a small Map; pressing a block opens that rule's review in place | Built |
 | Files | The same Map, drawn only inside the folders the person chose, each kind of file in its own tint of the files colour with a legend that is also a filter, and "Keep in oort" beside it (SPEC section 7: the oort offer appears only next to a person's own files) | Built |
-| Apps | An icon grid, each tile sized by the app's true size (the app plus its data), largest first, in a quiet tint so the icons carry the colour; pointing at a tile outlines it and the detail line under the grid gives its name, its size and when it was last opened, when that is known; pressing a tile opens the app's page in the pane | Built |
-| Apps, what removed apps left | A state of the Apps pane, opened by "Review leftovers": one bar of everything removed apps left, split by app in the colour of what can go, the ticked share filling in; then one row per removed app, largest first, with the set's `app-missing` mark on the apps tint where its icon would be, a name made from its identifier with the identifier under it, a thin bar of its share, its size and one tick for the whole app. A row opens in place to its parts | Built 2026-12-07 |
+| Apps | Tiles that fill the stage, each sized by the app's true size (the app plus its data), largest first, in a quiet tint so the icons carry the colour; pointing at a tile outlines it and the detail line under the tiles gives its name, its size and when it was last opened, when that is known; pressing a tile opens the app's page on the stage: its icon and name as the title, what removing it frees as the figure, its parts as a row of blocks over one row each | Built, on the stage 2026-12-07 |
+| Apps, what removed apps left | A state of the Apps pane on the stage, opened by "Review leftovers": one row of blocks of everything removed apps left, split by app, the ticked share filling in with the colour of what can go, as high as the list leaves room; then one row per removed app, largest first, with the set's `app-missing` mark on the apps tint where its icon would be, a name made from its identifier with the identifier under it, a thin bar of its share, its size and one tick for the whole app. A row opens in place to its parts | Built 2026-12-07 |
 | Apps, what runs in the background | A state of the Apps pane, opened by the quiet "Runs in the background": blocks of even width that fill the row, in three sections (left by removed apps, in the colour of what can go; belongs to an app, in the apps tint with the app's icon in the block; tied to no app); an item oort clean leaves alone is in the grey of what no app may touch, with a lock. Each block is titled with a readable name (a label such as `com.sample.nightly-backup` reads "Nightly backup"). The count is said once per section; no sentence under the figure, and the detail line is empty at rest. Pointing at a block gives the detail line (how it runs, the app, who signed it); pressing it opens its page on the same stage: the app's icon and name as the title (without an app, the item's block and its readable name, the raw label as the quiet line under it), then three tiles of even width, each a mark from the set with its state in a few words: Runs (how, and whose), Program (on this Mac, or gone as the dashed `app-missing` mark in the colour of what can go) and Signed (the signer, a macOS tool, or not known). What keeps it from oort clean's action is a mark and a few words under the tiles (the lock and why it is left alone, left by a removed app, a label another item uses). The tiles are as tall as the tallest one's words (2026-12-07; they had a fixed 168 pt with empty space inside). The paths, the label and the command are one quiet line under the tiles, with the rest of the page: the plist's place at rest, the pointed tile's raw string on hover, selectable, with Show in Finder and Copy in its context menu. Back and the one action in the button row; no sentence explains the button | Built 2026-12-05; page and names 2026-12-07 |
 | Overview, Tune up | A state of the Overview's pane, opened by the quiet "Tune up" chip at the top of Details (2026-12-07): a grid of equal tiles in three bands set apart by space (runs as you, asks for an administrator's password, opens macOS's own place), no headers and no dividers. A tile is the task's mark from the set, its title and its one sentence, and the whole tile is the button. The top corner draws its state: a lock on a task that asks for the password, an arrow on one that opens macOS's place, a ring while it runs, the done coin or the attention coin after; how it ended takes the sentence's place (the whole reason on hover). The sentence keeps two lines whatever it says, so a tile never changes size; while one task runs the others dim, and the tile that runs or has run keeps its mark and title at full strength (2026-12-07). Hover outlines the tile, as an Apps tile | Built 2026-12-05, tiles 2026-12-07 |
 
@@ -141,8 +141,8 @@ The Map is colourful (the owner, 2026-12-04). The fills come from the oort websi
   `CategoryTests` computes it for every fill and step in light and dark.
 - In Apps every tile is a quiet tint of categoryApps (86 % toward white in light, 72 % toward the window's ground in
   dark), with ink or white labels by contrast, so the app icons carry the colour (2026-12-04, replaces the full
-  categoryApps fill). The tile's side grows with the square root of the true size, between 64 and 168 pt, so its
-  area follows the size; the icon is the app's own.
+  categoryApps fill). A tile's area is that of a square whose side grows with the square root of the true size,
+  between 64 and 168 pt; the tiles then fill the stage at those ratios (section 8); the icon is the app's own.
 - In Junk the pile's ticked blocks are canGo exactly. A rule that found something and is not ticked is a quiet step
   of canGo (72 % toward the ground). The held block of a clean is the held step. In the freeing moment the held
   block shrinks into its place on the disk picture, and the part the disk gained becomes a block of canGo exactly
@@ -527,26 +527,42 @@ when oort is on this Mac). No second headline, no paragraphs, no footnote. From 
 disk's, with the own files lit and the rest as one quiet "Everything else" block per folder. `oortclean-shots
 <folder> --window-pass --only offer` draws every entry at the four sizes.
 
-Apps, by default (25 words in `docs/shots/apps-simple-light.png`, with leftovers, the same words as before, each
-figure and unit counted as two): the tab's name, the figure of
-every app with what belongs to it, "in 18 apps", one sentence ("Each app is sized with what belongs to it.
-Press one to see its parts."), the filled "Review leftovers" when removed apps left something (a quiet one when it is under 1 MB, 2026-12-07),
-a quiet "Details", over the grid. The tiles add up to the figure. Details adds search, the order (largest, name, least used), what was
-not looked at with the Full Disk Access offer, Recently removed and "Look again". Pressing an app opens its page in
-the same pane: what it is, the figure, one bar of the app and what belongs to it split by part (the apps tint, what is
-ticked filling in with the colour of what can go), each part with its tick, "Back" and "Remove".
+Apps, by default (the owner, 2026-12-07: "i want every surface to be visual and nice"; replaces the sentence "Each
+app is sized with what belongs to it." and the resting hint "Point at an app to see what it is", which explained the
+interface): the tab's name, the figure of every app with what belongs to it, "in 18 apps", no sentence, the filled
+"Review leftovers" when removed apps left something (a quiet one when it is under 1 MB, 2026-12-07), a quiet
+"Details", over the tiles. The tiles add up to the figure. Details adds search, the order as one segmented control
+(largest, name, least used; where an order's dates come from is said on hover of "Least used"), what was not looked
+at as one row with its mark and "Open settings", Recently removed and "Look again"; the tiles leave them room.
+Recently removed says once per removal when it is deleted for good ("Kept until December 14, then deleted", with
+"Free 10.1 GB now"), then one row per item with its folder and "Put back".
+
+Pressing an app opens its page on the stage (2026-12-07, replaces a page off the stage with the title "Apps", the
+figure demoted to a line, the facts as one chain "Version 1.0, signed by team SAMPLE, in /Applications" and a
+paragraph above the list): the app's icon and name as the title, what removing the ticked parts frees as the figure
+("frees", or "can go" when a local snapshot holds part of it), the app's facts as quiet marks of the set (version,
+team or App Store, its folder, when it was last opened, and "Starts at login" in the text colour when it does), then
+the app and what belongs to it as one row of blocks (`BlockRow`): largest first, each as wide as its share, the ticked
+ones in the colour of what can go, the rest in the apps tint, the same seams as the bar, as high as the room the list
+leaves, so a short window shows a bar and a tall one a picture with each wide block's name, mark and size. Then the
+parts, one row each, "Back" and "Remove". The picture has nothing to press; the rows are the controls.
 
 The Apps lists are pictures too (the owner, 2026-12-07: "this looks bad i want every surface to be visual and
 nice"; replaces a card per removed app with its identifier as the title, the same two sentences on every entry and
-every path always shown). One shared row for a part (`PartRow`): its tick, the set's mark for its kind (container,
-folder, caches, settings, saved windows, web data, logs, scripts, starts at login), its name, how it was tied to the
-app in a few words only where the path does not show it ("Its own record names the app", "Its program is gone"), a
-caution in the text colour when there is one (who else uses it, a folder that only shares the app's name, why
-removing it frees nothing), and its path on one quiet line cut in the middle, its last part, the name the evidence
-matched, in the text colour; the whole path on hover and "Copy Path" in the menu. What removed apps left
-(`LeftoversPane`; `oortclean-shots <folder> --leftovers-only` draws it with one, eight and sixty removed apps): the total with "left by N removed
-apps", one bar split by app, largest first, parts too thin to draw joined at its end, the ticked share filling in;
-under 1 MB the total is plain bold text and the bar thin, so a few kilobytes do not read as a headline. Then one
+every path always shown). One shared row for a part (`PartRow`), on the one-line row of every list (`ItemRow`, section
+8; 2026-12-07, replaces a row of up to four lines): its tick, the set's mark for its kind (container, folder, caches,
+settings, saved windows, web data, logs, scripts, starts at login), its name, then one quiet spot: a caution in the
+text colour when there is one (who else uses it, why it is not ticked, why removing it frees nothing), else how it was
+tied to the app in a few words where the path does not show it ("Its own record names the app", "Its program is
+gone"), else its path while the pointer is on the row; the whole path on hover and "Copy Path" in the menu. A folder
+that only shares the app's name is marked "May belong" in the text colour with the set's `unknown` mark; its tick
+cannot be set, and hover on it says the whole caution ("Only its name matches. It may belong to this app; look before
+you remove it."); "Show in Finder" stays at its end. No row on an app's page has a share bar: the row of blocks above
+splits the app already, and a caution needs the room. What removed apps left (`LeftoversStage`, on the stage since
+2026-12-07; `oortclean-shots <folder> --leftovers-only` draws it with one, eight and sixty removed apps): the total
+as the figure with "left by N removed apps", one row of blocks split by app (`BlockRow`), largest first, blocks too
+thin to draw joined at its end, the ticked share filling in, as high as the list leaves room; under 1 MB the total is
+said in the sentence and the bar thin, so a few kilobytes do not read as a headline. Then one
 list: a removed app per row, largest first (`LeftoverRow`), its tick for every part at once (mixed when some are
 ticked), its plate (the set's `app-missing` mark on the apps tile's tint: the app is gone and no copy of it is left to
 take an icon from), a name made from the identifier's last parts (`LeftoverName`: `com.northwind.PhotoRestoration`
@@ -604,16 +620,23 @@ not: no gradient, glass, 3D object or glow. The stage is `Design/Stage.swift`.
   keeps its own band and the Map takes the rest, and nothing holds height for what is not shown. `WindowSizeTests`
   checks the gap for every state at every size. A band with a height of its own (the Map above a list, the pile as a strip, the meter)
   gives way down to a least height in a short window (`stageBand`); a list keeps at least two rows and scrolls inside
-  itself (`StageScroll`). The filled button always shows its whole name. The app's page and the leftovers keep their
-  own layout, with their buttons anchored at the bottom too (`Page`'s footer); Duplicates and the oort offer use the
+  itself (`StageScroll`). The filled button always shows its whole name. The app's page and the leftovers are on the
+  stage too (2026-12-07): their row of blocks takes the room their list leaves. Duplicates and the oort offer use the
   stage's own button row. `WindowSizeTests` walks every state (`StageStates.swift`) in a hosted window at 800 by 520,
   960 by 640, 1600 by 1000 and 1400 by 560 and fails when the window's frame changes, a button row or header leaves
   the window, or the middle needs more room than it has. `oortclean-shots <folder> --window-pass` draws them all,
   light and dark, with one sheet per state.
-- Apps' grid fills the stage like the Map and the pile: every tile grows by the same factor until the rows fill the
-  room (at most 420 pt for the largest), so each still shows its true size against the others. With more apps than
-  fit at their least size, the grid scrolls (`AppsGridLayout.fill`). Dummy Macs and renders show sample icons, a
-  glyph on a continuous plate in palette tints (`SampleAppIcons.swift`); the app shows each app's own icon.
+- Apps' tiles fill the stage like the Map and the pile (2026-12-07, replaces rows of squares that grew together and
+  filled under half the width with four apps): each tile's area is its square's (section 2), scaled so the tiles cover
+  the room. In size order the squarified treemap, strips across or along the room and full rows are tried, and the
+  layout whose most stretched tile is the least stretched is drawn; in name or least-used order, full rows that read
+  in that order (`AppsTreemap`). Every tile keeps its icon whole (at least 64 pt) and is never more than four times
+  as long as it is wide; a wide, low tile puts its name and size beside its icon. When the room cannot hold that (many
+  apps, a small window), full rows about 112 pt high run past the room's foot and scroll, each tile's width following
+  its side; only a room too small for one row falls back to squares in rows. `oortclean-shots <folder>
+  --apps-fill-only` draws 0, 1, 4, 12 and 60 apps, reading, failed, a search with no match and Details with Recently
+  removed at the window pass's sizes. Dummy Macs and renders show sample icons, a glyph on a continuous plate in
+  palette tints (`SampleAppIcons.swift`); the app shows each app's own icon.
 - A review reads in one order, top to bottom: what will happen (the title "Before anything moves", the figure, one
   sentence), the items, and at the bottom, always in view, "Cancel" and the filled button named by what it
   does ("Clean 12.45 GB"). The items scroll, grouped under their rule's name with its folder once (Junk), or under
@@ -658,19 +681,20 @@ not: no gradient, glass, 3D object or glow. The stage is `Design/Stage.swift`.
   empty in turn (section 4); an empty or failed state is still. Where the stage had nothing for the headline, it
   says what is happening: "Looking…" in Junk and on the Overview before the first read. Junk reading ("Looking for
   what rebuilds by itself."), nothing left ("Nothing left that rebuilds by itself.", with "Scan again"), the rules
-  could not run; the Overview before the disk is read; Apps reading or failing; Files with no folder chosen
-  ("Nothing is read until you choose a folder."). In Files a folder not looked at yet is a dotted outline with its
+  could not run; the Overview before the disk is read; Apps reading, failing (with "Look again"), with no apps ("No apps in
+  Applications.") or no match for a search, the calm block filling the room the tiles would; Files with no folder
+  chosen ("Nothing is read until you choose a folder."). In Files a folder not looked at yet is a dotted outline with its
   mark and name only; once chosen it fills and shows its size or its state.
 - Files' legend: one pill per kind present, with its tint, its glyph and its name. Pressing one is a filter: files of
   the other kinds gather in each folder into one block "Other kinds", so every folder keeps its true size and the
   chosen kind stands out; the Map re-flows on its springs. Pressing it again shows every kind. Not remembered.
-- Apps: the tile is a quiet tint and the real icon is large (56 % of the tile, 74 % on the smallest). Hover outlines
-  the tile; the detail line under the grid gives the name, the true size and "Last opened" with Spotlight's date only
-  when Spotlight knows it (section 1, "Hover").
+- Apps: the tile is a quiet tint and the real icon is large (56 % of the tile's shorter side, 74 % on the smallest,
+  at most 200 pt). Hover outlines the tile; the detail line under the tiles gives the name, the true size and "Last
+  opened" with Spotlight's date only when Spotlight knows it (section 1, "Hover"); with nothing pointed at it is empty,
+  its room kept so nothing moves.
 - Not built yet, kept for later: Junk's rules arriving one by one while the read runs (the read returns all rules at
   once today; the pile already re-flows if a read ever streams), glyphs on the Files Map's own blocks (the legend and
-  the detail line carry them now), the app's page and leftovers pane on the stage (they keep their own layout, with
-  "Back" at the lower left and the filled button at the lower right, anchored at the bottom since round 3).
+  the detail line carry them now).
 - Frame budget: measured 2026-12-05 on the M5 Pro MacBook with `oortclean-shots --bench`, which prints a stage table
   after the Map's. The spring for 12 blocks costs 0.002 ms of main-thread time per frame (99th percentile 0.005 ms).
   A whole frame of the pile drawn off screen by SwiftUI (body, layout and drawing with labels) has a median of 1.56 ms

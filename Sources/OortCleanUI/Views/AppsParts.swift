@@ -97,14 +97,6 @@ enum PartLook {
         case .launchAgentProgramGone: "Its program is gone"
         }
     }
-
-    /// The path with its last part, the name the evidence matched, in the text colour.
-    static func path(_ p: String, home: String) -> Text {
-        let shown = Format.path(p, home: home)
-        let last = (shown as NSString).lastPathComponent
-        let head = String(shown.dropLast(last.count))
-        return Text(head).foregroundStyle(Palette.secondaryText) + Text(last).foregroundStyle(Palette.text)
-    }
 }
 
 // MARK: plates
@@ -187,6 +179,82 @@ struct ShareBar: View {
         .frame(height: height)
         .background(Capsule().fill(Palette.track)) // a pill
         .accessibilityHidden(true)
+    }
+}
+
+// MARK: blocks as a picture
+
+/// A whole as one row of blocks, largest first, each as wide as its share, what is chosen filling in with the colour
+/// of what can go, the rest in the apps tint, with the same seams as the bar (`ShareBar.blocks`: blocks too thin to
+/// draw join at the end). As high as the room the list under it leaves: a bar in a short window, a picture in a tall
+/// one, each wide block with its mark, name and size, the same row of blocks as the disk in a result (`DiskPicture`).
+/// An app's page draws its parts with it, the leftovers page each removed app. Nothing to press: the rows below are
+/// the controls.
+struct BlockRow: View {
+    struct Item: Identifiable, Equatable {
+        var id: String
+        var bytes: Int64
+        var chosen: Int64
+        var mark: OortIcon
+        var name: String
+    }
+    var items: [Item]
+
+    static let labelHeight: CGFloat = 52 // off-scale: room for a name over a mark and a size
+
+    var body: some View {
+        GeometryReader { g in
+            let shares = items.map { ShareBar.Part(id: $0.id, bytes: $0.bytes, chosen: $0.chosen) }
+            let blocks = ShareBar.blocks(shares, width: g.size.width)
+            let h = g.size.height
+            let radius = min(DiskPicture.radius, h / 2)
+            HStack(spacing: ShareBar.gap) {
+                ForEach(blocks, id: \.id) { b in
+                    let item = items.first { $0.id == b.id }
+                    ZStack(alignment: .bottomLeading) {
+                        Rectangle().fill(AppTile.fill)
+                        Rectangle().fill(MapTones.swatch(.canGo)).frame(width: b.width * b.chosen).frame(maxWidth: .infinity, alignment: .leading)
+                        if let item, h >= Self.labelHeight {
+                            // The words only where they fit whole: the name over the mark and the size, or the mark and
+                            // the size, or nothing.
+                            ViewThatFits(in: .horizontal) {
+                                VStack(alignment: .leading, spacing: 0) {
+                                    Text(item.name).font(TypeStyle.medium)
+                                    amount(item)
+                                }
+                                .fixedSize()
+                                amount(item).fixedSize()
+                                Color.clear.frame(width: 0, height: 0)
+                            }
+                            .foregroundStyle(b.chosen >= 0.5 ? Self.labelOnCanGo : AppTile.label)
+                            .padding(Space.s)
+                            .frame(width: b.width, alignment: .leading)
+                        }
+                    }
+                    .frame(width: b.width, height: h)
+                    .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+                }
+                Spacer(minLength: 0)
+            }
+            .animation(Motion.curve(Motion.glide), value: shares)
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func amount(_ item: Item) -> some View {
+        HStack(spacing: Space.xxs) {
+            Icon(item.mark, size: TypeStyle.bodySize)
+            Text(Format.bytes(item.bytes)).font(TypeStyle.amount)
+        }
+    }
+
+    /// Words on a block of what can go: the label colour the category gives that fill.
+    static let labelOnCanGo = Tone(Category.label(on: Category.fill(.canGo, step: 0, dark: false)),
+                                   Category.label(on: Category.fill(.canGo, step: 0, dark: true)))
+
+    /// How high the picture is above a list of `list` points: what the room leaves, never under a bar.
+    static func height(room: CGFloat, list: CGFloat, above: CGFloat = 0) -> CGFloat {
+        max(Size.bar, room - list - above - Space.m)
     }
 }
 

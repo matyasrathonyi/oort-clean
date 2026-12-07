@@ -112,6 +112,12 @@ if let icon = NSImage(contentsOfFile: URL(fileURLWithPath: #filePath).deletingLa
     NSApplication.shared.applicationIconImage = icon
 }
 print("Funnel Display registered: \(Fonts.displayAvailable)")
+if args.contains("--apps-fill-only") {
+    // The Apps tiles with 1, 4, 12 and 60 synthetic apps, none, still reading, and a read that failed, at the window
+    // pass's sizes. Dummy Macs only: nothing on this Mac is read.
+    await appsFillPass()
+    exit(0)
+}
 if args.contains("--window-pass") {
     // Dummy Macs only: nothing on this Mac is read.
     await windowPass()
@@ -1414,6 +1420,59 @@ func resolved(_ p: String) -> String {
         }
     }
     sheet(cells, columns: 3, "sheet-files-selection", k: 0.5)
+}
+
+@MainActor func appsFillPass() async {
+    let sizes: [(CGFloat, CGFloat, String)] = [(Size.windowMin.width, Size.windowMin.height, "min"), (Size.window.width, Size.window.height, "default"),
+                                               (1600, 1000, "large"), (1400, 560, "short")]
+    struct Failed: Error, CustomStringConvertible { var description: String { "The folder could not be listed." } }
+    for dark in [false, true] {
+        for (w, h, tag) in sizes {
+            var cases: [(String, AppModel)] = []
+            for n in [0, 1, 4, 12, 60] {
+                let d = DummyDisk(DummyScenario.make(.typical256), clock: DummyClock(.instant))
+                let m = AppModel(services: d.services())
+                m.tab = .apps
+                await m.apps.appear()
+                m.apps.apply(AppsBench.report(n, home: m.apps.home))
+                cases.append(("apps-fill-\(n)", m))
+            }
+            let reading = AppModel(services: DummyDisk(DummyScenario.make(.typical256), clock: DummyClock(.instant)).services())
+            reading.tab = .apps
+            cases.append(("apps-reading", reading))
+            var s = DummyDisk(DummyScenario.make(.typical256), clock: DummyClock(.instant)).services()
+            s.appsReport = { throw Failed() }
+            let failed = AppModel(services: s)
+            failed.tab = .apps
+            await failed.apps.appear()
+            cases.append(("apps-failed", failed))
+            let search = AppModel(services: DummyDisk(DummyScenario.make(.typical256), clock: DummyClock(.instant)).services())
+            search.tab = .apps
+            await search.apps.appear()
+            search.apps.detail = true
+            search.apps.search = "Spreadsheet"
+            cases.append(("apps-search-none", search))
+            // Details after an app was removed and kept: Recently removed, with what was not looked at.
+            var hs = DummyDisk(DummyScenario.make(.typical256), clock: DummyClock(.instant)).services()
+            hs.appsReport = { [read = hs.appsReport] in var r = try read(); r.unseen = ["~/Library/Containers"]; return r }
+            let held = AppModel(services: hs)
+            held.keepsRemoved = true
+            held.tab = .apps
+            await held.apps.appear()
+            if let a = held.apps.apps.first { await held.apps.openPage(a); held.apps.askToRemoveApp(); await held.apps.confirmClean(); await held.apps.done() }
+            held.apps.detail = true
+            cases.append(("apps-details-held", held))
+            for (name, m) in cases {
+                let view = AppRoot(model: m).drawnOffscreen().environment(\.appIcons, SampleAppIcons.source)
+                    .environment(\.colorScheme, dark ? .dark : .light).frame(width: w, height: h)
+                let r = ImageRenderer(content: view)
+                r.scale = 1
+                r.proposedSize = ProposedViewSize(width: w, height: h)
+                guard let cg = r.cgImage else { print("could not draw \(name) \(tag)"); continue }
+                writePNG(cg, "\(name)-\(tag)-\(dark ? "dark" : "light")")
+            }
+        }
+    }
 }
 
 @MainActor func tuneUpPass() async {

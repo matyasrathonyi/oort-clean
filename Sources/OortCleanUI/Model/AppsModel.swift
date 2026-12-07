@@ -381,8 +381,49 @@ public final class AppsModel: CleanFlow {
 
     public func cancel() { step = .none; removing = nil }
 
+    /// What the last removal took off the disk, by the Map's category it was in. The Map is read before the removal and
+    /// not again after it, so without this the result's disk still counts a removed app in Apps.
+    public private(set) var removedByBand: [MapKind: Int64] = [:]
+
+    /// The Map's category of a path, as the Map sorts the folders it reads (`MapAdapter`): the app folders and the
+    /// apps' own folders of the Library are Apps, the Library's Developer folder and the home's dot-folders are
+    /// Developer, the rest of the Library is System, the rest of the home folder is the person's files.
+    static func band(of path: String, home: String) -> MapKind {
+        if path.hasPrefix("/Applications/") || path.hasPrefix(home + "/Applications/") { return .apps }
+        let library = home + "/Library/"
+        if path.hasPrefix(library) {
+            let first = path.dropFirst(library.count).split(separator: "/").first.map(String.init) ?? ""
+            if first == "Developer" { return .developer }
+            return ["Application Support", "Containers", "Group Containers"].contains(first) ? .apps : .system
+        }
+        if path.hasPrefix(home + "/") {
+            let first = path.dropFirst(home.count + 1).split(separator: "/").first.map(String.init) ?? ""
+            return first.hasPrefix(".") || first == "Developer" ? .developer : .yourFiles
+        }
+        return .system
+    }
+
+    static func byBand(_ items: [(path: String, bytes: Int64)], home: String) -> [MapKind: Int64] {
+        var out: [MapKind: Int64] = [:]
+        for i in items { out[band(of: i.path, home: home), default: 0] += max(0, i.bytes) }
+        return out
+    }
+
+    /// The Map's bands with what the last removal took out of each: all of it once held (the held block stands for
+    /// it), or as much as the result has rolled (0 to 1) when it was freed at once.
+    func bands(_ bands: [DiskBand], rolled: Double) -> [DiskBand] {
+        guard !removedByBand.isEmpty else { return bands }
+        let k = freesAtOnce ? min(1, max(0, rolled)) : 1
+        return bands.map { b in
+            var b = b
+            b.bytes = max(0, b.bytes - Int64((Double(removedByBand[b.kind] ?? 0) * k).rounded()))
+            return b
+        }
+    }
+
     public func confirmClean() async {
         guard case .confirming(let plan) = step else { return }
+        removedByBand = [:]
         let frees = !services.keepsRemoved
         freesAtOnce = frees
         step = .cleaning
@@ -419,6 +460,8 @@ public final class AppsModel: CleanFlow {
                                              cleanFolder: rep.holdingFolder,
                                              gained: zip2(rep.availableBefore, rep.availableAfter).map { $1 - $0 }))
             }
+            // What left, by the Map's category it was counted in, so the result's disk takes it out of that band.
+            removedByBand = Self.byBand(rep.gone.map { ($0.path, shown[$0.path] ?? $0.allocated) }, home: home)
             // What left leaves the report at once, so the grid has no tile for a removed app.
             if var r = report {
                 let gone = Set(rep.gone.map(\.path))
@@ -489,7 +532,7 @@ public final class AppsModel: CleanFlow {
     }
 
     public func done() async {
-        step = .none; removing = nil; open = nil
+        step = .none; removing = nil; open = nil; removedByBand = [:]
         // After removing from an item's page, its page is gone: back to the blocks.
         if let o = backgroundItemOpen, !FileManager.default.fileExists(atPath: o) { backgroundItemOpen = nil }
         await scan()

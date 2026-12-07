@@ -25,6 +25,11 @@ import SwiftUI
         return out.sorted { $0.trueSize > $1.trueSize }
     }
 
+    /// A report of `n` synthetic apps and no leftovers, for the renders of the tiles at every count.
+    public static func report(_ n: Int, home: String) -> AppsReport {
+        AppsReport(rulesVersion: "", home: home, apps: sample(n), leftovers: [], unseen: [], fullDiskAccess: true, seconds: 0)
+    }
+
     public static func run(apps n: Int, frames: Int = 60) -> String {
         let apps = sample(n)
         let largest = apps.first?.trueSize ?? 1

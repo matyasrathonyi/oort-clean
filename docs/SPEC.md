@@ -193,15 +193,17 @@ Built 2026-12-04.
 
 Built 2026-12-04.
 
-- It opens simple (`docs/DESIGN.md` section 7): an icon grid where each app's tile is sized by its true size, one
-  headline, one sentence, "Review leftovers" when removed apps left something, and a quiet "Details". Sorting,
-  search, what was not looked at and Recently removed are in Details.
+- It opens simple (`docs/DESIGN.md` section 7): app tiles that fill the stage, each sized by its true size, one
+  headline, "Review leftovers" when removed apps left something, and a quiet "Details". Sorting, search, what was not
+  looked at and Recently removed are in Details. An app's page and what removed apps left are states of the stage.
+  Changed 2026-12-07 (no sentence under the headline, the tiles fill the stage, the pages on the stage); what is
+  listed, ticked and removed did not change.
 - True size: the app's allocated size plus what belongs to it, hard links and clones inside each part counted once.
   The page of an app shows what removing the ticked parts frees, read as each part's private size.
 - What belongs to an app is decided by evidence (`docs/RULES.md`, `app-rules.json`): the identifier in its
   `Info.plist`, the code signature's application groups, a container's own record, an exact identifier name, a
-  launch agent that names the app. A folder that only shares the app's name is shown as "may belong", never ticked
-  and never removed by the app. Nothing in Documents, Desktop, Downloads, Movies, Music, Pictures, Public, a cloud
+  launch agent that names the app. A folder that only shares the app's name is shown as "May belong", never ticked
+  and never removed by the app; its tick cannot be set and its whole caution shows on hover. Nothing in Documents, Desktop, Downloads, Movies, Music, Pictures, Public, a cloud
   folder or a dot-folder of the home folder is ever offered.
 - Only apps in `/Applications` and `~/Applications` that this user may move are offered. Apple's apps, oort clean
   itself, a running app, an app with a system extension, and an app macOS protects are shown with the reason, and
