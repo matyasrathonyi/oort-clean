@@ -325,9 +325,12 @@ public struct Services: Sendable {
         s.menuSummaryPath = supportHome + "/" + AppSupport.relative + "/" + MenuSummary.fileName
         s.openURL = openSettings
         let appRules = try AppRuleLoader.loadBundled()
+        // Folder sizes of the last Apps read, used again where the event history shows no change.
+        let appSizes = AppSizeCache(file: inMemory ? nil : supportHome + "/" + AppSupport.relative + "/" + AppSizeCache.fileName)
         s.appsReport = {
             var r = LaunchServicesLookup.reader(rules: appRules, home: home, fullDiskAccess: ProtectedPlaces.fullDiskAccessGranted())
             r.personal = try personal.load()
+            r.sizeCache = appSizes
             return r.read()
         }
         // launchctl acts on this user's session, not on a folder: only for the real home folder, never from a test, a

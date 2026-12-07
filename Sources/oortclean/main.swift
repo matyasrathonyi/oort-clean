@@ -31,7 +31,7 @@ usage: oortclean <command> [options]
                                       default and what removing the others frees.
   keep list                           Your keep list and skip list, as set in the app's Settings. Read only:
                                       oortclean cannot change them. Every command here honours them.
-  bench [--runs N] [--tree PATH] [--only synth,applications,home,overview,home-again,overview-again,first-scan,launch]
+  bench [--runs N] [--tree PATH] [--only synth,applications,home,overview,home-again,overview-again,first-scan,launch,apps] [--dump FILE]
         [--store DIR]                 Repeat the app's scans; median and range. Reads only; its own index
                                       goes to a temporary folder, or to DIR and is kept there.
 

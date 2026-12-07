@@ -85,6 +85,9 @@ public struct ScanTotals: Codable, Sendable, Equatable {
     /// back until that snapshot is removed (`PrivateSize.held`). Nil when not read.
     public var privateHeldByOtherSnapshots: Int64?
     public var hardLinkEntries = 0, hardLinkInodes = 0
+    /// Hard-linked files with a name outside what was scanned (fewer of their names seen than their link count, or
+    /// an unknown count). A write through that name changes the size here without a change inside.
+    public var hardLinkInodesNamedOutside = 0
     public var cloneEntries = 0, cloneGroups = 0
     public var cloudOnlyFiles = 0
     public var cloudOnlyFoldersSkipped = 0

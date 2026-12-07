@@ -3,6 +3,7 @@
 
 import Darwin
 import Foundation
+import os
 
 /// One part of an app, or one leftover of a removed app, with the evidence that ties it there.
 public struct AppPart: Codable, Sendable, Equatable, Identifiable {
@@ -99,6 +100,9 @@ public struct AppsReader: Sendable {
     /// The person's keep and skip lists (SPEC section 3, rule 11): a part they keep is shown and never removable;
     /// a place they skip is not read.
     public var personal = PersonalLists()
+    /// Folder sizes from the last read, used again where the file-system event history shows no change
+    /// (`AppSizeCache`). Nil: every folder is walked.
+    public var sizeCache: AppSizeCache? = nil
 
     /// What macOS asks when an app moves another app, in plain words.
     public static let appManagementNote = "macOS protects apps from other apps. To remove it here, allow oort clean under App Management in Privacy & Security settings, or remove it in Finder."
@@ -120,7 +124,8 @@ public struct AppsReader: Sendable {
     public func read() -> AppsReport {
         let t0 = Date()
         let folders = appFoldersOverride ?? rules.appFolderPaths(home: home)
-        let bundles = AppBundleReader.list(folders: folders).compactMap { AppBundleReader.read($0, signer: signer) }
+        // Each bundle's Info.plist and signature are read side by side; the order stays the folders' order.
+        let bundles = AppBundleReader.readAll(AppBundleReader.list(folders: folders), signer: signer)
         // Indexes of the places, each read once.
         var containers: [String: [String]] = [:]
         var groupContainers: Set<String> = []
@@ -149,14 +154,25 @@ public struct AppsReader: Sendable {
         // Who declares each application group, so a group used by more than one app is never ticked.
         var groupUsers: [String: [String]] = [:]
         for a in bundles { for g in a.groupIds { groupUsers[g, default: []].append(a.name) } }
-        var apps: [AppEntry] = []
-        var sizer = Sizer(avoid: ProtectedPlaces.toAvoid(home: home, fullDiskAccess: fullDiskAccess) + personal.skip)
-        for a in bundles {
-            apps.append(entry(a, containers: containers, groupContainers: groupContainers, groupUsers: groupUsers,
-                              agents: agents, byHost: byHost, sizer: &sizer))
+        // The parts are found first, then every path is sized at once, several at a time (`Sizer.sizes`). Each part
+        // gets the same figure a size of its path alone gives.
+        var apps = bundles.map {
+            entry($0, containers: containers, groupContainers: groupContainers, groupUsers: groupUsers, agents: agents, byHost: byHost)
+        }
+        // What removed apps left is looked for while the apps' parts are walked.
+        var left: [Leftover] = []
+        let sized = Sizer.sizes(apps.flatMap { $0.parts.map(\.path) }, then: {
+            left = leftovers(installed: bundles, containers: containers, byHost: byHost)
+            return left.flatMap { $0.parts.map(\.path) }
+        }, avoid: ProtectedPlaces.toAvoid(home: home, fullDiskAccess: fullDiskAccess) + personal.skip,
+           cache: sizeCache, roots: folders + [home + "/Library"], device: lstatItem(home)?.st_dev)
+        for i in apps.indices { for k in apps[i].parts.indices { apps[i].parts[k].allocated = sized[apps[i].parts[k].path] ?? 0 } }
+        for i in left.indices {
+            for k in left[i].parts.indices { left[i].parts[k].allocated = sized[left[i].parts[k].path] ?? 0 }
+            left[i].parts.sort { $0.allocated > $1.allocated }
         }
         apps.sort { $0.trueSize > $1.trueSize }
-        var left = leftovers(installed: bundles, containers: containers, byHost: byHost, sizer: &sizer)
+        left.sort { $0.allocated > $1.allocated }
         left = withLeftoverAgents(left, agents: agents.map(\.path), installed: bundles)
         for i in apps.indices { apps[i].parts = apps[i].parts.map(applyPersonal) }
         for i in left.indices { left[i].parts = left[i].parts.map(applyPersonal) }
@@ -177,13 +193,41 @@ public struct AppsReader: Sendable {
     }
 
     func children(_ dir: String) -> [String] {
+        Self.children(dir, endingWith: [""])
+    }
+
+    /// The names in a folder that end with one of `suffixes` ("" for every name), `.DS_Store` and `.localized` left
+    /// out. A Preferences folder can hold tens of thousands of names: the suffix is checked on the bytes first, so a
+    /// name that cannot match never becomes a string. The same names as `FileManager.contentsOfDirectory` gives.
+    static func children(_ dir: String, endingWith suffixes: [String]) -> [String] {
         FolderOpens.willOpen(dir)
-        return ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).filter { $0 != ".DS_Store" && $0 != ".localized" }
+        guard let d = opendir(dir) else { return [] }
+        defer { closedir(d) }
+        let tails = suffixes.map { Array($0.utf8) }
+        let all = tails.contains { $0.isEmpty }
+        var out: [String] = []
+        errno = 0
+        while let e = readdir(d) {
+            let n = Int(e.pointee.d_namlen)
+            let name: String? = withUnsafeBytes(of: &e.pointee.d_name) { raw in
+                let b = UnsafeRawBufferPointer(rebasing: raw[0..<n])
+                if n == 1 && b[0] == 0x2E { return nil }
+                if n == 2 && b[0] == 0x2E && b[1] == 0x2E { return nil }
+                if !all && !tails.contains(where: { t in t.count <= n && b[(n - t.count)...].elementsEqual(t) }) { return nil }
+                return String(decoding: b, as: UTF8.self)
+            }
+            guard let name, name != ".DS_Store", name != ".localized" else { continue }
+            // A byte match is necessary; the string's own check decides, as `hasSuffix` always did.
+            if all || suffixes.contains(where: { name.hasSuffix($0) }) { out.append(name) }
+        }
+        // A folder that failed partway gives nothing, as `contentsOfDirectory` throws then.
+        return errno == 0 ? out : []
     }
 
     /// The parts of one app, found by evidence.
+    /// Its parts' `allocated` is 0 here: `read` sizes every path at once and fills it in.
     func entry(_ a: AppBundle, containers: [String: [String]], groupContainers: Set<String>, groupUsers: [String: [String]],
-               agents: [(path: String, facts: LaunchAgentFacts)], byHost: [String], sizer: inout Sizer) -> AppEntry {
+               agents: [(path: String, facts: LaunchAgentFacts)], byHost: [String]) -> AppEntry {
         let isRunning: Bool? = running.map { r in
             a.allIds.contains(where: r.ids.contains) || r.executables.contains { isSameOrUnder($0, a.path) }
         }
@@ -208,9 +252,8 @@ public struct AppsReader: Sendable {
         let offered = notRemovable == nil
         let bp = rules.bundlePlace
         var parts: [AppPart] = []
-        let bs = sizer.size(a.path)
         parts.append(AppPart(placeId: bp.id, title: bp.title, path: a.path, evidence: .appBundle, evidenceId: a.bundleId,
-                             because: bp.because, identity: a.identity, allocated: bs, privateBytes: nil,
+                             because: bp.because, identity: a.identity, allocated: 0, privateBytes: nil,
                              removable: offered, tickedByDefault: offered, note: nil, sharedWith: []))
         // Apple's apps: their data is never looked at as the app's own.
         if rules.neverOffered(a.bundleId) {
@@ -226,7 +269,7 @@ public struct AppsReader: Sendable {
             if !shared.isEmpty { note = "Also used by \(shared.joined(separator: ", ")). Not ticked." }
             else if hint { note = p.because }
             parts.append(AppPart(placeId: p.id, title: p.title, path: path, evidence: p.evidence, evidenceId: evidenceId,
-                                 because: p.because, identity: ItemIdentity(st), allocated: sizer.size(path), privateBytes: nil,
+                                 because: p.because, identity: ItemIdentity(st), allocated: 0, privateBytes: nil,
                                  removable: removable, tickedByDefault: removable, note: note, sharedWith: shared))
         }
         for p in rules.places where p.base != nil && looks(p) {
@@ -287,19 +330,23 @@ public struct AppsReader: Sendable {
     /// - no installed or running app shares its first two parts (`com.vendor`);
     /// - Launch Services knows no copy of it outside the Trash;
     /// - it was an app with windows: saved window state, a container, or window frames in its settings.
-    func leftovers(installed: [AppBundle], containers: [String: [String]], byHost: [String], sizer: inout Sizer) -> [Leftover] {
+    /// Its parts' `allocated` is 0 and nothing is sorted here: `read` sizes every path at once, then sorts.
+    func leftovers(installed: [AppBundle], containers: [String: [String]], byHost: [String]) -> [Leftover] {
         guard let running else { return [] }
         var installedIds = Set<String>()
         for a in installed { for i in a.allIds { installedIds.insert(i.lowercased()) } }
         let runningIds = Set(running.ids.map { $0.lowercased() })
         let taken = installedIds.union(runningIds)
         let vendors = Set(taken.map(Self.vendor))
+        // Every proper dotted prefix of a taken identifier: `l` is one exactly when a taken `t` has `t.hasPrefix(l + ".")`.
+        var takenPrefixes = Set<String>()
+        for t in taken { for i in t.indices where t[i] == "." { takenPrefixes.insert(String(t[..<i])) } }
         var found: [String: [(AppPlace, String)]] = [:]
         for p in rules.places where p.forLeftovers && p.base != nil && looks(p) {
             let b = base(p)
             switch p.evidence {
             case .identifierName:
-                for n in children(b) {
+                for n in Self.children(b, endingWith: p.suffixes ?? []) {
                     for sx in p.suffixes ?? [] where n.hasSuffix(sx) {
                         let id = String(n.dropLast(sx.count))
                         if Self.looksLikeId(id) { found[id, default: []].append((p, b + "/" + n)); break }
@@ -318,26 +365,35 @@ public struct AppsReader: Sendable {
             default: break
             }
         }
-        var out: [Leftover] = []
-        for (id, items) in found {
+        let neverSuffixes = rules.neverLeftoverSuffixes.map { $0.lowercased() }
+        let candidates = found.filter { id, _ in
             let l = id.lowercased()
-            guard !rules.neverOffered(id), !rules.neverLeftoverSuffixes.contains(where: { l.hasSuffix($0.lowercased()) }) else { continue }
-            guard !taken.contains(l), !vendors.contains(Self.vendor(l)) else { continue }
+            guard !rules.neverOffered(id), !neverSuffixes.contains(where: { l.hasSuffix($0) }) else { return false }
+            guard !taken.contains(l), !vendors.contains(Self.vendor(l)) else { return false }
             // A prefix of an installed identifier, or one that extends it, is part of that app.
-            guard !taken.contains(where: { $0.hasPrefix(l + ".") || l.hasPrefix($0 + ".") }) else { continue }
-            let elsewhere = installedElsewhere(id).filter { !$0.contains("/.Trash/") && !$0.contains("/.Trashes/") && lstatItem($0) != nil }
-            guard elsewhere.isEmpty else { continue }
-            guard let why = Self.wasAnApp(id: id, items: items.map(\.1), home: home) else { continue }
+            if takenPrefixes.contains(l) { return false }
+            return !l.indices.contains { l[$0] == "." && taken.contains(String(l[..<$0])) }
+        }.map { (id: $0.key, items: $0.value) }
+        // Launch Services and the settings files are asked for each candidate side by side.
+        let whys = ParallelMap.map(candidates) { [installedElsewhere, home] c -> String? in
+            let elsewhere = installedElsewhere(c.id).filter { !$0.contains("/.Trash/") && !$0.contains("/.Trashes/") && lstatItem($0) != nil }
+            guard elsewhere.isEmpty else { return nil }
+            return Self.wasAnApp(id: c.id, items: c.items.map(\.1), home: home)
+        }
+        var out: [Leftover] = []
+        for (c, why) in zip(candidates, whys) {
+            guard let why else { continue }
+            let (id, items) = (c.id, c.items)
             var parts: [AppPart] = []
             for (p, path) in items {
                 guard let st = lstatItem(path), !Self.outsideOfferedPlaces(path, home: home) else { continue }
                 parts.append(AppPart(placeId: p.id, title: p.title, path: path, evidence: p.evidence, evidenceId: id, because: p.because,
-                                     identity: ItemIdentity(st), allocated: sizer.size(path), privateBytes: nil,
+                                     identity: ItemIdentity(st), allocated: 0, privateBytes: nil,
                                      removable: true, tickedByDefault: false, note: nil, sharedWith: []))
             }
-            if !parts.isEmpty { out.append(Leftover(bundleId: id, parts: parts.sorted { $0.allocated > $1.allocated }, why: why)) }
+            if !parts.isEmpty { out.append(Leftover(bundleId: id, parts: parts, why: why)) }
         }
-        return out.sorted { $0.allocated > $1.allocated }
+        return out
     }
 
     /// The person's own launch agents left by removed apps (`BackgroundReader.leftover`), added to the leftovers: to
@@ -372,8 +428,14 @@ public struct AppsReader: Sendable {
 
     static func vendor(_ id: String) -> String { id.split(separator: ".").prefix(2).joined(separator: ".") }
 
+    /// `Matcher.bundleIdPattern`, compiled once: a Preferences folder can give thousands of names to check.
+    static let bundleIdRegex = try! NSRegularExpression(pattern: Matcher.bundleIdPattern)
+
     static func looksLikeId(_ s: String) -> Bool {
-        s.range(of: Matcher.bundleIdPattern, options: .regularExpression) != nil && s.split(separator: ".").count >= 3
+        // The whole string: a compiled `$` also matches before a last line break, which `range(of:)` never took.
+        let n = (s as NSString).length
+        guard let m = bundleIdRegex.firstMatch(in: s, range: NSRange(location: 0, length: n)), m.range.length == n else { return false }
+        return s.split(separator: ".").count >= 3
     }
 
     /// Evidence that an identifier was an app with windows, or nil.
@@ -401,18 +463,106 @@ struct Sizer {
     var scanner: Scanner
 
     /// `avoid`: places not to enter, as for every scan without Full Disk Access (SPEC section 8).
-    init(avoid: [String] = []) {
+    init(avoid: [String] = [], threads: Int = 2) {
         var o = ScanOptions()
         o.keepIndex = false
-        o.threads = 2
+        o.threads = threads
         o.avoid = avoid
         scanner = Scanner(options: o)
     }
 
-    mutating func size(_ path: String) -> Int64 {
+    func size(_ path: String) -> Int64 {
         guard let st = lstatItem(path) else { return 0 }
         if st.st_mode & S_IFMT == S_IFDIR { return scanner.scan(path).totals.allocated }
         return Int64(st.st_blocks) * 512
+    }
+
+    /// A folder's walk: its size, and whether that size may be kept for the next read (`AppSizeCache`).
+    func walk(_ path: String) -> (allocated: Int64, keepable: Bool) {
+        let t = scanner.scan(path).totals
+        let keepable = t.hardLinkInodesNamedOutside == 0 && t.sharedLargeFiles == 0 && t.refused == 0 && t.errors == 0 && t.avoidedFolders == 0
+            && t.cloudOnlyFiles == 0 && t.cloudOnlyFoldersSkipped == 0 && t.mountPointsSkipped == 0 && t.firmlinksSkipped == 0
+        return (t.allocated, keepable)
+    }
+
+    /// How many paths are sized at once, and the scanner's threads for each.
+    /// Four walks of two threads: about the eight threads one walk of a whole app folder uses best (`ScanOptions`).
+    static let workers = 4
+    static let threadsEach = 2
+
+    /// Each path sized on its own, as `size` gives it, several at a time: each walk is held up by the kernel more than
+    /// by the processor, so walks side by side finish sooner than one after another. A path named twice is sized once.
+    /// `then` runs on the calling thread while `paths` are walked, and gives more paths to size. With a `cache`, a
+    /// folder on `device` whose size is still valid is not walked, and the sizes walked are kept.
+    static func sizes(_ paths: [String], then: () -> [String] = { [] }, avoid: [String], cache: AppSizeCache? = nil,
+                      roots: [String] = [], device: Int32? = nil) -> [String: Int64] {
+        let sizer = Sizer(avoid: avoid, threads: threadsEach)
+        let v = device.flatMap { d in cache?.valid(roots: roots, device: d, avoid: avoid) }
+        var out: [String: Int64] = [:]
+        var keep: [String: AppSizeCache.Entry] = [:]
+        var walkedCount = 0, keptCount = 0
+        var seen = Set<String>()
+        /// Sizes a batch: files and kept folders at once, the other folders by walking.
+        func batch(_ list: [String]) -> () -> Void {
+            var toWalk: [(path: String, st: stat?)] = []
+            for p in list where seen.insert(p).inserted {
+                guard let st = lstatItem(p) else { out[p] = 0; continue }
+                guard st.st_mode & S_IFMT == S_IFDIR else { out[p] = Int64(st.st_blocks) * 512; continue }
+                if let v, st.st_dev == device, let e = v.kept[p], e.device == st.st_dev, e.inode == UInt64(st.st_ino) {
+                    out[p] = e.allocated; keep[p] = e; keptCount += 1
+                } else {
+                    toWalk.append((p, st))
+                }
+            }
+            walkedCount += toWalk.count
+            let work = toWalk
+            let box = WalkBox()
+            let done = DispatchSemaphore(value: 0)
+            DispatchQueue.global(qos: .userInitiated).async {
+                box.results = ParallelMap.map(work.map(\.path), width: workers) { sizer.walk($0) }
+                done.signal()
+            }
+            return {
+                done.wait()
+                for (w, r) in zip(work, box.results) {
+                    out[w.path] = r.allocated
+                    if v != nil, r.keepable, let st = w.st, st.st_dev == device {
+                        keep[w.path] = AppSizeCache.Entry(allocated: r.allocated, device: st.st_dev, inode: UInt64(st.st_ino))
+                    }
+                }
+            }
+        }
+        let first = batch(paths)
+        let more = then()
+        let second = batch(more)
+        first(); second()
+        if let cache, let v, let device {
+            cache.store(keep, historyId: v.historyId, device: device, eventId: v.eventId, avoid: avoid, kept: keptCount, walked: walkedCount)
+        }
+        return out
+    }
+}
+
+/// The results of a batch of walks, handed from the thread that walks them.
+final class WalkBox: @unchecked Sendable { var results: [(allocated: Int64, keepable: Bool)] = [] }
+
+/// `map` over a list on several threads. The results keep the list's order.
+enum ParallelMap {
+    static func map<T, R>(_ items: [T], width: Int = ProcessInfo.processInfo.activeProcessorCount, _ f: (T) -> R) -> [R] {
+        guard items.count > 1, width > 1 else { return items.map(f) }
+        var out = [R?](repeating: nil, count: items.count)
+        let next = OSAllocatedUnfairLock(initialState: 0)
+        out.withUnsafeMutableBufferPointer { buf in
+            nonisolated(unsafe) let b = buf
+            DispatchQueue.concurrentPerform(iterations: min(width, items.count)) { _ in
+                while true {
+                    let i = next.withLock { v -> Int in let i = v; v += 1; return i }
+                    guard i < items.count else { return }
+                    b[i] = f(items[i])
+                }
+            }
+        }
+        return out.map { $0! }
     }
 }
 

@@ -228,6 +228,7 @@ public struct ScanState: Sendable {
             }
             if first.kind == .link {
                 t.hardLinkEntries += s.entries; t.hardLinkInodes += 1
+                if links == 0 || s.entries < links { t.hardLinkInodesNamedOutside += 1 }
                 t.allocated += s.allocated; t.allocatedClonesSeparately += s.allocated; t.logical += s.logical
                 // Removing what was scanned frees a hard-linked file only when every one of its names is in it:
                 // as many entries as its link count. A name outside keeps the blocks, so it frees nothing. An

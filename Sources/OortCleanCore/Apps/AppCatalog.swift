@@ -61,6 +61,11 @@ public enum AppBundleReader {
         return out
     }
 
+    /// `read` for each path, side by side, in the paths' order. Unreadable bundles are left out.
+    public static func readAll(_ paths: [String], signer: Signer = { signing($0) }) -> [AppBundle] {
+        ParallelMap.map(paths, width: 8) { read($0, signer: signer) }.compactMap { $0 }
+    }
+
     /// An Info.plist, read with a size bound (`SmallFile`).
     static func plist(_ path: String) -> [String: Any]? { SmallFile.plist(path, max: SmallFile.infoPlistMax) }
 

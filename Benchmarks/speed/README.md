@@ -19,6 +19,17 @@ and to the full one, and how long the main thread is held), `launch` (a launch w
 Overview and to the fresh one from the file-system event history). With `--tree`, the generated tree is left out
 of `home` and `overview`.
 
+`apps` times the Apps tab's whole read (`AppsReader.read`): the first read in the process, reads again, and reads
+again with the folder sizes kept between reads (`AppSizeCache`; `--no-cache` leaves that out). With `--tree PATH` it
+reads `PATH/Applications` with `PATH/home` as the home folder. `--dump FILE` writes the last report in a fixed order,
+to compare two builds. `mkapps.py PATH` makes such a tree: 200 fake apps (two with 150,000 and 80,000 files), hard
+links, clones, symlinks, nested helpers, support files and leftovers of removed apps.
+
+```sh
+python3 Benchmarks/speed/mkapps.py PATH
+.build/release/oortclean bench --only apps --tree PATH --runs 5 --dump /tmp/apps.json
+```
+
 `ab.py` runs two or more binaries or settings interleaved, so a change in machine load falls on each alike:
 
 ```sh

@@ -37,6 +37,15 @@ public enum FileEvents {
 
     /// Replays the history for `root` since `since` and waits for its end. Read-only.
     public static func replay(root: String, since: UInt64, historyId: String?, device: Int32, timeout: Double = 10) -> EventReplay {
+        replay(root: root, streamPaths: [root], since: since, historyId: historyId, device: device, timeout: timeout)
+    }
+
+    /// The same for several folders at once, with event paths as the history gives them (`/` as the root).
+    public static func replay(roots: [String], since: UInt64, historyId: String?, device: Int32, timeout: Double = 10) -> EventReplay {
+        replay(root: "/", streamPaths: roots, since: since, historyId: historyId, device: device, timeout: timeout)
+    }
+
+    static func replay(root: String, streamPaths: [String], since: UInt64, historyId: String?, device: Int32, timeout: Double) -> EventReplay {
         let t0 = monotonicSeconds()
         var out = EventReplay()
         if since == 0 { out.mustRescan = true; out.reason = "no saved event id"; return out }
@@ -46,7 +55,7 @@ public enum FileEvents {
         let c = Collector(root: root)
         let done = DispatchSemaphore(value: 0)
         c.onHistoryDone = { done.signal() }
-        guard let stream = c.makeStream(paths: [root], since: since, latency: 0) else {
+        guard let stream = c.makeStream(paths: streamPaths, since: since, latency: 0) else {
             out.mustRescan = true; out.reason = "could not open the event stream"; return out
         }
         let q = DispatchQueue(label: "oortclean.fsevents.replay", qos: .userInitiated)
