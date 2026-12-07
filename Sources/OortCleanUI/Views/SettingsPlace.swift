@@ -260,12 +260,26 @@ struct CleaningSection: View {
             // Off by default (the owner, 2026-12-05): a clean frees the space at once. On: removed things are held.
             SettingsSwitch(id: "keep", title: Self.keepTitle, help: Self.keepLine, on: app.keepsRemoved) { app.keepsRemoved = $0 }
             if model.heldBytes > 0 {
-                ItemRow(title: "Held now", detail: "from \(Format.count(model.held.count, "clean", "cleans"))") {
+                ItemRow(title: "Held now", detail: "from \(Format.count(model.heldCleans, "clean", "cleans"))") {
                     RowMark(glyph: .clock)
                 } trailing: {
                     HStack(spacing: Space.xs) {
                         Text(Format.bytes(model.heldBytes)).font(TypeStyle.amount)
                         QuietButton(title: "Free now") { Task { await model.freeAllHeld() } }
+                    }
+                    .fixedSize()
+                }
+                .frame(minHeight: Size.row)
+            }
+            if model.notDeletedBytes > 0 {
+                // Never added to "Held now": it cannot be put back (SPEC section 3 rule 8).
+                ItemRow(title: "Could not finish deleting", detail: "cannot be put back") {
+                    Icon(.attention, size: TypeStyle.bodySize).foregroundStyle(Palette.problem).frame(width: Size.icon)
+                        .accessibilityHidden(true)
+                } trailing: {
+                    HStack(spacing: Space.xs) {
+                        Text(Format.bytes(model.notDeletedBytes)).font(TypeStyle.amount)
+                        QuietButton(title: "Free now") { Task { await model.freeNotDeleted() } }
                     }
                     .fixedSize()
                 }

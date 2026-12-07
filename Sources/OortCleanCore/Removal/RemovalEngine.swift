@@ -141,6 +141,9 @@ public struct ReceiptEntry: Codable, Sendable, Equatable {
     /// kill landed inside the delete, or a part could not be deleted). It is in `freedEntries`, never offered for
     /// put-back, never counted as held, and finished by the next free or by recovery (`ReceiptLog.swift`).
     public var freeing: Bool? = nil
+    /// True, with `freeing`, for an entry still under its held name whose delete may have begun there (a log without a
+    /// format line, `ReceiptLog.swift`). Never put back; a free deletes it unless it is on the keep list.
+    public var mayBeHollow: Bool? = nil
 }
 
 /// The record of one clean, kept next to the held items.
@@ -745,6 +748,11 @@ public final class RemovalEngine: @unchecked Sendable {
                     let f: Recovery.Found
                     if lstatItem(itemsDir + "/" + Receipt.deletingName(m.name)) != nil, let e = entries[m.name] {
                         f = finishBegun(e, itemsDir: itemsDir, log: w).found
+                    } else if lstatItem(itemsDir + "/" + m.name) != nil, let e = entries[m.name], e.mayBeHollow == true {
+                        // Named by a log without a format line: part of it may be gone. Never held again; the next
+                        // free deletes it unless it is on the keep list (`ReceiptLog.swift`).
+                        try? w.mark(.hollow, m.name)
+                        f = .notDeleted
                     } else if lstatItem(itemsDir + "/" + m.name) != nil, let e = entries[m.name] {
                         if e.swapped == true { try? w.swapped(m.name, identity: e.identity) } else { try? w.mark(.held, m.name) }
                         f = .held
@@ -1483,6 +1491,27 @@ public final class RemovalEngine: @unchecked Sendable {
         return rep
     }
 
+    /// Tries again every delete of a clean that began and could not finish, and nothing else: no held item is freed.
+    /// What the expiry pass runs at launch for a clean whose 7 days are not over, and what "Free now" on a row that
+    /// could not finish deleting runs. One attempt; a delete that fails again stays as it was, and says so.
+    public func finishDeletes(cleanFolder: String) -> RemovalReport {
+        let rec = beginJournal("free", items: nil, commands: 0)
+        let rep = lockedReport(cleanFolder, .remove) {
+            freeHeld(cleanFolder: cleanFolder, mode: .remove, only: [], finishBegun: true) { rec?.item($0, $1) }
+        }
+        rec?.finish(rep)
+        return rep
+    }
+
+    /// True when a clean's receipt lists a delete that began and could not finish (or may have begun, under its held
+    /// name). Reads the receipt only.
+    public static func hasUnfinishedDeletes(_ r: Receipt) -> Bool {
+        (r.freedEntries ?? []).contains { $0.freeing == true }
+    }
+
+    static let keptMayBeHollow = Finding("keptMayBeHollow",
+        "On your keep list, so it is not freed. Its delete may have begun, so it cannot be put back.")
+
     static let notChosen = Finding("notChosen",
         "Not what you chose: it took the item's place during the move. It is never freed. It can be put back.")
 
@@ -1492,7 +1521,7 @@ public final class RemovalEngine: @unchecked Sendable {
     /// name, and is closed after (`gone`; `notDeleted` when it could not finish; `held` when it did not begin or nothing
     /// of the item was deleted), so a kill inside a delete leaves an entry that is never offered for put-back and is
     /// finished later, and a kill before it leaves a held item (`ReceiptLog.swift`).
-    func freeHeld(cleanFolder: String, mode: RemovalMode, only: Set<String>? = nil,
+    func freeHeld(cleanFolder: String, mode: RemovalMode, only: Set<String>? = nil, finishBegun finishing: Bool? = nil,
                   onItem: ((Int, ItemOutcome) -> Void)? = nil) -> RemovalReport {
         var report = RemovalReport(mode: mode, planId: "", items: [], commands: [], holdingFolder: cleanFolder,
                                    receiptPath: nil, availableBefore: availableBytes(holding), availableAfter: nil)
@@ -1510,8 +1539,10 @@ public final class RemovalEngine: @unchecked Sendable {
         let heldDir = dir + "/" + Receipt.itemsFolder
         // A delete that began (under its second name) and did not finish: finished first, by a free of the whole clean.
         let begun = (r.freedEntries ?? []).filter { $0.freeing == true }
-        let unfinished = only == nil ? begun : []
-        let known = Set(r.entries.filter { !$0.putBack }.map(\.heldName) + begun.map { Receipt.deletingName($0.heldName) })
+        let unfinished = (finishing ?? (only == nil)) ? begun : []
+        // A begun delete is under its second name; one that may have begun under its held name is under that name.
+        let known = Set(r.entries.filter { !$0.putBack }.map(\.heldName) + begun.map { Receipt.deletingName($0.heldName) }
+                        + begun.filter { $0.mayBeHollow == true }.map(\.heldName))
         let present = Set((try? FileManager.default.contentsOfDirectory(atPath: heldDir)) ?? [])
         if !present.isSubset(of: known) {
             add(ItemOutcome(ruleId: "", path: heldDir, status: .failed,
@@ -1537,10 +1568,14 @@ public final class RemovalEngine: @unchecked Sendable {
             }
         }
         // What each entry gets, in receipt order: a report line now, or a delete.
-        enum Step { case say(ItemOutcome), delete(ReceiptEntry), finish(ReceiptEntry) }
+        enum Step { case say(ItemOutcome), delete(ReceiptEntry), finish(ReceiptEntry), hollow(ReceiptEntry) }
         var steps: [Step] = []
         // Begun deletes are finished whatever the lists say now: part of each may be gone already (`finishBegun`).
-        for e in unfinished where present.contains(Receipt.deletingName(e.heldName)) { steps.append(.finish(e)) }
+        // One that may have begun under its held name goes through the keep list first (`ReceiptLog.swift`).
+        for e in unfinished {
+            if present.contains(Receipt.deletingName(e.heldName)) { steps.append(.finish(e)) }
+            else if e.mayBeHollow == true, present.contains(e.heldName) { steps.append(.hollow(e)) }
+        }
         for e in r.entries where !e.putBack && present.contains(e.heldName) && (only?.contains(e.heldName) ?? true) {
             var notChosen = e.swapped == true
             // The inode, and the device of the items folder as just read: never the stored device (`ReceiptLog.swift`).
@@ -1579,6 +1614,52 @@ public final class RemovalEngine: @unchecked Sendable {
                 let f = finishBegun(e, hfd: hfd, dev: hst.st_dev, log: w)
                 close(hfd)
                 switch f {
+                case .gone:
+                    add(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .freed, reasons: [], allocated: e.allocated))
+                case .notDeleted(let errors):
+                    add(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .failed,
+                                    reasons: [Finding("freeFailed", "Some parts could not be deleted.", data: errors), Self.notDeleted],
+                                    allocated: e.allocated))
+                case .notChosen:
+                    add(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .skipped, reasons: [Self.notChosen], allocated: e.allocated))
+                }
+            case .hollow(let e):
+                if let f = keptCheck(e.originalPath, canonical: nil, lists: lists) {
+                    add(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .skipped,
+                                    reasons: [Finding(Self.keptMayBeHollow.code, Self.keptMayBeHollow.message, data: f.data)], allocated: e.allocated))
+                    continue
+                }
+                guard let w = log else {
+                    add(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .wouldFree, reasons: [], allocated: e.allocated))
+                    continue
+                }
+                let hfd = open(heldDir, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
+                guard hfd >= 0 else {
+                    add(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .failed,
+                                    reasons: [Finding("holdingFailed", errnoText(errno)), Self.notDeleted], allocated: e.allocated))
+                    continue
+                }
+                defer { close(hfd) }
+                var st = stat()
+                // Another object than the entry records is not what may be hollow: it is whole, held and never freed.
+                if fstatat(hfd, e.heldName, &st, AT_SYMLINK_NOFOLLOW) == 0, !ReceiptFold.isRecorded(st, e, itemsDevice: hst.st_dev) {
+                    try? w.swapped(e.heldName, identity: ItemIdentity(st))
+                    add(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .skipped, reasons: [Self.notChosen], allocated: e.allocated))
+                    continue
+                }
+                // Named on the disk, then the rename to its second name, then the delete, as any delete.
+                let renamed: Bool = {
+                    guard (try? w.mark(.freeing, e.heldName)) != nil, (try? w.sync()) != nil else { return false }
+                    return renameatx_np(hfd, e.heldName, hfd, Receipt.deletingName(e.heldName), UInt32(RENAME_EXCL)) == 0
+                }()
+                guard renamed else {
+                    let err = errnoText(errno)
+                    try? w.mark(.hollow, e.heldName)
+                    add(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .failed,
+                                    reasons: [Finding("freeFailed", "Some parts could not be deleted.", data: [err]), Self.notDeleted], allocated: e.allocated))
+                    continue
+                }
+                switch finishBegun(e, hfd: hfd, dev: hst.st_dev, log: w) {
                 case .gone:
                     add(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .freed, reasons: [], allocated: e.allocated))
                 case .notDeleted(let errors):

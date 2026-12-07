@@ -581,6 +581,7 @@ final class GainEngine: CleanEngine, @unchecked Sendable {
     func receipt(cleanFolder: String) throws -> Receipt { try inner.receipt(cleanFolder: cleanFolder) }
     func putBack(cleanFolder: String, only: Set<String>?, mode: RemovalMode) -> RemovalReport { inner.putBack(cleanFolder: cleanFolder, only: only, mode: mode) }
     func freeNow(cleanFolder: String, mode: RemovalMode) -> RemovalReport { inner.freeNow(cleanFolder: cleanFolder, mode: mode) }
+    func finishDeletes(cleanFolder: String) -> RemovalReport { inner.finishDeletes(cleanFolder: cleanFolder) }
     func runAndFree(_ plan: CleanPlan) -> RemovalReport {
         var rep = inner.runAndFree(plan)
         let took = rep.items.filter { $0.status == .freed }.reduce(Int64(0)) { $0 + $1.allocated }

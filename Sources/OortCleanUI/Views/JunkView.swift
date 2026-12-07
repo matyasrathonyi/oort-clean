@@ -411,7 +411,7 @@ struct JunkView: View {
     private var recentlyRemoved: some View {
         VStack(alignment: .leading, spacing: Space.s) {
             SectionHeading(title: "Recently removed") {
-                Text(Format.bytes(model.held.reduce(0) { $0 + $1.bytes })).font(TypeStyle.amount)
+                Text(Format.bytes(model.held.reduce(0) { $0 + $1.bytes + $1.notDeletedBytes })).font(TypeStyle.amount)
                     .foregroundStyle(Palette.secondaryText)
             }
             Box {
@@ -435,6 +435,7 @@ struct JunkView: View {
     private func held(_ h: HeldClean) -> some View {
         let open = openHeld.contains(h.id)
         return VStack(alignment: .leading, spacing: 0) {
+          if !h.entries.isEmpty {
             HStack(spacing: Space.xs) {
                 PlateButton(help: open ? "Hide the items" : "Show the items") {
                     withAnimation(Motion.curve(Motion.fade)) { if open { openHeld.remove(h.id) } else { openHeld.insert(h.id) } }
@@ -467,6 +468,13 @@ struct JunkView: View {
                     }
                 }
                 .padding(.leading, Space.l)
+            }
+          }
+            ForEach(h.notDeleted) { e in
+                NotDeletedRow(entry: e, home: model.home, appURL: model.services.appURL) {
+                    Task { await model.freeNow(h.folder, onlyNotDeleted: true) }
+                }
+                .frame(minHeight: Size.row)
             }
         }
     }

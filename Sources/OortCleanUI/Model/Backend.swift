@@ -18,6 +18,8 @@ public protocol CleanEngine: AnyObject, Sendable {
     /// A clean that frees its space at once: moved and checked, then deleted; what could not be deleted is put back
     /// (`RemovalEngine.runAndFree`).
     func runAndFree(_ plan: CleanPlan) -> RemovalReport
+    /// Tries again the deletes of a clean that could not finish, and frees nothing held (`RemovalEngine.finishDeletes`).
+    func finishDeletes(cleanFolder: String) -> RemovalReport
 }
 
 extension RemovalEngine: CleanEngine {}

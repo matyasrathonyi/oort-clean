@@ -18,7 +18,9 @@
 // item the person chose stays where the swap put it. Since 2026-12-07 a delete begins with a rename to the item's second
 // name: kinds stop after that rename, inside the delete, and after a delete that could not finish (a locked file in one
 // item, mode `freeLocked`); `deletingSwap` puts another object under the second name and kills, and fails when
-// recovery's delete does not compare the object's identity.
+// recovery's delete does not compare the object's identity. Since 2026-12-07 (a third review) `freeLocked` also kills
+// after the failed delete is closed and runs once without a kill, and every item is compared whole (every file of a
+// folder, by name and bytes): a hollow item put back by the engine before the kill landed was not noticed before.
 //
 // <dir> must be under the temporary folder. Each run gets its own folder inside it, deleted when the run passes and
 // kept when it fails. The results are in <dir>/kill-results.txt.
@@ -60,6 +62,8 @@ let killKinds: [KillKind] = [
     .init(step: "free.afterRename", mode: "free", phase: "while freeing, after the rename to the second name"),
     .init(step: "free.inside", mode: "free", phase: "while freeing, inside a delete (one entry gone)"),
     .init(step: "free.afterFailed", mode: "freeLocked", phase: "while freeing, after a delete that could not finish"),
+    .init(step: "free.afterItem", mode: "freeLocked", phase: "while freeing with a locked item, after an item is closed"),
+    .init(step: "end", mode: "freeLocked", phase: "a clean with a locked item, not killed"),
     .init(step: "deletingSwap", mode: "free", phase: "another object under the second name, killed after the rename"),
     .init(step: "timed", mode: "free", phase: "a random instant of a clean that frees"),
     .init(step: "timed", mode: "hold", phase: "a random instant of a clean that holds"),
@@ -69,7 +73,8 @@ let killKinds: [KillKind] = [
 final class KillRun {
     let home: BenchHome
     let dir: String
-    struct Item { var path: String; var inode: UInt64; var content: Data; var folder: Bool }
+    /// `tree`: every file of the item by its path inside it ("" for a plain file), with its bytes.
+    struct Item { var path: String; var inode: UInt64; var tree: [String: Data]; var folder: Bool }
     var items: [Item] = []
     /// What a swap kind did, as the child wrote it before it was killed: the item, where the swap put it, and the
     /// inode of the object swapped in.
@@ -103,7 +108,7 @@ final class KillRun {
             } else {
                 FileManager.default.createFile(atPath: p, contents: content)
             }
-            items.append(Item(path: p, inode: lstatItem(p)!.st_ino, content: content, folder: folder))
+            items.append(Item(path: p, inode: lstatItem(p)!.st_ino, tree: tree(at: p, folder: folder), folder: folder))
         }
     }
 
@@ -122,16 +127,29 @@ final class KillRun {
         return home.plan(paths.map { home.item($0) })
     }
 
-    func content(at p: String, folder: Bool) -> Data? { FileManager.default.contents(atPath: folder ? p + "/blob" : p) }
+    /// Every file of an item, by its path inside it. A folder that lost any file reads as another tree.
+    func tree(at p: String, folder: Bool) -> [String: Data] {
+        guard folder else { return FileManager.default.contents(atPath: p).map { ["": $0] } ?? [:] }
+        var out: [String: Data] = [:]
+        for rel in (try? FileManager.default.subpathsOfDirectory(atPath: p)) ?? [] {
+            var isDir: ObjCBool = false
+            if FileManager.default.fileExists(atPath: p + "/" + rel, isDirectory: &isDir), !isDir.boolValue {
+                out[rel] = FileManager.default.contents(atPath: p + "/" + rel) ?? Data()
+            }
+        }
+        return out
+    }
 
     /// The item with a locked file (`freeLocked`): its delete can never finish.
     var lockedPath: String? { try? String(contentsOfFile: dir + "/locked.txt", encoding: .utf8) }
 
     /// Puts a locked file in the folder item `k`.
     func lock(folder k: Int) {
-        let folders = items.filter(\.folder)
-        let it = folders[k % folders.count]
+        let folders = items.indices.filter { items[$0].folder }
+        let i = folders[k % folders.count]
+        let it = items[i]
         FileManager.default.createFile(atPath: it.path + "/locked", contents: Data("locked".utf8))
+        items[i].tree = tree(at: it.path, folder: true)
         chflags(it.path + "/locked", UInt32(UF_IMMUTABLE))
         try? it.path.write(toFile: dir + "/locked.txt", atomically: false, encoding: .utf8)
     }
@@ -154,6 +172,16 @@ final class KillRun {
     func lockedLeft(_ f: String) -> Set<String> {
         guard let lp = lockedPath, let r = try? Receipt.read(cleanFolder: f) else { return [] }
         return Set((r.freedEntries ?? []).filter { $0.freeing == true && $0.originalPath == lp }.map { Receipt.deletingName($0.heldName) })
+    }
+
+    /// True when a raw log names the locked item's delete as begun: a `notDeleted` line, or its second name on the disk.
+    func lockedDeleteBegan() -> Bool {
+        guard let lp = lockedPath else { return false }
+        for (f, lines) in rawLogs() {
+            guard let n = lines.first(where: { $0.t == .intent && $0.entry?.originalPath == lp })?.n else { continue }
+            if lines.contains(where: { $0.n == n && $0.t == .notDeleted }) || lstatItem(f + "/items/" + Receipt.deletingName(n)) != nil { return true }
+        }
+        return false
     }
 
     /// Paths the journal says were freed.
@@ -274,11 +302,11 @@ final class KillRun {
             // The item a swap took away is where the swap put it, untouched.
             let place = sw?.path == it.path ? sw!.aside : it.path
             if let st = lstatItem(place), st.st_ino == it.inode {
-                if content(at: place, folder: it.folder) == it.content { places += 1 } else { bad.append("\(it.path): changed in place") }
+                if tree(at: place, folder: it.folder) == it.tree { places += 1 } else { bad.append("\(it.path): changed in place (hollow?)") }
             }
             for h in heldAt[it.path] ?? [] {
                 let p = h.folder + "/" + Receipt.itemsFolder + "/" + h.name
-                if lstatItem(p)?.st_ino == it.inode, content(at: p, folder: it.folder) == it.content { places += 1 }
+                if lstatItem(p)?.st_ino == it.inode, tree(at: p, folder: it.folder) == it.tree { places += 1 }
                 else { bad.append("\(it.path): held as \(h.name) but not the same item") }
             }
             if places > 1 { bad.append("\(it.path): in \(places) places") }
@@ -534,8 +562,9 @@ final class DeletingSwapKiller: @unchecked Sendable {
                 let found = e.recover() ?? []
                 let mayFree = kind.mode == "free" || kind.mode == "freeLocked"
                 var bad = r.openInRawLogs() + r.check(e, mayFree: mayFree)
-                // The locked item's delete began: it is never listed as held, so it is never put back hollow.
-                if let lp = r.lockedPath, r.listedAsHeld().contains(lp) { bad.append("\(lp): a begun delete is listed as held") }
+                // Once the locked item's delete began it is never listed as held, so it is never put back hollow. A kill
+                // before it began leaves it held and whole (`check` compares every file).
+                if let lp = r.lockedPath, r.lockedDeleteBegan(), r.listedAsHeld().contains(lp) { bad.append("\(lp): a begun delete is listed as held") }
                 let then = run % 2 == 0 ? "putBack" : "free"
                 if bad.isEmpty { bad += then == "putBack" ? r.putBackAll(e) : r.freeAll(e) }
                 if bad.isEmpty, then == "putBack" {

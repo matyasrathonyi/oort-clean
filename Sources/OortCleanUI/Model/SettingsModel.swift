@@ -127,7 +127,12 @@ public final class SettingsModel {
 
     /// Everything held from earlier cleans, in every tab: what "Free now" frees.
     public var held: [HeldClean] { app.junk.held + app.files.held + app.apps.held }
+    /// What can be put back. What could not finish deleting is never counted here (`notDeletedBytes`).
     public var heldBytes: Int64 { held.reduce(0) { $0 + $1.bytes } }
+    /// Cleans that hold something that can be put back.
+    public var heldCleans: Int { held.filter { !$0.entries.isEmpty }.count }
+    /// What could not finish deleting: never put back.
+    public var notDeletedBytes: Int64 { held.reduce(0) { $0 + $1.notDeletedBytes } }
 
     /// Reads what is held now in every tab, for the Cleaning section.
     public func readHeld() async {
@@ -142,6 +147,13 @@ public final class SettingsModel {
         for h in app.junk.held { await app.junk.freeNow(h.folder) }
         for h in app.files.held { await app.files.freeNow(h.folder) }
         for h in app.apps.held { await app.apps.freeNow(h.folder) }
+    }
+
+    /// "Free now" on the row of what could not finish deleting: tries those deletes again, frees nothing held.
+    public func freeNotDeleted() async {
+        for h in app.junk.held where !h.notDeleted.isEmpty { await app.junk.freeNow(h.folder, onlyNotDeleted: true) }
+        for h in app.files.held where !h.notDeleted.isEmpty { await app.files.freeNow(h.folder, onlyNotDeleted: true) }
+        for h in app.apps.held where !h.notDeleted.isEmpty { await app.apps.freeNow(h.folder, onlyNotDeleted: true) }
     }
 
     // MARK: Files

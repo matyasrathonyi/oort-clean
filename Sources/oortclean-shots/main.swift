@@ -610,6 +610,16 @@ final class StillControl: BackgroundControlling, @unchecked Sendable {
     return img
 }
 
+if args.contains("--not-deleted-only") {
+    // Real cleans in a temporary home folder only (NotDeletedShots.swift).
+    // The keep list stays the one the engines read (already in memory with `.memory`), so a kept item stays held.
+    await NotDeletedShots.run(make: { h in
+        let live = try Services.live(home: h, preferences: .memory, openSettings: noop)
+        var s = sealed(live); s.personalLists = live.personalLists; return s
+    },
+                              render: { v, name, dark in render(v, name, dark: dark, height: 660) })
+    exit(0)
+}
 if args.contains("--leftovers-only") {
     // Dummy Macs with sample leftovers: nothing on this Mac is read.
     await LeftoverShots.run { v, name, size, dark in render(v, name, dark: dark, height: size.height, scale: 1, width: size.width) }

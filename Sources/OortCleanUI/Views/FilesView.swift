@@ -389,9 +389,16 @@ struct FilesView: View {
                                 QuietButton(title: "Put back") { Task { await model.putBack(h, only: e) } }
                             }
                         }
-                        HStack {
-                            Spacer()
-                            QuietButton(title: "Free \(Format.bytes(h.bytes)) now") { Task { await model.freeNow(h.folder) } }
+                        ForEach(h.notDeleted) { e in
+                            NotDeletedRow(entry: e, home: model.home, appURL: model.services.appURL) {
+                                Task { await model.freeNow(h.folder, onlyNotDeleted: true) }
+                            }
+                        }
+                        if !h.entries.isEmpty {
+                            HStack {
+                                Spacer()
+                                QuietButton(title: "Free \(Format.bytes(h.bytes)) now") { Task { await model.freeNow(h.folder) } }
+                            }
                         }
                     }
                 }
