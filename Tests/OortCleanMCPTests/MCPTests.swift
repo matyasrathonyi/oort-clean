@@ -12,7 +12,7 @@ import Testing
 
 let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 
-/// A temporary home with folders chosen in Files and the app's saved read of them.
+/// A temporary home with the folders the Overview's lists read and the app's saved read of them.
 final class MCPHome: @unchecked Sendable {
     let root: String
     let home: String
@@ -40,10 +40,10 @@ final class MCPHome: @unchecked Sendable {
         return p
     }
 
-    /// As the app leaves it: the chosen folders, and its saved read of them.
+    /// As the app leaves it: the folders it read, and its saved read of them.
     func choose(_ rels: [String]) {
         let roots = rels.map { home + "/" + $0 }
-        try! share.writeChosenFolders(roots)
+        try! share.writeReadFolders(roots)
         var o = FilesScanOptions.forChosen(roots, home: home, fullDiskAccess: false)
         o.threads = 2
         try! FilesScanner(options: o).scan(roots).save(to: share.filesIndex)

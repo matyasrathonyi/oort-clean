@@ -12,10 +12,17 @@ import Testing
 
     @Test func aTabAndNothingElse() {
         #expect(tab("oortclean://junk") == .junk)
-        #expect(tab("oortclean://Files") == .files)
         #expect(tab("oortclean://apps/") == .apps)
         #expect(tab("oortclean://overview") == .overview)
         #expect(tab("oortclean-dev://junk", "oortclean-dev") == .junk)
+    }
+
+    /// The Files tab's link, kept since the tab merged into the Overview (2026-12-07): the Overview's Details at the
+    /// list of the person's own files, Old when nothing was read yet, and nothing more.
+    @MainActor @Test func theFilesLinkOpensTheOverviewsList() async throws {
+        #expect(AppLink.target(URL(string: "oortclean://Files")!, scheme: "oortclean") == .files)
+        #expect(AppLink.target(URL(string: "oortclean://files?x=1")!, scheme: "oortclean") == nil)
+        #expect(tab("oortclean://files") == nil)
     }
 
     @Test func anythingMoreDoesNothing() {

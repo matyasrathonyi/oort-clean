@@ -25,11 +25,11 @@ public struct PlanItem: Codable, Sendable, Equatable {
     public var ownerBundleId: String?
     /// Apps tab only: the identifier or path the evidence names. The engine checks the evidence again before a move.
     public var evidenceId: String?
-    /// Files tab only, for a duplicate: the copy that stays. The engine refuses to move this item unless that copy is
+    /// The person's own files only, for a duplicate: the copy that stays. The engine refuses to move this item unless that copy is
     /// still there, unchanged, the same contents at its edges, and not in the same plan, so a group of duplicates
     /// never loses its last copy.
     public var keeps: KeptCopy?
-    /// Files tab only, for a whole folder (a block of the Map): how many files and folders it holds, for the exact
+    /// The person's own files only, for a whole folder (a block of the Map): how many files and folders it holds, for the exact
     /// list. Nil for a file.
     public var itemCount: Int?
 

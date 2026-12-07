@@ -1,7 +1,7 @@
 // oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 //
-// Duplicates in the Files tab, with the real finder, rules, deny list and Files engine, in a temporary home folder.
+// Duplicates of the person's own files, with the real finder, rules, deny list and Files engine, in a temporary home folder.
 
 import Foundation
 import OortCleanCore
@@ -23,7 +23,7 @@ import Testing
         s.findDuplicates = { idx, c in DuplicateFinder(home: home, denyList: deny).find(in: idx, cancellation: c) }
         let m = FilesModel(services: s)
         await m.appear()
-        await m.showDuplicates()
+        await m.open(.duplicates)
         return (t, m)
     }
 

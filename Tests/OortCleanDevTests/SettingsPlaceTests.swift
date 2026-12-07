@@ -25,8 +25,8 @@ import Testing
         #expect(m.place == .settings)
         // Opening it changes nothing in the tab under it.
         #expect(m.tab == .junk && m.junk.openRule == rule)
-        m.select(.files)
-        #expect(m.place == .tab(.files) && !m.settingsOpen)
+        m.select(.apps)
+        #expect(m.place == .tab(.apps) && !m.settingsOpen)
     }
 
     @Test func escapeLeavesItForTheTabItCameFrom() async throws {

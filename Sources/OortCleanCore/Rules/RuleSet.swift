@@ -23,8 +23,8 @@ public enum TargetKind: String, Codable, Sendable {
     case filesIn
     /// Folders named in `artifacts`, found under `searchRoots`, each with a marker file next to it.
     case projectArtifacts
-    /// Regular files inside the folders a person chose in the Files tab. It names no folder: the Files tab's engine
-    /// takes the chosen folders as its allowed roots, and only that engine accepts this rule (SPEC section 3).
+    /// Regular files a person selected in the Overview's lists. It names no folder: their own engine
+    /// takes the visible folders of the home folder as its allowed roots, and only that engine accepts this rule (SPEC section 3).
     case chosenFiles
     /// Folders under `base` that match one of `patterns`, each folder whole one item. A pattern is a relative path
     /// whose parts may use `fnmatch(3)` wildcards, except its last part, which is a plain name: `*/Cache` matches the

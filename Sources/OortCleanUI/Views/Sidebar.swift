@@ -15,7 +15,6 @@ extension Tab {
         switch self {
         case .overview: .system
         case .junk: .canGo
-        case .files: .yourFiles
         case .apps: .apps
         }
     }

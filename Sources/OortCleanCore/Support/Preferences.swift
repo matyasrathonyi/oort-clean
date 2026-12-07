@@ -150,7 +150,7 @@ public enum Prefs {
     public static let askBeforeClean = Preference.bool("OortCleanAskBeforeClean", false)
 
     // Files
-    /// What counts as large in Files' list, in MB. 1 lists every file the read keeps (1 MB and more).
+    /// What counts as large in the Largest list, in MB. 1 lists every file the read keeps (1 MB and more).
     public static let largeMinMB = Preference.choice("OortCleanLargeMinMB", 1, of: largeChoices)
     public static let largeChoices = [1, 10, 100, 1000]
     /// When a file counts as old, in days.
@@ -159,7 +159,7 @@ public enum Prefs {
     /// The least size of a file Duplicates compares, in MB.
     public static let duplicatesMinMB = Preference.choice("OortCleanDuplicatesMinMB", 1, of: duplicatesChoices)
     public static let duplicatesChoices = [1, 10, 100, 1000]
-    /// Whether Files lists hidden files (a name that starts with a dot, or inside such a folder).
+    /// Whether Largest and Old list hidden files (a name that starts with a dot, or inside such a folder).
     public static let listHidden = Preference.bool("OortCleanListHidden", true)
 
     // Scanning
@@ -205,7 +205,7 @@ public enum JunkTickDefaults {
     /// (`Rule.ownData`, browser history). Nil for every other rule.
     public static func fixedReason(ruleId: String, ownData: Bool = false) -> String? {
         switch ruleId {
-        case "own-files": return "Your own files are removed only from Files, after you saw the list."
+        case "own-files": return "Your own files are removed only after you selected them and saw their list."
         case "old-installers": return "Installers in Downloads are your own files, so they are never ticked until you tick them."
         default: return ownData ? "Your browser history does not come back, so it is never ticked until you tick it." : nil
         }

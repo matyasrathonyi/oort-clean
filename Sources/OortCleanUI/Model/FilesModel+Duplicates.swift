@@ -1,7 +1,7 @@
 // oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 
-// Duplicates in Files: a state of the Files pane. In each group one copy stays, marked "Keeps"; nothing is ticked
+// Duplicates: a view of the Overview's Details. In each group one copy stays, marked "Keeps"; nothing is ticked
 // by default; the person ticks copies and the button says what removing them gives back, read as each copy's
 // private size. Removal goes through the Files engine, its review, holding folder and undo, like any other Files
 // removal. Every removed copy names the copy that stays, so the engine refuses a plan that would leave a group
@@ -41,17 +41,17 @@ public struct DupesState: Equatable, Sendable {
 }
 
 extension FilesModel {
-    /// "Duplicates": compares the files of the read shown now, off the main thread. Reads only.
-    public func showDuplicates() async {
-        guard let idx = index, step == .none else { return }
-        offer = nil
-        dupesCancel?.cancel()
+    /// The Duplicates view is open, its read is in and its copies are not compared yet: compares the files of the
+    /// read shown now, off the main thread. Reads only, and only while the view is open.
+    func compareIfWanted() async {
+        guard lens == .duplicates, let idx = index, !scanning, dupes?.report == nil, dupesCancel == nil else { return }
         let cancel = ScanCancellation()
         dupesCancel = cancel
         dupes = DupesState()
         let find = services.findDuplicates
         let r = await Task.detached(priority: .userInitiated) { find(idx, cancel) }.value
         guard dupesCancel === cancel, !r.cancelled else { return }
+        dupesCancel = nil
         // The least size Settings chose (`Prefs.duplicatesMinMB`): smaller copies are not shown.
         var sized = r
         let least = Int64(services.prefs.get(Prefs.duplicatesMinMB)) << 20
@@ -80,11 +80,21 @@ extension FilesModel {
         return out
     }
 
-    /// Back to the page. A comparison still running stops.
+    /// Leaves Duplicates. A comparison still running stops.
     public func closeDuplicates() {
         dupesCancel?.cancel()
         dupesCancel = nil
         dupes = nil
+        if lens == .duplicates { lens = nil }
+    }
+
+    /// Settings' "Duplicates from" changed while the view is open: its copies are compared again.
+    public func compareAgain() async {
+        guard lens == .duplicates else { return }
+        dupesCancel?.cancel()
+        dupesCancel = nil
+        dupes = DupesState()
+        await compareIfWanted()
     }
 
     /// Ticks or unticks a copy. The copy a group keeps cannot be ticked.
@@ -135,8 +145,8 @@ extension FilesModel {
     /// The Map follows Duplicates: every copy lit, the ticked ones in the colour of what goes. The copies are found
     /// by name and size first, so the whole read is not turned into paths.
     func dupesChanged() {
-        guard let idx = index, let d = dupes, let r = d.report, !r.groups.isEmpty else {
-            if dupesLit != nil { dupesLit = nil; dupesTicked = []; rebuildMap(arrival: .reflow) }
+        guard let idx = index, let d = dupes, let r = d.report else {
+            if dupesLit != nil { dupesLit = nil; dupesTicked = [] }
             return
         }
         var byName: [String: [String]] = [:]

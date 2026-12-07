@@ -1,14 +1,15 @@
 // oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 
-// Frame times of the Files tab with a synthetic read of 100,000 files: building the Map's tree, the Map's
-// transitions, and the list scrolling. Reads nothing from the disk.
+// Frame times of the lists of the person's own files (the Overview's Largest, Old and Duplicates) with a synthetic
+// read of 100,000 files: building the Map's tree, the Map's transitions, and installing the read. Reads nothing from
+// the disk.
 
-import AppKit
+import Foundation
 import OortCleanCore
 
 @MainActor public enum FilesBench {
-    /// A read of `files` files in `folders` folders under one chosen folder, sizes spread over four decades.
+    /// A read of `files` files in `folders` folders under one folder, sizes spread over four decades.
     public static func syntheticIndex(files: Int = 100_000, folders: Int = 600) -> FilesIndex {
         var idx = FilesIndex()
         idx.roots = ["/Users/sample/Documents"]
@@ -60,7 +61,7 @@ import OortCleanCore
                                  metrics: m, to: removed.tree, focus: removed.tree.id, dark: false))
         out += MapBench.table(rows) + "\n"
 
-        // The list: 100,000 rows, scrolled three rows a frame for 600 frames, each frame laid out and drawn.
+        // The list: sorting and installing a read of 100,000 files, as opening Largest does.
         let services = Services(home: "/Users/sample", rules: try! RuleLoader.loadBundled(), overview: { throw CocoaError(.featureUnsupported) },
                                 junkReport: { throw CocoaError(.featureUnsupported) }, privateSizes: { _ in [:] }, engine: { _ in nil },
                                 openSettings: { _ in })
@@ -68,62 +69,7 @@ import OortCleanCore
         t0 = monotonic()
         model.show(idx)
         let installMs = (monotonic() - t0) * 1000
-        let c = FilesTable.Coordinator(model: model)
-        let scroll = FilesTable.make(c)
-        scroll.frame = NSRect(x: 0, y: 0, width: 880, height: 330)
-        t0 = monotonic()
-        c.update(FilesTable.data(model), selection: [])
-        scroll.layoutSubtreeIfNeeded()
-        let loadMs = (monotonic() - t0) * 1000
-        let table = scroll.documentView as! NSTableView
-        let rep = scroll.bitmapImageRepForCachingDisplay(in: scroll.bounds)!
-        var frames: [Double] = []
-        var maxRowViews = 0
-        for f in 0..<600 {
-            let y = CGFloat(f * 3) * FilesCell.height
-            let s0 = monotonic()
-            scroll.contentView.scroll(to: NSPoint(x: 0, y: y))
-            scroll.reflectScrolledClipView(scroll.contentView)
-            scroll.layoutSubtreeIfNeeded()
-            scroll.cacheDisplay(in: scroll.bounds, to: rep)
-            frames.append((monotonic() - s0) * 1000)
-            var n = 0
-            table.enumerateAvailableRowViews { _, _ in n += 1 }
-            maxRowViews = max(maxRowViews, n)
-        }
-        out += String(format: "List: %d rows. Sorting and installing the read: %.1f ms. First load: %.1f ms. Scrolling 600 frames: main thread per frame median %.2f ms, p99 %.2f ms, worst %.2f ms. Row views alive at most: %d.\n",
-                      model.rows.count, installMs, loadMs, pct(frames, 0.5), pct(frames, 0.99), frames.max() ?? 0, maxRowViews)
+        out += String(format: "List: %d rows. Sorting and installing the read: %.1f ms.\n", model.rows.count, installMs)
         return out
-    }
-
-    /// The list as the app draws it, off screen, with rows `selected` (indexes into the list) highlighted; `focused`
-    /// draws the highlight of a list that has focus. In a box of the stage's tone, as the Files page shows it.
-    public static func selectionShot(_ model: FilesModel, selected: IndexSet, focused: Bool, dark: Bool,
-                                     size: CGSize = CGSize(width: 560, height: 260), scale: CGFloat = 2) -> CGImage? {
-        let c = FilesTable.Coordinator(model: model)
-        let scroll = FilesTable.make(c)
-        let box = NSView(frame: NSRect(origin: .zero, size: size))
-        box.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        box.wantsLayer = true
-        box.appearance?.performAsCurrentDrawingAppearance { box.layer?.backgroundColor = Palette.box.nsColor.cgColor }
-        box.layer?.cornerRadius = Radius.box
-        box.layer?.cornerCurve = .continuous
-        // The box's own padding around the table, as Box gives it.
-        scroll.frame = box.bounds.insetBy(dx: Space.m, dy: Space.s)
-        box.addSubview(scroll)
-        c.update(FilesTable.data(model), selection: [])
-        let table = scroll.documentView as! NSTableView
-        table.selectRowIndexes(selected, byExtendingSelection: false)
-        box.layoutSubtreeIfNeeded()
-        table.enumerateAvailableRowViews { v, _ in v.isEmphasized = focused }
-        box.layoutSubtreeIfNeeded()
-        guard let rep = box.bitmapImageRepForCachingDisplay(in: box.bounds) else { return nil }
-        rep.size = size
-        let big = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * scale), pixelsHigh: Int(size.height * scale),
-                                   bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
-                                   bytesPerRow: 0, bitsPerPixel: 0)!
-        big.size = size
-        box.cacheDisplay(in: box.bounds, to: big)
-        return big.cgImage
     }
 }

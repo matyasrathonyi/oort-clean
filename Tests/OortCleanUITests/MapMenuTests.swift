@@ -2,8 +2,8 @@
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 //
 // The menu of a block of the Map (the owner, 2026-12-07): every block gets one; "Remove" is enabled only for a file or
-// folder that may go, and hands exactly that block's path to the Files page's one removal flow, with the real rules,
-// deny list and engine in a temporary home folder.
+// folder that may go, and hands exactly that block's path to the one removal flow of the person's own files, in place
+// on the Overview, with the real rules, deny list and engine in a temporary home folder.
 
 import Foundation
 import OortCleanCore
@@ -46,14 +46,14 @@ import Testing
         s.personalLists = .memory(try PersonalLists(keep: [t.home + "/Documents/Kept"]))
         let m = FilesModel(services: s)
         await m.appear()
-        // A folder inside a chosen folder, at any depth.
+        // A folder inside a folder read, at any depth.
         let site = try #require(id(m.map, "site"))
         #expect(m.blockMenu(site).canRemove && m.blockMenu(site).path == t.home + "/Documents/Code/site")
         #expect(m.blockMenu(try #require(id(m.map, "node_modules"))).canRemove)
         // A file.
         let pdf = try #require(id(m.map, "Report.pdf"))
         #expect(m.blockMenu(pdf).canRemove && m.blockMenu(pdf).path == t.home + "/Documents/Report.pdf")
-        // The chosen folder itself, the aggregate of small files and the root: a menu, Remove disabled.
+        // The folder read itself, the aggregate of small files and the root: a menu, Remove disabled.
         #expect(!m.blockMenu(try #require(id(m.map, "Documents"))).canRemove)
         #expect(m.blockMenu(FilesMap.rootID).path == nil && !m.blockMenu(FilesMap.rootID).canRemove)
         if let smaller = id(m.map, "Smaller files") { #expect(!m.blockMenu(smaller).canRemove) }
@@ -109,7 +109,7 @@ import Testing
         #expect(reads.value == readsBefore, "the Map closed over the folder without a new read")
     }
 
-    @Test func theOverviewHandsAFolderToFilesAndDropsTheTemporaryChoice() async throws {
+    @Test func theOverviewRemovesAFolderInPlace() async throws {
         let t = seeded()
         t.write("Code/web/build/out.bin", bytes: 3 * Self.mb)
         t.write("Code/web/src/app.bin", bytes: 2 * Self.mb)
@@ -118,57 +118,59 @@ import Testing
         let web = try #require(id(m.map, "web"))
         let menu = m.overviewMenu(web)
         #expect(menu.path == t.home + "/Code/web" && menu.canRemove)
-        // A folder right in the home folder, and a group: Remove disabled.
-        if let code = id(m.map, "Code") { #expect(!m.overviewMenu(code).canRemove) }
+        // A group: Remove disabled.
+        // A folder right in the home folder: Remove disabled (Documents also holds a "Code").
+        func children(_ n: MapNode) -> [MapNode] { [n] + n.children.flatMap(children) }
+        let top = try #require(m.map.tree.map(children)?.first { $0.name == "Code" && m.overviewMenu($0.id).path == t.home + "/Code" })
+        #expect(!m.overviewMenu(top.id).canRemove)
         #expect(!m.overviewMenu(mapID("group:\(MapKind.yourFiles)")).canRemove)
         #expect(m.overviewMenu(MapAdapter.remainderID).path == nil)
         #expect(m.overviewRemoveRefusal(t.home + "/Library/Developer/Xcode", kind: .developer) != nil)
         menu.remove()
-        #expect(m.tab == .files)
+        // In place: the Overview stays, with the exact list and the block drawn as going.
+        #expect(m.tab == .overview)
         await m.files.menuTask?.value
         guard case .confirming(let plan) = m.files.step else { Issue.record("no review: \(m.files.step)"); return }
         #expect(plan.items.map(\.path) == [t.home + "/Code/web"])
-        #expect(m.files.services.chosenFolders.load().map(\.path) == [t.home + "/Code"])
-        // Cancel: the folder chosen for this removal only is dropped again.
+        // The folder, its two subfolders and the two files in them.
+        #expect(plan.items[0].itemCount == 4)
+        #expect(m.files.reviewSentence(plan).hasSuffix("This cannot be undone."))
+        #expect(m.files.showsMap && m.files.map.tree?.find(web)?.node.kind == .canGo)
         m.files.cancel()
-        await m.files.menuTask?.value
-        #expect(m.files.services.chosenFolders.load().isEmpty)
-        #expect(!m.files.folders.contains { $0.path == t.home + "/Code" })
+        #expect(m.files.diskGoing == nil && !m.files.showsMap)
         #expect(t.exists("Code/web/build/out.bin"))
+        // The removal read only that folder: no view was opened, so nothing else is read.
+        #expect(m.files.index == nil)
     }
 
-    /// After the removal, Done drops the folder chosen for it, and a read of it that was still running is dropped too:
-    /// the Files page does not keep showing a folder the person never chose (seen in a guest, 2026-12-07).
-    @Test func doneAfterAnOverviewRemovalLeavesNothingOfTheTemporaryFolder() async throws {
+    @Test func doneAfterAnOverviewRemovalLeavesNothingBehind() async throws {
         let t = seeded()
         t.write("Code/web/build/out.bin", bytes: 3 * Self.mb)
         t.write("Code/web/src/app.bin", bytes: 2 * Self.mb)
         t.write("Code/other/x.bin", bytes: 2 * Self.mb)
         let m = try await overviewApp(t)
-        await m.files.askToRemove(overviewFolder: t.home + "/Code/web")
+        let web = try #require(id(m.map, "web"))
+        await m.files.askToRemove(diskFolder: t.home + "/Code/web", id: web)
         await m.files.confirmClean()
         guard case .freed = m.files.step else { Issue.record("not freed: \(m.files.step)"); return }
         #expect(!t.exists("Code/web") && t.exists("Code/other/x.bin"))
         await m.files.done()
-        await m.files.menuTask?.value
-        #expect(m.files.services.chosenFolders.load().isEmpty)
-        #expect(m.files.index == nil, "\(m.files.index?.roots ?? [])")
-        #expect(!m.files.folders.contains { $0.path == t.home + "/Code" })
+        #expect(m.files.step == .none && m.files.index == nil && m.files.diskGoing == nil)
     }
 
-    @Test func withHoldingOnTheTemporaryChoiceStaysSoItCanBePutBack() async throws {
+    @Test func withHoldingOnAnOverviewRemovalCanBePutBack() async throws {
         let t = seeded()
         t.write("Code/web/build/out.bin", bytes: 3 * Self.mb)
         t.write("Code/web/src/app.bin", bytes: 2 * Self.mb)
         t.write("Code/other/x.bin", bytes: 2 * Self.mb)
         let m = try await overviewApp(t)
         m.files.services.keepsRemoved = true
-        await m.files.askToRemove(overviewFolder: t.home + "/Code/web")
+        let web = try #require(id(m.map, "web"))
+        await m.files.askToRemove(diskFolder: t.home + "/Code/web", id: web)
         await m.files.confirmClean()
         guard case .cleaned(let o) = m.files.step else { Issue.record("not cleaned: \(m.files.step)"); return }
         #expect(o.moved.count == 1 && !t.exists("Code/web"))
         await m.files.done()
-        #expect(m.files.services.chosenFolders.load().map(\.path) == [t.home + "/Code"])
         let h = try #require(m.files.held.first)
         await m.files.putBack(h)
         #expect(t.exists("Code/web/build/out.bin"))

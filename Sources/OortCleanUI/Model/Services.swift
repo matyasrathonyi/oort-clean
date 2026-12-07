@@ -45,29 +45,31 @@ public struct Services: Sendable {
     public var fullDiskAccess: @Sendable () -> Bool = { false }
     /// Where the Files read is saved. Nil: not saved.
     public var filesStorePath: String?
-    /// Reads the chosen folders for Files. Read-only.
+    /// Reads the folders of the person's own files, for the Overview's Largest, Old and Duplicates. Read-only.
     public var filesRead: @Sendable (_ roots: [String], _ options: FilesScanOptions) -> FilesIndex = { roots, o in
         FilesScanner(options: o).scan(roots)
     }
-    /// The Files tab's removal engine for the chosen folders. With `create` false it returns nil when nothing was
-    /// ever held.
-    public var filesEngine: @Sendable (_ chosen: [String], _ create: Bool) throws -> (any CleanEngine)? = { _, _ in nil }
-    public var chosenFolders: ChosenFolderStore = .memory()
-    /// Finds duplicate files in a Files read. Read-only: it reads the contents of files in the chosen folders only.
+    /// The removal engine of the person's own files, with these folders as its allowed roots. With `create` false it
+    /// returns nil when nothing was ever held.
+    public var filesEngine: @Sendable (_ roots: [String], _ create: Bool) throws -> (any CleanEngine)? = { _, _ in nil }
+    /// The folders directly in the home folder, as paths. Listing the home folder reads names only and raises no
+    /// prompt. Nothing inside them is opened here.
+    public var homeFolders: @Sendable () -> [String] = { [] }
+    /// The folders the Overview's lists read, written for `oortclean mcp` so an agent reads no other folder.
+    public var shareReadFolders: @Sendable ([String]) -> Void = { _ in }
+    /// Finds duplicate files in a Files read. Read-only: it reads the contents of files in the folders read only.
     public var findDuplicates: @Sendable (FilesIndex, ScanCancellation) -> DuplicateReport = { idx, _ in
         DuplicateReport(roots: idx.roots, minSize: DuplicateFinder.defaultMinSize, groups: [], compared: 0, bytesRead: 0,
                         skipped: .init(), cancelled: false, seconds: 0)
     }
     /// Opens a folder and closes it again: true when this app may read it. For a folder macOS guards this is the
-    /// moment macOS asks the person, and it waits for the answer. Only ever on the person's press.
+    /// moment macOS asks the person, and it waits for the answer. Only for the first-launch choice's questions
+    /// (`AccessModel`), on the person's choice.
     public var canOpenFolder: @Sendable (String) -> Bool = { p in
         let fd = open(p, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
         if fd >= 0 { close(fd); return true }
         return false
     }
-    /// Resolves a security-scoped bookmark the open panel made and starts using it. Returns the folder's path, or
-    /// nil when the bookmark cannot be used. Never opens the folder's contents, so it cannot make macOS ask.
-    public var openScopedBookmark: @Sendable (Data) -> String? = { _ in nil }
     /// The first-launch choice and macOS's answers for Desktop, Documents and Downloads (SPEC section 8).
     public var access: AccessStore = .memory()
     /// Quits the app and opens it again, for when macOS gives full access only after a relaunch. Only ever on the
@@ -267,23 +269,26 @@ public struct Services: Sendable {
         s.snapshots = { PrivateSize.snapshots(forPath: $0, maxAge: 1) }
         s.access = access
         s.filesStorePath = FilesIndex.storePath(home: supportHome)
-        s.filesEngine = { chosen, create -> (any CleanEngine)? in
+        s.filesEngine = { roots, create -> (any CleanEngine)? in
             let holding = EngineConfiguration.holdingFolder(home: home)
             if create {
                 try EngineConfiguration.makeHoldingFolder(home: home)
             } else if !FileManager.default.fileExists(atPath: holding) {
                 return nil
             }
-            return try RemovalEngine(withLists(EngineConfiguration.filesEnvironment(chosen: chosen, home: home, rules: rules, denyList: deny,
+            return try RemovalEngine(withLists(EngineConfiguration.filesEnvironment(roots: roots, home: home, rules: rules, denyList: deny,
                                                                                     liveState: ProcessSnapshot.take())))
         }
-        // The chosen folders are written for `oortclean mcp` too, so an agent reads only folders the person chose.
+        // The folders the Overview's lists read are written for `oortclean mcp` too, so an agent reads only those.
         let share = AgentShare(home: supportHome)
-        let prefs: ChosenFolderStore = inMemory ? .memory() : .preferences
-        s.chosenFolders = ChosenFolderStore(load: prefs.load, save: { v in
-            prefs.save(v)
-            try? share.writeChosenFolders(v.map(\.path))
-        })
+        s.shareReadFolders = { v in try? share.writeReadFolders(v) }
+        s.homeFolders = {
+            ((try? FileManager.default.contentsOfDirectory(atPath: home)) ?? []).sorted().compactMap { n in
+                var st = stat()
+                let p = home + "/" + n
+                return lstat(p, &st) == 0 && st.st_mode & S_IFMT == S_IFDIR ? p : nil
+            }
+        }
         s.personalLists = personal
         s.filesRead = { roots, o in
             var o = o
@@ -295,14 +300,6 @@ public struct Services: Sendable {
             var f = DuplicateFinder(home: home, denyList: deny)
             f.minSize = max(f.minSize, Int64(prefStore.get(Prefs.duplicatesMinMB)) << 20)
             return f.find(in: idx, cancellation: cancel)
-        }
-        s.openScopedBookmark = { data in
-            var stale = false
-            guard let url = try? URL(resolvingBookmarkData: data, options: [.withSecurityScope, .withoutUI, .withoutMounting],
-                                     relativeTo: nil, bookmarkDataIsStale: &stale),
-                  url.startAccessingSecurityScopedResource() else { return nil }
-            // Kept for the life of the process: the read and a removal need it.
-            return url.path
         }
         s.flags = inMemory ? .memory() : .preferences
         s.prefs = prefStore

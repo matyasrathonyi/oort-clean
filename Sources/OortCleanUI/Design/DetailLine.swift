@@ -6,7 +6,7 @@
 // it is empty: the blocks' own hover and press say they can be pointed at, so no hint explains it. The row keeps its
 // height whether a block is pointed at or not, so nothing on the stage moves. The same row serves the
 // keyboard's focus on a block and a finger resting on one. Every picture uses it: the Map, Junk's pile, the Apps grid,
-// System Data and the Files Map.
+// System Data and the views of the person's own files.
 
 import SwiftUI
 
@@ -112,7 +112,7 @@ enum DetailLineMetrics {
     static let highlightWidth: CGFloat = 1.5 // off-scale: the outline
     static let highlightOpacity: CGFloat = 0.55 // off-scale: the outline's strength against the block
     /// The outline sits this far inside the block's edge, so a band of the block's own colour separates it from
-    /// whatever is around the block (a folder's tint on the Files Map is close to the outline's colour).
+    /// whatever is around the block (a folder's tint on a view's Map is close to the outline's colour).
     static let highlightInset: CGFloat = 2 // off-scale
 }
 

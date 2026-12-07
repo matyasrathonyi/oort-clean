@@ -28,7 +28,7 @@ public final class MapModel {
     public var still: [LiveBlock]?
     public var focus: MapID = MapAdapter.rootID
     public var hover: MapHover?
-    /// Called when a block with nothing inside is pressed (a file in the Files Map, the remainder on the Overview).
+    /// Called when a block with nothing inside is pressed (a file on a view's Map, the remainder on the Overview).
     /// Returns whether the page did something with it; when it did not, the Map zooms into the block that holds it.
     public var onPick: ((MapID) -> Bool)?
     /// The context menu of a block (`MapMenu`): a right click, a Control-click, a two-finger click or VoiceOver's

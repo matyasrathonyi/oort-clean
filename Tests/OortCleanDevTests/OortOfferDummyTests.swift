@@ -32,10 +32,10 @@ import Testing
         // Little can go: the cleaner cannot help much here.
         let used = try #require(m.overview.overview?.used)
         #expect(Double(m.junk.total) < Double(used) * OortOffer.littleJunkShare)
-        // Pressing it opens the offer's pane in Files with the same size, and counts one press.
+        // Pressing it opens the offer's pane on the Overview with the same size, and counts one press.
         let before = m.files.services.offerCounter.count(.pressed)
-        m.tab = .files
         m.files.showOffer(own)
+        #expect(m.tab == .overview)
         #expect(m.files.offer == own)
         #expect(m.files.services.offerCounter.count(.pressed) == before + 1)
         // Never during a clean.
@@ -79,7 +79,7 @@ import Testing
         await m.junk.scan()
         await m.refreshMap()
         #expect(m.overview.firstEverScan)
-        // Files' "Keep in oort" waits too.
+        // The lists' "Keep in oort" waits too.
         #expect(m.files.firstLaunch && !m.files.offerShows)
         #expect(m.map.tree != nil)
         #expect(m.ownFilesOffer == nil)

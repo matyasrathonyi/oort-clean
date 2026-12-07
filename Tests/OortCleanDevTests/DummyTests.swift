@@ -194,7 +194,9 @@ final class Opened: @unchecked Sendable {
         let m = AppModel(services: d.services())
         m.keepsRemoved = true
         await m.files.appear()
-        #expect(Set(m.files.index?.roots ?? []) == [DummyDisk.home + "/Downloads", DummyDisk.home + "/Movies"])
+        let roots: Set<String> = Set(m.files.index?.roots ?? [])
+        let wanted: Set<String> = [DummyDisk.home + "/Downloads", DummyDisk.home + "/Movies"]
+        #expect(roots.isSuperset(of: wanted))
         let first = try #require(m.files.rows.first)
         let path = m.files.path(row: first)
         let bytes = d.bytes(under: path)
@@ -215,7 +217,7 @@ final class Opened: @unchecked Sendable {
         let d = DummyDisk(DummyScenario.make(.typical256), clock: DummyClock(.instant))
         let m = AppModel(services: d.services())
         await m.files.appear()
-        await m.files.showDuplicates()
+        await m.files.open(.duplicates)
         let r = try #require(m.files.dupes?.report)
         #expect(r.groups.count == 2)
         #expect(m.files.dupes?.ticked.isEmpty == true)

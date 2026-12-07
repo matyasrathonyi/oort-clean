@@ -53,6 +53,27 @@ public struct StageState: Sendable, CustomStringConvertible {
         m.junk.tickedCommands = []
     }
 
+    /// The Overview's Details at a view, its read and comparison done.
+    @MainActor static func lens(_ m: AppModel, _ l: FilesModel.Lens) async {
+        await junkReady(m)
+        await m.refreshMap()
+        await m.openLensAndWait(l)
+    }
+
+    /// The first folder of the Overview's Map whose context menu may remove it: a folder inside one of the person's
+    /// folders. Its id and path.
+    @MainActor public static func removableBlock(_ m: AppModel) -> (MapID, String)? {
+        guard let t = m.map.tree else { return nil }
+        var found: (MapID, String)?
+        func walk(_ n: MapNode) {
+            guard found == nil else { return }
+            if let p = m.overviewPath(n), m.overviewRemoveRefusal(p, kind: n.kind) == nil { found = (n.id, p); return }
+            n.children.forEach(walk)
+        }
+        walk(t)
+        return found
+    }
+
     public static let all: [StageState] = [
         StageState(name: "access choice", kind: .accessChoice) { _ in },
         StageState(name: "access waiting", kind: .accessChoice) { m in m.access.chooseFull() },
@@ -101,54 +122,71 @@ public struct StageState: Sendable, CustomStringConvertible {
             m.tab = .junk; await junkReady(m); m.junk.askToClean(); await m.junk.confirmClean(); await m.junk.freeNowAfterClean()
             await m.junk.done()
         },
-        StageState(name: "files chooser", kind: .firstLaunch) { m in m.tab = .files; await m.files.appear() },
-        StageState(name: "files map") { m in m.tab = .files; await m.files.appear() },
-        StageState(name: "files details") { m in m.tab = .files; await m.files.appear(); m.files.detail = true },
-        StageState(name: "files details old") { m in m.tab = .files; await m.files.appear(); m.files.show = .old; m.files.detail = true },
-        StageState(name: "files selection") { m in
-            m.tab = .files; await m.files.appear(); m.files.detail = true; m.files.selection = Set(m.files.rows.prefix(3))
+        // The views of the Overview's Details (2026-12-07, the Files tab merged into the Overview): each lights its
+        // files on the one Map and lists them beside it.
+        StageState(name: "overview largest") { m in await lens(m, .largest) },
+        StageState(name: "overview largest reading") { m in await junkReady(m); m.openLens(.largest) },
+        StageState(name: "overview old") { m in await lens(m, .old) },
+        StageState(name: "overview old nothing", kind: .nothingLeft) { m in await lens(m, .old) },
+        // Folder by folder with Documents refused: Documents is named as not looked at, with the way back to the choice.
+        StageState(name: "overview largest without full access", kind: .accessOneRefused) { m in
+            m.access.chooseFolders(); _ = await m.access.askRemaining(); await lens(m, .largest)
         },
-        StageState(name: "files review") { m in
-            m.tab = .files; await m.files.appear(); m.files.selection = Set(m.files.rows.prefix(3)); m.files.askToRemove()
+        StageState(name: "overview largest selection") { m in
+            await lens(m, .largest); m.files.selection = Set(m.files.rows.prefix(3))
         },
-        StageState(name: "files freed") { m in
-            m.tab = .files; await m.files.appear(); m.files.selection = Set(m.files.rows.prefix(3)); m.files.askToRemove()
+        StageState(name: "overview largest review") { m in
+            await lens(m, .largest); m.files.selection = Set(m.files.rows.prefix(3)); m.files.askToRemove()
+        },
+        StageState(name: "overview largest freed") { m in
+            await lens(m, .largest); m.files.selection = Set(m.files.rows.prefix(3)); m.files.askToRemove()
             await m.files.confirmClean(); await m.files.freeNowAfterClean()
         },
-        StageState(name: "duplicates") { m in m.tab = .files; await m.files.appear(); await m.files.showDuplicates() },
-        StageState(name: "duplicates ticked") { m in
-            m.tab = .files; await m.files.appear(); await m.files.showDuplicates()
+        StageState(name: "overview duplicates") { m in await lens(m, .duplicates) },
+        StageState(name: "overview duplicates ticked") { m in
+            await lens(m, .duplicates)
             if let g = m.files.dupes?.report?.groups.first, let d = m.files.dupes, let c = g.copies.first(where: { $0.path != d.keeps(g) }) {
                 m.files.toggleDuplicate(c.path)
             }
         },
-        // The offer of oort (SPEC section 7) from each of its entries: beside "Review", in Details with Largest, for a
+        StageState(name: "overview duplicates review") { m in
+            await lens(m, .duplicates)
+            if let g = m.files.dupes?.report?.groups.first, let d = m.files.dupes, let c = g.copies.first(where: { $0.path != d.keeps(g) }) {
+                m.files.toggleDuplicate(c.path)
+            }
+            m.files.askToRemoveDuplicates()
+        },
+        // A block's "Remove" on the Overview's Map (its context menu): the exact list in place.
+        StageState(name: "overview block remove") { m in
+            await junkReady(m)
+            if let (id, path) = removableBlock(m) { await m.files.askToRemove(diskFolder: path, id: id) }
+        },
+        // The offer of oort (SPEC section 7) from each of its entries: beside Old's and Largest's lists, for a
         // selection, for one small file, and from the Overview's line on a Mac full of its own files.
         StageState(name: "offer") { m in
-            m.tab = .files; await m.files.appear(); if let o = m.files.offerSubject { m.files.showOffer(o) }
+            await lens(m, .old); if let o = m.files.offerSubject { m.files.showOffer(o) }
         },
         StageState(name: "offer details largest") { m in
-            m.tab = .files; await m.files.appear(); m.files.show = .largest; m.files.detail = true
-            if let o = m.files.offerSubject { m.files.showOffer(o) }
+            await lens(m, .largest); if let o = m.files.offerSubject { m.files.showOffer(o) }
         },
         StageState(name: "offer selection") { m in
-            m.tab = .files; await m.files.appear(); m.files.selection = Set(m.files.rows.prefix(3))
+            await lens(m, .largest); m.files.selection = Set(m.files.rows.prefix(3))
             if let o = m.files.selectionOffer { m.files.showOffer(o) }
         },
         StageState(name: "offer small") { m in
-            m.tab = .files; await m.files.appear()
+            await lens(m, .largest)
             if let idx = m.files.index, let f = m.files.rows.min(by: { idx.files[Int($0)].allocated < idx.files[Int($1)].allocated }) {
                 m.files.selection = [f]
             }
             if let o = m.files.selectionOffer { m.files.showOffer(o) }
         },
         StageState(name: "offer from the overview", kind: .ownFiles) { m in
-            await m.junk.scan(); await m.refreshMap(); m.tab = .files
+            await m.junk.scan(); await m.refreshMap()
             if let b = m.ownFilesOffer { m.files.showOffer(b) }
         },
         // A long figure: every own file of a 2 TB Mac, as the Overview's line would offer it on a fuller disk.
         StageState(name: "offer large", kind: .big2TB) { m in
-            await m.junk.scan(); await m.refreshMap(); m.tab = .files
+            await m.junk.scan(); await m.refreshMap()
             if let t = m.map.tree { m.files.showOffer(t.children.reduce(0) { $0 + $1.bytes(of: .yourFiles) }) }
         },
         StageState(name: "apps") { m in m.tab = .apps; await m.apps.appear() },
@@ -201,7 +239,8 @@ public enum StageStates {
             m.tab = .apps; await m.apps.appear(); m.apps.leftoversOpen = true
             if m.apps.leftovers.count > 1, let l = m.apps.leftovers.first { m.apps.leftoversExpanded = [l.id] }
         },
-        StageState(name: "duplicates") { m in m.tab = .files; await m.files.appear(); await m.files.showDuplicates() },
+        StageState(name: "overview duplicates") { m in await StageState.lens(m, .duplicates) },
+        StageState(name: "overview largest") { m in await StageState.lens(m, .largest) },
         StageState(name: "settings") { m in await m.junk.scan(); m.openSettings() },
     ]
 }

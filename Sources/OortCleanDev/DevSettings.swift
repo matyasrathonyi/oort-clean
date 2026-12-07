@@ -108,8 +108,8 @@ public final class DevSettings {
     public func attach(_ m: AppModel) {
         model = m
         if mode == .dummy, let d = disk {
+            _ = d
             m.files.offerEnabled = true
-            m.files.openPanel = { at in d.chooseFolder(at: at) }
         }
         watchMaps(m)
     }
@@ -182,7 +182,7 @@ public final class DevSettings {
         guard let m = model else { return }
         m.overview.detail = false
         m.junk.detail = false
-        m.files.detail = false
+        m.closeLens()
     }
 
     private func applyAppearance() {
@@ -214,10 +214,9 @@ public final class DevSettings {
             // The Settings switch's path: the clean holds what it removed for 7 days. The switch is as it was after.
             if await ready(m) { await keeping(m) { await m.junk.clean(from: m.tab) } }
         case .filesReview:
-            m.tab = .files
-            await m.files.appear()
-            if m.files.index == nil || m.files.rows.isEmpty { await m.files.choose(DummyDisk.home + "/Downloads") }
+            m.select(.overview)
             m.files.cancel()
+            await m.openLensAndWait(.largest)
             m.files.selection = Set(m.files.rows.prefix(3))
             m.files.askToRemove()
         case .recentlyRemoved:
@@ -228,11 +227,8 @@ public final class DevSettings {
             }
             m.junk.detail = true
         case .oortOffer:
-            m.tab = .files
-            await m.files.appear()
-            if m.files.index == nil || m.files.rows.isEmpty {
-                await m.files.choose(DummyDisk.home + "/Downloads")
-            }
+            m.select(.overview)
+            await m.openLensAndWait(.largest)
             m.files.closeOffer()
             m.files.selection = Set(m.files.rows.prefix(2))
             if let o = m.files.selectionOffer { m.files.showOffer(o) }
@@ -283,7 +279,7 @@ public final class DevSettings {
     /// Plays the last change of the Map on screen again: the tree before it, then the tree now.
     public func rerunLastAnimation() async {
         guard let m = model else { return }
-        let map = m.tab == .files ? m.files.map : m.map
+        let map = m.tab == .overview ? m.shownMap : m.map
         guard let (before, _) = lastTrees[ObjectIdentifier(map)], let now = map.tree else {
             show("No Map change to play again yet.")
             return

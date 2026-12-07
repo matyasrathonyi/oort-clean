@@ -38,7 +38,7 @@ public struct MapNode: Sendable, Identifiable, Equatable {
     public var children: [MapNode]
     /// A tint within the kind's colour, telling apart kinds of the person's own files (`Category.fileTint`). 0: none.
     public var tint: UInt8 = 0
-    /// What kind of thing it is, when that is narrower than its colour's category (a file's kind in the Files Map).
+    /// What kind of thing it is, when that is narrower than its colour's category (a file's kind on a view's Map).
     /// Empty: the category's name.
     public var label: String = ""
     /// A chain of folders drawn as one block named for all of them ("proj/website") stands for the folder its name

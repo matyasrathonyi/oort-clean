@@ -869,8 +869,8 @@
     {
       "id": "own-files",
       "group": "Your files",
-      "title": "Files you chose in Files",
-      "what": "Files a person picked in the Files tab, inside the folders they chose to look at.",
+      "title": "Files you chose",
+      "what": "Files a person selected in the Overview's Largest, Old or Duplicates, or removed from a block's menu on the Map.",
       "whyItRebuilds": "They do not. They are the person's own files, never ticked by default, and held 7 days unless the person frees the space.",
       "mustBeClosed": [],
       "ownerFromFolderName": false,

@@ -79,10 +79,10 @@ import Testing
         #expect(m.settings.heldBytes == 0)
     }
 
-    // MARK: Files
+    // MARK: Your files
 
     @Test func largeMeansHidesSmallerFilesFromTheLargestListOnly() async throws {
-        let m = try await model("files map")
+        let m = try await model("overview largest")
         let idx = try #require(m.files.index)
         let all = m.files.rows.count
         let sizes = m.files.rows.map { idx.files[Int($0)].allocated }
@@ -96,7 +96,7 @@ import Testing
     }
 
     @Test func oldMeansIsKeptAndTheDetailsSegmentsChangeTheSameChoice() async throws {
-        let m = try await model("files map")
+        let m = try await model("overview largest")
         m.settings.setOldAfterDays(730)
         #expect(m.files.oldAfter == .twoYears && m.files.services.prefs.get(Prefs.oldAfterDays) == 730)
         m.files.oldAfter = .halfYear
@@ -130,11 +130,10 @@ import Testing
         }
         let m = AppModel(services: s)
         await m.files.appear()
-        await m.files.showDuplicates()
+        await m.files.open(.duplicates)
         #expect(m.files.dupes?.report?.groups.map(\.id) == ["big", "small"])
         m.settings.setDuplicatesMinMB(10)
-        #expect(m.files.dupes == nil, "the open Duplicates were not closed for the new size")
-        await m.files.showDuplicates()
+        await m.files.menuTask?.value
         #expect(m.files.dupes?.report?.groups.map(\.id) == ["big"])
         #expect(m.files.dupes?.report?.minSize == 10 * mb)
     }

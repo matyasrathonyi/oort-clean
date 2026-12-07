@@ -593,7 +593,7 @@ public final class MapNSView: NSView {
         return contextMenu(for: b)
     }
 
-    /// The menu of a block, in `MapMenu`'s order: "Remove", then the Files list's items. The block lights up as the
+    /// The menu of a block, in `MapMenu`'s order: "Remove", then Quick Look, Show in Finder, Copy Path and Never Touch This. The block lights up as the
     /// pointer's would and keeps it until the menu closes.
     func contextMenu(for b: LiveBlock) -> NSMenu? {
         guard let m = menuFor(b.block.id) else { return nil }

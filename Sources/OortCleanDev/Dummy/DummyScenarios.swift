@@ -70,7 +70,7 @@ public struct DummyApp: Sendable {
     public var notRemovable: String? = nil
 }
 
-/// A made-up Mac: its disk, its Junk, its chosen folders and what goes wrong.
+/// A made-up Mac: its disk, its Junk and what goes wrong.
 public struct DummyScenario: Sendable {
     public enum Kind: String, CaseIterable, Sendable, Identifiable {
         case typical256, big2TB, ownFiles, developer, firstLaunch, nothingLeft, partlyHidden, skippedAndFailed
@@ -149,7 +149,6 @@ public struct DummyScenario: Sendable {
     /// Folders below the top folders that the Map and Files show, each inside another listed folder.
     public var folders: [String] = []
     public var held: [Held] = []
-    public var chosenFolders: [String] = []
     /// False for a first launch: the Map comes from a first-ever scan.
     public var savedMap = true
     public var fullDiskAccess = true
@@ -194,7 +193,6 @@ public struct DummyScenario: Sendable {
         if k == .firstLaunch || b.s.access != nil {
             b.s.savedMap = false
             b.s.held = []
-            b.s.chosenFolders = []
         }
         if k == .skippedAndFailed {
             b.s.trouble.skipUnder = [(b.p("~/Library/Caches/com.example.browser"), "Browser"), (b.p("~/Library/Caches/com.example.chat"), "Chat")]
@@ -360,7 +358,6 @@ public struct DummyScenario: Sendable {
                 DummyLeaf(path: p("~/Library/Caches/com.example.photostudio"), bytes: Self.b(1.6), role: .junk(rule: "user-caches")),
                 DummyLeaf(path: p("~/Library/Caches/com.example.game"), bytes: Self.b(0.9), role: .junk(rule: "user-caches")),
             ])]
-            s.chosenFolders = [p("~/Downloads"), p("~/Movies")]
         }
 
         mutating func big2TB() {
@@ -393,7 +390,6 @@ public struct DummyScenario: Sendable {
             top(.system, "/private", filler: 5.1)
             fullDiskAccessPlace(.apps, "~/Library/Containers", 12.6)
             fullDiskAccessPlace(.system, "~/Library/Mail", 6.2)
-            s.chosenFolders = [p("~/Movies")]
         }
 
         /// A 256 GB Mac filled by the person's own photos and films: little rebuilds by itself, so the cleaner cannot
@@ -423,7 +419,6 @@ public struct DummyScenario: Sendable {
             top(.system, "/private", filler: 3.5)
             fullDiskAccessPlace(.apps, "~/Library/Containers", 4.6)
             fullDiskAccessPlace(.system, "~/Library/Mail", 2.1)
-            s.chosenFolders = [p("~/Movies")]
         }
 
         mutating func developer() {
@@ -474,7 +469,6 @@ public struct DummyScenario: Sendable {
                 ]),
                 Held(daysAgo: 0.2, leaves: [DummyLeaf(path: p("~/Downloads/old-render.mov"), bytes: Self.b(4.4), role: .file(modifiedDaysAgo: 300))]),
             ]
-            s.chosenFolders = [p("~/Downloads")]
         }
 
         mutating func nothingLeft() {
@@ -491,7 +485,6 @@ public struct DummyScenario: Sendable {
             top(.system, "/Library", filler: 6.0)
             top(.system, "/private", filler: 3.6)
             fullDiskAccessPlace(.apps, "~/Library/Containers", 5.2)
-            s.chosenFolders = [p("~/Downloads")]
         }
 
         /// Sets the capacity so that `notVisible` GB are what no scan sees and the free space stays as set.
@@ -560,7 +553,6 @@ public struct DummyScenario: Sendable {
             fullDiskAccessPlace(.system, "~/Library/Safari", 0.6)
             fullDiskAccessPlace(.developer, "~/.Trash", 4.4)
             s.unreadable = [p("~/Documents")]
-            s.chosenFolders = [p("~/Desktop"), p("~/Downloads")]
         }
     }
 }

@@ -26,12 +26,11 @@ import Testing
         let m = AppModel(overview: OverviewModel(services: s, overview: o, folders: f), junk: JunkModel(services: s))
         await m.junk.scan()
         await m.refreshMap()
-        m.tab = .files
-        await m.files.appear()
+        await m.openLensAndWait(.old)
         return m
     }
 
-    /// What the Files Map lights: the file blocks of the offer's files.
+    /// What the view's Map lights: the file blocks of the offer's files.
     func lit(_ f: FilesModel) -> Int64 {
         guard let t = f.map.tree, let set = f.offerLit else { return -1 }
         func sum(_ n: MapNode) -> Int64 {
@@ -65,8 +64,7 @@ import Testing
     /// offer named the old files. The offer now names the list, which is the headline.
     @Test func inDetailsTheOfferIsTheList() async throws {
         let m = await files()
-        m.files.show = .largest
-        m.files.detail = true
+        await m.openLensAndWait(.largest)
         let s = try #require(m.files.offerSubject)
         #expect(s.bytes == m.files.rowsBytes)
         #expect(s.bytes != m.files.oldBytes)
@@ -80,15 +78,6 @@ import Testing
         #expect(s.bytes == m.files.selectedBytes)
         #expect(s.qualifier == "in 3 files you chose")
         #expect(opens(m, s) == m.files.selectedBytes)
-    }
-
-    @Test func zoomedIntoAFolderTheOfferIsItsFiles() async throws {
-        let m = await files()
-        let folder = try #require(m.files.map.tree?.children.first { !$0.children.isEmpty })
-        m.files.map.zoom(to: folder.id)
-        let s = try #require(m.files.offerSubject)
-        #expect(s.bytes <= folder.bytes)
-        #expect(opens(m, s) == s.bytes)
     }
 
     /// From the Overview's line: the disk's Map with the own files lit, and exactly the line's amount lit.
@@ -111,7 +100,7 @@ import Testing
     }
 
     /// What the offer's Map draws as lit: every block at the bottom of the tree that is not the quiet set-aside
-    /// block. The Files Map draws each one in `FilesMap.offerTint`; the disk's Map draws them as own files. Returns
+    /// block. A view's Map draws each one in `FilesMap.offerTint`; the disk's Map draws them as own files. Returns
     /// the lit total, or -1 when a lit block is drawn in another way.
     func drawnLit(_ m: AppModel) -> Int64 {
         let disk = m.files.offerMap?.tree
@@ -136,14 +125,6 @@ import Testing
         let m = await s.model()
         let shown = try #require(m.files.offer)
         #expect(drawnLit(m) == shown)
-    }
-
-    @Test func zoomedWhatIsLitIsTheFigure() async throws {
-        let m = await files()
-        let folder = try #require(m.files.map.tree?.children.first { !$0.children.isEmpty })
-        m.files.map.zoom(to: folder.id)
-        m.files.showOffer(try #require(m.files.offerSubject))
-        #expect(drawnLit(m) == m.files.offer)
     }
 
     /// The button opens oort's address as it ships, in the default browser, and nothing else.

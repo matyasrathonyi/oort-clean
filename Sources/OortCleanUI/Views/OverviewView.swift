@@ -39,31 +39,54 @@ struct OverviewView: View {
 
     @ViewBuilder private var overviewStage: some View {
         // Only the clean this page started; a clean started in Junk shows here only as the sidebar's figure changing.
-        let step = app.junk.step(on: .overview)
+        // The removal of the person's own files (a list's Remove, a block's menu) is this page's too.
+        let files = app.files
+        let junkStep = app.junk.step(on: .overview)
+        let ownFiles = junkStep == .none && files.step != .none
+        let step = ownFiles ? files.step : junkStep
         let pane = CleanPaneState(step)
         let active = pane.isActive
-        let parts = CleanParts(flow: app.junk, step: step, progress: still ?? progress)
+        let parts = CleanParts(flow: ownFiles ? files : app.junk, step: step, progress: still ?? progress)
         let failed: String? = { if case .failed(let why) = model.phase { return why }; return nil }()
+        let lens = active ? nil : files.lens
         // Only a list under the Map (the exact list, the list of what went) takes room from it. A meter keeps its own
         // band and the Map takes the rest, so no height is held for what is not shown (docs/DESIGN.md section 8).
         let listBelow = active && parts.listBelow(showList: showList, capacity: capacityForMeter)
-        Stage(title: active ? parts.title : "Overview", figure: active ? parts.figure : freeFigure,
-              sentence: active ? parts.sentence : failed.map { "The disk could not be read. \($0)" } ?? canGoLine,
-              note: active ? parts.note : savedNote, noteTone: parts.problem ? Palette.problem : Palette.secondaryText,
+        if !active, files.offer != nil {
+            offerStage
+        } else {
+        Stage(title: active ? parts.title : "Overview",
+              figure: active ? parts.figure : lens.map { OverviewLens.figure($0, files) } ?? freeFigure,
+              sentence: active ? parts.sentence : lens != nil ? OverviewLens.sentence(files)
+                  : failed.map { "The disk could not be read. \($0)" } ?? canGoLine,
+              note: active ? parts.note : lens != nil ? OverviewLens.note(files) : savedNote,
+              noteTone: parts.problem ? Palette.problem : Palette.secondaryText,
               settle: parts.settle) {
             VStack(alignment: .leading, spacing: Space.m) {
+                // Details: Everything, Largest, Old and Duplicates. Not on the simple page.
+                let bar = !active && model.detail && model.overview != nil
+                if bar { LensBar(app: app) }
                 // Zoomed in, the trail and its Back always show, also during a clean's steps.
-                MapSection(app: app, showTrail: app.map.trail.count > 1 || (!active && model.detail))
-                    .stageBand(listBelow ? MapSection.mapHeight(pane) : !active && model.detail ? Self.detailMapHeight : nil,
-                               least: MapSection.leastHeight)
-                if !active {
+                let shown = app.shownMap
+                MapSection(app: app, map: shown, showTrail: shown.trail.count > 1 || (!active && model.detail && lens == nil))
+                    .stageBand(listBelow ? MapSection.mapHeight(pane)
+                               : lens != nil ? MapSection.reviewHeight
+                               : !active && model.detail ? Self.detailMapHeight : nil,
+                               least: bar ? OverviewLens.mapLeast : MapSection.leastHeight)
+                if let lens {
+                    // The view's list shares the middle with the Map, as Junk's review does. The row between them
+                    // shows only when macOS did not allow one of the person's folders.
+                    if OverviewLensDetailLine.shows(app) { OverviewLensDetailLine(app: app) }
+                    OverviewLens.list(lens, app: app)
+                        .transition(.opacity)
+                } else if !active {
                     // The detail line, always there while the Map is: the block under the pointer, or the access
                     // line, the offer of oort or the hint in its place.
                     OverviewDetailLine(app: app)
                 }
                 if active {
                     below(parts)
-                } else if model.detail, case .ready(let o) = model.phase {
+                } else if lens == nil, model.detail, case .ready(let o) = model.phase {
                     scroll {
                         VStack(alignment: .leading, spacing: Space.xl) {
                             // Small things macOS can do, each on a press (SPEC section 2, Overview). A quiet chip
@@ -81,9 +104,14 @@ struct OverviewView: View {
         } quiet: {
             if active {
                 CleanQuiet(parts: parts, showList: $showList)
+            } else if let lens {
+                OverviewLens.quiet(lens, app: app)
             } else {
                 QuietButton(title: model.detail ? "Hide details" : "Details") {
-                    withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.detail.toggle() }
+                    withAnimation(Motion.reveal(reduceMotion: reduceMotion)) {
+                        if model.detail { app.closeLens() }
+                        model.detail.toggle()
+                    }
                 }
                 if model.detail {
                     QuietButton(title: "Scan again", enabled: !model.isScanning) { Task { await model.scan() } }
@@ -98,6 +126,8 @@ struct OverviewView: View {
         } filled: {
             if active {
                 CleanFilled(parts: parts)
+            } else if let lens {
+                OverviewLens.filled(lens, files)
             } else {
                 // One press cleans what Junk ticked, the orange blocks of the Map (the owner, 2026-12-05).
                 FilledButton(title: app.junk.total > 0 ? "Clean \(Format.bytes(app.junk.total))" : "Clean", enabled: app.junk.canClean,
@@ -109,6 +139,30 @@ struct OverviewView: View {
         .cleanRoll(step, progress: $progress)
         .onChange(of: step) { showList = false }
         .animation(Motion.reveal(reduceMotion: reduceMotion), value: pane.isActive)
+        .animation(Motion.curve(Motion.glide), value: files.lens)
+        .animation(Motion.curve(Motion.glide), value: files.selection.isEmpty)
+        }
+    }
+
+    /// The offer of oort as a state of this stage (SPEC section 7; the owner chose this design, "B, three marks", on
+    /// 2026-12-07): the title "Keep in oort", one figure, the Map lighting exactly the files of that amount, three
+    /// marks under it and one button. Back at the lower left; both in the stage's anchored row.
+    private var offerStage: some View {
+        let files = app.files
+        return Stage(title: "Keep in oort", figure: OfferPane.figure(files.offer ?? 0, files), sentence: nil, note: nil,
+                     noteTone: Palette.secondaryText, settle: nil) {
+            VStack(alignment: .leading, spacing: Space.m) {
+                // The offer from the Overview's line: the disk with the person's own files lit; from a list, the
+                // view's Map with the files of its amount lit.
+                MapCanvas(model: files.offerMap ?? (files.showsMap ? files.map : app.map))
+                OfferPane.marks
+            }
+        } quiet: {
+            OfferPane.quiet(files)
+        } filled: {
+            OfferPane.filled(files)
+        }
+        .transition(.opacity)
     }
 
     /// Below the Map in a clean: the exact list, the meter once space was freed, and the list on request.

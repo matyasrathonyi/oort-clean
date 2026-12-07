@@ -559,14 +559,14 @@ let noop: @Sendable (URL) -> Void = { _ in }
 
 /// Every Services the renderer uses goes through here: nothing it chooses or ticks is written on this
 /// Mac. The stores that `Services.live` points at the app's preferences and at the support folder under ~/Library
-/// (chosen folders, access, keep lists, flags, the offer counter) become stores in memory, seeded with
+/// (access, keep lists, flags, the offer counter) become stores in memory, seeded with
 /// what they read.
 func sealed(_ s: Services) -> Services {
     var s = s
     s.flags = .memory()
     s.access = .memory(s.access.load())
     s.personalLists = .memory((try? s.personalLists.load()) ?? PersonalLists())
-    s.chosenFolders = .memory(s.chosenFolders.load())
+    s.shareReadFolders = { _ in }
     s.offerCounter = MemoryOfferCounter()
     return s
 }
@@ -870,9 +870,11 @@ if args.contains("--files-only") {
     // Copies for Duplicates: every sample file has the same bytes, so files of one size are copies. One is a clone.
     put("Downloads/Trip to the coast (1).mov", mb: 48, daysOld: 30); put("Documents/Archive/Scans copy.zip", mb: 9, daysOld: 100)
     _ = clonefile(fhome + "/Movies/Exports/Short cut v3.mov", fhome + "/Documents/Short cut v3.mov", 0)
+    for f in ["Movies", "Documents", "Downloads"] { try? FileManager.default.createDirectory(atPath: fhome + "/" + f, withIntermediateDirectories: true) }
+    final class Access: @unchecked Sendable { var full = true }
+    let access = Access()
     let fs = { () -> Services in
         var s = sealed(try! Services.live(home: resolved(fhome), preferences: .memory, openSettings: noop))
-        s.chosenFolders = .memory()
         // Nothing the renders choose is remembered on this Mac.
         s.flags = .memory()
         // The app's own counter (shown once per launch), kept in memory.
@@ -880,74 +882,53 @@ if args.contains("--files-only") {
         let counts = Counts()
         s.offerCounter = LocalOfferCounter(read: { counts.v[$0] ?? 0 }, write: { counts.v[$0] = $1 })
         s.filesStorePath = resolved(ftmp) + "/files.ocfiles"
-        s.fullDiskAccess = { false }
+        s.fullDiskAccess = { access.full }
         s.oortAppURL = { nil }
         s.openURL = noop
         return s
     }()
-    let rh = resolved(fhome)
     for dark in [false, true] {
         let sfx = dark ? "dark" : "light"
-        // The folders are chosen afresh each round, with sample names, so the run is the same in both.
-        fs.chosenFolders.save([])
-        fs.flags.save("OortCleanFilesDetail", false)
-        for f in ["Movies", "Documents", "Downloads"] { try? FileManager.default.createDirectory(atPath: fhome + "/" + f, withIntermediateDirectories: true) }
+        // Without Full Disk Access, Documents and Downloads are folders macOS guards: not looked at, named.
+        access.full = false
+        let refused = AppModel(services: fs)
+        await refused.openLensAndWait(.largest)
+        render(window(refused), "overview-largest-no-access-\(sfx)", dark: dark, height: 660)
+        access.full = true
+        unlink(resolved(ftmp) + "/files.ocfiles")
         let m = AppModel(services: fs)
-        m.tab = .files
-        await m.files.appear()
-        render(window(m), "files-chooser-\(sfx)", dark: dark, height: 660)
-        // A first read streaming in: the largest files first.
-        try? FileManager.default.createDirectory(atPath: fhome + "/Movies", withIntermediateDirectories: true)
-        let partial = FilesScanner(options: FilesScanOptions.forChosen([rh + "/Movies", rh + "/Documents"], home: rh, fullDiskAccess: false))
-            .scan([rh + "/Movies", rh + "/Documents"])
-        let largest = partial.files.indices.sorted { partial.files[$0].allocated > partial.files[$1].allocated }.prefix(4)
-            .map { (partial.path(file: $0), partial.files[$0]) }
-        m.files.previewStreaming(largest, roots: [rh + "/Movies", rh + "/Documents"])
-        render(window(m), "files-scanning-\(sfx)", dark: dark, height: 1500, top: 900)
-        for f in ["Movies", "Documents", "Downloads"] { await m.files.choose(rh + "/" + f) }
-        render(window(m), "files-simple-\(sfx)", dark: dark, height: 660)
-        // Duplicates, as a state of the pane: found, one copy ticked, its review. Nothing is removed here.
-        await m.files.showDuplicates()
-        render(window(m), "files-duplicates-\(sfx)", dark: dark, height: 900)
+        m.openLens(.largest)
+        render(window(m), "overview-largest-reading-\(sfx)", dark: dark, height: 660)
+        await m.openLensAndWait(.largest)
+        render(window(m), "overview-largest-\(sfx)", dark: dark, height: 660)
+        // Duplicates, as a view of Details: found, one copy ticked, its review. Nothing is removed here.
+        await m.openLensAndWait(.duplicates)
+        render(window(m), "overview-duplicates-\(sfx)", dark: dark, height: 900)
         if let g = m.files.dupes?.report?.groups.first, let c = g.copies.last { m.files.toggleDuplicate(c.path) }
-        render(window(m), "files-duplicates-ticked-\(sfx)", dark: dark, height: 900)
+        render(window(m), "overview-duplicates-ticked-\(sfx)", dark: dark, height: 900)
         m.files.askToRemoveDuplicates()
-        render(window(m), "files-duplicates-review-\(sfx)", dark: dark, height: 660)
+        render(window(m), "overview-duplicates-review-\(sfx)", dark: dark, height: 660)
         m.files.cancel()
-        m.files.closeDuplicates()
-        m.files.show = .old
-        m.files.detail = true
-        render(window(m), "files-details-\(sfx)", dark: dark, height: 1500, top: 1100)
-        m.files.show = .largest
+        await m.openLensAndWait(.old)
+        render(window(m), "overview-old-\(sfx)", dark: dark, height: 1500, top: 1100)
+        await m.openLensAndWait(.largest)
         let idx = m.files.index!
         let pick = ["Trip to the coast.mov", "Projects 2019.zip", "Short cut v2.mov"].compactMap { n in idx.files.firstIndex { $0.name == n }.map(Int32.init) }
         m.files.selection = Set(pick)
         try? await Task.sleep(for: .milliseconds(200))
-        render(window(m), "files-selection-\(sfx)", dark: dark, height: 1500, top: 900)
-        let before = m.files.map.tree!
+        render(window(m), "overview-selection-\(sfx)", dark: dark, height: 1500, top: 900)
         if let o = m.files.selectionOffer { m.files.showOffer(o) }
-        render(window(m), "files-offer-\(sfx)", dark: dark, height: 660)
+        render(window(m), "overview-offer-\(sfx)", dark: dark, height: 660)
         m.files.closeOffer()
         m.files.askToRemove()
-        render(window(m), "files-review-\(sfx)", dark: dark, height: 660)
+        render(window(m), "overview-files-review-\(sfx)", dark: dark, height: 660)
         await m.files.confirmClean()
-        render(window(m), "files-keep-or-free-\(sfx)", dark: dark, height: 660)
-        if !dark {
-            writePNG(MapFilm.strip(from: (before, FilesMap.rootID), to: (m.files.map.tree!, FilesMap.rootID), times: [0, 40, 80, 120, 180, 300],
-                                   size: film, dark: false, scale: 1.5), "files-map-remove-light")
-        }
+        render(window(m), "overview-files-keep-or-free-\(sfx)", dark: dark, height: 660)
         await m.files.freeNowAfterClean()
-        render(window(m), "files-freed-\(sfx)", dark: dark, height: 660)
+        render(window(m), "overview-files-freed-\(sfx)", dark: dark, height: 660)
         m.openSettings()
         render(window(m), "settings-\(sfx)", dark: dark, height: 660)
         m.closeSettings()
-        // A relaunch where Documents was saved without the open panel's bookmark: it waits for a press.
-        fs.chosenFolders.save([ChosenFolder(path: rh + "/Documents"), ChosenFolder(path: rh + "/Movies")])
-        fs.flags.save("OortCleanFilesDetail", false)
-        let again = AppModel(services: fs)
-        again.tab = .files
-        await again.files.appear()
-        render(window(again), "files-ask-again-\(sfx)", dark: dark, height: 660)
         // Put the moved files back in place for the next round.
         put("Movies/Trip to the coast.mov", mb: 48, daysOld: 500); put("Movies/Exports/Short cut v2.mov", mb: 20, daysOld: 400)
         put("Documents/Archive/Projects 2019.zip", mb: 26, daysOld: 1500)
@@ -1129,12 +1110,14 @@ for dark in [false, true] {
     m.tab = .overview
     render(StageFilm.window(m, dark: dark), "free-4-overview-after-junk-\(sfx)", dark: dark, height: h, scale: 1, width: w)
     // A person's own files: the review, with the sentence that this cannot be undone.
-    m.tab = .files
-    await m.files.appear()
+    m.select(.overview)
+    await m.openLensAndWait(.largest)
     m.files.selection = Set(m.files.rows.prefix(2))
     m.files.askToRemove()
     render(StageFilm.window(m, dark: dark), "free-5-files-review-\(sfx)", dark: dark, height: h, scale: 1, width: w)
     m.files.cancel()
+    m.closeLens()
+    m.overview.detail = false
     // Settings, with the switch off.
     m.openSettings()
     render(StageFilm.window(m, dark: dark), "free-6-settings-\(sfx)", dark: dark, height: h, scale: 1, width: w)
@@ -1356,9 +1339,6 @@ if args.contains("--stage-only") { exit(0) }
 paneStrips()
 if args.contains("--panes-only") { exit(0) }
 
-let files = AppModel(overview: OverviewModel(services: sample, overview: ov), junk: JunkModel(services: sample), tab: .files)
-render(window(files), "files-light", dark: false, height: 660)
-
 // MARK: the steps of a clean, in a temporary folder
 
 let tmp = (NSTemporaryDirectory() as NSString).appendingPathComponent("oortclean-shots-" + UUID().uuidString)
@@ -1411,12 +1391,11 @@ func resolved(_ p: String) -> String {
 // MARK: the window pass: every state at the least size, the default, a large and a short wide window
 
 /// Every tab and every step of a clean (StageStates.swift), as the window draws it at each size, light and dark: one
-/// PNG per state, size and theme, and one sheet per state with the four sizes, light above dark. Then the Files list
-/// with one, two and three adjacent rows selected, with and without focus. Dummy Macs only.
+/// PNG per state, size and theme, and one sheet per state with the four sizes, light above dark. Dummy Macs only.
 @MainActor func windowPass() async {
     let sizes: [(CGFloat, CGFloat, String)] = [(Size.windowMin.width, Size.windowMin.height, "min"), (Size.window.width, Size.window.height, "default"),
                                                (1600, 1000, "large"), (1400, 560, "short")]
-    // `--only <word>`: only the states whose name starts with it ("junk", "files review").
+    // `--only <word>`: only the states whose name starts with it ("junk", "overview largest").
     let only = args.firstIndex(of: "--only").flatMap { args.indices.contains($0 + 1) ? args[$0 + 1] : nil }
     for st in StageStates.all where only.map({ st.name.hasPrefix($0) }) ?? true {
         let slug = st.name.replacingOccurrences(of: " ", with: "-")
@@ -1436,23 +1415,6 @@ func resolved(_ p: String) -> String {
         }
         sheet(cells, columns: sizes.count, "sheet-\(slug)")
     }
-    if only != nil { return }
-    // The Files list's selection.
-    let d = DummyDisk(DummyScenario.make(.typical256), clock: DummyClock(.instant))
-    let m = AppModel(services: d.services())
-    await m.files.appear()
-    var cells: [(CGImage, String)] = []
-    for dark in [false, true] {
-        for focused in [true, false] {
-            for n in [1, 2, 3] {
-                if let img = FilesBench.selectionShot(m.files, selected: IndexSet(0..<n), focused: focused, dark: dark) {
-                    writePNG(img, "files-selection-\(n)-\(focused ? "focused" : "unfocused")-\(dark ? "dark" : "light")")
-                    cells.append((img, "\(n) selected, \(focused ? "focused" : "not focused")\(dark ? ", dark" : "")"))
-                }
-            }
-        }
-    }
-    sheet(cells, columns: 3, "sheet-files-selection", k: 0.5)
 }
 
 @MainActor func appsFillPass() async {
@@ -1682,7 +1644,7 @@ func resolved(_ p: String) -> String {
             let blocks: [SystemDataModel.Block] = m.overview.overview?.systemData.map { SystemDataModel.blocks($0) } ?? []
             let id = blocks.first?.id; m.systemData.hovered = id; return id
         },
-        HoverCase(name: "files-map", state: "files map") { (m: AppModel, room: CGSize) -> String? in
+        HoverCase(name: "largest-map", state: "overview largest") { (m: AppModel, room: CGSize) -> String? in
             guard let b = nestedBlock(m.files.map, room: mapRoom(room)) else { return nil }
             m.files.map.hover = MapHover(b); return nil
         },

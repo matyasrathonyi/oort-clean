@@ -6,7 +6,7 @@ import Foundation
 /// A person's own lists (SPEC section 3, rule 11).
 ///
 /// - `keep`: files and folders oort clean never offers, never ticks and never removes, nor anything inside them, nor a
-///   folder that holds one. A rule, an app's removal and the Files tab are all refused.
+///   folder that holds one. A rule, an app's removal and the removal of the person's own files are all refused.
 /// - `skip`: folders no scan enters. Their size is shown as not looked at, never guessed. A skipped folder is kept too:
 ///   what was not looked at is never removed.
 /// - `released`: entries the person took off either list. Nothing under them is ticked by itself afterwards; the

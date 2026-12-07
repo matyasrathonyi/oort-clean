@@ -43,7 +43,7 @@ import Testing
         let keptRow = try #require(idx.files.indices.first { idx.path(file: $0) == kept })
         m.files.selection = [Int32(keptRow)]
         #expect(m.files.selection.isEmpty)
-        await m.files.showDuplicates()
+        await m.files.open(.duplicates)
         let d = try #require(m.files.dupes)
         let g = try #require(d.report?.groups.first)
         #expect(d.keeps(g) == kept)

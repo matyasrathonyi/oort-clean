@@ -16,7 +16,7 @@ public struct DenyEntry: Codable, Sendable, Equatable {
     public var pattern: String
     public var scope: DenyScope
     public var reason: String
-    /// True for the folders that hold a person's own files. The Files tab's engine, and only it, may remove a file
+    /// True for the folders that hold a person's own files. The engine of the person's own files, and only it, may remove a file
     /// the person chose inside one (`RemovalScope.chosenFolders`). Every other engine is denied there.
     public var ownFiles: Bool?
     /// True for the folders apps live in and keep their containers in. The Apps tab's engine, and only it, may

@@ -1,8 +1,8 @@
 // oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 
-// The Files tab's read of the folders a person chose: every folder, and every file at least `minListed` bytes with
-// its size, kind and identity. Read-only. It never leaves the chosen folders, never enters a protected place the
+// The read of the folders of the person's own files (the Overview's Largest, Old and Duplicates): every folder, and every file at least `minListed` bytes with
+// its size, kind and identity. Read-only. It never leaves the folders it is given, never enters a protected place the
 // person did not choose, a library package, a cloud folder or a mount point, and never reads a file's contents.
 
 import CoreServices
@@ -164,7 +164,7 @@ public struct FilesScanOptions: Sendable {
     }
 }
 
-/// Reads the chosen folders on a few threads with getattrlistbulk(2).
+/// Reads the folders it is given on a few threads with getattrlistbulk(2).
 public struct FilesScanner: Sendable {
     public static let defaultMinListed: Int64 = 1 << 20
     public var options: FilesScanOptions
