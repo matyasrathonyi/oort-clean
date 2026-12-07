@@ -447,12 +447,21 @@ leaves its profile. Close by: before testers (suggested).
    and frees nothing held), "Free now" in Settings, and the pass at every launch, whatever its clean's "Kept until"
    says (2026-12-07, after a third review found such an item hidden for 7 days: Recently removed did not list it, no
    figure counted it, and only the free after 7 days tried again). One attempt per launch and per press; a delete that
-   fails again stays as it is and says nothing at launch. What a person sees: Recently removed lists it under its clean
-   on the one-line row of every list, with the attention mark, its size, "Could not finish deleting. It cannot be put
-   back." and "Free now". The result of the clean or the free says "1 item could not finish deleting, so it cannot be
-   put back. Free now in Recently removed tries again." Its size is what is left of it in the holding folder. No
-   figure of what can be put back counts it: "Held now" in Settings leaves it out, and it has its own row there,
-   "Could not finish deleting", "cannot be put back"; Recently removed's figure counts every row the section lists.
+   fails again stays as it is and says nothing at launch. A try that changed nothing on the disk (nothing of the item
+   deleted, nothing renamed) writes no run into the journal, and a clean with nothing left to try (only items on the
+   keep list whose delete may have begun, below) is not opened at all: no lock, no receipt line, no journal run
+   (2026-12-07, after a review found the launch pass writing a run at every launch, forever). What a person sees:
+   Recently removed lists it under its clean on the one-line row of every list, with the attention mark, its size and
+   "Could not finish deleting. It cannot be put back." Each clean has one "Free now" (2026-12-07, after a review
+   found two side by side): a clean that also holds items has its own, which frees those and tries the delete again;
+   one that holds nothing else has it on its first such row. The result of the clean or the free says "1 item could
+   not finish deleting, so it cannot be put back. Free now in Recently removed tries again." Its size is what is left
+   of it in the holding folder, read without following a link, without crossing onto another volume, without entering
+   a cloud-only folder, and without entering a folder whose place before the clean is on "Don't look inside"; an item
+   that was in such a folder is not read and shows the size its receipt recorded. No figure of what can be put back
+   counts it: "Held now" in Settings leaves it out, and it has its own row there, "Could not finish deleting", "cannot
+   be put back"; Recently removed's figure, beside its heading, is what can be put back, as "Held now" is, and is not
+   shown when nothing can be (2026-12-07; it counted every row before).
    When a free's own delete fails before anything of the item was deleted, the item is
    whole: it is held again, and a clean that frees puts it back.
    Logs of earlier builds (2026-12-07). Since then the writer puts a `format` line into a clean's log each time it
@@ -460,7 +469,10 @@ leaves its profile. Close by: before testers (suggested).
    PR 83 closed an open `freeing` over an item still under its held name with `held` too. So a `freeing` that comes
    before the log's first `format` line, over an item still under its held name, open or closed with `held`, may be
    hollow: it is never offered for put-back and never counted as held; a free deletes it unless it is on the keep list;
-   on the keep list it stays, shown with the same row as a delete that could not finish, and is never put back. The
+   on the keep list it stays and is never put back. It is shown on the same row as a delete that could not finish,
+   with its own sentence, "On your keep list, so it is not freed. It cannot be put back.", and no "Free now"; the
+   result of a free says "1 item is on your keep list, so it was not freed. Its delete may have begun, so it cannot be
+   put back." (2026-12-07; before, both said "Free now" tries again, which the keep list never lets happen). The
    build of PR 83 wrote no `format` line either, and in its logs that shape means a delete that never began; the two
    cannot be told apart, so both are treated this conservative way. No build of PR 82 or PR 83 was ever released.
    After a power loss,
@@ -864,7 +876,8 @@ and its receipt is deleted when nothing stays held. The removal engine and Tune 
 - It holds the paths of removed files and folders, and of the person's own files removed from Largest, Old, Duplicates or a block's menu. They stay on this
   Mac. An item on the keep or skip list (rule 11) is written without its path and without the entry that kept it.
   A path the app never read cannot reach it: the journal writes only what a clean's plan named.
-- Dry runs are not written. The Dev build's dummy mode writes nothing: it never uses the removal engine, and a test
+- Dry runs are not written. A try at a delete that could not finish, which changed nothing on the disk, is not written
+  (rule 8). The Dev build's dummy mode writes nothing: it never uses the removal engine, and a test
   fails if its code names the journal.
 - Bounds (decided by the builder 2026-12-07, revertible): JSON lines in `Journal/journal.jsonl`. When a run starts
   and the file holds 1 MB or more, it is set aside as `journal-<time>.jsonl`. Set-aside files are deleted oldest
