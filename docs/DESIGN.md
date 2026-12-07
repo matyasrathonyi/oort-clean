@@ -928,7 +928,7 @@ height 9.16, so the capitals' middle is 4.58 above the baseline. SwiftUI lays a 
 `MarkBesideText` (`Sources/OortCleanMenu/MarkBesideText.swift`, Core Graphics and Core Text only) holds the numbers:
 the cap middle from the font (`CTFontGetCapHeight / 2`), the gap by text size, the mark's square and the square that
 centres a mark's ink on a line. The app's SwiftUI views (`Sources/OortCleanUI/Design/MarkText.swift`) and the menu
-bar panel and the Files table (AppKit) all place marks with it.
+bar panel (AppKit) all place marks with it.
 
 - `MarkText(mark, face) { words }`: the mark and its words. The row is an `HStack` on the first baseline; the mark's
   guide for that baseline is its centre plus the face's cap middle, so its centre lands on the capitals' middle

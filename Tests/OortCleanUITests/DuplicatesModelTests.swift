@@ -18,7 +18,7 @@ import Testing
         t.write("Downloads/Talk.mov", bytes: 3 * Self.mb)
         t.write("Documents/Backup/Talk copy.mov", bytes: 3 * Self.mb)
         t.write("Documents/Other.zip", bytes: 2 * Self.mb)
-        var s = try filesServices(t, chosen: ["Documents", "Downloads"])
+        var s = try filesServices(t, folders: ["Documents", "Downloads"])
         let home = t.home, deny = s.denyList
         s.findDuplicates = { idx, c in DuplicateFinder(home: home, denyList: deny).find(in: idx, cancellation: c) }
         let m = FilesModel(services: s)

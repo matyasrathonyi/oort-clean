@@ -12,7 +12,7 @@ import Testing
 /// `folders`: the folders the home folder lists, by name; empty lists what the temporary home holds. `fda`: Full Disk
 /// Access, so Desktop, Documents and Downloads (guarded relative to the home folder) are read.
 func filesServices(_ t: TempHome, live: FakeLive = FakeLive(), counter: OfferCounting = MemoryOfferCounter(),
-                   chosen folders: [String] = [], fda: Bool = true) throws -> Services {
+                   folders: [String] = [], fda: Bool = true) throws -> Services {
     var s = try services(t, live: live)
     let rules = s.rules, home = t.home
     let deny = try DenyList.loadBundled()
@@ -124,7 +124,7 @@ extension FilesModel {
     /// Simple first: the headline figure is the detailed list's total with "Old".
     @Test func theHeadlineEqualsTheOldListsTotal() async throws {
         let t = seeded()
-        let m = FilesModel(services: try filesServices(t, chosen: ["Documents", "Movies", "Downloads"]))
+        let m = FilesModel(services: try filesServices(t, folders: ["Documents", "Movies", "Downloads"]))
         await m.appear()
         m.show = .old
         #expect(m.rowsBytes == m.oldBytes)
@@ -145,7 +145,7 @@ extension FilesModel {
     /// With "Keep removed things for 7 days" on: held, put back, freed.
     @Test func removeKeepPutBackAndFreeThroughTheEngine() async throws {
         let t = seeded()
-        let m = FilesModel(services: try filesServices(t, chosen: ["Documents", "Movies"]))
+        let m = FilesModel(services: try filesServices(t, folders: ["Documents", "Movies"]))
         m.services.keepsRemoved = true
         await m.appear()
         let idx = try #require(m.index)
@@ -178,7 +178,7 @@ extension FilesModel {
 
     @Test func junkDoesNotListFilesCleans() async throws {
         let t = seeded()
-        let s = try filesServices(t, chosen: ["Movies"])
+        let s = try filesServices(t, folders: ["Movies"])
         s.keepsRemoved = true
         let m = FilesModel(services: s)
         await m.appear()
@@ -193,7 +193,7 @@ extension FilesModel {
 
     @Test func theSavedReadIsShownAtOnce() async throws {
         let t = seeded()
-        let s = try filesServices(t, chosen: ["Documents"])
+        let s = try filesServices(t, folders: ["Documents"])
         let a = FilesModel(services: s)
         await a.appear()
         // The save is written off the main actor; write it here so the test does not race it.
@@ -206,7 +206,7 @@ extension FilesModel {
     @Test func theOfferCountsShownOncePressedAndNeverPurchases() async throws {
         let t = seeded()
         let c = MemoryOfferCounter()
-        let m = FilesModel(services: try filesServices(t, counter: c, chosen: ["Movies"]))
+        let m = FilesModel(services: try filesServices(t, counter: c, folders: ["Movies"]))
         await m.appear()
         m.selection = [0]
         m.showOffer(m.selectedBytes)
@@ -230,7 +230,7 @@ extension FilesModel {
         let t = seeded()
         try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-800 * 86_400)],
                                               ofItemAtPath: t.home + "/Documents/Old/Archive.zip")
-        let m = FilesModel(services: try filesServices(t, chosen: ["Documents"]))
+        let m = FilesModel(services: try filesServices(t, folders: ["Documents"]))
         await m.appear()
         m.show = .old
         #expect(m.rows.count == 1)
@@ -276,7 +276,7 @@ final class Locked<T>: @unchecked Sendable {
     /// them without the review shown, and the review says once that this cannot be undone.
     @Test func ownFilesAlwaysPassTheReview() async throws {
         let t = seeded()
-        let m = FilesModel(services: try filesServices(t, chosen: ["Movies"]))
+        let m = FilesModel(services: try filesServices(t, folders: ["Movies"]))
         await m.appear()
         let row = try #require(m.rows.first)
         let p = m.path(row: row)

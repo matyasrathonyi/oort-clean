@@ -31,7 +31,7 @@ import Testing
         let copy = write(t, "Movies/b.mov", bytes: 2 * Self.mb, seed: 1)
         let other = write(t, "Movies/c.mov", bytes: 3 * Self.mb, seed: 2)
         let lists = PersonalListsStore.memory(try PersonalLists(keep: [t.home + "/Movies/Kept"]))
-        var s = try filesServices(t, chosen: ["Movies"])
+        var s = try filesServices(t, folders: ["Movies"])
         s.personalLists = lists
         let home = t.home
         s.findDuplicates = { idx, cancel in DuplicateFinder(home: home, denyList: try? DenyList.loadBundled()).find(in: idx, cancellation: cancel) }

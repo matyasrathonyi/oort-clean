@@ -42,7 +42,7 @@ import Testing
 
     @Test func filesBlocksThatMayGoAndThoseThatMayNot() async throws {
         let t = seeded()
-        var s = try filesServices(t, chosen: ["Documents"])
+        var s = try filesServices(t, folders: ["Documents"])
         s.personalLists = .memory(try PersonalLists(keep: [t.home + "/Documents/Kept"]))
         let m = FilesModel(services: s)
         await m.appear()
@@ -73,7 +73,7 @@ import Testing
 
     @Test func removeHandsExactlyTheFilesPathToTheFlow() async throws {
         let t = seeded()
-        let m = FilesModel(services: try filesServices(t, chosen: ["Documents"]))
+        let m = FilesModel(services: try filesServices(t, folders: ["Documents"]))
         await m.appear()
         let pdf = try #require(id(m.map, "Report.pdf"))
         m.blockMenu(pdf).remove()
@@ -86,7 +86,7 @@ import Testing
 
     @Test func removeAFolderBlockGoesWholeAndTheMapClosesWithoutANewRead() async throws {
         let t = seeded()
-        var s = try filesServices(t, chosen: ["Documents"])
+        var s = try filesServices(t, folders: ["Documents"])
         let reads = Locked(0)
         let read = s.filesRead
         s.filesRead = { r, o in reads.with { $0 += 1 }; return read(r, o) }
