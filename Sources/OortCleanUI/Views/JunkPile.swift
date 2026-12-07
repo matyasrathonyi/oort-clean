@@ -455,7 +455,7 @@ struct JunkScene: View {
                 }
                 if phase == .notScanned {
                     // The same quiet box as when nothing is left, its size kept so nothing moves when the pile arrives.
-                    StageCalm(symbol: .clean, line: "Not scanned yet.", blocks: false).transition(.opacity)
+                    StageCalm(symbol: .clean, line: CanGo.Press.junk, blocks: false).transition(.opacity)
                 } else if phase == .reading {
                     StageCalm(symbol: .search, line: "Looking for what rebuilds by itself.").transition(.opacity)
                 } else if phase == .empty {

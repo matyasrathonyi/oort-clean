@@ -49,6 +49,8 @@ struct JunkView: View {
                 }
                 // The detail line under the pile, always there while the pile is the picture.
                 if !active && phase == .pile { PileDetailLine(model: model) }
+                // Before a scan the detail line's room stays, so the box is the size the pile takes and nothing moves.
+                if !active && phase == .notScanned { Color.clear.frame(height: DetailLineMetrics.height).accessibilityHidden(true) }
                 below(phase, parts)
             }
         } quiet: {
@@ -86,9 +88,8 @@ struct JunkView: View {
     private func figure(_ phase: JunkScenePhase) -> StageFigure? {
         switch phase {
         case .notScanned:
-            // No figure of what can go before a scan, and no made-up one: the free space, the one true figure there is.
-            guard let c = capacity, let f = free else { return nil }
-            return StageFigure(text: Format.bytes(f), value: Double(f), qualifier: "free of \(Format.bytes(c))")
+            // No figure before a scan, and no made-up one: words, as "Looking…" (the free space is the Overview's).
+            return CanGo.notScanned
         case .reading: return StageFigure(text: "Looking…", value: 0)
         case .failed: return nil
         case .rule(let id):

@@ -45,8 +45,19 @@ import OortCleanMenu
         return freeFigure(app)
     }
 
-    /// The sentence before any scan, on the Overview and Junk: a promise, and the line the result's sentence takes later.
-    static let beforeScan = "Nothing is scanned until you press Scan."
+    /// The sentence before any scan, on the Overview, Junk and Apps: a promise, under the headline (the lead, 2026-12-07).
+    static let beforeScan = "Nothing is scanned until you ask."
+
+    /// Junk's and Apps' headline before any scan: words in the page's own voice, set as "Looking…" is, never a
+    /// figure. The free space is about the disk, so it is the Overview's alone.
+    static let notScanned = StageFigure(text: "Not scanned yet", value: 0)
+
+    /// What each page's quiet box says before any scan, with the page's mark.
+    enum Press {
+        static let overview = "Press Scan to see where your space went."
+        static let junk = "Press Scan to find what can go."
+        static let apps = "Press Scan to list your apps."
+    }
 
     /// The free space as the figure, with the volume's size beside it.
     static func freeFigure(_ app: AppModel) -> StageFigure? {
@@ -67,11 +78,11 @@ import OortCleanMenu
     /// The Clean button's words: "Clean 12.45 GB", or "Clean" when nothing is ticked.
     static func cleanTitle(_ j: JunkModel) -> String { j.total > 0 ? "Clean \(Format.bytes(j.total))" : "Clean" }
 
-    /// The sidebar's figure beside Junk: what can go, only from a read made in this run. The row has no room to say
-    /// the age of an earlier run's read, and a figure without its age would read as current, so it shows none then;
-    /// the Overview and Junk say both.
+    /// The sidebar's figure beside Junk: what can go, the same figure as Junk's headline and the Clean button, from
+    /// this run's read or an earlier run's. The row has no room for the age; the Overview and Junk say it (the lead,
+    /// 2026-12-07: a sidebar without the figure the page shows read as a disagreement).
     static func sidebar(_ j: JunkModel) -> String? {
-        guard j.phase == .ready, j.savedAt == nil, j.total > 0 else { return nil }
+        guard j.phase == .ready, j.total > 0 else { return nil }
         return Format.bytes(j.total)
     }
 

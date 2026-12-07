@@ -57,12 +57,15 @@ memory with its pressure, CPU, battery and network, reads only, and hands every 
   Command-R on it and Settings' "Scan again" read all three. A put-back and a clean's "Done" read Junk again, as
   before: they follow the person's press. Settings' "Scan when oort clean opens" (off) brings back the reads at launch.
 - Before any scan the Overview shows the free space as its figure ("9.4 GB free of 245.11 GB", the one true figure
-  there is then, never a zero or a made-up one), the sentence "Nothing is scanned until you press Scan.", the quiet box
-  the Map will fill with "Not scanned yet.", and Scan where Clean sits after a scan, so the main button never moves.
-  Junk shows the same, and Apps the same without the sentence (its page has none after a read either).
+  there is then, never a zero or a made-up one), the sentence "Nothing is scanned until you ask.", the quiet box the
+  Map will fill with "Press Scan to see where your space went.", and Scan where Clean sits after a scan, so the main
+  button never moves. Junk and Apps are the same page in their own voice (the lead, 2026-12-07): the headline "Not
+  scanned yet" in words, no figure (the free space is about the disk, so it is the Overview's alone), the same
+  sentence, and "Press Scan to find what can go." or "Press Scan to list your apps." in the box. The three share one
+  header height and one box place and size.
 - At launch the Map, the Overview and Junk's read saved by the last scan are shown at once with their age, in one
-  short clause after the free space ("Scanned 2 hours ago."), on the Overview and on Junk. The sidebar shows no
-  figure of an earlier run: its row has no room for the age. Junk's saved read is never a basis for a removal: a Clean
+  short clause after the free space ("Scanned 2 hours ago."), on the Overview and on Junk. The sidebar shows the
+  same figure as Junk's page from an earlier run's read too; the page says its age. Junk's saved read is never a basis for a removal: a Clean
   pressed on it reads the rules again first, and cleans only what that fresh read finds of what was ticked; the
   removal engine then checks every item again as for any clean (section 3, rules 1, 2, 4 to 7 and 11). What the keep
   and skip lists hold is left out of a saved read when it is shown. Apps keeps no read between launches.

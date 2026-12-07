@@ -23,7 +23,7 @@ struct MapSection: View {
                 if map.tree == nil {
                     // Before a scan, the quiet box the Map will fill, its size kept so nothing moves when the Map arrives.
                     StageCalm(symbol: .drive, line: app.overview.isScanning ? "Reading the disk."
-                              : app.overview.overview == nil ? "Not scanned yet." : "Nothing to draw.")
+                              : app.overview.overview == nil ? CanGo.Press.overview : "Nothing to draw.")
                 }
                 MapCanvas(model: map)
             }

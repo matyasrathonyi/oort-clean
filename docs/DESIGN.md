@@ -107,8 +107,8 @@ Every picture (the Map, Junk's pile, the Apps grid, System Data, a view's Map) d
   (SPEC section 2, Overview); then the clause gains "Updating." until the reads are done. When the fresh scan arrives,
   blocks ease to their new sizes in place;
   sibling order holds, so nothing re-sorts. A first-ever scan shows the top folders as they are found, biggest first.
-  Before any scan the Map's place is the quiet box with the drive mark and "Not scanned yet.", the size the Map takes,
-  so nothing moves when it arrives.
+  Before any scan the Map's place is the quiet box with the drive mark and "Press Scan to see where your space went.",
+  the size the Map takes, so nothing moves when it arrives.
   Since 2026-12-07 changes on disk while the app runs are not followed: the Map changes at a Scan, and a clean marks
   what it removed. Nothing is ever cleaned from the saved Map: Junk plans only from
   its own fresh read.
@@ -475,12 +475,14 @@ Clean button's and the sidebar's (`CanGo`). With nothing found the figure is Jun
 rebuilds by itself" beside it; with something found and nothing ticked, "Nothing ticked"; never a large "Zero KB". A
 second quiet line only for what a snapshot holds or what a clean holds. Before any scan (the first thing a new person
 sees after the access choice): the free space as the figure ("9.4 GB" "free of 245.11 GB", the one true number then),
-"Nothing is scanned until you press Scan.", which keeps the line the free space takes later, the quiet box with "Not
-scanned yet." where the Map will be, and Scan as the filled button where Clean sits, so the main button never moves;
+"Nothing is scanned until you ask.", which keeps the line the free space takes later, the quiet box with "Press Scan
+to see where your space went." where the Map will be, and Scan as the filled button where Clean sits, so the main button never moves;
 no Details, which has nothing to show yet. While the first scan runs, the figure is "Looking…" and the free space is
-the line under it. Junk before a scan is the same page with the `clean` mark in its box, and Apps with the `apps` mark
-and no sentence; their Scan reads all three tabs. The sidebar shows Junk's figure only from a read of this run: its
-row has no room for an age. When the person's own files are the largest part of the disk and little can be cleaned, one quiet line under the Map
+the line under it. Junk and Apps before a scan are the same family (2026-12-07): the headline "Not scanned yet" in words, set as
+"Looking…" is, never the free space, which is about the disk; the same sentence; the box in the same place and size,
+the detail line's room kept under it, with the page's mark and "Press Scan to find what can go." or "Press Scan to
+list your apps."; their Scan reads all three tabs. On Apps the box moves up one line when the tiles arrive, since
+Apps has no sentence after a read. The sidebar shows Junk's figure from an earlier run's read too; the page says its age. When the person's own files are the largest part of the disk and little can be cleaned, one quiet line under the Map
 offers oort (SPEC section 7; 17 more words, the figure and its unit counted as two, in `docs/shots/overview-offer-light.png`, moved out of Details on
 2026-12-05 because it never showed there).
 The trail shows only once the Map is inside a block. Details adds "Scan again", the trail, the "Tune up" chip in the row under the Map, the
@@ -710,7 +712,7 @@ not: no gradient, glass, 3D object or glow. The stage is `Design/Stage.swift`.
   and the line alone, centred on the plain box, which keeps its size so nothing moves when reading ends. No plate
   under the words, so no card on the box. Where the stage had nothing for the headline, it
   says what is happening: "Looking…" in Junk and on the Overview while the first read runs. Before any scan (2026-12-07)
-the box says "Not scanned yet." with the tab's mark and no outlines, since nothing is coming until Scan is pressed. Junk reading ("Looking for
+the box says "Press Scan to …" with the tab's mark and no outlines, since nothing is coming until Scan is pressed. Junk reading ("Looking for
   what rebuilds by itself."), nothing left ("Nothing left that rebuilds by itself.", with "Scan again"), the rules
   could not run; the Overview before the disk is read; Apps reading, failing (with "Look again"), with no apps ("No apps in
   Applications.") or no match for a search, the calm block filling the room the tiles would.

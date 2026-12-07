@@ -436,7 +436,7 @@ public struct RootView: View {
             JunkView(model: model.junk, capacity: CanGo.capacity(model), free: CanGo.free(model), bands: DiskBand.from(model.map.tree),
                      age: CanGo.age(model, of: model.junk.savedAt), scan: { [model] in Task { await model.scan() } })
         case .apps:
-            AppsView(model: model.apps, capacity: CanGo.capacity(model), bands: DiskBand.from(model.map.tree), free: CanGo.free(model),
+            AppsView(model: model.apps, capacity: CanGo.capacity(model), bands: DiskBand.from(model.map.tree),
                      scan: { [model] in Task { await model.scan() } })
         }
     }

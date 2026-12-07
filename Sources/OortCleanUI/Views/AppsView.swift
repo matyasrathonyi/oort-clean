@@ -36,8 +36,6 @@ struct AppsView: View {
     var capacity: Int64? = nil
     /// The Map's categories, for the disk's used part.
     var bands: [DiskBand] = []
-    /// The free space now, the figure before a scan, as on the Overview and Junk.
-    var free: Int64? = nil
     /// The page's Scan before any read: one scan for every tab (`AppModel.scan`). Nil: none offered.
     var scan: (() -> Void)? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -80,7 +78,7 @@ struct AppsView: View {
         let active = paneState.isActive
         let parts = CleanParts(flow: model, step: model.step, progress: still ?? progress)
         return Stage(title: active ? parts.title : "Apps", figure: active ? parts.figure : figure,
-                     sentence: active ? parts.sentence : nil, note: active ? parts.note : nil,
+                     sentence: active ? parts.sentence : notScanned ? CanGo.beforeScan : nil, note: active ? parts.note : nil,
                      noteTone: parts.problem ? Palette.problem : Palette.secondaryText, settle: parts.settle) {
             if active {
                 VStack(alignment: .leading, spacing: Space.m) {
@@ -119,7 +117,8 @@ struct AppsView: View {
                     // The detail line under the tiles: the app pointed at. Its room stays when nothing is. At its end the
                     // quiet "Runs in the background", out of the button row so no label there is cut in the smallest
                     // window with Details open (2026-12-07).
-                    if model.phase == .ready || !model.shown.isEmpty {
+                    // Before a scan its room stays too, so the box sits as on the Overview and Junk.
+                    if model.phase == .ready || !model.shown.isEmpty || notScanned {
                         HStack(spacing: Space.l) {
                             if model.shown.isEmpty { Spacer(minLength: 0) } else { AppsDetailLine(model: model) }
                             if model.phase == .ready { HStack(spacing: Space.xs) {
@@ -189,7 +188,7 @@ struct AppsView: View {
         let calm = max(StageMetrics.listLeast, room.height)
         switch model.phase {
         case .idle where notScanned:
-            StageCalm(symbol: .apps, line: "Not scanned yet.", blocks: false).frame(height: calm)
+            StageCalm(symbol: .apps, line: CanGo.Press.apps, blocks: false).frame(height: calm)
         case .idle:
             StageCalm(symbol: .apps, line: "Reading the apps in Applications.").frame(height: calm)
         case .scanning where model.report == nil:
@@ -245,10 +244,8 @@ struct AppsView: View {
     private var notScanned: Bool { model.phase == .idle && !model.readsWhenShown && scan != nil }
 
     private var figure: StageFigure? {
-        // Before a scan, the free space, as on the Overview and Junk: no figure of the apps until they are read.
-        if notScanned, let free, let capacity {
-            return StageFigure(text: Format.bytes(free), value: Double(free), qualifier: "free of \(Format.bytes(capacity))")
-        }
+        // Before a scan, words, as on Junk: no figure of the apps until they are read (the free space is the Overview's).
+        if notScanned { return CanGo.notScanned }
         if model.report == nil { return StageFigure(text: " ", value: 0) }
         return StageFigure(text: Format.bytes(model.total), value: Double(model.total), qualifier: "in \(Format.count(model.apps.count, "app", "apps"))")
     }

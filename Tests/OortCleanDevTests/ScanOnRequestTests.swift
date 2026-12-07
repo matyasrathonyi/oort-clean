@@ -120,8 +120,8 @@ final class ReadCount: @unchecked Sendable {
         #expect(m.overview.savedAt != nil && m.junk.savedAt != nil && m.junk.total > 0)
         let age = try #require(CanGo.overviewAge(m))
         #expect(age.hasPrefix("Scanned ") && age.contains("hours ago"))
-        // The sidebar has no room for the age, so it shows no figure from an earlier run.
-        #expect(CanGo.sidebar(m.junk) == nil)
+        // The sidebar says the same figure as the page; the page says its age.
+        #expect(CanGo.sidebar(m.junk) == Format.bytes(m.junk.total))
         // A Clean reads the rules again first and takes only what that read finds of what was ticked.
         let shown = m.junk.ticked
         await m.junk.clean(from: .overview)
@@ -164,7 +164,9 @@ final class ReadCount: @unchecked Sendable {
                     if !j.nothingTicked && j.toolBytes == 0 { #expect(fig?.value == Double(j.total), "\(name)") }
                 }
                 #expect(CanGo.cleanTitle(j) == (j.total > 0 ? "Clean \(Format.bytes(j.total))" : "Clean"), "\(name)")
-                if let side = CanGo.sidebar(j) { #expect(side == Format.bytes(j.total), "\(name)") }
+                // The sidebar shows the same figure whenever there is one, an earlier run's included.
+                if j.phase == .ready && j.total > 0 { #expect(CanGo.sidebar(j) == Format.bytes(j.total), "\(name)") }
+                else { #expect(CanGo.sidebar(j) == nil, "\(name)") }
             } else {
                 // No result: never a zero or a made-up figure; the free space, said as such.
                 #expect(fig?.qualifier.hasPrefix("free of") == true, "\(name)")
