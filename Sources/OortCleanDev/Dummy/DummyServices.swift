@@ -187,7 +187,7 @@ extension DummyDisk {
         s.relaunch = { disk.notice("Dummy mode. Would quit oort clean and open it again.") }
         s.filesStorePath = nil
         s.filesRead = { roots, options in
-            // About a second for a few chosen folders, streaming the largest files as it goes.
+            // About a second for the folders of the person's own files, streaming the largest files as it goes.
             let final = disk.filesIndex(roots, at: Date())
             if let report = options.onProgress {
                 let all = final.files.indices.map { (path: final.path(file: $0), record: final.files[$0]) }.sorted { $0.record.allocated > $1.record.allocated }
@@ -208,7 +208,7 @@ extension DummyDisk {
             disk.clock.wait(0.9)
             return disk.duplicates(idx)
         }
-        s.chosenFolders = ChosenFolderStore(load: { disk.chosenFolders }, save: { disk.saveChosen($0) })
+        s.homeFolders = { disk.homeFolders }
         s.canOpenFolder = { p in
             // Desktop, Documents and Downloads, asked one by one: macOS's question waits for the person's answer.
             if let plan = disk.scenario.access, let name = AccessModel.folders.first(where: { DummyDisk.home + "/" + $0 == p }) {
@@ -218,7 +218,6 @@ extension DummyDisk {
             disk.clock.wait(0.05)
             return !disk.scenario.unreadable.contains(p)
         }
-        s.openScopedBookmark = { data in String(data: data, encoding: .utf8) }
         s.flags = .memory()
         s.denyList = nil
         s.isCloudFolder = { _ in false }
@@ -243,11 +242,5 @@ extension DummyDisk {
         s.reveal = { p in disk.notice("Dummy mode. Would show \(p) in the Finder.") }
         disk.onNotice = onNotice
         return s
-    }
-
-    /// What "Choose a folder" picks in dummy mode: the folder it was opened at, or a sample one.
-    public func chooseFolder(at: String?) -> ChosenFolder {
-        let p = at ?? Self.home + "/Documents"
-        return ChosenFolder(path: p, bookmark: Data(p.utf8), scoped: true)
     }
 }

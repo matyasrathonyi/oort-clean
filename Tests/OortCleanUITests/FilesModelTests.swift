@@ -1,30 +1,40 @@
 // oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 //
-// The Files tab's model with the real rules, deny list and removal engine, in a temporary home folder.
+// The model of the Overview's lists of the person's own files (Largest, Old, Duplicates) with the real rules, deny
+// list and removal engine, in a temporary home folder.
 
 import Foundation
 import OortCleanCore
 @testable import OortCleanUI
 import Testing
 
+/// `folders`: the folders the home folder lists, by name; empty lists what the temporary home holds. `fda`: Full Disk
+/// Access, so Desktop, Documents and Downloads (guarded relative to the home folder) are read.
 func filesServices(_ t: TempHome, live: FakeLive = FakeLive(), counter: OfferCounting = MemoryOfferCounter(),
-                   chosen: [String] = [], scoped: Bool = true) throws -> Services {
+                   folders: [String] = [], fda: Bool = true) throws -> Services {
     var s = try services(t, live: live)
     let rules = s.rules, home = t.home
     let deny = try DenyList.loadBundled()
     s.denyList = deny
-    // As the open panel leaves them: a security-scoped bookmark each. The fake bookmark is the path itself.
-    s.chosenFolders = .memory(chosen.map { ChosenFolder(path: home + "/" + $0, bookmark: Data((home + "/" + $0).utf8), scoped: scoped) })
-    s.openScopedBookmark = { String(decoding: $0, as: UTF8.self) }
+    s.fullDiskAccess = { fda }
+    s.homeFolders = {
+        let names = folders.isEmpty ? ((try? FileManager.default.contentsOfDirectory(atPath: home)) ?? []).sorted() : folders
+        return names.map { home + "/" + $0 }.filter { var d: ObjCBool = false; return FileManager.default.fileExists(atPath: $0, isDirectory: &d) && d.boolValue }
+    }
     s.filesStorePath = t.root + "/files.ocfiles"
     s.offerCounter = counter
-    s.filesEngine = { chosen, create in
+    s.filesEngine = { roots, create in
         if create { try EngineConfiguration.makeHoldingFolder(home: home) }
         else if !FileManager.default.fileExists(atPath: EngineConfiguration.holdingFolder(home: home)) { return nil }
-        return try RemovalEngine(EngineConfiguration.filesEnvironment(chosen: chosen, home: home, rules: rules, denyList: deny, liveState: live))
+        return try RemovalEngine(EngineConfiguration.filesEnvironment(roots: roots, home: home, rules: rules, denyList: deny, liveState: live))
     }
     return s
+}
+
+extension FilesModel {
+    /// Opens Largest, or the view shown, and waits for its read: what a press on a segment does.
+    func appear() async { await open(lens ?? .largest) }
 }
 
 @MainActor @Suite struct FilesModelTests {
@@ -39,26 +49,28 @@ func filesServices(_ t: TempHome, live: FakeLive = FakeLive(), counter: OfferCou
         return t
     }
 
-    @Test func nothingIsReadOrSelectedUntilChosen() async throws {
+    /// Nothing file-level is read until a view opens: not at launch, not on the simple Overview, not in Everything.
+    @Test func nothingIsReadUntilAViewOpens() async throws {
         let t = seeded()
+        let opened = Locked<[String]>([])
+        let home = t.home
+        let token = FolderOpens.listen { p in if p.hasPrefix(home + "/") { opened.with { $0.append(p) } } }
+        defer { FolderOpens.stopListening(token) }
         let m = FilesModel(services: try filesServices(t))
-        await m.appear()
-        #expect(m.index == nil && m.selection.isEmpty)
-        #expect(m.folders.allSatisfy { $0.status == .notLooked })
-        await m.choose(t.home + "/Movies")
-        #expect(m.index?.files.count == 1)
+        await m.open(nil)
+        #expect(m.index == nil && m.selection.isEmpty && opened.value.isEmpty)
+        await m.open(.largest)
+        #expect(m.index?.files.count == 4)
         #expect(m.selection.isEmpty)
-        #expect(m.folders.first { $0.name == "Movies" }?.status == .read(m.index!.totalBytes))
-        // Folders not chosen stay not looked at, never guessed.
-        #expect(m.folders.first { $0.name == "Documents" }?.status == .notLooked)
+        #expect(m.folders.first { $0.name == "Movies" }?.status == .read(6 * Int64(Self.mb)))
+        #expect(opened.value.contains { $0.hasPrefix(t.home + "/Movies") })
     }
 
-    /// Launch and the Files tab raise no prompt: a remembered folder in a place macOS guards is opened at launch only
-    /// through the open panel's security-scoped bookmark. Without one it waits for a press, and nothing inside it is
-    /// opened, not even the probe that would make macOS ask.
-    @Test func aRememberedGuardedFolderIsNotOpenedAtLaunchWithoutItsBookmark() async throws {
+    /// Without Full Disk Access a folder macOS guards and has not allowed is never opened or probed (that would make
+    /// macOS ask); it is named as not looked at. The folders macOS lets any app open are read.
+    @Test func withoutFullDiskAccessAGuardedFolderIsNamedNotOpened() async throws {
         let t = seeded()
-        var s = try filesServices(t, chosen: ["Documents", "Movies"], scoped: false)
+        var s = try filesServices(t, fda: false)
         let probes = Locked<[String]>([])
         s.canOpenFolder = { p in probes.with { $0.append(p) }; return true }
         let opened = Locked<[String]>([])
@@ -66,64 +78,53 @@ func filesServices(_ t: TempHome, live: FakeLive = FakeLive(), counter: OfferCou
         let token = FolderOpens.listen { p in if p.hasPrefix(home + "/") { opened.with { $0.append(p) } } }
         defer { FolderOpens.stopListening(token) }
         let m = FilesModel(services: s)
-        await m.appear()
-        #expect(m.folders.first { $0.name == "Documents" }?.status == .askAgain)
+        await m.open(.largest)
         #expect(m.index?.roots == [t.home + "/Movies"])
+        #expect(Set(m.notLooked.map(\.name)) == ["Documents", "Downloads"])
         #expect(probes.value.isEmpty)
-        #expect(!opened.value.contains { $0.hasPrefix(t.home + "/Documents") })
-        #expect(opened.value.contains { $0.hasPrefix(t.home + "/Movies") })
-        // The press reads it, and only then.
-        await m.press(t.home + "/Documents")
-        #expect(probes.value == [t.home + "/Documents"])
-        if case .read = m.folders.first(where: { $0.name == "Documents" })?.status {} else { Issue.record("Documents not read") }
-        #expect(Set(m.index?.roots ?? []) == [t.home + "/Documents", t.home + "/Movies"])
-    }
-
-    @Test func aRememberedGuardedFolderOpensThroughItsScopedBookmark() async throws {
-        let t = seeded()
-        var s = try filesServices(t, chosen: ["Documents"], scoped: true)
-        let used = Locked<Int>(0)
-        s.openScopedBookmark = { d in used.with { $0 += 1 }; return String(decoding: d, as: UTF8.self) }
-        let m = FilesModel(services: s)
-        await m.appear()
-        #expect(used.value == 1)
-        #expect(m.index?.roots == [t.home + "/Documents"])
-        // A bookmark that cannot be used: the folder waits for a press instead.
-        var s2 = try filesServices(t, chosen: ["Documents"], scoped: true)
-        s2.openScopedBookmark = { _ in nil }
+        #expect(!opened.value.contains { $0.hasPrefix(t.home + "/Documents") || $0.hasPrefix(t.home + "/Downloads") })
+        // A folder macOS allowed folder by folder is read.
+        var s2 = try filesServices(t, fda: false)
+        s2.access = .memory(AccessRecord(choice: .folders, answers: ["Documents": .allowed]))
         let m2 = FilesModel(services: s2)
-        await m2.appear()
-        #expect(m2.folders.first { $0.name == "Documents" }?.status == .askAgain)
-        #expect(m2.index == nil)
+        await m2.open(.old)
+        #expect(Set(m2.index?.roots ?? []) == [t.home + "/Documents", t.home + "/Movies"])
     }
 
-    /// Pressing Desktop, Documents or Downloads opens the system's open panel at that folder before anything is
-    /// opened; what the panel returns is saved with its scoped bookmark.
-    @Test func pressingAGuardedFolderOpensThePanelFirst() async throws {
+    /// The engine's roots are the folders of the home folder, dot folders too, never the Library or Applications,
+    /// and never the home folder; the lists read the person's own visible folders, without Developer.
+    @Test func theFoldersReadAndTheEnginesRoots() async throws {
+        let t = seeded()
+        t.write("Library/Caches/x.bin", bytes: 1)
+        t.write("Applications/A.app/x", bytes: 1)
+        t.write(".config/x", bytes: 1)
+        t.write("Developer/Project/big.bin", bytes: 2 * Self.mb)
+        let m = FilesModel(services: try filesServices(t))
+        #expect(Set(m.engineRoots.map { ($0 as NSString).lastPathComponent }) == [".config", "Developer", "Documents", "Downloads", "Movies"])
+        #expect(Set(m.ownRoots.map { ($0 as NSString).lastPathComponent }) == ["Documents", "Downloads", "Movies"])
+    }
+
+    /// Duplicates compares contents only when its view is opened.
+    @Test func duplicatesCompareOnlyWhenTheirViewOpens() async throws {
         let t = seeded()
         var s = try filesServices(t)
-        let probes = Locked<[String]>([])
-        s.canOpenFolder = { p in probes.with { $0.append(p) }; return true }
+        let runs = Locked<Int>(0)
+        let find = s.findDuplicates
+        s.findDuplicates = { idx, c in runs.with { $0 += 1 }; return find(idx, c) }
         let m = FilesModel(services: s)
-        var asked: [String?] = []
-        m.openPanel = { at in asked.append(at); return nil }
-        await m.press(t.home + "/Documents")
-        #expect(asked == [t.home + "/Documents"])
-        #expect(probes.value.isEmpty && m.index == nil)
-        m.openPanel = { at in ChosenFolder(path: at!, bookmark: Data(at!.utf8), scoped: true) }
-        await m.press(t.home + "/Documents")
-        #expect(s.chosenFolders.load().first?.scoped == true)
-        #expect(m.index?.roots == [t.home + "/Documents"])
-        // Movies is not guarded: no panel, read at once.
-        m.openPanel = { _ in Issue.record("panel for Movies"); return nil }
-        await m.press(t.home + "/Movies")
-        #expect(m.index?.roots.count == 2)
+        await m.open(.largest)
+        await m.open(.old)
+        #expect(runs.value == 0)
+        await m.open(.duplicates)
+        #expect(runs.value == 1 && m.dupes?.report != nil)
+        await m.open(nil)
+        #expect(m.dupes == nil && m.lens == nil)
     }
 
     /// Simple first: the headline figure is the detailed list's total with "Old".
     @Test func theHeadlineEqualsTheOldListsTotal() async throws {
         let t = seeded()
-        let m = FilesModel(services: try filesServices(t, chosen: ["Documents", "Movies", "Downloads"]))
+        let m = FilesModel(services: try filesServices(t, folders: ["Documents", "Movies", "Downloads"]))
         await m.appear()
         m.show = .old
         #expect(m.rowsBytes == m.oldBytes)
@@ -131,7 +132,7 @@ func filesServices(_ t: TempHome, live: FakeLive = FakeLive(), counter: OfferCou
         #expect(m.rowsBytes == m.index!.files.reduce(0) { $0 + $1.allocated })
     }
 
-    @Test func choosingTheHomeFolderTheLibraryOrACloudFolderIsRefused() async throws {
+    @Test func theHomeFolderTheLibraryOrACloudFolderIsRefused() async throws {
         let t = seeded()
         let m = FilesModel(services: try filesServices(t))
         #expect(m.refusal(t.home) != nil)
@@ -144,7 +145,7 @@ func filesServices(_ t: TempHome, live: FakeLive = FakeLive(), counter: OfferCou
     /// With "Keep removed things for 7 days" on: held, put back, freed.
     @Test func removeKeepPutBackAndFreeThroughTheEngine() async throws {
         let t = seeded()
-        let m = FilesModel(services: try filesServices(t, chosen: ["Documents", "Movies"]))
+        let m = FilesModel(services: try filesServices(t, folders: ["Documents", "Movies"]))
         m.services.keepsRemoved = true
         await m.appear()
         let idx = try #require(m.index)
@@ -177,7 +178,7 @@ func filesServices(_ t: TempHome, live: FakeLive = FakeLive(), counter: OfferCou
 
     @Test func junkDoesNotListFilesCleans() async throws {
         let t = seeded()
-        let s = try filesServices(t, chosen: ["Movies"])
+        let s = try filesServices(t, folders: ["Movies"])
         s.keepsRemoved = true
         let m = FilesModel(services: s)
         await m.appear()
@@ -192,7 +193,7 @@ func filesServices(_ t: TempHome, live: FakeLive = FakeLive(), counter: OfferCou
 
     @Test func theSavedReadIsShownAtOnce() async throws {
         let t = seeded()
-        let s = try filesServices(t, chosen: ["Documents"])
+        let s = try filesServices(t, folders: ["Documents"])
         let a = FilesModel(services: s)
         await a.appear()
         // The save is written off the main actor; write it here so the test does not race it.
@@ -205,7 +206,7 @@ func filesServices(_ t: TempHome, live: FakeLive = FakeLive(), counter: OfferCou
     @Test func theOfferCountsShownOncePressedAndNeverPurchases() async throws {
         let t = seeded()
         let c = MemoryOfferCounter()
-        let m = FilesModel(services: try filesServices(t, counter: c, chosen: ["Movies"]))
+        let m = FilesModel(services: try filesServices(t, counter: c, folders: ["Movies"]))
         await m.appear()
         m.selection = [0]
         m.showOffer(m.selectedBytes)
@@ -229,7 +230,7 @@ func filesServices(_ t: TempHome, live: FakeLive = FakeLive(), counter: OfferCou
         let t = seeded()
         try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-800 * 86_400)],
                                               ofItemAtPath: t.home + "/Documents/Old/Archive.zip")
-        let m = FilesModel(services: try filesServices(t, chosen: ["Documents"]))
+        let m = FilesModel(services: try filesServices(t, folders: ["Documents"]))
         await m.appear()
         m.show = .old
         #expect(m.rows.count == 1)
@@ -275,7 +276,7 @@ final class Locked<T>: @unchecked Sendable {
     /// them without the review shown, and the review says once that this cannot be undone.
     @Test func ownFilesAlwaysPassTheReview() async throws {
         let t = seeded()
-        let m = FilesModel(services: try filesServices(t, chosen: ["Movies"]))
+        let m = FilesModel(services: try filesServices(t, folders: ["Movies"]))
         await m.appear()
         let row = try #require(m.rows.first)
         let p = m.path(row: row)

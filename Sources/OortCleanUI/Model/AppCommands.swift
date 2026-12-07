@@ -1,7 +1,7 @@
 // oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 
-// The commands of the menu bar (docs/DESIGN.md section 9, "Interaction rules"): each tab with Command-1 to 4,
+// The commands of the menu bar (docs/DESIGN.md section 9, "Interaction rules"): each tab with Command-1 to 3,
 // Scan Again with Command-R, Find with Command-F where there is a search, Back with Command-[ and Escape. Each says
 // when it applies, so its menu item is turned off when it does not. Nothing here removes anything.
 
@@ -16,9 +16,9 @@ extension AppModel {
         // Settings has its own "Scan again"; Command-R acts on a tab that is shown.
         if settingsOpen { return false }
         return switch tab {
-        case .overview: !overview.isScanning && junk.step == .none && !systemData.isOpen && !tuneUp.isOpen
+        case .overview where files.lens != nil: !files.scanning && files.step == .none && files.offer == nil
+        case .overview: !overview.isScanning && junk.step == .none && files.step == .none && !systemData.isOpen && !tuneUp.isOpen
         case .junk: junk.phase != .scanning && junk.step == .none
-        case .files: !files.scanning && files.step == .none && !files.readPaths.isEmpty
         case .apps: apps.phase != .scanning && apps.step == .none
         }
     }
@@ -27,9 +27,9 @@ extension AppModel {
     public func rescan() {
         guard canRescan else { return }
         switch tab {
+        case .overview where files.lens != nil: Task { await files.scan() }
         case .overview: Task { await overview.scan() }
         case .junk: Task { await junk.scan() }
-        case .files: Task { await files.scan() }
         case .apps: Task { await apps.scan() }
         }
     }
@@ -48,6 +48,10 @@ extension AppModel {
 
     // MARK: Back
 
+    /// The Map the Overview shows now: a view's Map with its files lit, the disk with a block in the exact list, or
+    /// the Overview's own Map. Its trail is the one Back climbs.
+    public var shownMap: MapModel { files.showsMap ? files.map : map }
+
     /// What Back (Command-[ and Escape) would close, one layer: nil when the tab is at its top layer.
     public var backTarget: String? {
         // Settings is one layer over the tab it was opened from.
@@ -55,24 +59,20 @@ extension AppModel {
         func running(_ s: JunkModel.Step) -> Bool { s == .cleaning || s == .freeing }
         switch tab {
         case .overview:
-            if running(junk.step) { return nil }
+            if running(junk.step) || running(files.step) { return nil }
             if case .confirming = junk.step { return "the list" }
+            if case .confirming = files.step { return "the list" }
+            if files.offer != nil { return "the offer" }
             if systemData.isOpen { return "System Data" }
             if tuneUp.isOpen { return "Tune up" }
-            if map.trail.count > 1 { return "the folder" }
+            if shownMap.trail.count > 1 { return "the folder" }
+            if files.lens != nil { return "the list" }
             return overview.detail ? "Details" : nil
         case .junk:
             if running(junk.step) { return nil }
             if case .confirming = junk.step { return "the list" }
             if junk.openRule != nil { return "the rule" }
             return junk.detail ? "Review" : nil
-        case .files:
-            if running(files.step) { return nil }
-            if case .confirming = files.step { return "the list" }
-            if files.dupes != nil { return "Duplicates" }
-            if files.offer != nil { return "the offer" }
-            if files.map.trail.count > 1 { return "the folder" }
-            return files.detail ? "Details" : nil
         case .apps:
             if running(apps.step) { return nil }
             if case .confirming = apps.step { return "the list" }
@@ -91,20 +91,17 @@ extension AppModel {
         switch tab {
         case .overview:
             if case .confirming = junk.step { junk.cancel() }
+            else if case .confirming = files.step { files.cancel() }
+            else if files.offer != nil { files.closeOffer() }
             else if systemData.isOpen { systemData.close() }
             else if tuneUp.isOpen { tuneUp.close() }
-            else if map.trail.count > 1 { map.zoomOut() }
+            else if shownMap.trail.count > 1 { shownMap.zoomOut() }
+            else if files.lens != nil { closeLens() }
             else { overview.detail = false }
         case .junk:
             if case .confirming = junk.step { junk.cancel() }
             else if junk.openRule != nil { junk.openRule = nil }
             else { junk.detail = false }
-        case .files:
-            if case .confirming = files.step { files.cancel() }
-            else if files.dupes != nil { files.closeDuplicates() }
-            else if files.offer != nil { files.closeOffer() }
-            else if files.map.trail.count > 1 { files.map.zoomOut() }
-            else { files.detail = false }
         case .apps:
             if case .confirming = apps.step { apps.cancel() }
             else if apps.open != nil { apps.closePage() }

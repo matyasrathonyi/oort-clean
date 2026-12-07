@@ -9,13 +9,13 @@ import Foundation
 import OortCleanCore
 import OortCleanUI
 
-/// One thing on the made-up disk: filler that stands for many small files, a Junk item, or a file Files lists.
+/// One thing on the made-up disk: filler that stands for many small files, a Junk item, or a file Largest and Old list.
 public struct DummyLeaf: Sendable, Equatable {
     public enum Role: Sendable, Equatable {
         case filler
         /// Found by a Junk rule.
         case junk(rule: String)
-        /// A file the Files tab lists.
+        /// A file Largest and Old list.
         case file(modifiedDaysAgo: Int)
         /// What an owner's command works on: part of it goes when the command runs.
         case commandTarget(rule: String)
@@ -93,7 +93,6 @@ public final class DummyDisk: @unchecked Sendable {
     private var nextListener = 0
     /// True once a scan finished: a later scan in the same run replays instead of walking.
     private var scanned = false
-    private var chosen: [ChosenFolder]
     /// Full access now, in the scenarios of the first-launch choice (`DummyScenario.access`). It can appear while the
     /// app runs, as it does when the person turns it on in System Settings.
     private var fullAccess: Bool
@@ -108,7 +107,6 @@ public final class DummyDisk: @unchecked Sendable {
         self.clock = clock
         fullAccess = scenario.access == nil ? scenario.fullDiskAccess : false
         for l in scenario.leaves { leaves[l.path] = l }
-        chosen = scenario.chosenFolders.map { ChosenFolder(path: $0, bookmark: Data($0.utf8), scoped: true) }
         let now = Date()
         for (i, h) in scenario.held.enumerated() {
             let folder = Self.heldRoot + "/clean-\(i + 1)"
@@ -268,8 +266,8 @@ public final class DummyDisk: @unchecked Sendable {
 
     static func dealtWith(_ k: MapKind) -> String {
         switch k {
-        case .yourFiles: "Files tab"
-        case .developer: "Files tab. Build leftovers are in Junk."
+        case .yourFiles: "Details, Largest and Old"
+        case .developer: "Details, Largest and Old. Build leftovers are in Junk."
         case .apps: "Apps tab"
         default: "macOS manages most of this. Caches and logs are in Junk."
         }
@@ -415,8 +413,8 @@ public final class DummyDisk: @unchecked Sendable {
                                bytesRead: 0, skipped: .init(), cancelled: false, seconds: 0.9)
     }
 
-    var chosenFolders: [ChosenFolder] { lock.lock(); defer { lock.unlock() }; return chosen }
-    func saveChosen(_ c: [ChosenFolder]) { lock.lock(); chosen = c; lock.unlock() }
+    /// The folders directly in the made-up home folder, as listing it would give them.
+    var homeFolders: [String] { scenario.tops.map(\.path).filter { parent(of: $0) == Self.home }.sorted() }
 
     // MARK: removal
 

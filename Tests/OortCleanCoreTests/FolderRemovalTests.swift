@@ -1,8 +1,8 @@
 // oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 //
-// SPEC section 3, rule 8 (2026-12-07): the Files engine removes a whole folder as one item, for a block of the Map,
-// and refuses one that holds a keep entry, a deny entry, another chosen folder, a place macOS guards, a library of
+// SPEC section 3, rule 8 (2026-12-07): the own-files engine removes a whole folder as one item, for a block of the Map,
+// and refuses one that holds a keep entry, a deny entry, another folder of the person's own files, a place macOS guards, a library of
 // Photos, Music or TV, a cloud-only item, a mount point or a part it cannot read. Held, it comes back whole.
 
 import Darwin

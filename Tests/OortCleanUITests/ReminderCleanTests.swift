@@ -75,7 +75,7 @@ import Testing
     }
 
     /// Every link target, as the app's handler gets it.
-    static let targets: [LinkTarget] = Tab.allCases.map { .place(.tab($0)) } + [.place(.settings), .junkReady]
+    static let targets: [LinkTarget] = Tab.allCases.map { .place(.tab($0)) } + [.place(.settings), .junkReady, .files]
 
     /// The states whose filled button takes Return and acts: a review on Junk (from Junk or the Overview), on Files,
     /// on Files' duplicates, on Apps, and an Apps background item's page.
@@ -89,8 +89,8 @@ import Testing
         switch o {
         case .junkReview: m.select(.junk); m.junk.askToClean(from: .junk)
         case .overviewReview: m.select(.overview); m.junk.askToClean(from: .overview)
-        case .filesReview: m.select(.files); m.files.step = .confirming(plan(m))
-        case .duplicatesReview: m.select(.files); m.files.step = .confirming(plan(m))
+        case .filesReview: m.select(.overview); m.files.step = .confirming(plan(m))
+        case .duplicatesReview: m.select(.overview); m.files.select(.duplicates); m.files.step = .confirming(plan(m))
         case .appsReview: m.select(.apps); m.apps.step = .confirming(plan(m))
         case .backgroundItem: m.select(.apps); m.apps.backgroundOpen = true; m.apps.backgroundItemOpen = "/Library/LaunchAgents/com.example.agent.plist"
         }
@@ -122,6 +122,7 @@ import Testing
                 switch target {
                 case .place(let p): #expect(m.place == p, "\(target): at \(m.place)")
                 case .junkReady: #expect(m.place == .tab(.junk))
+                case .files: #expect(m.place == .tab(.overview))
                 }
             }
         }

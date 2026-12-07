@@ -51,7 +51,7 @@ public struct MapFolders: Sendable {
     /// The detail line's sentence for a block of each category: where to deal with it, in words a person reads once.
     static func place(_ k: MapKind) -> String {
         switch k {
-        case .yourFiles: "Go through your own files in Files."
+        case .yourFiles: "Go through your own files in Details, Largest and Old."
         case .developer: "Build leftovers are in Junk."
         case .apps: "Each app's size and parts are in Apps."
         case .system: "macOS manages most of this. Caches and logs are in Junk."
@@ -420,7 +420,7 @@ public enum MapAdapter {
             switch p.dealtWith {
             case let s where s.hasPrefix("Apps tab"): k = .apps
             case let s where s.hasPrefix("Junk tab"): k = .system
-            case let s where s.hasPrefix("Files tab"): k = Format.name(p.path).hasPrefix(".") || Format.name(p.path) == "Developer" ? .developer : .yourFiles
+            case let s where s.hasPrefix("Details, Largest and Old"): k = Format.name(p.path).hasPrefix(".") || Format.name(p.path) == "Developer" ? .developer : .yourFiles
             default: k = .system
             }
             let blue = facts.canGo.filter { mapUnder($0.key, p.path) }.reduce(Int64(0)) { $0 + $1.value }

@@ -1,11 +1,11 @@
 // oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 
-// Duplicates as a state of the Files pane (docs/DESIGN.md sections 5 and 7): the figure, the Map with every copy lit
-// and the rest set aside (`FilesModel.dupesLit`), and one group per file: its kind's mark, its name and its size,
-// then one row per copy named by its folder. The copy that stays carries the lock where the others have their tick.
-// "Back" and the one filled button, which says what removing the ticked copies gives back, are in the stage's
-// anchored row, so they never scroll away.
+// Duplicates as a view of the Overview's Details (docs/DESIGN.md sections 5 and 7): the figure, the Map with every
+// copy lit and the rest set aside (`FilesModel.dupesLit`), and one group per file: its kind's mark, its name and its
+// size, then one row per copy named by its folder. The copy that stays carries the lock where the others have their
+// tick. The one filled button, which says what removing the ticked copies gives back, is in the stage's anchored row,
+// so it never scrolls away.
 
 import OortCleanCore
 import SwiftUI
@@ -26,11 +26,6 @@ struct DuplicatesPane: View {
         return StageFigure(text: Format.bytes(state.possibleFrees), value: Double(state.possibleFrees), qualifier: "in copies of the same file")
     }
 
-    /// "Back", in the stage's quiet place at the lower left.
-    static func quiet(_ model: FilesModel) -> some View {
-        QuietButton(title: "Back") { model.closeDuplicates() }
-    }
-
     /// The one filled button, at the lower right: what removing the ticked copies gives back.
     @ViewBuilder static func filled(_ model: FilesModel, _ state: DupesState) -> some View {
         if let r = state.report, !r.groups.isEmpty {
@@ -42,8 +37,8 @@ struct DuplicatesPane: View {
     /// A sentence only while there are no groups to show: the comparison running, or no copies found. With groups,
     /// the lit Map, the lock and the ticks say it.
     static func sentence(_ state: DupesState) -> String? {
-        guard let r = state.report else { return "Comparing the files of 1 MB or more in the folders you chose." }
-        if r.groups.isEmpty { return "No two files of 1 MB or more in the folders you chose are the same." }
+        guard let r = state.report else { return "Comparing the files of 1 MB or more in your folders." }
+        if r.groups.isEmpty { return "No two files of \(FilesModel.largeTitle(max(r.minSize, 1 << 20))) or more in your folders are the same." }
         return nil
     }
 
@@ -94,7 +89,7 @@ struct DuplicatesPane: View {
                 // read as one column. The folder's mark keeps the icon column; the lock reaches left of it.
                 HStack(spacing: Space.xs) {
                     if kept { RowMark(glyph: .encrypted, tone: Palette.text) }
-                    RowMark(glyph: FolderTile.symbol(Self.firstFolder(folder)))
+                    RowMark(glyph: FolderMark.symbol(Self.firstFolder(folder)))
                 }
                 .frame(width: Size.icon, alignment: .trailing)
             } trailing: {

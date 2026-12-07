@@ -1,14 +1,14 @@
 // oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 
-// Duplicate files inside the folders a person chose in Files. Read-only. It works on the Files read
-// (`FilesIndex`), so it never leaves the chosen folders, never enters a protected place the person did not choose, a
+// Duplicate files inside the folders of the person's own files. Read-only. It works on the Files read
+// (`FilesIndex`), so it never leaves the folders read, never enters a protected place the person did not choose, a
 // cloud folder or a mount point, and never sees a cloud-only file. On top of that it skips everything inside a
 // package (an app, a photo library, an Xcode project are one thing each), and every place on the deny list.
 //
 // Fast and exact: files are grouped by size; files under `minSize` are left out; files of one size are compared by
 // a hash of their first and last blocks; only the survivors are hashed whole. A hard-linked file is never listed by
-// the Files read, and one file reached twice (two chosen folders that overlap) is one file. Copies that are APFS
+// the Files read, and one file reached twice (two folders read that overlap) is one file. Copies that are APFS
 // clones of each other share their blocks: the gain is each copy's private size, never its full size.
 
 import CryptoKit
@@ -83,7 +83,7 @@ public struct DuplicateReport: Codable, Sendable, Equatable {
         public var unreadable = 0
         public init() {}
     }
-    /// The chosen folders, as data.
+    /// The folders read, as data.
     public var roots: [String]
     public var minSize: Int64
     /// Largest gain first.
@@ -106,7 +106,7 @@ public struct DuplicateReport: Codable, Sendable, Equatable {
     public var gain: Int64 { groups.reduce(0) { $0 + $1.gain } }
 }
 
-/// Finds duplicate files in a Files read. Reads file contents only of local files of the chosen folders.
+/// Finds duplicate files in a Files read. Reads file contents only of local files of the folders read.
 public struct DuplicateFinder: Sendable {
     /// Files smaller than this are not compared.
     public static let defaultMinSize: Int64 = 1 << 20

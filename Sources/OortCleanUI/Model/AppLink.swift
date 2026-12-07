@@ -4,7 +4,9 @@
 // The app's URL: `oortclean://junk` (the Dev build: `oortclean-dev://junk`) brings the window forward at a tab, so
 // an agent can hand the person to the app (`hand_to_person` in docs/MCP.md). A link only chooses a tab, or Settings
 // (`oortclean://settings`, from the menu bar part's "Settings…"), or Junk ready to clean (`oortclean://junk-ready`,
-// from the low-disk reminder's "Clean junk": the person's own press cleans). It never
+// from the low-disk reminder's "Clean junk": the person's own press cleans), or the Overview's Details at the list of
+// the person's own files (`oortclean://files`, the Files tab's link before 2026-12-07: Old, or Largest when nothing is
+// old). It never
 // ticks, reviews, cleans, frees or puts back anything, and it takes no path.
 
 import Foundation
@@ -25,7 +27,8 @@ public enum AppLink {
         return nil
     }
 
-    /// Where a link brings the app: a tab, Settings, or Junk ready to clean (`junk-ready`). Nil as for `tab`.
+    /// Where a link brings the app: a tab, Settings, Junk ready to clean (`junk-ready`), or the list of the person's own
+    /// files (`files`). Nil as for `tab`.
     public static func target(_ url: URL, scheme: String) -> LinkTarget? {
         if let t = tab(url, scheme: scheme) { return .place(.tab(t)) }
         guard url.scheme?.lowercased() == scheme, url.user == nil, url.password == nil, url.port == nil,
@@ -33,6 +36,7 @@ public enum AppLink {
         switch url.host?.lowercased() {
         case "settings": return .place(.settings)
         case "junk-ready": return .junkReady
+        case "files": return .files
         default: return nil
         }
     }

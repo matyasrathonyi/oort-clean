@@ -1,7 +1,7 @@
 // oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 //
-// Duplicates in the Files tab, with the real finder, rules, deny list and Files engine, in a temporary home folder.
+// Duplicates of the person's own files, with the real finder, rules, deny list and own-files engine, in a temporary home folder.
 
 import Foundation
 import OortCleanCore
@@ -18,12 +18,12 @@ import Testing
         t.write("Downloads/Talk.mov", bytes: 3 * Self.mb)
         t.write("Documents/Backup/Talk copy.mov", bytes: 3 * Self.mb)
         t.write("Documents/Other.zip", bytes: 2 * Self.mb)
-        var s = try filesServices(t, chosen: ["Documents", "Downloads"])
+        var s = try filesServices(t, folders: ["Documents", "Downloads"])
         let home = t.home, deny = s.denyList
         s.findDuplicates = { idx, c in DuplicateFinder(home: home, denyList: deny).find(in: idx, cancellation: c) }
         let m = FilesModel(services: s)
         await m.appear()
-        await m.showDuplicates()
+        await m.open(.duplicates)
         return (t, m)
     }
 
@@ -70,7 +70,7 @@ import Testing
         #expect(m.reviewSentence(plan).hasPrefix("One copy of each file stays"))
         // A person's own copies: the review says once, plainly, that this cannot be undone.
         #expect(m.reviewSentence(plan).hasSuffix("This cannot be undone."))
-        // Through the same Files engine: freed at once, and the copy that stays stays.
+        // Through the same own-files engine: freed at once, and the copy that stays stays.
         await m.confirmClean()
         guard case .freed(let o) = m.step else { Issue.record("not freed: \(m.step)"); return }
         #expect(o.freedItems == 2 && o.putBack.isEmpty && o.failed.isEmpty)

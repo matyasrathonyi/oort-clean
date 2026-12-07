@@ -7,13 +7,12 @@ import OortCleanCore
 import SwiftUI
 
 public enum Tab: String, CaseIterable, Identifiable, Sendable {
-    case overview, junk, files, apps
+    case overview, junk, apps
     public var id: String { rawValue }
     var title: String {
         switch self {
         case .overview: "Overview"
         case .junk: "Junk"
-        case .files: "Files"
         case .apps: "Apps"
         }
     }
@@ -21,24 +20,25 @@ public enum Tab: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .overview: .drive
         case .junk: .clean
-        case .files: .file
         case .apps: .apps
         }
     }
 }
 
-/// Where the window is: one of the four tabs, or Settings, a place of its own at the sidebar's foot.
+/// Where the window is: one of the three tabs, or Settings, a place of its own at the sidebar's foot.
 public enum Place: Hashable, Sendable {
     case tab(Tab)
     case settings
 }
 
-/// Where a link (`AppLink`) brings the app: a place, or Junk at its top layer ready to clean, from the low-disk
-/// reminder's "Clean junk" (docs/MENU-BAR.md): only the ticked rules that rebuild by themselves stay ticked.
-/// No target cleans, and none gives the Clean button keyboard focus.
+/// Where a link (`AppLink`) brings the app: a place, Junk at its top layer ready to clean, from the low-disk
+/// reminder's "Clean junk" (docs/MENU-BAR.md): only the ticked rules that rebuild by themselves stay ticked, or the
+/// Overview's Details at the list of the person's own files (`files`, Old when there are old files, else Largest).
+/// No target cleans, and none gives the Clean or Remove button keyboard focus.
 public enum LinkTarget: Hashable, Sendable {
     case place(Place)
     case junkReady
+    case files
 }
 
 @MainActor @Observable
@@ -86,9 +86,7 @@ public final class AppModel {
         overview.onFirstEverScan = { files.firstLaunch = true }
         access.onGained = { [weak self] in await self?.readAgain() }
         settings = SettingsModel(app: self)
-        files.neverTouch = { [weak self] p in self?.neverTouch(p) }
-        files.diskTree = { [weak map] in map?.tree }
-        map.menu = { [weak self] id in self?.overviewMenu(id) ?? .none }
+        wireFiles()
     }
 
     public init(overview: OverviewModel, junk: JunkModel, tab: Tab = .overview) {
@@ -102,9 +100,35 @@ public final class AppModel {
         wireSystemData()
         keepsRemovedShown = overview.services.keepsRemoved
         settings = SettingsModel(app: self)
+        wireFiles()
+    }
+
+    /// The lists of the person's own files draw on the Overview's Map and hand "Never Touch This" to Settings.
+    private func wireFiles() {
         files.neverTouch = { [weak self] p in self?.neverTouch(p) }
         files.diskTree = { [weak map] in map?.tree }
+        files.diskPath = { [weak self] n in self?.overviewPath(n) }
         map.menu = { [weak self] id in self?.overviewMenu(id) ?? .none }
+    }
+
+    /// A view of the Overview's Details: Everything (nil), Largest, Old or Duplicates. Details opens with it.
+    public func openLens(_ l: FilesModel.Lens?) {
+        prepareLens(l)
+        let f = files
+        f.menuTask = Task { await f.open(l) }
+    }
+
+    /// `openLens`, returning once the view's read and comparison are done. For the renders, tests and Dev jumps.
+    public func openLensAndWait(_ l: FilesModel.Lens?) async {
+        prepareLens(l)
+        await files.open(l)
+    }
+
+    private func prepareLens(_ l: FilesModel.Lens?) {
+        if l != nil { overview.detail = true }
+        map.zoomHome()
+        files.map.zoomHome()
+        files.select(l)
     }
 
     /// A press on a tab's row in the sidebar (the owner, 2026-12-05: "when i press on the tab it should take me back
@@ -144,6 +168,11 @@ public final class AppModel {
             select(.junk)
             junk.untickOwnData()
             junk.readyFromReminder = true
+        case .files:
+            // What the Files tab was before 2026-12-07: the old files when there are some, else the largest.
+            select(.overview)
+            guard junk.step == .none, files.step == .none else { return }
+            openLens(files.index == nil || files.oldBytes > 0 ? .old : .largest)
         }
     }
 
@@ -152,7 +181,8 @@ public final class AppModel {
     public func neverTouch(_ path: String) { settings.lists.addKeep(path) }
 
     /// Closes every state on every tab whose filled button takes Return and acts: the exact list before a clean
-    /// (Junk's, shown on Junk or the Overview; Files', and its duplicates'; Apps'), and the page of an item that runs in
+    /// (Junk's, shown on Junk or the Overview; that of the person's own files and their duplicates; Apps'), and the
+    /// page of an item that runs in
     /// the background (its button turns it off at once). Nothing else of a tab changes, and a running clean or
     /// freeing is never touched.
     func closeConfirms() {
@@ -176,6 +206,10 @@ public final class AppModel {
             systemData.close()
             // A running task goes on; its row shows how it ended when Tune up opens again.
             tuneUp.close()
+            guard !running(files.step) else { return }
+            if review(files.step) { files.cancel() }
+            files.closeOffer()
+            closeLens()
             overview.detail = false
             map.zoomHome()
         case .junk:
@@ -183,13 +217,6 @@ public final class AppModel {
             if review(junk.step) { junk.cancel() }
             junk.openRule = nil
             junk.detail = false
-        case .files:
-            guard !running(files.step) else { return }
-            if review(files.step) { files.cancel() }
-            if files.dupes != nil { files.closeDuplicates() }
-            files.closeOffer()
-            files.detail = false
-            files.map.zoomHome()
         case .apps:
             guard !running(apps.step) else { return }
             if review(apps.step) { apps.cancel() }
@@ -197,6 +224,13 @@ public final class AppModel {
             apps.leftoversOpen = false
             apps.detail = false
         }
+    }
+
+    /// Back to Everything: a view's list and lit Map close; what it read stays for the next time it opens.
+    public func closeLens() {
+        guard files.lens != nil else { return }
+        files.select(nil)
+        files.map.zoomHome()
     }
 
     /// The Map's hatched block opens System Data (it has nothing inside to zoom into), and System Data's "Open
@@ -252,7 +286,8 @@ public final class AppModel {
         _ = await (a, b, c)
     }
 
-    /// The keep or skip list changed in Settings (SPEC section 3, rule 11). Files hides what is kept at once; a new
+    /// The keep or skip list changed in Settings (SPEC section 3, rule 11). The lists of the person's own files hide
+    /// what is kept at once; a new
     /// skip folder is no longer read by the Overview's live session, which starts again with the new list; Junk reads
     /// again when it shows its list. The Apps tab follows at its next read; its engine refuses kept items anyway.
     public func personalListsChanged(skipChanged: Bool) async {
@@ -328,7 +363,6 @@ public struct RootView: View {
         case .junk:
             JunkView(model: model.junk, capacity: model.overview.overview?.volume.totalCapacity,
                      free: model.map.free ?? model.overview.overview?.volume.available, bands: DiskBand.from(model.map.tree))
-        case .files: FilesView(model: model.files, capacity: model.overview.overview?.volume.totalCapacity, bands: DiskBand.from(model.map.tree))
         case .apps: AppsView(model: model.apps, capacity: model.overview.overview?.volume.totalCapacity, bands: DiskBand.from(model.map.tree))
         }
     }

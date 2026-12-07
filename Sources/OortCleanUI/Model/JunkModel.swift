@@ -31,10 +31,10 @@ public struct HeldClean: Identifiable, Equatable, Sendable {
 }
 
 extension HeldClean {
-    /// The rule of a person's own files, removed from the Files tab.
+    /// The rule of a person's own files, removed from the Overview's lists.
     static let ownFilesRule = "own-files"
 
-    /// Which tab a clean belongs to, by the rules of its items: the Files tab's own files, the Apps tab's app rules
+    /// Which tab a clean belongs to, by the rules of its items: the person's own files, the Apps tab's app rules
     /// (every id starts with "app-"), or Junk.
     enum Kind { case junk, files, apps }
 
@@ -46,7 +46,7 @@ extension HeldClean {
         return .junk
     }
 
-    /// The cleans held in an engine's holding folder: Junk's, or the Files tab's.
+    /// The cleans held in an engine's holding folder: Junk's, or those of the person's own files.
     static func read(_ e: any CleanEngine, ownFiles: Bool) -> [HeldClean] { read(e, kind: ownFiles ? .files : .junk) }
 
     /// The allocated bytes of what is at `path` in the holding folder, never following a link: an item whose delete
@@ -721,7 +721,7 @@ public final class JunkModel {
         let result = await Task.detached { () -> Result<[HeldClean], Error> in
             Result {
                 guard let e = try make(false) else { return [] }
-                // A Files clean is listed and put back by the Files tab, whose engine has the chosen folders.
+                // A clean of the person's own files is listed and put back by their own engine.
                 return HeldClean.read(e, ownFiles: false)
             }
         }.value

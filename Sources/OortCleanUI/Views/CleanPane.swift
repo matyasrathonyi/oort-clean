@@ -5,7 +5,7 @@
 // 2026-12-05: a clean frees the space). A person's own files, copies and apps show their exact list first. With
 // "Keep removed things for 7 days" on in Settings, the clean holds what it removed and says so instead. Nothing is put on top of the page: the
 // result of an action is a state of the pane (docs/DESIGN.md, section 5). Each tab keeps its own picture on the
-// stage through every step (the Overview's Map, Junk's pile and meter, the Files Map, the app's tile), so its own
+// stage through every step (the Overview's Map, Junk's pile and meter, a view's Map, the app's tile), so its own
 // motion carries the moment.
 
 import AppKit
@@ -34,7 +34,7 @@ extension View {
     var home: String { get }
     var held: [HeldClean] { get }
     func bytes(of plan: CleanPlan) -> Int64
-    /// The verb of the clean button: "Clean" in Junk, "Remove" in Files.
+    /// The verb of the clean button: "Clean" in Junk, "Remove" for the person's own files.
     var cleanVerb: String { get }
     /// The one sentence under the figure before anything moves.
     func reviewSentence(_ plan: CleanPlan) -> String

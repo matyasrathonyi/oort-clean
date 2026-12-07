@@ -179,7 +179,7 @@ import Testing
 
 /// The stage's header is the window's title bar: a press there (over its words too) reaches the drag area.
 @MainActor @Suite struct HeaderMovesTheWindow {
-    @Test(arguments: ["overview", "junk pile", "files map", "apps"])
+    @Test(arguments: ["overview", "junk pile", "overview largest", "apps"])
     func aPressOnTheHeaderMovesTheWindow(_ name: String) async throws {
         let s = try #require(StageStates.all.first { $0.name == name })
         let m = await s.model()
@@ -225,10 +225,11 @@ import Testing
         Case(state: "junk review list") { !$0.junk.detail },
         Case(state: "junk rule") { $0.junk.openRule == nil },
         Case(state: "junk clean review") { $0.junk.step == .none },
-        Case(state: "files details") { !$0.files.detail },
-        Case(state: "files review") { $0.files.step == .none },
-        Case(state: "duplicates") { $0.files.dupes == nil },
-        Case(state: "offer") { $0.files.offer == nil },
+        Case(state: "overview largest") { $0.files.lens == nil && $0.overview.detail },
+        Case(state: "overview largest review") { $0.files.step == .none && $0.files.lens == .largest },
+        Case(state: "overview duplicates") { $0.files.dupes == nil && $0.files.lens == nil },
+        Case(state: "overview block remove") { $0.files.step == .none && $0.files.diskGoing == nil },
+        Case(state: "offer") { $0.files.offer == nil && $0.files.lens == .old },
         Case(state: "apps details") { !$0.apps.detail },
         Case(state: "app page") { $0.apps.open == nil },
         Case(state: "app review") { $0.apps.step == .none },
@@ -249,7 +250,7 @@ import Testing
         #expect(m.tab == tab, "\(c.state): Escape changed the tab")
     }
 
-    @Test(arguments: ["overview", "junk pile", "files map", "apps", "junk cleaning"])
+    @Test(arguments: ["overview", "junk pile", "apps", "junk cleaning"])
     func atTheTopLayerEscapeDoesNothing(_ name: String) async throws {
         let s = try #require(StageStates.all.first { $0.name == name })
         let m = await s.model()
@@ -285,7 +286,7 @@ import Testing
     }
 
     @Test func duplicatesRemoveOpensItsList() async throws {
-        let (m, w) = try await ready("duplicates") { m in
+        let (m, w) = try await ready("overview duplicates") { m in
             if let g = m.files.dupes?.report?.groups.first, let state = m.files.dupes,
                let c = g.copies.first(where: { $0.path != state.keeps(g) }) { m.files.toggleDuplicate(c.path) }
         }
@@ -294,7 +295,7 @@ import Testing
     }
 
     @Test func theListsCleanRuns() async throws {
-        let (m, w) = try await ready("files review")
+        let (m, w) = try await ready("overview largest review")
         #expect(await pressReturn(w))
         #expect(!confirming(m.files.step), "Return on the exact list runs its button")
     }
@@ -335,7 +336,7 @@ import Testing
             ("Settings…", ",", .command), ("Quit oort clean", "q", .command), ("Hide oort clean", "h", .command),
             ("Undo", "z", .command), ("Cut", "x", .command), ("Copy", "c", .command), ("Paste", "v", .command),
             ("Select All", "a", .command), ("Find", "f", .command),
-            ("Overview", "1", .command), ("Junk", "2", .command), ("Files", "3", .command), ("Apps", "4", .command),
+            ("Overview", "1", .command), ("Junk", "2", .command), ("Apps", "3", .command),
             ("Back", "[", .command), ("Scan Again", "r", .command), ("Enter Full Screen", "f", [.command, .control]),
             ("Minimize", "m", .command), ("Close", "w", .command),
         ]

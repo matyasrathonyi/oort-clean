@@ -49,14 +49,15 @@ import Testing
         }
     }
 
-    @Test func filesGoesBackToItsMap() async throws {
-        for name in ["files review", "duplicates", "offer", "files details"] {
+    @Test func theOverviewsViewsGoBackToItsMap() async throws {
+        for name in ["overview largest review", "overview duplicates", "offer", "overview largest", "overview block remove"] {
             let m = try await state(name)
-            m.select(.files)
+            m.select(.overview)
             #expect(m.files.step == .none, "\(name)")
             #expect(m.files.dupes == nil, "\(name)")
             #expect(m.files.offer == nil, "\(name)")
-            #expect(!m.files.detail, "\(name)")
+            #expect(m.files.lens == nil && !m.overview.detail, "\(name)")
+            #expect(!m.files.showsMap, "\(name)")
         }
     }
 

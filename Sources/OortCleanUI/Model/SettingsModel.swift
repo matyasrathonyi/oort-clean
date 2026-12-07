@@ -175,8 +175,9 @@ public final class SettingsModel {
     public func setDuplicatesMinMB(_ v: Int) {
         prefs.set(Prefs.duplicatesMinMB, v)
         duplicatesMin = prefs.get(Prefs.duplicatesMinMB)
-        // Copies are compared again with the new size the next time Duplicates opens.
-        if app.files.dupes != nil { app.files.closeDuplicates() }
+        // Open Duplicates compares its copies again with the new size.
+        let f = app.files
+        f.menuTask = Task { await f.compareAgain() }
     }
 
     public var listsHidden: Bool { app.files.listsHidden }

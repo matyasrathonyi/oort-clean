@@ -40,12 +40,13 @@ public enum EngineConfiguration {
         }
     }
 
-    /// The Files tab's engine: its allowed roots are exactly the folders the person chose, never the whole home
-    /// folder (the engine refuses the home folder and every folder that holds it), and it accepts only the
-    /// `chosenFiles` rule. Same holding folder as Junk, so the 7 days and the put-back work the same way.
-    public static func filesEnvironment(chosen: [String], home: String, rules: RuleSet, denyList: DenyList,
+    /// The engine of the person's own files: its allowed roots are the folders of the home folder that oort clean
+    /// may look in (`FilesModel.engineRoots`), never the whole home folder (the engine refuses the home folder and
+    /// every folder that holds it), and it accepts only the `chosenFiles` rule. Same holding folder as Junk, so the
+    /// 7 days and the put-back work the same way.
+    public static func filesEnvironment(roots: [String], home: String, rules: RuleSet, denyList: DenyList,
                                         liveState: LiveStateChecking?, holding: String? = nil) -> RemovalEnvironment {
-        var env = RemovalEnvironment(allowedRoots: chosen, holdingRoot: holding ?? holdingFolder(home: home), home: home,
+        var env = RemovalEnvironment(allowedRoots: roots, holdingRoot: holding ?? holdingFolder(home: home), home: home,
                                      rules: rules, denyList: denyList, liveState: liveState, runner: RefusingCommandRunner())
         env.scope = .chosenFolders
         return env

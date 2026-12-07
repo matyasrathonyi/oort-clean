@@ -4,7 +4,7 @@
 import Foundation
 import OortCleanCore
 
-/// Turns the Files read into the Map's tree: the chosen folders, their folders, and each listed file as a block of
+/// Turns the Files read into the Map's tree: the folders read, their folders, and each listed file as a block of
 /// its own, all in the files colour. A selected file is orange, the colour of what goes. Too many small blocks would
 /// not draw, so in each folder what is smaller than 1/2,000 of the whole is gathered into one "Smaller files" block.
 public enum FilesMap {
@@ -44,6 +44,7 @@ public enum FilesMap {
     }
     public static let copiesAside = Aside(name: "Other files", place: "Files that are not copies of another.")
     public static let offerAside = Aside(name: "Other files", place: "Files not in this amount.")
+    public static let listAside = Aside(name: "Other files", place: "Files not in this list.")
     /// The offer's one rule for the Map: every file its figure counts is drawn in the files colour itself, whatever
     /// its kind, and everything else (other files, files too small to draw) is the quiet set-aside block. So what is
     /// lit adds up to the figure, and nothing else looks lit.
@@ -82,6 +83,8 @@ public enum FilesMap {
                 let b = totals[Int(c)]
                 guard b > 0 else { continue }
                 let p = path + "/" + idx.folders[Int(c)].name
+                // One tint for what is lit: a folder with nothing lit in it is part of the quiet block, not a block.
+                if litTint != nil, lit != nil, !holdsLit[Int(c)] { setAside += b; continue }
                 if b < floor && !(lit != nil && holdsLit[Int(c)]) { gathered += b; continue }
                 children.append(folderNode(Int(c), path: p))
             }
@@ -130,23 +133,81 @@ public enum FilesMap {
         return Result(tree: tree, files: files, folders: folderIDs)
     }
 
-    /// The Map of a first read still running: the largest files found so far, biggest first, in their chosen folder.
-    public static func tree(streamed: [(path: String, record: FileRecord)], roots: [String]) -> Result {
-        var byRoot: [String: [MapNode]] = [:]
-        for (p, r) in streamed {
-            guard let root = roots.first(where: { p.hasPrefix($0 + "/") }) else { continue }
-            let id = fileID(p)
-            byRoot[root, default: []].append(MapNode(id: id, name: r.name, bytes: r.allocated, kind: .yourFiles,
-                                                     place: "", tint: tint(r.kind).rawValue, label: kindName(r.kind)))
+    /// The Overview's disk Map with a view's files on it (SPEC section 2): each folder of the person's own files
+    /// that was read takes its place as the view drew it (`files`), with its lit files; everything else, at every
+    /// level, becomes one quiet "Other files" block, so the Map keeps the disk's proportions and lights only what the
+    /// view counts. A folder read that the disk Map gathered into a smaller block is added beside the others, so
+    /// every lit byte is drawn.
+    public static func onDisk(_ disk: MapNode, files r: Result, roots read: [String], path: (MapNode) -> String?,
+                              aside: Aside) -> MapNode {
+        // Only a folder with something lit takes its place; one with nothing lit is part of the quiet block.
+        func hasLit(_ n: MapNode) -> Bool { r.files[n.id] != nil || n.kind == .canGo || n.children.contains(where: hasLit) }
+        var byRoot: [String: MapNode] = [:]
+        for root in read {
+            let id = mapID("folder:" + root)
+            if let t = r.tree.children.first(where: { $0.id == id }), hasLit(t) { byRoot[root] = t }
         }
-        let tops = roots.compactMap { r -> MapNode? in
-            guard let kids = byRoot[r], !kids.isEmpty else { return nil }
-            return MapNode(id: mapID("folder:" + r), name: (r as NSString).lastPathComponent, bytes: kids.reduce(0) { $0 + $1.bytes },
-                           kind: .yourFiles, place: "Still reading.", children: kids, label: "Folder")
-        }.sorted { $0.bytes > $1.bytes }
-        return Result(tree: MapNode(id: rootID, name: "Your files", bytes: tops.reduce(0) { $0 + $1.bytes }, kind: .yourFiles,
-                                    place: "", children: tops), files: [:])
+        let roots = Array(byRoot.keys)
+        var placed: Set<String> = []
+        func walk(_ n: MapNode) -> MapNode? {
+            let p = path(n)
+            if let p, let sub = byRoot[p] { placed.insert(p); return sub }
+            let mayHold = p.map { p in roots.contains { $0 != p && isUnder($0, p) } } ?? !n.children.isEmpty
+            guard mayHold else { return nil }
+            var kids: [MapNode] = []
+            var other = max(0, n.bytes - n.children.reduce(0) { $0 + $1.bytes })
+            for c in n.children {
+                if let k = walk(c) { kids.append(k) } else { other += c.bytes }
+            }
+            guard !kids.isEmpty else { return nil }
+            if other > 0 { kids.append(asideNode(n, other, aside)) }
+            kids.sort { $0.bytes > $1.bytes }
+            var out = n
+            out.children = kids
+            out.bytes = kids.reduce(0) { $0 + $1.bytes }
+            return out
+        }
+        var out = walk(disk) ?? {
+            var o = disk
+            o.children = disk.bytes > 0 ? [asideNode(disk, disk.bytes, aside)] : []
+            return o
+        }()
+        let missing = roots.filter { !placed.contains($0) }.compactMap { byRoot[$0] }
+        if !missing.isEmpty, let g = out.children.firstIndex(where: { $0.kind == .yourFiles && !$0.children.isEmpty }) {
+            // Into the "Your files" group, where the Map draws the person's own folders.
+            out.children[g].children += missing
+            out.children[g].children.sort { $0.bytes > $1.bytes }
+            out.children[g].bytes = out.children[g].children.reduce(0) { $0 + $1.bytes }
+            out.children.sort { $0.bytes > $1.bytes }
+            out.bytes = out.children.reduce(0) { $0 + $1.bytes }
+        } else if !missing.isEmpty {
+            out.children += missing
+            out.children.sort { $0.bytes > $1.bytes }
+            out.bytes = out.children.reduce(0) { $0 + $1.bytes }
+        }
+        return out
     }
+
+    /// The disk Map with one block in the colour of what goes: a folder of the Overview's Map in the exact list,
+    /// from its context menu.
+    public static func going(_ disk: MapNode, _ id: MapID) -> MapNode {
+        var out = disk
+        if disk.id == id {
+            out.kind = .canGo
+            out.children = []
+            out.place = "Goes with this removal."
+            return out
+        }
+        out.children = disk.children.map { going($0, id) }
+        return out
+    }
+
+    private static func asideNode(_ n: MapNode, _ bytes: Int64, _ aside: Aside) -> MapNode {
+        MapNode(id: mapID("lens-aside:\(n.id)"), name: aside.name, bytes: bytes, kind: n.kind == .yourFiles ? .yourFiles : n.kind,
+                place: aside.place, tint: Category.FileTint.setAside.rawValue, label: "Other")
+    }
+
+    private static func isUnder(_ p: String, _ root: String) -> Bool { p == root || p.hasPrefix(root == "/" ? "/" : root + "/") }
 
     public static func kindName(_ k: FileKind) -> String {
         switch k {

@@ -8,13 +8,13 @@ import SwiftUI
 /// It is the same view in every state of the Overview's stage, so the Map's own motion carries a clean.
 struct MapSection: View {
     var app: AppModel
+    /// The Map shown: the Overview's own, or a view's with its files lit (`AppModel.shownMap`).
+    var map: MapModel
     var showTrail: Bool
     static let mapHeight: CGFloat = 420 // off-scale: the Map's height on the Overview at rest, in the 660 pt window
     static let reviewHeight: CGFloat = 200 // off-scale: the Map's height above the exact list
     static let compactHeight: CGFloat = 260 // off-scale: the Map's height above a clean's result and meter
     static let leastHeight: CGFloat = 120 // off-scale: the Map above a list in a short window
-
-    private var map: MapModel { app.map }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s) {
@@ -106,7 +106,7 @@ struct MapDetails: View {
 
 /// One line under the Overview's Map when the person's own files are the largest part of the disk and little can be
 /// cleaned: the offer of oort with their true size (SPEC section 7). Quiet: a sentence and a quiet button, in the place the access line
-/// takes when part of the disk is not looked at. Pressing it opens the offer's pane in Files.
+/// takes when part of the disk is not looked at. Pressing it opens the offer's pane as a state of the Overview.
 struct OwnFilesLine: View {
     var app: AppModel
     var bytes: Int64
@@ -131,7 +131,6 @@ struct OwnFilesLine: View {
 
     private var button: some View {
         QuietButton(title: OortOffer.title(bytes)) {
-            app.tab = .files
             app.files.showOffer(bytes)
         }
         .fixedSize()

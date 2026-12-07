@@ -61,18 +61,11 @@ import Testing
         // The picture fills the room between the headline and the buttons: its bottom edge sits the stage's one gap
         // (`Space.l`, inside the button row's frame) above the buttons, the same gap as under the headline (inside
         // the header's frame), at every size. Nothing reserves height for something that is not shown.
-        // Files before a folder is chosen reads nothing, so its calm box takes the height of its words: the picture
-        // starts under the headline and ends above the buttons, with the room under it left empty.
         if gaps, let content = probe.frames[.pictureContent] {
             let below = buttons.minY - content.maxY
             let above = content.minY - header.maxY
-            if what.hasPrefix("files chooser") {
-                #expect(abs(above) <= 1.5, "\(what): \(Int(above)) pt between the headline and the picture")
-                #expect(below >= -1.5, "\(what): the picture runs \(Int(-below)) pt into the buttons")
-            } else {
-                #expect(abs(below) <= 1.5, "\(what): \(Int(below)) pt more between the picture and the buttons")
-                #expect(abs(above - below) <= 1.5, "\(what): \(Int(above)) pt above the picture, \(Int(below)) pt below it")
-            }
+            #expect(abs(below) <= 1.5, "\(what): \(Int(below)) pt more between the picture and the buttons")
+            #expect(abs(above - below) <= 1.5, "\(what): \(Int(above)) pt above the picture, \(Int(below)) pt below it")
         }
         // The detail line, where a picture has one, is part of the picture: inside its room, at its own height, never
         // into the gap above the buttons.
@@ -86,7 +79,7 @@ import Testing
 
     /// A block pointed at and left again moves nothing on the stage: the detail line keeps its height and place, and
     /// so do the picture, the header and the buttons (docs/DESIGN.md section 9, "Hover").
-    @Test(arguments: ["overview", "overview details", "junk pile", "apps", "system data", "files map"])
+    @Test(arguments: ["overview", "overview details", "junk pile", "apps", "system data"])
     func pointingAtABlockMovesNothing(_ name: String) async throws {
         let s = try #require(StageStates.all.first { $0.name == name })
         for size in [Size.windowMin, Size.window, CGSize(width: 1600, height: 1000)] {
@@ -103,8 +96,6 @@ import Testing
                 case "apps": m.apps.hovered = on ? m.apps.shown.first?.bundle.path : nil
                 case "system data":
                     m.systemData.hovered = on ? m.overview.overview?.systemData.map(SystemDataModel.blocks)?.first?.id : nil
-                case "files map":
-                    m.files.map.hover = on ? Self.someBlock(m.files.map) : nil
                 default: m.map.hover = on ? Self.someBlock(m.map) : nil
                 }
             }
@@ -167,8 +158,8 @@ import Testing
         await m.junk.done(); await step("done")
         m.tab = .apps; await m.apps.appear(); await step("apps")
         if let a = m.apps.apps.first { await m.apps.openPage(a); await step("app page"); m.apps.askToRemoveApp(); await step("app review") }
-        m.tab = .files; await m.files.appear(); await step("files")
-        await m.files.showDuplicates(); await step("duplicates")
+        m.select(.overview); await m.openLensAndWait(.largest); await step("largest")
+        await m.openLensAndWait(.duplicates); await step("duplicates")
     }
 
     /// The hosting view passes no size to the window, so no content can make the window grow or set its least size.

@@ -41,7 +41,7 @@ import SwiftUI
         }
     }
 
-    /// A top block of the sample Map, pressed with no zoom after it (a file picked in the Files Map), so the press
+    /// A top block of the sample Map, pressed with no zoom after it (a file picked on a view's Map), so the press
     /// itself is what moves.
     public static func mapBlock(dark: Bool) -> CGImage {
         let size = CGSize(width: 400, height: 220)

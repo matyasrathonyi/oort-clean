@@ -2,16 +2,16 @@
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 
 // A block of the Map removed from its context menu (the owner, 2026-12-07: "i should be able to delete a standalone
-// block ... by right clicking"). It goes through the Files page's one removal flow: the same exact list and sentence,
-// the same engine and checks, holding or freeing as Settings says, the same result. A file block is that file; a
-// folder block is the whole folder as one item (SPEC section 3, rule 8). A block of the Overview's Map is handed here
-// (`askToRemove(overviewFolder:)`).
+// block ... by right clicking"). It goes through the one removal flow of the person's own files, in place on the
+// Overview: the same exact list and sentence, the same engine and checks, holding or freeing as Settings says, the
+// same result. A file block is that file; a folder block is the whole folder as one item (SPEC section 3, rule 8). A
+// block of the Overview's disk Map is handed here (`askToRemove(diskFolder:id:)`).
 
 import Foundation
 import OortCleanCore
 
 extension FilesModel {
-    /// The menu of a block of the Files Map.
+    /// The menu of a block of a view's Map (Largest, Old, Duplicates).
     public func blockMenu(_ id: MapID) -> MapMenu {
         guard let idx = index else { return .none }
         let p: String
@@ -38,15 +38,14 @@ extension FilesModel {
     /// again, and more, at the moment of removal.
     func folderRefusal(_ f: Int32, in idx: FilesIndex) -> String? {
         let fi = Int(f)
-        // A chosen folder itself is never an item: the engine removes only inside an allowed folder.
-        guard idx.folders[fi].parent >= 0 else { return "It is a folder you chose to look at." }
+        // A folder read is never an item: the engine removes only inside an allowed folder.
+        guard idx.folders[fi].parent >= 0 else { return "It is one of the folders of your home folder." }
         let p = idx.path(folder: fi)
         let sub = Self.subtree(f, in: idx)
         if sub.contains(where: { idx.folders[$0].notEntered != .entered }) { return "Part of it was not looked at." }
         readKeptRoots()
         guard let kept = keptRoots else { return "Your keep list cannot be read." }
         if kept.contains(where: { isSameOrUnderPath(p, $0) || isSameOrUnderPath($0, p) }) { return "It is on your keep list, or holds something on it." }
-        if chosenPaths.contains(where: { isSameOrUnderPath($0, p) }) { return "It holds a folder you chose to look at." }
         if ProtectedPlaces.underHome.contains(where: { isSameOrUnderPath(home + "/" + $0, p) }) { return "It holds a place macOS guards." }
         if let why = refusal(p) { return why }
         return nil
@@ -96,35 +95,45 @@ extension FilesModel {
                          itemCount: count)])
     }
 
-    /// A block of the Overview's Map, handed to Files: the person sees the Files page with the exact list for that
-    /// folder. A folder outside the chosen folders is looked at through its parent, chosen for this removal only:
-    /// the choice is dropped when the removal ends, unless what it removed is held and needs it to be put back.
-    public func askToRemove(overviewFolder path: String) async {
+    /// A block of the Overview's disk Map, from its context menu: the exact list for that folder, in place on the
+    /// Overview. The folder alone is read first (the person asked to remove it), so the list says how many items it
+    /// holds and every check the engine would refuse it for is known: a part not looked at, a keep entry, a place
+    /// macOS guards inside it. The engine checks all of them again, and more, at the moment of removal.
+    public func askToRemove(diskFolder path: String, id: MapID) async {
         guard step == .none else { return }
-        _ = await appearReading()
-        if let f = folderIndex(path) {
-            if let idx = index, let why = folderRefusal(f, in: idx) { step = .failed("Nothing was removed. \(why)"); return }
-            askToRemove(folder: f)
+        if let why = refusal(path) { step = .failed("Nothing was removed. \(why)"); return }
+        guard engineRoots.contains(where: { isSameOrUnderPath(path, $0) && path != $0 }) else {
+            step = .failed("Nothing was removed. It is not inside a folder of your home folder.")
             return
         }
-        let parent = (path as NSString).deletingLastPathComponent
-        if let why = refusal(parent) ?? refusal(path) { step = .failed("Nothing was removed. \(why)"); return }
-        let wasChosen = chosenPaths.contains(parent)
-        if !wasChosen { temporaryRoot = parent; temporaryHeld = false }
-        await choose(parent)
-        guard let f = folderIndex(path), let idx = index else {
-            let why: String
-            switch folders.first(where: { $0.path == parent })?.status {
-            case .refused(let w): why = w
-            case .cloud: why = Self.cloudText
-            case .notAllowed: why = "macOS did not allow reading the folder that holds it."
-            default: why = "It is no longer there."
-            }
-            step = .failed("Nothing was removed. \(why)")
+        let read = services.filesRead
+        let opts = FilesScanOptions.forChosen([path], home: home, fullDiskAccess: services.fullDiskAccess())
+        let idx = await Task.detached(priority: .userInitiated) { read([path], opts) }.value
+        guard step == .none else { return }
+        guard !idx.folders.isEmpty, idx.folders[0].notEntered == .entered else {
+            step = .failed("Nothing was removed. It is no longer there, or it could not be read.")
             return
         }
-        if let why = folderRefusal(f, in: idx) { step = .failed("Nothing was removed. \(why)"); return }
-        askToRemove(folder: f)
+        if idx.folders.contains(where: { $0.notEntered != .entered }) { step = .failed("Nothing was removed. Part of it was not looked at."); return }
+        readKeptRoots()
+        guard let kept = keptRoots else { step = .failed("Nothing was removed. Your keep list cannot be read."); return }
+        if kept.contains(where: { isSameOrUnderPath(path, $0) || isSameOrUnderPath($0, path) }) {
+            step = .failed("Nothing was removed. It is on your keep list, or holds something on it.")
+            return
+        }
+        if ProtectedPlaces.underHome.contains(where: { isSameOrUnderPath(home + "/" + $0, path) }) {
+            step = .failed("Nothing was removed. It holds a place macOS guards.")
+            return
+        }
+        let count = idx.files.count + idx.folders.reduce(0) { $0 + Int($1.looseFiles) } + idx.folders.count - 1
+        // The folder as it is now: the engine moves it only while it is still this folder (rule 7). A place that is
+        // not there (dummy mode's made-up disk) gets an identity no real folder has, which the real engine refuses.
+        let identity = ItemIdentity.read(path) ?? ItemIdentity(device: 0, inode: 0, type: .directory, size: 0, mtimeNanos: 0)
+        if let disk = diskTree?() {
+            diskGoing = id
+            map.set(FilesMap.going(disk, id), arrival: map.tree == nil ? .instant : .reflow)
+        }
+        review([PlanItem(ruleId: HeldClean.ownFilesRule, path: path, identity: identity, allocated: idx.totalBytes, itemCount: count)])
     }
 
     /// The folder of the read at this path, or nil.
@@ -151,13 +160,12 @@ extension FilesModel {
         return out
     }
 
-    /// The pane is back at rest: the folder drawn as going is drawn as it is, and a folder chosen only for this
-    /// removal is dropped, unless what it removed is held and needs it to be put back.
+    /// The stage is back at rest: the folder drawn as going is drawn as it is, and a view's Map comes back.
     func reviewEnded() {
         if goingFolder != nil { goingFolder = nil; rebuildMap(arrival: .reflow) }
-        guard let t = temporaryRoot else { return }
-        temporaryRoot = nil
-        if temporaryHeld { temporaryHeld = false; return }
-        menuTask = Task { await forget(t) }
+        if diskGoing != nil {
+            diskGoing = nil
+            rebuildMap(arrival: .instant)
+        }
     }
 }

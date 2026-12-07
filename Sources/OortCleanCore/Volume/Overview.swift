@@ -199,9 +199,9 @@ public enum OverviewBuilder {
         case rel == "/Library/Mobile Documents", rel == "/Library/CloudStorage":
             return "Cloud files. oort clean never removes them; the provider can free their space."
         case rel.hasPrefix("/Library"): return "Apps tab, for leftovers of removed apps"
-        case !rel.isEmpty: return "Files tab"
+        case !rel.isEmpty: return "Details, Largest and Old"
         case path.hasSuffix("/private") || path.hasSuffix("/System") || path.hasSuffix("/usr"): return "macOS manages this. It cannot be removed here."
-        default: return "Files tab"
+        default: return "Details, Largest and Old"
         }
     }
 }

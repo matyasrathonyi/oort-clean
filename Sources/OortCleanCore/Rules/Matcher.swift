@@ -112,7 +112,7 @@ public struct Matcher: Sendable {
 
     public func report() -> JunkReport {
         var groups: [JunkGroup] = []
-        // A person's own files are listed by the Files tab, never by Junk.
+        // A person's own files are listed by the Overview's Largest and Old, never by Junk.
         for r in rules.rules where (only?.contains(r.id) ?? true) && r.target.kind != .chosenFiles {
             groups.append(match(r))
         }

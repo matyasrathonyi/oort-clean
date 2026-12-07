@@ -316,7 +316,7 @@ case "duplicates":
     let minMB = Int64(value("--min-mb") ?? "") ?? Int64(appPrefs.get(Prefs.duplicatesMinMB))
     let roots = args.filter { !$0.hasPrefix("--") }.map { URL(fileURLWithPath: $0).standardizedFileURL.path }
     guard !roots.isEmpty else { fail("duplicates needs a folder") }
-    // As in the Files tab: a folder inside the home folder, never the home folder or a folder that holds it.
+    // As in the app's lists of the person's own files: a folder inside the home folder, never the home folder or a folder that holds it.
     for r in roots where r == "/" || home == r || home.hasPrefix(r + "/") {
         fail("\(r) holds the whole home folder. Choose a folder inside it.")
     }

@@ -3,14 +3,14 @@
 
 // The context menu of one block of a Map: a right click, a Control-click, a two-finger click, or VoiceOver's "show
 // menu" on a block. Every block gets it, at any depth, on every page with a Map, so a right click never does nothing.
-// "Remove" comes first and opens the page's one removal flow; the rest are the items the Files list's menu offers for
+// "Remove" comes first and opens the page's one removal flow; the rest are the items every row with a path offers for
 // a row, with the same names. A block that must not go keeps "Remove", disabled.
 
 import AppKit
 import Foundation
 
 public struct MapMenu {
-    /// The item names, in the menu's order. "Remove" is the word the Files page uses for removing.
+    /// The item names, in the menu's order. "Remove" is the word the lists of the person's own files use for removing.
     public static let remove = "Remove"
     public static let quickLook = "Quick Look"
     public static let showInFinder = "Show in Finder"
@@ -44,14 +44,14 @@ public struct MapMenu {
          (Self.neverTouch, canNeverTouch)]
     }
 
-    /// Puts the path on the pasteboard, as the Files list's "Copy Path" does.
+    /// Puts the path on the pasteboard, as a row's "Copy Path" does.
     @MainActor public func copy() {
         guard let path else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(path, forType: .string)
     }
 
-    /// Shows the place in the Finder, as the Files list's "Show in Finder" does.
+    /// Shows the place in the Finder, as a row's "Show in Finder" does.
     @MainActor public func reveal() {
         guard let path else { return }
         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])

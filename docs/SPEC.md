@@ -17,12 +17,14 @@ Written 2026-12-04. This is the product's contract. A change to a rule here is a
 
 | Tab | Shows | Removes | Ticked by default |
 |---|---|---|---|
-| Overview | where the disk went: the Map, and System Data in four bands | its Clean button cleans what Junk ticked; a block's "Remove" (its context menu, 2026-12-07) opens the Files page with that folder's exact list, and Files removes it | nothing |
+| Overview | where the disk went: the Map, and System Data in four bands; in Details, the person's own files as Largest, Old and Duplicates, lit on the same Map (2026-12-07, the owner chose to merge Files into the Overview) | its Clean button cleans what Junk ticked; files the person selects in Largest, Old or Duplicates; a file or a whole folder from a block's context menu on the Map, in place (2026-12-07); the offer "Keep in oort" | nothing |
 | Junk | caches, logs, developer leftovers, agent and AI-tool leftovers, Trash, old installers | yes | only what rebuilds by itself, unless the person chose otherwise per rule in Settings (section 9) |
-| Files | large and old files in the folders the person chose, and duplicates there | yes, files the person selects, a file or a whole folder from a block's context menu on the Map (2026-12-07), and the offer "Keep in oort" | nothing |
 | Apps | apps with true size; leftovers of removed apps | yes, an app with what its evidence ties to it, and leftovers the person ticks | on an app's page, what its evidence ties to it alone; never a part shared with another app, a folder that only shares its name, or a leftover |
 
-Order of building: Overview and Junk first, then Files, then Apps.
+Order of building: Overview and Junk first, then Files, then Apps. Files was a tab of its own until 2026-12-07, when
+the owner chose to merge it into the Overview ("Merge into Overview: one Map. Largest, Old and Duplicates become
+views on Overview that light the matching files, with their list beside the Map. The Files tab goes; the sidebar is
+Overview, Junk, Apps.").
 
 Not in the app: malware scan, privacy items (one exception: browser history of the Chromium family, unticked, in Junk,
 2026-12-05, below), "speed up" tasks (Tune up below is not one: it promises no speed), login items, an app updater, cloud or email cleanup,
@@ -129,51 +131,66 @@ sources: `docs/SYSTEM-DATA.md`.
   update and simulator runtime folders under `/System/Library/AssetsV2` are taken from names seen on macOS 27.2
   and from user reports, not from Apple documentation. UTM's default folder is from a user report.
 
-### Files
+### Your own files: Largest, Old and Duplicates
 
-- Nothing is read until the person chooses a folder: Desktop, Documents, Downloads, Movies, Pictures, Music, or any
-  folder through the system's open panel. The home folder, a folder that holds it, a cloud folder, another volume
-  and the libraries of Photos, Music and TV are refused with the reason.
-- The page opens simple (`docs/DESIGN.md` section 7): what the files not opened in a year take, the Map of the
-  chosen folders, "Review" and the offer. The list of the largest and old files is in Details, whose headline is the
-  list's own total (2026-12-07).
+Rewritten 2026-12-07: the owner chose to merge Files into the Overview. Before, these were a tab of their own, read
+only in the folders the person chose there.
+
+- The views. Details on the Overview has four segments: Everything (Details as before), Largest, Old and Duplicates.
+  The simple page does not change. A view lights its files on the Overview's one Map, in the files colour, or in the
+  colour of what goes when selected or ticked; everything else is drawn as quiet "Other files" blocks. Its list
+  shares the middle with the Map, one row per file. The headline is the list's own total and says what it is ("in
+  13 files of 1 MB or more", "not opened in a year", "in copies of the same file").
+- What is read (replaces "Nothing is read until the person chooses a folder"). Nothing at file level is read until
+  the person opens Largest, Old or Duplicates: not at launch, not on the simple page, not in Everything. Then the
+  folders of the person's own files are read: the visible folders directly in the home folder that the Map counts as
+  "Your files" (not Library, Applications, Developer or a dot folder), each that `refusal` lets through (not a cloud
+  folder, another volume, a library of Photos, Music or TV, or a place on the deny list). Spotlight's last-opened
+  dates are read then too. Duplicates compares the contents of same-sized files only while its view is open. The
+  person's skip list is never entered and the keep list holds.
+- Permission (replaces choosing folders through the open panel). With Full Disk Access every such folder is read;
+  there is no per-folder choosing. Without it, a folder macOS guards (Desktop, Documents, Downloads) is read only
+  when macOS allowed it folder by folder at the first-launch choice; a refused one, or one never asked, is never
+  opened or asked about here, and the view names it as not looked at ("Documents is not looked at."), with "See
+  more", which returns to the first-launch choice (section 8). No new permission flow.
 - A person selects files on the Map or in the list. "Remove" always shows the exact list first, with the sentence
   that this cannot be undone, then removes the files through the same engine as Junk (rule 8), under the rule
   `own-files`. With "Keep removed things for 7 days" on, the sentence says they can be put back instead.
 - A block's context menu (2026-12-07, the owner: "i should be able to delete a standalone block ... by right
   clicking"). A right click, a Control-click, a two-finger click or VoiceOver's "show menu" on any block of the Map,
-  at any depth, on the Overview and on Files, opens a menu: "Remove", then the Files list's items (Quick Look, Show in
-  Finder, Copy Path, Never Touch This). "Remove" opens the same exact list for that block alone: a file block is that
-  file, a folder block is the whole folder as one item, with its size and how many items it holds. The rest of the
-  flow is the one above: the same sentence, engine, checks, holding or freeing per Settings, and result; the Files
-  Map closes over what left without a new read, and the Overview's Map follows through its live read (seen in a
-  guest, 2026-12-07). "Remove" is disabled, never hidden, for a block that is no single place
-  (a group, "Smaller files", System Data), a chosen folder itself, a folder that holds a keep entry, another chosen
-  folder, a place macOS guards or a part the read did not enter, and for what the deny list, the cloud rules or the
-  libraries of Photos, Music and TV refuse. On the Overview it is enabled only for folders of the person's own files
-  and developer folders inside a folder of the home folder (never a folder right in it, never in `~/Library`, where
-  Junk and Apps remove by their rules), not Apps, macOS or System Data. The Overview has no removal flow of its own: "Remove" opens the Files page with that folder's exact list.
-  When the folder is outside the chosen folders, its parent is chosen for this removal only and dropped again when
-  the removal ends, unless holding is on and something was held, which needs the choice to be put back; then it
-  stays as a chosen folder (the owner, 2026-12-07).
+  at any depth, in Everything and in the views, opens a menu: "Remove", then Quick Look, Show in Finder, Copy Path,
+  Never Touch This. "Remove" opens the same exact list for that block alone, in place on the Overview (before
+  2026-12-07 it opened the Files page): a file block is that file, a folder block is the whole folder as one item,
+  with its size and how many items it holds; the Map draws that block in the colour of what goes. A folder of the
+  Overview's Map is read on its own first, on that press, for its count and checks. The rest of the flow is the one
+  above: the same sentence, engine, checks, holding or freeing per Settings, and result; a view's Map closes over
+  what left without a new read, and the Overview's Map follows through its live read. "Remove" is disabled, never
+  hidden, for a block that is no single place (a group, "Smaller files", "Other files", System Data), a folder read
+  itself, a folder that holds a keep entry, a place macOS guards or a part the read did not enter, and for what the
+  deny list, the cloud rules or the libraries of Photos, Music and TV refuse. In Everything it is enabled only for
+  folders inside a folder of the home folder, a dot folder too (never a folder right in it, never in `~/Library`,
+  where Junk and Apps remove by their rules), not Apps, macOS or System Data. The temporary choice of
+  a folder's parent for one removal is gone: the engine's roots cover every such folder (rule 8).
 - Known limit (2026-12-07): a whole folder's figure is its allocated size as the read counted it, not its private
   size; clones and hard links inside it may make it free less. The result after the removal shows what the disk
   really gained. Who it affects: a person removing a folder with cloned or hard-linked files. Close by: before
   testers (suggested).
+- Known limit (2026-12-07): on the whole disk's Map a lit file of a few MB is smaller than a block can be drawn; it
+  shows inside its folder once the person zooms in. Who it affects: a person with many small old files. Close by:
+  after release (suggested).
 
-### Duplicates in Files
+### Duplicates
 
-Built 2026-12-04.
+Built 2026-12-04; a view of the Overview's Details since 2026-12-07 (before, a quiet "Duplicates" on the Files page).
 
-- A quiet "Duplicates" on the Files page opens, as a state of the pane, the files of 1 MB or more in the chosen
-  folders that have the same contents (`Sources/OortCleanCore/Files/Duplicates.swift`). Reads only: files are
+- The Duplicates view shows the files of 1 MB or more in the folders of the person's own files that have the same
+  contents (`Sources/OortCleanCore/Files/Duplicates.swift`). Reads only: files are
   grouped by size, then by a hash of their first and last 64 KB, then by a hash of the whole file for the survivors.
 - Contents are the data and the resource fork (decided 2026-12-05). Two files with the same data and a different
   resource fork are not copies, and both forks are read whole. Other extended attributes (Finder tags, the quarantine
   flag, where a file was downloaded from) describe a file, not its contents: copies may differ in them, and the copy
   that stays keeps its own.
-- One file is one file: a hard-linked file is not listed by Files at all, and a file reached through two chosen
-  folders is counted once. Symlinks are never followed. Nothing inside a package (an app, a photo library, an Xcode
+- One file is one file: a hard-linked file is not listed at all, and a file reached twice is counted once. Symlinks are never followed. Nothing inside a package (an app, a photo library, an Xcode
   project) is compared, nor anything on the deny list, in a cloud folder or in a library of Photos, Music or TV.
 - In each group one copy is kept and marked as the copy that stays (a lock in the tick's place since 2026-12-07;
   VoiceOver says "keeps"): a copy outside Downloads before one in it, then the oldest.
@@ -181,9 +198,9 @@ Built 2026-12-04.
   11) is always the copy that stays and cannot be ticked; a second kept copy in the group is not shown.
 - The figure each copy shows, and the button, is what removing it frees (section 4). A copy that is a clone of another says
   "Already shares its space" and shows what it really frees, which is little or nothing.
-- "Remove" shows the exact list and that it cannot be undone, then removes the ticked copies through the Files
-  engine and pane states, under `own-files`. Every copy in the plan names the copy that stays (`PlanItem.keeps`). The engine
-  refuses a copy when that copy is gone, changed, outside the chosen folders, the same file, different at its first
+- "Remove" shows the exact list and that it cannot be undone, then removes the ticked copies through the
+  engine of the person's own files and pane states, under `own-files`. Every copy in the plan names the copy that stays (`PlanItem.keeps`). The engine
+  refuses a copy when that copy is gone, changed, outside the engine's roots, the same file, different at its first
   and last 64 KB, or in the same plan, so a group never loses its last copy (`DuplicateRemoval` tests).
 - Not built, parked for the owner: replacing duplicates with clones.
 - Known limit: each copy's private size is read on its own. When two copies that are clones of each other are both
@@ -462,12 +479,13 @@ leaves its profile. Close by: before testers (suggested).
    as failed, and the lock is released (`ownerCommandTimeout`, decided 2026-12-05 after a re-check found a hang
    blocked every clean until relaunch).
    The app's allowed roots are the folders its moving rules name (`base` and `searchRoots` in `rules.json`) that
-   exist, never the home folder. The Files tab has its own engine (decided 2026-12-04): its allowed roots are
-   exactly the chosen folders it read, it accepts only the rule `own-files` and Junk's engine refuses that rule, it
+   exist, never the home folder. The person's own files have their own engine (decided 2026-12-04): its allowed roots
+   are the folders directly in the home folder, dot folders too, except Library and Applications, each that `refusal`
+   lets through (2026-12-07, when the owner chose to merge Files into the Overview; it replaces "exactly the chosen folders
+   it read"), it accepts only the rule `own-files` and Junk's engine refuses that rule, it
    removes regular files, never a file with other hard links, and whole folders as one item (2026-12-07, the owner,
    for a block of the Map; it replaces "regular files only"), never inside a library of Photos, Music or TV or a
-   protected place the person did not choose. A folder is refused when it is a chosen folder, or holds another chosen
-   folder, a place macOS guards, a library of Photos, Music or TV, a keep or skip entry, a deny entry, a mount point,
+   protected place macOS has not allowed. A folder is refused when it is one of its roots, or holds a place macOS guards, a library of Photos, Music or TV, a keep or skip entry, a deny entry, a mount point,
    a firmlink, a cloud-only item or a part that cannot be read, or when a process has anything in it open; held, it
    is put back whole (`FolderRemovalTests`). Desktop, Documents, Downloads, Movies, Pictures and Music stay on
    the deny list for every other engine (`ownFiles` in `deny-list.json`). The Apps tab has its own engine too
@@ -505,11 +523,11 @@ leaves its profile. Close by: before testers (suggested).
     to a skip list, through the open panel, and removes them with a button. Nothing under a keep entry, nor a folder
     that holds one, is offered, ticked or removed: Junk does not list it, the Apps tab shows it unticked and not
     removable, every tab's plan leaves it out, and the removal engine refuses it again, whatever rule or tab
-    put it in a plan. In Files and its Duplicates a kept file is not listed and cannot be selected
+    put it in a plan. In Largest, Old and Duplicates a kept file is not listed and cannot be selected
     (decided 2026-12-05; before, it was listed and dropped from the plan). An owner's command whose folder overlaps an entry does not run. No scan enters
     a skip folder; its size is shown as not looked at, never guessed, and it is kept too. If the lists cannot be
     read, nothing is removed and no scan of the home folder runs. A change in Settings reaches the open tabs at once:
-    Files hides or shows the files, Junk reads again, and a new skip folder restarts the Overview's live read
+    Largest, Old and Duplicates hide or show the files, Junk reads again, and a new skip folder restarts the Overview's live read
     without it. The Apps tab follows at its next read. Taking an entry off a list ticks nothing: what lies
     under it comes back unticked until the person ticks it. The lists are in the app's own preferences;
     `oortclean keep list` shows them and the command-line tool cannot change them (`docs/RULES.md`).
@@ -526,7 +544,7 @@ leaves its profile. Close by: before testers (suggested).
   private size leaves them out, so it frees nothing at once. Such an item carries two true figures: what it frees
   now, and what it frees once macOS removes its snapshots ("Frees nothing now, up to 300 MB once macOS removes its
   snapshots."). It stays ticked by default like any other rebuildable junk, in Junk and wherever "frees" is shown
-  (Apps, Files, Duplicates, the command-line tool, the MCP tools as `freesLater`). Held is decided on evidence only
+  (Apps, Largest, Old, Duplicates, the command-line tool, the MCP tools as `freesLater`). Held is decided on evidence only
   (`PrivateSize.heldBySnapshots`): the volume lists a snapshot taken after the file was made (fs_snapshot_list,
   no privilege, already read for the figure below), the file frees less than it takes, it has one name and APFS
   does not flag it as able to share blocks with another file. When the snapshots cannot be listed nothing is said.
@@ -561,8 +579,8 @@ leaves its profile. Close by: before testers (suggested).
   when the item holds as many of its names as its link count (`st_nlink`), so a name outside what was read is never
   missed; otherwise it counts 0 (decided 2026-12-05, after removing one of two names was shown to free the file's
   size). An item that frees nothing for that reason says "Another name for this file stays, so removing this one
-  frees no space." in Junk's row and on an app's part. Files lists no hard-linked file, Duplicates offers none, and
-  the Files engine refuses one.
+  frees no space." in Junk's row and on an app's part. Largest and Old list no hard-linked file, Duplicates offers
+  none, and the engine of the person's own files refuses one.
 - Known limit: each item is read on its own. Two names of one file in two items of the same clean each say 0;
   together they free the file. The figure stays below what is freed, and the done state shows the measured gain.
   Who it affects: a clean that removes every name of a hard-linked file through separate items. Close by: after
@@ -609,13 +627,15 @@ The scanner reads directories in bulk with `getattrlistbulk` on one thread per c
 
 ## 7. The oort offer and what the app counts
 
-- The offer of oort appears only next to a person's own files (the Files tab, and the own-files band in Overview),
-  with a true size. Nothing in Junk or Apps. No pop-up, badge, notification or countdown.
+- The offer of oort appears only next to a person's own files (the Overview's own-files line, and Largest and Old in
+  its Details, 2026-12-07; before, the Files tab), with a true size. Nothing in Junk or Apps. No pop-up, badge, notification or countdown.
 - As built (2026-12-05): the Overview shows one quiet line under the Map ("Your own files take the most room on this
   disk." and "Keep these ... in oort instead") when the person's own files are the largest part of the disk, counted
   below the Map's root as the disk picture's bands are (`OortOffer.ownFilesLine`). It is on the simple page, in the
   place the access line takes, and the access line wins when both have something to say. Pressing it opens the
-  offer's pane in Files. Files shows "Keep these ... in oort instead" beside "Review", and for a selection. Neither
+  offer's pane as a state of the Overview (2026-12-07; before, in Files). Largest and Old show "Keep these ... in oort
+  instead" beside "Hide details", and for a selection (2026-12-07; before, Files beside "Review"). Duplicates does
+  not. Neither
   shows while a clean runs, while the first-launch choice is open, in a session that began with no saved Map (a
   first launch), or with the Settings switch off. `docs/shots/overview-offer-light.png`, `overview-no-offer-light.png`.
 - The offer's pane (2026-12-07, the owner chose option B, "three marks", over the title with three sentences and a
@@ -626,14 +646,13 @@ The scanner reads directories in bulk with `getattrlistbulk` on one thread per c
   not), "Back", and one filled button "Learn about oort in your browser" ("Open oort" when oort is installed). No
   second headline, no paragraphs, no footnote.
 - One number (2026-12-07): the amount an entry names, the pane's figure and what the Map lights are the same in every
-  state (`FilesModel.offerSubject`). Beside "Review" it is the files not opened in a year (the headline), or every
-  file when none is old; zoomed into a folder, that folder's old files, or all its files; in Details, the files the
-  list shows, whose total is then the headline (before, Details with Largest headed 32.3 GB while the offer named the
-  old files' 20.9 GB); for a selection, the selected files. From the Overview's line the pane shows the disk's Map
+  state (`FilesModel.offerSubject`). In Largest and Old it is the files the list shows, whose total is the headline
+  (2026-12-07; before, beside "Review" the old files, zoomed into a folder its files, and in Details the list); for a
+  selection, the selected files. From the Overview's line the pane shows the disk's Map
   with the person's own files lit (`OortOffer.ownFilesLit`), since that amount is the whole disk's.
-- Lit means counted (2026-12-07): on the Files Map every file the figure counts is drawn in the files colour itself,
-  whatever its kind (`FilesMap.offerTint`), and everything else in a folder, small files included, is the quiet
-  "Other files" block. Before, the lit files kept their kinds' tints, so an archive in the amount looked pale like
+- Lit means counted (2026-12-07): on a view's Map every file the figure counts is drawn in the files colour itself,
+  whatever its kind (`FilesMap.offerTint`), and everything else, small files and folders with nothing lit included,
+  is the quiet "Other files" block. Before, the lit files kept their kinds' tints, so an archive in the amount looked pale like
   what was not, and "Smaller files" looked lit while it was not counted. A test adds up the lit blocks in every
   state of the offer and finds the figure.
 - No least amount: the offer shows for any true size above zero, under 1 GB too (as built; not decided by the owner).
@@ -683,7 +702,7 @@ choice full disk acces explained simply if they dont then its ok during the firs
 - A refused folder is never asked again by the app. It is named under the Map as not looked at, and the choice
   screen offers to allow it in System Settings (Files and Folders), since macOS asks only once.
 - Photos and Music libraries, and removable or network volumes, are not asked about at launch or during the scan.
-  Files refuses them today with the reason (section 2), so they are never asked.
+  Largest, Old and Duplicates never enter them (section 2), so they are never asked.
 - Nothing blocks the app. With every request refused, it works on what it may read; the part it cannot see is the
   hatched block, with one sentence under the Map and "See more", which returns to the choice.
 - The choice can be changed later in Settings. The real state is read at every launch, never taken from a saved
@@ -715,18 +734,17 @@ Observed in a test guest on macOS 27.2, 2026-12-04, with the released build (`do
   (`*.photoslibrary` and the like), with or without Full Disk Access, and the Overview's scan enters them only with
   Full Disk Access. Whether Full Disk Access covers their own prompts is not confirmed. A test fails when any scan or
   rule opens a protected place it should not (`ProtectedPlacesTests`).
-- Nothing re-reads a remembered folder of the Files tab when a tab opens without a press (below).
+- Nothing at file level is read until the person opens Largest, Old or Duplicates (below).
 - Apps (decided 2026-12-04): listing apps and their parts raises no prompt. Without Full Disk Access, other apps'
   containers and group containers are not opened (macOS 27 denies them by default without asking), and the tab says
   what it could not see, with the Full Disk Access offer in its Details only. macOS's App Management protection can
   refuse to let one app move another; the app checks before it offers an app and names the setting. Moving an app
   that has a system extension is not offered: Finder turns the extension off and macOS asks for the password there.
-- Files (decided 2026-12-04): launch and every tab raise no prompt. Pressing Desktop, Documents or Downloads opens
-  the system's open panel at that folder, unless the app has Full Disk Access or macOS allowed that folder folder by
-  folder; choosing it there is the person's consent and macOS asks nothing more (observed in a test guest on macOS
-  27.2). The panel's security-scoped bookmark re-opens the folder at the next launch without a prompt. A remembered
-  folder in a guarded place with no such bookmark and no access is not opened at launch: it shows "Press to look
-  again", and is read only after that press.
+- Largest, Old and Duplicates (rewritten 2026-12-07, when the owner chose to merge Files into the Overview; it
+  replaces choosing Desktop, Documents or Downloads through the open panel and its security-scoped bookmark): launch
+  and every view raise no prompt. A folder macOS guards is read only with Full Disk Access or when macOS allowed it
+  folder by folder; otherwise it is not opened, not probed, and named as not looked at. Listing the home folder's
+  names to find its folders raises no prompt.
 
 ### Known limits and watch items
 
@@ -749,8 +767,6 @@ Observed in a test guest on macOS 27.2, 2026-12-04, with the released build (`do
   the running app saw Full Disk Access at once and its scan read with it, although macOS's own sheet said it "will
   not have full disk access until it is quit" (the guest steps are below). On other macOS versions this is not
   confirmed, hence the offer.
-- A folder refused folder by folder can still be chosen in Files through the open panel; whether macOS then lets the
-  app read it is not confirmed.
 - Tune up's administrator dialog (2026-12-05): it has no time limit and stays up until the person answers or the
   app ends. Quitting or killing the app closes it (seen in a guest), so a crash leaves nothing to approve. Two copies
   of the app (`open -n`, or the Dev build beside the release) can each raise one, because "one task at a time" holds
@@ -768,7 +784,7 @@ Observed in a test guest on macOS 27.2, 2026-12-04, with the released build (`do
 ## 9. Settings
 
 Built 2026-12-05 (the owner: "lets add normal settings same place as in oort same style i want you to add control
-for the users"). Settings is a place in the sidebar, at its foot below the four tabs, not a window of its own. Its
+for the users"). Settings is a place in the sidebar, at its foot below the three tabs, not a window of its own. Its
 row, Command-comma and the app menu's "Settings…" open it; Escape, View > Back or a press on a tab leaves it, and the
 tab under it stays as it was. How it looks: `docs/DESIGN.md` section 10.
 
@@ -792,15 +808,15 @@ tab under it stays as it was. How it looks: `docs/DESIGN.md` section 10.
 | Cleaning | Keep removed things for 7 days (rule 8). On, it also shows what is held from every tab and "Free now" | `OortCleanKeepRemoved` | off |
 | Cleaning | Ask before every clean: Junk's and the Overview's Clean show the exact list first, where it was pressed | `OortCleanAskBeforeClean` | off |
 | Cleaning | What Junk ticks by default: one tick per rule of `rules.json`, grouped as the rules group them. Stored only where it differs from the rule's own default. A change ticks or unticks that rule's items of the current read at once; other ticks stay. A blocked or cautioned item is never ticked by default either way. Old installers in Downloads, the person's own files and browser history are never ticked by default, whatever is stored, and the row says why (promise 3) | `OortCleanJunkTicks` | each rule's `tickedByDefault` |
-| Never touch | The keep list and the skip list (rule 11): Add through the open panel, drop files and folders from the Finder on the list (the skip list takes folders only), or "Never Touch This" in the menu of any row with a path (Junk, the review list, an app's parts, leftovers, duplicates, the Files list) | `OortCleanPersonalLists` | empty |
+| Never touch | The keep list and the skip list (rule 11): Add through the open panel, drop files and folders from the Finder on the list (the skip list takes folders only), or "Never Touch This" in the menu of any row with a path (Junk, the review list, an app's parts, leftovers, duplicates, the Largest and Old lists) | `OortCleanPersonalLists` | empty |
 | Access | No preference: the real state of Full Disk Access and of Desktop, Documents and Downloads, read at every launch (section 8), each a row with a check where it is allowed and its state in words where not, with "Change", "Open System Settings" and "Allow in System Settings" | | |
-| Files | Large files from (named "Large means" until 2026-12-07): the largest list shows files of this size and more (1 MB, 10 MB, 100 MB, 1 GB). The Map is not changed | `OortCleanLargeMinMB` | 1 MB |
-| Files | Old means: 6 months, a year, 2 years. Details' segments change the same preference | `OortCleanOldAfterDays` | a year |
-| Files | Duplicates from: copies smaller than this are not compared (1 MB, 10 MB, 100 MB, 1 GB) | `OortCleanDuplicatesMinMB` | 1 MB |
-| Files | List hidden files: a name with a leading dot, or inside such a folder, below the chosen folder. Off, they are left out of the list and the old files' figure; the Map shows their space either way | `OortCleanListHidden` | on |
+| Your files (named "Files" until 2026-12-07) | Large files from (named "Large means" until 2026-12-07): the Largest list shows files of this size and more (1 MB, 10 MB, 100 MB, 1 GB). The Map is not changed | `OortCleanLargeMinMB` | 1 MB |
+| Your files | Old means: 6 months, a year, 2 years. The Old view's segments change the same preference, when the window has the room for them | `OortCleanOldAfterDays` | a year |
+| Your files | Duplicates from: copies smaller than this are not compared (1 MB, 10 MB, 100 MB, 1 GB). Open Duplicates compares again at once | `OortCleanDuplicatesMinMB` | 1 MB |
+| Your files | List hidden files: a name with a leading dot, or inside such a folder, below the folder read. Off, they are left out of the lists and their figures; the Map shows their space either way | `OortCleanListHidden` | on |
 | Scanning | Scan when the app opens. Off: the Map saved by the last scan shows and nothing is read until "Scan again"; Junk reads when its tab is first shown. With nothing saved, the first launch reads all the same | `OortCleanScanAtOpen` | on |
 | Scanning | Keep the Map for an instant launch. Off: nothing is saved or read back from that moment, and the saved Map is deleted | `OortCleanKeepSavedMap` | on |
-| Scanning | "Scan again" (the Overview and Junk read afresh) and "Forget what was scanned" (deletes the saved Map and the saved Files read, in the app's own folder only) | | |
+| Scanning | "Scan again" (the Overview and Junk read afresh) and "Forget what was scanned" (deletes the saved Map and the saved read of the person's own folders, in the app's own folder only) | | |
 | Appearance | Look: system, light or dark, for this app's windows only (`NSApp.appearance`). Reduce Motion follows the system's switch; the app has no switch of its own for it | `OortCleanAppearance` | system |
 | Agents | Answer agents on this Mac. Off: `oortclean mcp` answers every tool that the person turned it off, and reads nothing. The section also shows what the server is, the one line for Claude Code and for Codex with a Copy button, and where the skills are | `OortCleanAgentsAnswer` | on |
 | Menu bar | Show in the menu bar: registers the menu bar part as a login item, which starts it now and at every login; off tells it to quit and unregisters it (`docs/MENU-BAR.md`). Settings says when macOS reports it turned off in Login Items | `OortCleanMenuBar` | off |
@@ -825,10 +841,10 @@ Written 2026-12-07. Everything is in the app's own folder, `~/Library/Applicatio
 
 | What | Where | Holds |
 |---|---|---|
-| Preferences | the app's preferences, `com.oortdrive.clean` | the choices of section 9, the keep and skip lists, the folders chosen in Files, the offer's counts |
-| The saved Map and reads | `Index/` | the last scan of the disk, with the names of its folders; the Files tab's read of the chosen folders, with the names of their files (`files.ocfiles`) |
+| Preferences | the app's preferences, `com.oortdrive.clean` | the choices of section 9, the keep and skip lists, the offer's counts |
+| The saved Map and reads | `Index/` | the last scan of the disk, with the names of its folders; the read of the folders of the person's own files that Largest, Old and Duplicates made, with the names of their files (`files.ocfiles`) |
 | The holding folder | `Held/` | what a clean holds, with each clean's receipt (rule 8); empty when nothing is held |
-| The agents' share | `Agents/chosen-folders.json` | the folders chosen in Files, for `oortclean mcp` |
+| The agents' share | `Agents/read-folders.json` | the folders Largest, Old and Duplicates read, for `oortclean mcp` (named `chosen-folders.json`, with the folders chosen in Files, until 2026-12-07) |
 | The menu bar part's summary | `menu-summary.json` | what Junk's ticks would free and the own files' bytes for the offer, only while the menu bar part is on (`docs/MENU-BAR.md`) |
 | The journal of cleans | `Journal/` | one record per clean, free, put-back and Tune up task, below |
 
@@ -840,11 +856,12 @@ and its receipt is deleted when nothing stays held. The removal engine and Tune 
 
 - What it holds, per run: the start and end time, the app, its version and the commit it was built from
   (`OortCleanCommit` in the Info.plist, set by the build scripts), the operation (`clean`, `putBack`, `free`,
-  `tune-up`), what started it (`junk` for Junk and the Overview's Clean, `files`, `apps`, `tune-up` with the task),
+  `tune-up`), what started it (`junk` for Junk and the Overview's Clean, `files` for the person's own files, a name
+  kept from the Files tab so older journals read the same, `apps`, `tune-up` with the task),
   the free space before and after, and every item: its rule, **its path**, its size, its outcome (freed, held, put
   back, skipped, failed) with the reasons for a skip or a failure; every command with its arguments and exit status;
   the totals per rule. A run with no end line stopped midway; the last line of each item says what was done.
-- It holds the paths of removed files and folders, and of the person's own files removed in Files. They stay on this
+- It holds the paths of removed files and folders, and of the person's own files removed from Largest, Old, Duplicates or a block's menu. They stay on this
   Mac. An item on the keep or skip list (rule 11) is written without its path and without the entry that kept it.
   A path the app never read cannot reach it: the journal writes only what a clean's plan named.
 - Dry runs are not written. The Dev build's dummy mode writes nothing: it never uses the removal engine, and a test

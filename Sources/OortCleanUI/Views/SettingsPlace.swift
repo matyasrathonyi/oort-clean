@@ -703,7 +703,7 @@ struct OortSection: View {
     var body: some View {
         SettingsGroup(section: .oort, reset: (model.oortChanged, model.resetOort)) {
             SettingsSwitch(id: "offer", title: "Show the offer of oort next to your own files",
-                           help: "In Files and the Overview. Never in Junk or Apps.",
+                           help: "On the Overview. Never in Junk or Apps.",
                            on: app.files.offerEnabled, set: model.setOffer)
             SettingsFactRow(title: "What this app counted",
                             value: "\(model.countsLine) No identifier, sent nowhere. A purchase cannot be seen.") {

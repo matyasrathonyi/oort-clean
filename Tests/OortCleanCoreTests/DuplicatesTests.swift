@@ -95,7 +95,7 @@ final class DupSandbox {
     @Test func oneFileReachedTwiceIsOneFile() {
         let s = DupSandbox()
         s.write("Documents/inner/x.bin", bytes: 2 * DupSandbox.mb, seed: 6)
-        // Two chosen folders that overlap: the same file is in both reads.
+        // Two read folders that overlap: the same file is in both reads.
         let r = s.find(["Documents", "Documents/inner"])
         #expect(r.groups.isEmpty)
     }
@@ -122,7 +122,7 @@ final class DupSandbox {
     @Test func symlinksAreNeverFollowed() throws {
         let s = DupSandbox()
         s.write("Documents/real.bin", bytes: 2 * DupSandbox.mb, seed: 8)
-        // A copy outside the chosen folder, reached by a link to its folder, and a link to the file itself.
+        // A copy outside the read folder, reached by a link to its folder, and a link to the file itself.
         s.write("Elsewhere/real copy.bin", bytes: 2 * DupSandbox.mb, seed: 8)
         try FileManager.default.createSymbolicLink(atPath: s.home + "/Documents/link to elsewhere", withDestinationPath: s.home + "/Elsewhere")
         try FileManager.default.createSymbolicLink(atPath: s.home + "/Documents/link to real.bin", withDestinationPath: s.home + "/Documents/real.bin")
@@ -152,7 +152,7 @@ final class DupSandbox {
 
     @Test func aDeniedPlaceIsSkipped() {
         let s = DupSandbox()
-        // Library is on the deny list for every engine; a chosen folder inside it is never offered by the app, and
+        // Library is on the deny list for every engine; a folder inside it is never offered by the app, and
         // the finder skips it again.
         s.write("Library/Keychains/k.bin", bytes: 2 * DupSandbox.mb, seed: 13)
         s.write("Library/Keychains/k copy.bin", bytes: 2 * DupSandbox.mb, seed: 13)

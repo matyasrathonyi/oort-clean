@@ -23,7 +23,7 @@ import Testing
         return p
     }
 
-    /// Review finding 8: a file under a keep entry is not listed in Files, cannot be selected, and in Duplicates it is
+    /// Review finding 8: a file under a keep entry is not listed in the Overview's views, cannot be selected, and in Duplicates it is
     /// the copy that stays and cannot be ticked.
     @Test func keptFilesAreNeverOffered() async throws {
         let t = TempHome()
@@ -31,7 +31,7 @@ import Testing
         let copy = write(t, "Movies/b.mov", bytes: 2 * Self.mb, seed: 1)
         let other = write(t, "Movies/c.mov", bytes: 3 * Self.mb, seed: 2)
         let lists = PersonalListsStore.memory(try PersonalLists(keep: [t.home + "/Movies/Kept"]))
-        var s = try filesServices(t, chosen: ["Movies"])
+        var s = try filesServices(t, folders: ["Movies"])
         s.personalLists = lists
         let home = t.home
         s.findDuplicates = { idx, cancel in DuplicateFinder(home: home, denyList: try? DenyList.loadBundled()).find(in: idx, cancellation: cancel) }
@@ -43,7 +43,7 @@ import Testing
         let keptRow = try #require(idx.files.indices.first { idx.path(file: $0) == kept })
         m.files.selection = [Int32(keptRow)]
         #expect(m.files.selection.isEmpty)
-        await m.files.showDuplicates()
+        await m.files.open(.duplicates)
         let d = try #require(m.files.dupes)
         let g = try #require(d.report?.groups.first)
         #expect(d.keeps(g) == kept)

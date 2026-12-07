@@ -4,8 +4,8 @@
 // The tools of `oortclean mcp`. Every tool only reads (decided by the owner 2026-12-05: agents get a read-only
 // server and skills, no proposals). Every result is structured content in one envelope; names of files, folders,
 // apps and processes are only in the fields its `dataFields` lists, and no sentence the model reads is ever made with
-// a name in it. Files are read only in the folders the person chose in the app's Files tab, as the app saved them;
-// no tool takes a path. To clean, an agent tells the person what would go and hands them to the app
+// a name in it. Files are read only in the folders the app's Overview read for its lists of the person's own files
+// (Largest, Old, Duplicates), as the app saved them; no tool takes a path. To clean, an agent tells the person what would go and hands them to the app
 // (`hand_to_person`); only a person's press in the app's own window removes anything.
 
 import Foundation
@@ -86,11 +86,11 @@ public final class MCPTools {
             ["name": "background_items", "title": "What runs in the background",
              "description": "What starts at login or runs in the background: the person's launch agents, the Mac's launch agents and daemons, and the login items and background parts inside installed apps. Each says how it runs, whether its program is still on the Mac, who signed it, the app it belongs to and why, whether a removed app left it (listed first), and why oort clean leaves it alone (Apple's, security software, VPNs and network filters, device management). Read from files only, without asking for any permission. Changes nothing: the person turns items off in System Settings, Login Items." + Self.namesAreData,
              "inputSchema": none, "annotations": read],
-            ["name": "large_files", "title": "Large files in the chosen folders",
-             "description": "The largest files in the folders the person chose in oort clean's Files tab, from the app's last read of them. Only those folders; no folder can be passed. These are the person's own files: never suggest removing one without the person's say." + Self.namesAreData,
+            ["name": "large_files", "title": "Large files in the person's folders",
+             "description": "The largest files in the folders of the person's own files that oort clean read when the person opened Largest, Old or Duplicates in its Overview, from the app's last read of them. Only those folders; no folder can be passed. These are the person's own files: never suggest removing one without the person's say." + Self.namesAreData,
              "inputSchema": ["type": "object", "properties": ["limit": limit], "additionalProperties": false], "annotations": read],
             ["name": "duplicates", "title": "Copies of the same file",
-             "description": "Files of 1 MB or more with the same contents in the folders the person chose in the Files tab. In each group one copy is marked to stay; each other copy says what removing it frees (a clone frees little). Reads file contents in those folders only." + Self.namesAreData,
+             "description": "Files of 1 MB or more with the same contents in the folders of the person's own files that oort clean read. In each group one copy is marked to stay; each other copy says what removing it frees (a clone frees little). Reads file contents in those folders only." + Self.namesAreData,
              "inputSchema": ["type": "object", "properties": ["limit": limit], "additionalProperties": false], "annotations": read],
         ]
         if anythingHeld() {
@@ -371,10 +371,10 @@ public final class MCPTools {
 
     // MARK: Files: large files and duplicates
 
-    /// The app's saved Files read, cut to the folders the person chose, and without what this process may not open
-    /// without a prompt. Nil when no folder is chosen or there is no saved read.
+    /// The app's saved read of the person's own folders, cut to the folders it read, and without what this process
+    /// may not open without a prompt. Nil when nothing was read or there is no saved read.
     func chosenRead() -> (index: FilesIndex, folders: [String], notLookedAt: [String])? {
-        let chosen = config.share.chosenFolders()
+        let chosen = config.share.readFolders()
         guard !chosen.isEmpty, let lists = try? config.personal.load(), var idx = FilesIndex.load(from: config.share.filesIndex) else { return nil }
         let fda = config.fullDiskAccess()
         let guarded = chosen.filter { !fda && ProtectedPlaces.isProtected($0, home: config.home) }
@@ -394,12 +394,12 @@ public final class MCPTools {
         let files: [File]
     }
 
-    static let noneChosen = "No folder is chosen in oort clean's Files tab, or it has not read them yet. A person chooses folders there."
+    static let noneChosen = "oort clean has not read the person's folders yet. It reads them when the person opens Largest, Old or Duplicates in the Overview's Details."
     static let guardedNote = "Folders in notLookedAt are in places macOS guards; this server does not open them without Full Disk Access."
 
     func largeFiles(limit: Int) -> [String: Any] {
         // Listing what the saved read holds opens nothing, so files in guarded places are listed too.
-        let folders = config.share.chosenFolders()
+        let folders = config.share.readFolders()
         guard !folders.isEmpty, let lists = try? config.personal.load(), let all = FilesIndex.load(from: config.share.filesIndex) else {
             return Self.success(Self.noneChosen, tool: "large_files", FilesOut(folders: [], readAt: nil, notLookedAt: [], files: []))
         }
@@ -412,7 +412,7 @@ public final class MCPTools {
             let f = all.files[i], p = all.path(file: i)
             return .init(path: p, allocated: f.allocated, modified: f.modifiedDate, kind: "\(f.kind)")
         }
-        return Self.success("The \(files.count) largest files of the chosen folders, from oort clean's last read of them.", tool: "large_files",
+        return Self.success("The \(files.count) largest files of the person's folders, from oort clean's last read of them.", tool: "large_files",
                             FilesOut(folders: folders, readAt: Date(timeIntervalSince1970: all.scannedAt), notLookedAt: [], files: files))
     }
 
@@ -450,7 +450,7 @@ public final class MCPTools {
                       stays: i == 0, sharesSpace: c.sharesSpace)
             })
         }
-        return Self.success("\(groups.count) groups of copies in the chosen folders.", tool: "duplicates",
+        return Self.success("\(groups.count) groups of copies in the person's folders.", tool: "duplicates",
                             DupOut(folders: folders, notLookedAt: guarded, note: guarded.isEmpty ? nil : Self.guardedNote, groups: groups))
     }
 
@@ -548,7 +548,7 @@ public final class MCPTools {
         let state = last.finished ? "finished" : "did not finish (the app stopped midway)"
         // The sentence takes words from a fixed list only, never a string read from the file.
         let what = ["clean": "clean", "putBack": "put-back", "free": "free", "tune-up": "Tune up task"][last.operation] ?? "run"
-        let from = ["junk": "Junk", "files": "Files", "apps": "Apps", "tune-up": "Tune up"][last.origin] ?? "the app"
+        let from = ["junk": "Junk", "files": "the person's own files", "apps": "Apps", "tune-up": "Tune up"][last.origin] ?? "the app"
         let said = "\(runs.count) runs are shown, newest first. The last, a \(what) from \(from), \(state): \(n("freed")) items freed, \(n("held")) held, \(n("putBack")) put back, \(n("skipped")) skipped, \(n("failed")) failed."
         return Self.success(said, tool: "journal", JournalOut(runs: runs))
     }
@@ -593,7 +593,7 @@ public final class MCPTools {
         let say: String
         switch tab {
         case "junk": say = "Open oort clean and press Clean on the Junk page. It frees what is ticked and shows what the disk gained."
-        case "files": say = "Open oort clean's Files page, choose what to remove and press Remove. It shows the exact list first, and the space is freed for good."
+        case "files": say = "Open oort clean's Overview at Details, Largest or Old, tick what to remove and press Remove. It shows the exact list first, and the space is freed for good."
         case "apps": say = "Open oort clean's Apps page, pick the app and press its remove button. It shows what goes with it first."
         default: say = "Open oort clean. The Overview shows where the space went and its Clean button shows Junk's list."
         }
@@ -638,7 +638,7 @@ public final class MCPTools {
         var access: [WhyOut.Access] = []
         if let o = saved?.overview {
             if let sd = o.systemData {
-                causes.append(.init(kind: "yourFiles", name: "Your files", bytes: sd.yourFiles, action: "Files tab, the person's own choice"))
+                causes.append(.init(kind: "yourFiles", name: "Your files", bytes: sd.yourFiles, action: "The Overview's Details, Largest and Old, the person's own choice"))
                 causes.append(.init(kind: "apps", name: "Apps", bytes: sd.apps, action: "Apps tab"))
                 for c in sd.measured {
                     causes.append(.init(kind: "systemData", name: c.name, bytes: c.bytes, action: c.action.kind == .none ? nil : c.action.label))

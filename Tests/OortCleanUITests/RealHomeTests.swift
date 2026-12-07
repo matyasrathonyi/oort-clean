@@ -17,7 +17,7 @@ import Testing
         let lib = RealHomeGuard.realHome + "/Library"
         let support = lib + "/" + "Application Support"
         // Only oort clean's own places: other apps change the shared folders above them at any time.
-        var out = [support + "/oort clean", support + "/oort clean/Agents", support + "/oort clean/Agents/chosen-folders.json",
+        var out = [support + "/oort clean", support + "/oort clean/Agents", support + "/oort clean/Agents/read-folders.json",
                    support + "/oort clean/Index", support + "/oort clean/Held",
                    support + "/oort clean Dev"]
         out += ["oortclean-shots", "com.oortdrive.clean", "xctest", "swiftpm-testing-helper"].map { lib + "/Preferences/" + $0 + ".plist" }
@@ -44,7 +44,7 @@ import Testing
     }
 
     /// The renderer's setup (a real home read, its own files in a temporary folder, choices in memory) and the
-    /// tests' setup (a temporary home): choosing folders, the Files read, flags, the access
+    /// tests' setup (a temporary home): the read of the person's folders, flags, the access
     /// choice, the keep list and the offer's counts. The real folders' modification times do not change.
     @Test func storeSetupLeavesTheRealLibraryAlone() async throws {
         let before = Self.stamps()
@@ -55,21 +55,20 @@ import Testing
         for s in [try Services.live(home: RealHomeGuard.realHome, support: support, preferences: .memory, openSettings: { _ in }),
                   try Services.live(home: t.home, preferences: .memory, openSettings: { _ in })] {
             let m = AppModel(services: s)
-            m.files.detail = true
+            m.overview.detail = true
             s.access.save(AccessRecord(choice: .folders, answers: [:]))
             try s.personalLists.save(try PersonalLists(keep: [t.home + "/Movies/keep"]))
             s.offerCounter.record(.shown)
             if s.home == t.home {
-                await m.files.appear()
-                await m.files.choose(t.home + "/Movies")
+                await m.openLensAndWait(.largest)
                 #expect(m.files.index?.files.isEmpty == false)
             } else {
-                // The renderer never chooses a folder of this Mac; it only keeps the choice in memory.
-                s.chosenFolders.save([ChosenFolder(path: "/nonexistent-sample")])
+                // The share for agents goes to the support folder it was given, never this Mac's real one.
+                s.shareReadFolders(["/nonexistent-sample"])
             }
         }
         // The temporary support folder got what the real one would have.
-        #expect(FileManager.default.fileExists(atPath: support + "/" + AppSupport.relative + "/Agents/chosen-folders.json"))
+        #expect(FileManager.default.fileExists(atPath: support + "/" + AppSupport.relative + "/Agents/read-folders.json"))
         #expect(Self.stamps() == before)
     }
 }

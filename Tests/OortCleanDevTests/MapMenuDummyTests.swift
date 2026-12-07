@@ -1,8 +1,8 @@
 // oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 //
-// A block's menu in dummy mode: "Remove" on a block of the Overview's Map opens the Files page's exact list for that
-// folder, the dummy engine removes it, and the free space and the Map follow, as with the real engine.
+// A block's menu in dummy mode: "Remove" on a block of the Overview's Map opens the exact list for that folder in
+// place on the Overview, the dummy engine removes it, and the free space follows, as with the real engine.
 
 import Foundation
 import OortCleanCore
@@ -26,20 +26,19 @@ import Testing
         #expect(nodes.contains { !m.overviewMenu($0.id).canRemove })
         let path = try #require(m.overviewMenu(block.id).path)
         let freeBefore = s.freeSpace() ?? 0
-        let chosenBefore = s.chosenFolders.load().map(\.path)
         m.overviewMenu(block.id).remove()
         await m.files.menuTask?.value
         guard case .confirming(let plan) = m.files.step else { Issue.record("no review: \(m.files.step)"); return }
-        #expect(m.tab == .files)
+        #expect(m.tab == .overview)
         #expect(plan.items.map(\.path) == [path])
+        // The Map shows the disk with that block in the colour of what goes.
+        #expect(m.files.showsMap && m.files.map.tree?.find(block.id)?.node.kind == .canGo)
         await m.files.confirmClean()
         guard case .freed = m.files.step else { Issue.record("not freed: \(m.files.step)"); return }
         #expect((s.freeSpace() ?? 0) > freeBefore)
-        // The Files Map, where the person is now, closed over the folder without a new read.
-        #expect(m.files.map.tree?.find(mapID("folder:" + path)) == nil)
+        // The result shows over the Overview's own Map, which follows through its live read.
+        #expect(!m.files.showsMap)
         await m.files.done()
-        await m.files.menuTask?.value
-        // The folder chosen only for this removal is dropped again.
-        #expect(s.chosenFolders.load().map(\.path) == chosenBefore)
+        #expect(m.files.step == .none && m.files.diskGoing == nil && m.files.index == nil)
     }
 }

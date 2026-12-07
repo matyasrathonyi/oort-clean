@@ -197,7 +197,7 @@ public final class RemovalEngine: @unchecked Sendable {
                 }
             }
             if env.scope == .chosenFolders {
-                // A chosen folder may be one of the own-files folders or lie inside one, never hold or lie inside
+                // A root may be one of the own-files folders or lie inside one, never hold or lie inside
                 // anything else the deny list names.
                 if let d = env.denyList.denial(for: c, home: h, allowingOwnFiles: true), d.ownFiles != true || !isSameOrUnder(c, h + "/" + d.pattern) {
                     throw RemovalSetupError.badRoot(r, "is on the deny list: \(d.reason)")
@@ -275,8 +275,8 @@ public final class RemovalEngine: @unchecked Sendable {
             }
             if (r.target.kind == .chosenFiles) != (env.scope == .chosenFolders) {
                 return (nil, [Finding("wrongEngine", env.scope == .chosenFolders
-                                      ? "The Files tab removes only files a person chose."
-                                      : "A person's own files are removed only from the Files tab.", data: [item.ruleId])])
+                                      ? "This engine removes only the person's own files they chose."
+                                      : "A person's own files are removed only by their own engine.", data: [item.ruleId])])
             }
             if let f = ruleNames(r, canonical: canonical, parent: parent, leaf: leaf) { why.append(f) }
             if r.target.kind == .chosenFiles, let f = chosenFileCheck(canonical: canonical, root: root) { why.append(f) }
@@ -398,7 +398,7 @@ public final class RemovalEngine: @unchecked Sendable {
             // A regular file, or a whole folder as one item (a block of the Map, 2026-12-07). Never a link or anything
             // else. What a folder holds is checked by `chosenFolderCheck` and `mountCheck`.
             guard let st = lstatItem(canonical) else {
-                return Finding("notAFile", "Only files and folders are removed from the Files tab.", data: [canonical])
+                return Finding("notAFile", "Only files and folders of the person's own are removed.", data: [canonical])
             }
             switch st.st_mode & S_IFMT {
             case S_IFREG:
@@ -407,7 +407,7 @@ public final class RemovalEngine: @unchecked Sendable {
             case S_IFDIR:
                 return nil
             default:
-                return Finding("notAFile", "Only files and folders are removed from the Files tab.", data: [canonical])
+                return Finding("notAFile", "Only files and folders of the person's own are removed.", data: [canonical])
             }
         }
     }
@@ -428,7 +428,7 @@ public final class RemovalEngine: @unchecked Sendable {
         return nil
     }
 
-    /// A whole folder from the Files tab (2026-12-07) never holds another chosen folder, a place macOS guards, or a
+    /// A whole folder of the person's own files (2026-12-07) never holds one of the allowed roots, a place macOS guards, or a
     /// library of Photos, Music or TV. Its keep entries, deny entries, mount points, firmlinks, cloud-only items and
     /// unreadable parts are refused by the checks every item gets (`keptCheck`, the deny list, `mountCheck`).
     func chosenFolderCheck(canonical: String) -> Finding? {

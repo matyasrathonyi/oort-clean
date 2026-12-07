@@ -44,7 +44,7 @@ Targets. Every path is relative to the home folder, with no leading slash, no `.
 | `projectArtifacts` | Folders named in `artifacts` under `searchRoots`, at most `maxDepth` deep, each with one of its `markers` next to it. Age is the newest of the folder, its parent and the marker. |
 | `foldersMatching` | Folders under `base` that one of `patterns` names, each folder whole one item. A pattern is relative to `base`; each of its parts may use `fnmatch(3)` wildcards, except the last, which must be a plain name, so `*/Cache` takes every profile's `Cache` folder and never a profile. A wildcard never spans a slash and never matches a name starting with a dot. Only real folders on the base's volume are entered or taken, never a link. `moveToHolding` only. Added 2026-12-05 for browser caches. |
 | `filesMatching` | Regular files under `base` that one of `patterns` names, each file one item, with the pattern form of `foldersMatching` (the last part a plain name). Every part on the way is a real folder on the base's volume; the last part takes only a regular file, never a folder or a link. `moveToHolding` only. A file named `<name>-journal` goes only once its database `<name>` is gone, and a database goes only with its journal when the journal holds anything (`journalWithoutDatabase`, `journalLeftBehind`). Added 2026-12-05 for browser history. |
-| `chosenFiles` | Regular files inside the folders a person chose in the Files tab. Names no folder and takes no other target field; never ticked by default; `moveToHolding` only. Only the Files tab's engine accepts it, and Junk never lists it. |
+| `chosenFiles` | Regular files inside the folders of the person's own files that the Overview reads. Names no folder and takes no other target field; never ticked by default; `moveToHolding` only. Only the own-files engine accepts it, and Junk never lists it. |
 | `none` | No paths. For `ownerCommand` rules. `sizeFrom` names folders whose size is shown; the rule is listed only when one exists. |
 
 A rule with `ownerCommand` has no path target, and a rule with `moveToHolding` has no command. The removal engine
@@ -254,7 +254,7 @@ Top level: `schemaVersion` (1), `listVersion`, `entries`. Each entry has `patter
 home folder; `absolute`: starts with `/`) and `reason`. Each part of a pattern may use `fnmatch(3)` wildcards.
 
 An entry may also have `ownFiles: true`: a plain folder of the home folder (one part, no wildcard, not a cloud
-folder) that holds a person's own files. For the Files tab's engine only, such an entry does not deny a file inside
+folder) that holds a person's own files. For the own-files engine only, such an entry does not deny a file inside
 it; it still denies the folder itself and everything above it. Every other engine is denied there as before.
 
 An entry may also have `apps: true`. Only `/Applications`, `Library/Containers` and `Library/Group Containers` may
