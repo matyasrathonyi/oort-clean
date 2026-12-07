@@ -221,10 +221,13 @@ extension DummyDisk {
         s.lastOpened = { _ in nil }
         s.offerCounter = MemoryOfferCounter()
         s.oortAppURL = { nil }
-        // A made-up Mac has Safari and Firefox, so Junk's Review shows their history rows. Nothing is looked up.
+        // A made-up Mac has Safari and Firefox, so Junk's Review shows their history rows, and its own sample apps, so
+        // a cache row names its app. Nothing is looked up.
         s.appURL = { id in
-            ["com.apple.Safari": URL(fileURLWithPath: "/Applications/Safari.app"),
-             "org.mozilla.firefox": URL(fileURLWithPath: "/Applications/Firefox.app")][id]
+            if let u = ["com.apple.Safari": URL(fileURLWithPath: "/Applications/Safari.app"),
+                        "org.mozilla.firefox": URL(fileURLWithPath: "/Applications/Firefox.app")][id] { return u }
+            return disk.scenario.apps.first { $0.bundleId == id }
+                .flatMap { a in a.parts.first { $0.evidence == .appBundle } }.map { URL(fileURLWithPath: $0.path) }
         }
         s.openURL = { url in disk.notice("Dummy mode. Would open \(url.absoluteString)") }
         s.appsReport = {

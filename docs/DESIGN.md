@@ -461,7 +461,8 @@ to" total, and its one sentence gains a second: "5.43 GB comes back at once, up 
 snapshots." (renders of every such state: `oortclean-shots <folder> --snapshots-only`). Each held row says
 both figures on its line; the review adds once when macOS removes a snapshot; the done state's figure is the disk's
 measured gain, and its sentence names the rest as later. A row of the review that a snapshot holds says it on its
-second line instead of its folder, and the done list says the same in the past tense, with the same figure. A row a
+line, beside its name (2026-12-07: rows are one line), and the done list says the same in the past tense, with the
+same figure. A row a
 snapshot another app made holds says so instead, with no "later" figure (SPEC section 4).
 
 Files, by default (25 words in the sample render `docs/shots/files-simple-light.png`): the tab's name, the headline
@@ -562,12 +563,25 @@ not: no gradient, glass, 3D object or glow. The stage is `Design/Stage.swift`.
   fit at their least size, the grid scrolls (`AppsGridLayout.fill`). Dummy Macs and renders show sample icons, a
   glyph on a continuous plate in palette tints (`SampleAppIcons.swift`); the app shows each app's own icon.
 - A review reads in one order, top to bottom: what will happen (the title "Before anything moves", the figure, one
-  short paragraph), the items, and at the bottom, always in view, "Cancel" and the filled button named by what it
-  does ("Clean 12.45 GB"). The items scroll. A tool's own cleanup is not a file: it
-  has its own group, "Cleaned by its own tool", with a quiet tool glyph where a file has its swatch, the rule's name
-  ("Unavailable simulators"), the command, and "It cannot be put back", in the list's own colours. When only a
+  sentence), the items, and at the bottom, always in view, "Cancel" and the filled button named by what it
+  does ("Clean 12.45 GB"). The items scroll, grouped under their rule's name with its folder once (Junk), or under
+  their folder (a folder holding one item heads nothing). A tool's own cleanup is not a file: it
+  has its own group, "Cleaned by its own tool", whose head says "It cannot be put back" once, and each row has a
+  quiet tool glyph, the rule's name ("Unavailable simulators") and the command, in the list's own colours
+  (2026-12-07: the sentence above no longer says it too). Junk's sentence is one: "These 8 items rebuild by
+  themselves and are deleted for good."; with browser history on the list it is the sentence that this cannot be
+  undone (SPEC rule 8); with only a tool's cleanup there is none. When only a
   tool's cleanup runs, the figure is its folder's size as the scan measured it and the button says "Clean".
   Duplicates use the stage's one headline (the figure copies take), not a second one of their own.
+- One row for every list (2026-12-07, `ItemRow` in `Design/Controls.swift`). A row is one line, so rows never
+  overlap at any window size: a leading mark or the app's own icon, a readable name, quiet words beside it, a thin
+  share bar to the scale of the list's largest row where sizes differ (more than one row, the largest at least twice
+  the smallest), and the size. Quiet words are what the person needs on every row: a reason, what a snapshot holds,
+  the command a tool runs, the folder when two rows would read the same. The raw path shows in the same place while
+  the pointer is on the row, and whole in the tooltip; the place is always laid out, so nothing moves. A readable name
+  (`Model/ReadableName.swift`): a cache named for an app's identifier takes the app's name and icon when Launch
+  Services knows the app (no new permission), or a tidy form of the identifier ("com.example.browser" reads
+  "Browser"); a build folder takes its project's name without Xcode's hash; an app bundle drops ".app".
 - The figure rolls its digits when it changes (`numericText` in the app; `RollingText` for the result's count-up).
 - Every picture is made of the same thing: blocks that stand for real bytes, sized by true size, with continuous
   corners, in the palette's colours and their steps. Overview: the Map. Junk: the pile. Files: the Map of the chosen
@@ -579,7 +593,11 @@ not: no gradient, glass, 3D object or glow. The stage is `Design/Stage.swift`.
   2026-12-05, replaces "Smaller things"): while any block is smaller than a name and a figure need (88 by 52 pt),
   the smallest rule leaves the pile for a strip of chips under it. A chip is a pill with the rule's tone as a dot,
   its name and its figure; as many as fit the width, then one "N more" chip. Pressing a block or a chip opens that
-  rule's items with their ticks in place, under the pile as a strip; "Back" (Escape) returns. "N more" opens Review.
+  rule's items with their ticks in place; "Back" (Escape) returns. "N more" opens Review. 2026-12-07: a rule's page
+  says its figure once ("4 GB chosen", "chosen of" only when part is chosen) and, where the pile's block stood, shows
+  one bar of the rule's items, the chosen part of each in the colour of what goes; the block that repeated the
+  rule's name and figure is gone. Review shows the rules once, in its list: no pile strip and no chips above it,
+  since each rule's row carries its mark, its bar and its size (one figure, no "4 GB chosen" beside it).
   Rules that are found but not ticked by default, such as the "Downloaded browsers and models" group, are blocks or
   chips in the quiet step like any other unticked rule.
 - Empty and calm states are pictures too (`StageCalm`): a quiet box with faint block outlines, one glyph and one line.

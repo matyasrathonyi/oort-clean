@@ -1,6 +1,8 @@
 // oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 
+import AppKit
+import OortCleanCore
 import SwiftUI
 
 extension EnvironmentValues {
@@ -250,7 +252,31 @@ extension Page where Footer == EmptyView {
     }
 }
 
-/// A row in a box: a leading mark, a title with a second line, and an amount at the right.
+extension EnvironmentValues {
+    /// True while the pointer is on the row around this content (`TickRow` sets it): an `ItemRow` shows its place.
+    @Entry var rowHovered = false
+}
+
+/// A row's share of its list: a thin bar to the scale of the list's largest row, the chosen part in the colour of
+/// what goes, the rest a lighter step of it.
+struct RowShare: Equatable {
+    var bytes: Int64
+    var chosen: Int64
+    var largest: Int64
+
+    /// Bars only where sizes differ: more than one row, and the largest at least twice the smallest. Rows of one size
+    /// would all draw the same bar, which says nothing.
+    static func shows(_ sizes: [Int64]) -> Bool {
+        guard sizes.count > 1, let lo = sizes.min(), let hi = sizes.max() else { return false }
+        return hi >= 2 * max(lo, 1)
+    }
+}
+
+/// One row of a list, on one line, so rows never overlap at any window size (docs/DESIGN.md section 8, "One row for
+/// every list"): a leading mark or app icon, a readable name, quiet words beside it, a share bar where sizes differ,
+/// and the amount at the right. `detail` always shows (a reason, what a snapshot holds, a date). `place` (the raw
+/// path or identifier behind the name) shows in the same spot only while the pointer is on the row, and whole in the
+/// tooltip; the spot is always laid out, so nothing moves when it shows.
 struct ItemRow<Leading: View, Trailing: View>: View {
     var title: String
     var detail: String?
@@ -258,25 +284,89 @@ struct ItemRow<Leading: View, Trailing: View>: View {
     /// The detail is a sentence (why, or what a snapshot holds), not a place: cut short at its end, so its start
     /// stays whole. A place is cut in its middle, so both ends of the path stay.
     var detailIsSentence = false
+    var place: String? = nil
+    var share: RowShare? = nil
     @ViewBuilder var leading: Leading
     @ViewBuilder var trailing: Trailing
+    @Environment(\.rowHovered) private var rowHovered
+    @State private var hover = false
+
+    var body: some View {
+        let quiet = detail ?? ((hover || rowHovered) ? place : nil)
+        HStack(spacing: Space.xs) {
+            leading
+            NameAndBar(bar: share == nil ? { _ in 0 } : ShareLine.length) {
+                HStack(spacing: Space.xs) {
+                    Text(title).font(TypeStyle.body).foregroundStyle(Palette.text).lineLimit(1).truncationMode(.middle)
+                        .layoutPriority(1)
+                    Text(quiet ?? " ").font(TypeStyle.body).foregroundStyle(detail == nil ? Palette.secondaryText : detailTone)
+                        .lineLimit(1).truncationMode(detail != nil && detailIsSentence ? .tail : .middle)
+                        .opacity(quiet == nil ? 0 : 1)
+                        .animation(Motion.curve(Motion.hover), value: quiet == nil)
+                    Spacer(minLength: 0)
+                }
+                if let share { ShareLine(found: share.bytes, chosen: share.chosen, total: share.largest) }
+            }
+            trailing
+        }
+        .frame(minHeight: Size.textRow)
+        .contentShape(Rectangle())
+        .onHover { hover = $0 }
+        // A name or a place cut short shows whole on hover.
+        .help([title, detail, place].compactMap { $0 }.joined(separator: "\n"))
+    }
+}
+
+/// The head of a group in a list: the group's mark, its name, and its place once, for every row under it.
+struct ListGroupHeader: View {
+    var mark: OortIcon?
+    var title: String
+    var place: String? = nil
+    var placeTone: Tone = Palette.secondaryText
 
     var body: some View {
         HStack(spacing: Space.xs) {
-            leading
-            VStack(alignment: .leading, spacing: 0) {
-                Text(title).font(TypeStyle.body).foregroundStyle(Palette.text).lineLimit(1).truncationMode(.middle)
-                if let detail {
-                    Text(detail).font(TypeStyle.body).foregroundStyle(detailTone).lineLimit(1)
-                        .truncationMode(detailIsSentence ? .tail : .middle)
-                }
+            if let mark {
+                Icon(mark, size: TypeStyle.bodySize).foregroundStyle(Palette.text).frame(width: Size.icon)
             }
-            Spacer(minLength: Space.m)
-            trailing
+            Text(title).font(TypeStyle.medium).foregroundStyle(Palette.text).lineLimit(1).layoutPriority(1)
+            if let place {
+                Text(place).font(TypeStyle.body).foregroundStyle(placeTone).lineLimit(1).truncationMode(.middle)
+            }
+            Spacer(minLength: 0)
         }
-        .frame(minHeight: detail == nil ? Size.textRow : Size.row + Space.xs)
-        // A name or a place cut short shows whole on hover.
-        .help([title, detail].compactMap { $0 }.joined(separator: "\n"))
+        .frame(height: Size.textRow)
+        .help(place ?? "")
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// A row's leading mark: the app's own icon when the row belongs to an app on this Mac, else a quiet glyph.
+struct RowMark: View {
+    var name: ReadableName? = nil
+    var glyph: OortIcon? = nil
+    @Environment(\.appIcons) private var icons
+
+    var body: some View {
+        Group {
+            if let n = name, let url = n.app, let image = icons.icon(Self.bundle(n, url)) {
+                Image(nsImage: image).resizable().interpolation(.high)
+            } else if let glyph {
+                Icon(glyph, size: TypeStyle.bodySize).foregroundStyle(Palette.secondaryText)
+            } else {
+                Color.clear
+            }
+        }
+        .frame(width: Size.icon, height: Size.icon)
+        .accessibilityHidden(true)
+    }
+
+    /// What the icon source needs to find an app's icon: its place and its name.
+    static func bundle(_ n: ReadableName, _ url: URL) -> AppBundle {
+        AppBundle(path: url.path, bundleId: n.bundleId ?? "", name: n.name, version: nil, teamId: nil, groupIds: [], nestedIds: [],
+                  executables: [], fromAppStore: false, hasSystemExtension: false, movable: false, moveBlock: nil,
+                  identity: ItemIdentity(device: 0, inode: 0, type: .directory, size: 0, mtimeNanos: 0))
     }
 }
 

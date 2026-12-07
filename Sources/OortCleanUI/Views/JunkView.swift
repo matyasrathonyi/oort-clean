@@ -35,8 +35,11 @@ struct JunkView: View {
               sentence: active ? parts.sentence : sentence(phase), note: active ? parts.note : nil,
               noteTone: parts.problem ? Palette.problem : Palette.secondaryText, settle: parts.settle) {
             VStack(alignment: .leading, spacing: Space.m) {
-                // Only a tool's own cleanup to review: no block moves, so there is no strip to draw.
-                if !(phase == .review && parts.plan?.items.isEmpty == true) {
+                // Only a tool's own cleanup to review: no block moves, so there is no strip to draw. A rule's page and
+                // Review show their rules and items once, in the list: no strip of the same rules above it.
+                if case .rule(let id) = phase, let g = group(id) {
+                    itemsBar(g).transition(.opacity)
+                } else if phase != .detail && !(phase == .review && parts.plan?.items.isEmpty == true) {
                     JunkScene(model: model, phase: phase, meter: meter(parts), bands: bands, progress: parts.rolled)
                         .stageBand(phase.stripHeight, least: JunkScenePhase.stripLeast)
                 }
@@ -75,8 +78,9 @@ struct JunkView: View {
         case .failed: return nil
         case .rule(let id):
             guard let g = group(id) else { return nil }
-            let chosen = model.tickedBytes(g)
-            return StageFigure(text: Format.bytes(chosen), value: Double(chosen), qualifier: "chosen of \(Format.bytes(model.foundBytes(g)))")
+            let chosen = model.tickedBytes(g), found = model.foundBytes(g)
+            // Everything chosen: the figure says it once.
+            return StageFigure(text: Format.bytes(chosen), value: Double(chosen), qualifier: chosen == found ? "chosen" : "chosen of \(Format.bytes(found))")
         case .detail:
             return StageFigure(text: Format.bytes(model.total), value: Double(model.total), qualifier: "chosen of \(Format.bytes(model.found)) found")
         default:
@@ -237,6 +241,8 @@ struct JunkView: View {
         }
     }
 
+    /// A rule in Review, on one line: its tick, its mark, its name with how many items it found, its bar (the chosen
+    /// part in the colour of what goes) and its size, once.
     private func rule(_ g: JunkGroup) -> some View {
         let open = model.expanded.contains(g.ruleId)
         let selectable = g.items.contains(where: model.canTick) || g.command?.blockers.isEmpty == true
@@ -254,11 +260,13 @@ struct JunkView: View {
                     withAnimation(Motion.curve(Motion.fade)) { model.toggleExpanded(g) }
                 } label: {
                     HStack(spacing: Space.xs) {
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(g.title).font(TypeStyle.medium).foregroundStyle(Palette.text)
-                            Text(ruleDetail(g, count)).font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
-                                .monospacedDigit().lineLimit(1)
+                        RowMark(glyph: PileItem.glyph(g.ruleId))
+                        HStack(spacing: Space.xs) {
+                            Text(PileItem.shortTitle(g)).font(TypeStyle.medium).foregroundStyle(Palette.text).lineLimit(1)
+                                .layoutPriority(1)
+                            Text(count).font(TypeStyle.body).foregroundStyle(Palette.secondaryText).monospacedDigit().lineLimit(1)
                         }
+                        .help(g.title)
                         Spacer(minLength: Space.m)
                         if model.needsAccess(g) {
                             EmptyView()
@@ -282,11 +290,12 @@ struct JunkView: View {
                 .accessibilityLabel("\(g.title), \(ruleDetail(g, count))")
                 .accessibilityValue(open ? "open" : "closed")
             }
-            .frame(minHeight: Size.row + Space.xs)
+            .frame(minHeight: Size.row)
             if open { items(g) }
         }
     }
 
+    /// What VoiceOver reads after a rule's name: how many items, and how much of it is chosen.
     private func ruleDetail(_ g: JunkGroup, _ count: String) -> String {
         let chosen = model.tickedBytes(g)
         if chosen > 0 { return "\(count), \(Format.bytes(chosen)) chosen" }
@@ -311,33 +320,41 @@ struct JunkView: View {
                         .padding(.bottom, Space.xs)
                 }
             }
+            let sizes = g.items.map(model.upTo), largest = sizes.max() ?? 0, bars = RowShare.shows(sizes)
             ForEach(list, id: \.path) { i in
                 let reason = model.reason(i)
-                let place = Format.folder(i.path, home: model.home)
+                let place = Format.path(i.path, home: model.home)
+                let name = itemName(i)
                 // The figure is what the item gives back once macOS removes its snapshots; its line says what comes at once.
                 let size = Format.bytes(model.upTo(i))
                 TickRow(id: JunkModel.key(i), state: model.isTicked(i) ? .on : .off,
                         refusal: model.canTick(i) ? nil : (reason ?? "This item cannot be ticked"),
-                        label: [model.title(i), reason, place, size].compactMap { $0 }.joined(separator: ", "),
+                        label: [name.name, reason, place, size].compactMap { $0 }.joined(separator: ", "),
                         path: i.path, reveal: { model.services.reveal(i.path) }, toggle: { model.toggle(i) }) {
-                    ItemRow(title: model.title(i), detail: reason ?? place, detailTone: Palette.secondaryText, detailIsSentence: reason != nil) {
-                        EmptyView()
+                    ItemRow(title: name.name, detail: reason, detailIsSentence: true, place: place,
+                            share: bars ? RowShare(bytes: model.upTo(i), chosen: model.isTicked(i) ? model.upTo(i) : 0, largest: largest) : nil) {
+                        RowMark(name: name, glyph: PileItem.glyph(g.ruleId))
                     } trailing: {
                         Text(size).font(TypeStyle.amount)
                             .foregroundStyle(model.canTick(i) ? Palette.text : Palette.secondaryText)
+                            .frame(minWidth: GroupBar.amountWidth, alignment: .trailing)
                     }
                 }
                 .transition(.leaving)
             }
             if let c = g.command {
+                // The command, then what the tool's own cleanup means: the tool decides what goes, and it cannot be put back.
                 let title = "Runs \(Format.name(c.executable)) \(c.arguments.joined(separator: " "))"
-                let detail = c.blockers.first.map(JunkModel.text) ?? "The tool decides what goes. It cannot be put back."
+                let detail = c.blockers.first.map(JunkModel.text) ?? "It cannot be put back"
                 TickRow(id: JunkView.toolID(g), state: model.tickedCommands.contains(g.ruleId) ? .on : .off,
                         refusal: c.blockers.first.map(JunkModel.text),
-                        label: "\(title), \(detail)", toggle: { model.toggleGroupCommand(g) }) {
-                    ItemRow(title: title, detail: detail) { EmptyView() } trailing: {
+                        label: "\(title), the tool decides what goes, \(detail)", toggle: { model.toggleGroupCommand(g) }) {
+                    ItemRow(title: title, detail: detail, detailIsSentence: true) {
+                        RowMark(glyph: .tools)
+                    } trailing: {
                         Text(c.folderBytes.map { "folder \(Format.bytes($0))" } ?? "").font(TypeStyle.amount)
                             .foregroundStyle(Palette.secondaryText)
+                            .frame(minWidth: GroupBar.amountWidth, alignment: .trailing)
                     }
                 }
             }
@@ -354,6 +371,22 @@ struct JunkView: View {
         // Under a rule's header the items sit in from its tick; a rule opened from the pile has no header above them.
         .padding(.leading, why ? Space.l : 0)
         .padding(.bottom, why ? Space.xs : 0)
+    }
+
+    /// An item's name in a list: its app's name, its project's, or the rule's own name for it ("Default / Cache").
+    private func itemName(_ i: JunkItem) -> ReadableName {
+        let r = ReadableName.of(i.path, appURL: model.services.appURL)
+        let title = model.title(i)
+        // A name made of two folders (a browser profile and its cache) is already readable.
+        return title.contains(" / ") ? ReadableName(name: title) : r
+    }
+
+    /// A rule's page: its items as one bar, the chosen part of each in the colour of what goes. The figure above says
+    /// the amount once; the rows below name each part.
+    private func itemsBar(_ g: JunkGroup) -> some View {
+        ShareBar(parts: g.items.map { i in
+            ShareBar.Part(id: JunkModel.key(i), bytes: model.upTo(i), chosen: model.isTicked(i) ? model.upTo(i) : 0)
+        })
     }
 
     // MARK: recently removed
@@ -409,8 +442,9 @@ struct JunkView: View {
             .frame(minHeight: Size.row + Space.xs)
             if open {
                 ForEach(h.entries) { e in
-                    ItemRow(title: Format.name(e.originalPath), detail: Format.folder(e.originalPath, home: model.home)) {
-                        Color.clear.frame(width: Size.icon, height: Size.icon)
+                    let name = ReadableName.of(e.originalPath, appURL: model.services.appURL)
+                    ItemRow(title: name.name, place: Format.path(e.originalPath, home: model.home)) {
+                        RowMark(name: name)
                     } trailing: {
                         Text(Format.bytes(e.allocated)).font(TypeStyle.amount)
                         QuietButton(title: "Put back") { Task { await model.putBack(h, only: e) } }
