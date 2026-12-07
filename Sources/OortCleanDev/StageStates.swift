@@ -131,7 +131,11 @@ public enum StageStates {
         StageState(name: "app page") { m in
             m.tab = .apps; await m.apps.appear(); if let a = m.apps.apps.first { await m.apps.openPage(a) }
         },
-        StageState(name: "leftovers") { m in m.tab = .apps; await m.apps.appear(); m.apps.leftoversOpen = true },
+        // A removed app's parts are tick rows once its row is open.
+        StageState(name: "leftovers") { m in
+            m.tab = .apps; await m.apps.appear(); m.apps.leftoversOpen = true
+            if m.apps.leftovers.count > 1, let l = m.apps.leftovers.first { m.apps.leftoversExpanded = [l.id] }
+        },
         StageState(name: "duplicates") { m in m.tab = .files; await m.files.appear(); await m.files.showDuplicates() },
         StageState(name: "settings") { m in await m.junk.scan(); m.openSettings() },
     ]

@@ -185,6 +185,11 @@ Built 2026-12-04.
   itself, a running app, an app with a system extension, and an app macOS protects are shown with the reason, and
   nothing of them is ticked. oort clean never quits an app; the person quits it and presses "Look again".
 - Leftovers of removed apps are listed only on the evidence in `docs/RULES.md`, and are never ticked by default.
+  The list (`docs/DESIGN.md` section 7) has one row per removed app, named from its identifier, with the identifier
+  itself under the name. Its tick ticks every part of that app, only when the person presses it. Opening the row shows
+  each part with its own tick, the reason the app is called removed, how each part was tied to it where its path
+  does not show that, and its path. Changed 2026-12-07 from one card per app that repeated those sentences on every
+  part; what is listed, what is ticked and what is removed did not change.
 - Last used is Spotlight's `kMDItemLastUsedDate` for the app, read without a prompt. It is missing when Spotlight is
   off for the disk or never saw the app open.
 - No updater and no app permissions manager (section 2).
