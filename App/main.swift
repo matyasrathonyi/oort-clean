@@ -21,7 +21,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppMenu.Target {
     #if OORTCLEAN_DEV
     let dev = DevSettings(launch: DevLaunch())
     lazy var devWindow = DevWindowController(dev: dev)
-    private var folderPanel: (@MainActor (String?) async -> ChosenFolder?)?
     #endif
 
     /// The one place the app chooses its services. The Dev build may choose dummy ones (docs/DEV.md).
@@ -72,25 +71,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppMenu.Target {
         do {
             let model = AppModel(services: try makeServices())
             self.model = model
-            // "Choose a folder" in Files: the system's own open panel, only when the person presses it.
-            model.files.openPanel = { @MainActor at in
-                let p = NSOpenPanel()
-                p.canChooseDirectories = true
-                p.canChooseFiles = false
-                p.allowsMultipleSelection = false
-                p.canCreateDirectories = false
-                if let at { p.directoryURL = URL(fileURLWithPath: at, isDirectory: true) }
-                p.prompt = "Look at this folder"
-                p.message = "oort clean reads only the folder you choose."
-                let url: URL? = await withCheckedContinuation { c in p.begin { r in c.resume(returning: r == .OK ? p.url : nil) } }
-                guard let url else { return nil }
-                // Made from the panel's own URL, so the next launch re-opens the folder without asking again.
-                let b = try? url.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil)
-                return ChosenFolder(path: url.path, bookmark: b, scoped: b != nil)
-            }
-            #if OORTCLEAN_DEV
-            folderPanel = model.files.openPanel
-            #endif
             Self.followLook(model)
             // The saved Map is read while the window is built, unless the first-launch choice comes first.
             model.begin()
@@ -135,7 +115,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppMenu.Target {
     private func reinstall(_ services: Services) -> AppModel? {
         model?.overview.stop()
         let m = AppModel(services: services)
-        m.files.openPanel = folderPanel
         Self.followLook(m)
         model = m
         m.begin()
