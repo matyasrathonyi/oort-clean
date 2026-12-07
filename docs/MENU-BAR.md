@@ -32,8 +32,8 @@ itself is unchanged: it still quits with its window.
 | Battery: percent, and charging, on power or on battery | `IOPSCopyPowerSourcesInfo`; the row is hidden on a Mac with no battery | panel open: every second |
 | Network: bytes in and out per second | `getifaddrs` counters of every interface but loopback; it opens no connection | panel open: every second, from the second reading |
 
-Then, from the app's last look (`menu-summary.json`, below): "Junk: 3.2 GB can go, scanned 2 hours ago", with the
-age of the app's read in the same words the app uses (`ScanAge`; 2026-12-07, since the app scans only when the person
+Then, from the app's last look (`menu-summary.json`, below): "Junk: 3.2 GB can go, 2 hours ago", with the
+age of the app's read in the words the app uses for it (`ScanAge.ago`; 2026-12-07, since the app scans only when the person
 asks, so its last read may be old), which opens the app at Junk,
 and "Open oort clean". At the foot, "Settings" opens the app's Settings and "Quit" quits until the next login.
 
@@ -69,7 +69,7 @@ their corners 12 pt (the popover's 20 less the 8), 12 pt inside a box, figures i
   no whole and no ring. Each figure is text beside its drawing; the pressure, the heat words and the battery's state
   are at the row's end, the network's out figure too. Then the Junk line, a band with the `clean` mark and an arrow:
   the panel's one filled button (`Palette.press`) when the app's last look found something to free, a quiet box
-  otherwise ("Look for junk", "Junk: nothing to clean, scanned 2 hours ago"). The offer of oort, when it shows, is a quiet band under it.
+  otherwise ("Look for junk", "Junk: nothing to clean, 2 hours ago"). The offer of oort, when it shows, is a quiet band under it.
   At the foot three quiet buttons: "Open oort clean", "Settings", "Quit". The arrow says that a band opens
   something, so no words end in an ellipsis.
 - No text explains the panel, no divider line, no gradient. Readings take no pointer and draw no hover; actions show

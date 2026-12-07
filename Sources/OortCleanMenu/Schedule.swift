@@ -122,7 +122,7 @@ public enum MenuText {
     /// It opens the app at Junk; the person cleans there.
     public static func junk(_ canGo: Int64?, scannedAgo: TimeInterval? = nil) -> String {
         guard let canGo else { return "Look for junk…" }
-        let age = scannedAgo.map { ", scanned " + ScanAge.ago($0) } ?? ""
+        let age = scannedAgo.map { ", " + ScanAge.ago($0) } ?? ""
         return canGo > 0 ? "Junk: \(MenuFormat.bytes(canGo)) can go\(age)…" : "Junk: nothing to clean\(age)"
     }
 

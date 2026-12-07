@@ -157,8 +157,8 @@ final class ReadCount: @unchecked Sendable {
     @Test func theMenuBarPanelSaysTheAgeOfItsFigure() {
         #expect(ScanAge.ago(30) == "just now" && ScanAge.ago(60) == "1 minute ago" && ScanAge.ago(2 * 3600 + 5) == "2 hours ago")
         #expect(ScanAge.ago(3 * 86_400) == "3 days ago")
-        #expect(MenuText.junk(3_214_000_000, scannedAgo: 7200) == "Junk: 3.21 GB can go, scanned 2 hours ago…")
-        #expect(MenuText.junk(0, scannedAgo: 7200) == "Junk: nothing to clean, scanned 2 hours ago")
+        #expect(MenuText.junk(3_214_000_000, scannedAgo: 7200) == "Junk: 3.21 GB can go, 2 hours ago…")
+        #expect(MenuText.junk(0, scannedAgo: 7200) == "Junk: nothing to clean, 2 hours ago")
         // The summary carries the read's time, and an old read is not shown as current: it ages out by its scan's time.
         let s = MenuSummary(savedAt: 1_000_000, canGo: 1, ownFilesOffer: nil, scannedAt: 1_000_000 - 8 * 86_400)
         #expect(s.checked(now: Date(timeIntervalSince1970: 1_000_000), disk: DiskSpace(free: 10, total: 100)) == nil)

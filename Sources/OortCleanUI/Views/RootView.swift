@@ -292,6 +292,9 @@ public final class AppModel {
     /// state before a scan, until the person presses Scan (`scan()`). With Settings' "Scan when oort clean opens" on,
     /// the disk is read as before that day.
     public func start() async {
+        // The free space is a fact of the file system, read at once, so the headline has its figure from the first
+        // moment and nothing moves when it arrives.
+        await map.readFree()
         await access.waitUntilChosen()
         await access.refresh()
         guard scansAtOpen else {

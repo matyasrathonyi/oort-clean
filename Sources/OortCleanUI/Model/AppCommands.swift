@@ -15,11 +15,13 @@ extension AppModel {
     public var canRescan: Bool {
         // Settings has its own "Scan again"; Command-R acts on a tab that is shown.
         if settingsOpen { return false }
+        // A view of the Details reads again on its own; a layer over the Overview (System Data, Tune up) has no scan.
+        if tab == .overview, files.lens != nil { return !files.scanning && files.step == .none && files.offer == nil }
+        if tab == .overview, systemData.isOpen || tuneUp.isOpen { return false }
         // Before a scan, or on an earlier run's result, it is the page's Scan: one scan for every tab.
         if needsScan(tab) { return !isScanning && junk.step == .none && apps.step == .none && files.step == .none }
         return switch tab {
-        case .overview where files.lens != nil: !files.scanning && files.step == .none && files.offer == nil
-        case .overview: !isScanning && junk.step == .none && files.step == .none && !systemData.isOpen && !tuneUp.isOpen
+        case .overview: !isScanning && junk.step == .none && files.step == .none
         case .junk: junk.phase != .scanning && junk.step == .none
         case .apps: apps.phase != .scanning && apps.step == .none
         }
@@ -37,9 +39,9 @@ extension AppModel {
     /// Reads the shown tab again: the same as its own "Scan again" or "Look again", or its Scan.
     public func rescan() {
         guard canRescan else { return }
+        if tab == .overview, files.lens != nil { Task { await files.scan() }; return }
         if needsScan(tab) { Task { await scan() }; return }
         switch tab {
-        case .overview where files.lens != nil: Task { await files.scan() }
         case .overview: Task { await scanAgain() }
         case .junk: Task { await junk.scan() }
         case .apps: Task { await apps.scan() }

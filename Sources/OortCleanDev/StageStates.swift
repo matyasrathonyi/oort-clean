@@ -103,13 +103,13 @@ public struct StageState: Sendable, CustomStringConvertible {
         StageState(name: "overview scanning", read: false, timing: .realistic, edit: { $0.savedMap = false }) { m in
             await scanning(m, after: 0.6)
         },
-        StageState(name: "overview reading", kind: .firstLaunch, read: false) { _ in },
+        StageState(name: "overview reading", kind: .firstLaunch, read: false) { m in await m.map.readFree() },
         StageState(name: "overview") { m in await m.junk.scan(); await m.refreshMap() },
         StageState(name: "overview details") { m in await m.junk.scan(); await m.refreshMap(); m.overview.detail = true },
         StageState(name: "overview nothing left", kind: .nothingLeft) { m in await m.junk.scan(); await m.refreshMap() },
         StageState(name: "overview nothing ticked") { m in await junkReady(m); m.junk.ticked = []; await m.refreshMap() },
         StageState(name: "overview without full access", kind: .partlyHidden) { m in
-            await m.junk.scan(); await m.refreshMap()
+            m.access.chooseFolders(); await m.junk.scan(); await m.refreshMap()
         },
         StageState(name: "system data") { m in await m.refreshMap(); m.systemData.open() },
         StageState(name: "tune up") { m in await m.refreshMap(); m.overview.detail = true; m.tuneUp.open() },
