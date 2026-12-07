@@ -249,7 +249,8 @@ struct LensList: View {
                 .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        // Never taller than its rows: a short list in a tall window is a short box, not an empty one.
+        .frame(maxWidth: .infinity, maxHeight: CGFloat(rows.count) * Size.row + 2 * Space.s, alignment: .topLeading)
         .background(Palette.box, in: shape)
         .clipShape(shape)
         .environment(\.onBox, true)
