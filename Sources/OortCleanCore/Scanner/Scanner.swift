@@ -152,7 +152,9 @@ public struct Scanner: Sendable {
     /// files did not change.
     public func scan(_ root: String, prior: ScanState? = nil, cancellation: ScanCancellation = ScanCancellation()) -> ScanResult {
         let t0 = monotonicSeconds()
-        let eventId = currentEventId()
+        // The event id and the history id only matter for a state that is kept: two calls to the file events service
+        // each, which a removal's check of every folder it moves would pay for nothing (2026-12-07).
+        let eventId = options.keepIndex ? currentEventId() : 0
         let started = Date().timeIntervalSince1970
         var totals = ScanTotals()
         if options.privateSizes { totals.privateBytes = 0 }
@@ -177,7 +179,7 @@ public struct Scanner: Sendable {
         var state = ScanState(root: root, device: st.st_dev, options: options)
         state.eventId = eventId
         state.scannedAt = started
-        state.historyId = FileEvents.historyId(device: st.st_dev)
+        state.historyId = options.keepIndex ? FileEvents.historyId(device: st.st_dev) : nil
         if st.st_flags & sfDataless != 0 || options.hooks.isCloudOnly?(root) == true {
             state.flags[0] |= FolderFlags.cloudOnly
             return finish(state, cancelled: false, t0: t0)

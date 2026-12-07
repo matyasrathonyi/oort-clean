@@ -473,7 +473,7 @@ frees N folders of one 4 KB file each, journal off and on, alternated.
 The journal adds about 3 to 5 percent, inside the noise of a loaded machine, and about 347 bytes an item. A clean of
 10,000 items is slow with the journal or without it: the engine writes the whole receipt again after every item it
 moves, so ten times the items took about seventy times as long (about 4.5 s for 1,000, about 316 s for 10,000). That is not
-the journal's cost and is not changed here; it is listed below.
+the journal's cost; the receipt's log fixed it (below).
 
 What it weighs (`scripts/budgets.sh`, against `main` at 1d1a0ae): the app on disk 6,316,032 to 6,369,280 bytes, the
 download 3,075,633 to 3,104,193 bytes (against b30894b, before the smaller icon: 6,639,616 to 6,692,864 and
@@ -490,6 +490,49 @@ OORTCLEAN_JOURNAL_KILL=$D swift test --filter JournalByHand/killedMidway     # S
 rm -rf $D
 ```
 
+## The receipt's log (measured 2026-12-07)
+
+Each clean's receipt is now `receipt.json`, written once, and `receipt.log`, lines appended as the clean goes: an
+intent before an item moves and its outcome after (SPEC section 3, rule 8; `ReceiptLog.swift`). So the cost per item
+no longer grows with the items before it. Same benchmark as the journal's above (`JournalByHand/benchmark`, a clean
+that frees N folders of one 4 KB file each, journal off and on, alternated), on the M1 Max server, loaded by other
+builds. The 10,000 before is one run with the journal on, read from its journal's start and end lines (the other three
+runs were stopped, to give the disk back).
+
+| Items | Before (`main` at d2ee36d) | After |
+|---:|---|---|
+| 1,000 | 7.15 s, 7.06 s, 5.59 s, 5.56 s (load 30 to 45) | 2.73 s, 2.33 s, 1.70 s, 1.81 s (load 14 to 16) |
+| 10,000 | 324.2 s (load 7 to 10 where read) | 18.74 s, 17.41 s, 18.78 s, 17.43 s (load 11 to 15) |
+
+A first version synced the intent of every item before its move: 2.28 to 2.87 s for 1,000 items, but 35.6 to 48.2 s
+for 10,000 (load 9 to 27 where read, the before run going at the same time). A profile of that run put about 30 % of the
+clean in that sync, and about 8 % in two calls to the file events service that the check of every moved folder
+made (`Scanner.scan`, for an index it then dropped). Now a clean names up to 32 items ahead with one sync, each item
+is still checked just before its own move, and a scan that keeps no index makes neither call.
+
+What a sync costs here, per 401-byte line appended to a file in a temporary folder (2,000 lines; 200 for the full
+flush): no sync 0.008 ms, `fsync` 0.039 ms, `F_BARRIERFSYNC` 0.256 ms, `F_FULLFSYNC` 5.1 ms. The engine syncs the
+intents with `F_BARRIERFSYNC`, the drive's write barrier: the lines reach the disk before the renames that follow
+them, which is the order a power loss must not break; a full flush per item would add about 51 s to 10,000 items.
+The first sync of a clean's log is a full flush, once.
+
+A kill test checks it against the files (`Tests/OortCleanCoreTests/KillRecoveryTests.swift`, by hand): a child
+process runs a clean of 40 items (folders and files) in a temporary folder and is killed (SIGKILL) at one step of one
+item, or at a random instant; then a new engine on the same folder runs recovery, the test checks every item is in
+its place or held and listed, nothing held is unlisted, and nothing freed was unlisted, and it puts every held clean
+back whole (even runs) or frees it (odd runs). On 2026-12-07, 32 runs for each of 14 kinds (a step of one item:
+before its check, before the intents are written, between intent and rename, after the rename, between the check of
+the moved item and its outcome, after the outcome, while freeing; three of them in a clean that holds; two in a
+put-back; and a random instant in a clean that frees and in one that holds): 448 runs, 440 killed (8 random instants
+came after the clean ended), 0 failed. With the intent written after the rename, as before this change, the test
+fails at once ("held but not listed").
+
+```sh
+D=$(mktemp -d /tmp/oc-kill.XXXX)
+OORTCLEAN_KILL_TEST=$D OORTCLEAN_KILL_PER_KIND=32 swift test --filter KillRecoveryByHand/killAtEveryStep
+cat $D/kill-results.txt; rm -rf $D
+```
+
 ## Not measured
 
 - SwiftUI's cost per update, and the app's peak memory during a first-ever scan.
@@ -499,8 +542,6 @@ rm -rf $D
 - Other Macs, and Intel Macs.
 - The Apps grid's frame time on a real screen, and the Apps tab on an M1 Mac.
 - How long the event history goes back. If it is shorter than the time since the last launch, the app scans in full.
-- A clean of many thousands of items: the receipt is written again after every moved item, so 10,000 items took
-  about 5 minutes in a temporary folder (2026-12-07, above). Not fixed.
 
 ## Against other tools in a 4-core virtual machine (measured 2026-12-05)
 

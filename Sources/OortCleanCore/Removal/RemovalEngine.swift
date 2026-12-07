@@ -54,6 +54,9 @@ public struct RemovalEnvironment: Sendable {
     /// Where a clean, a free and a put-back are written down as they go (`CleanJournal`, SPEC section 10). Nil: no
     /// record, as in most tests. Dry runs are never written. Its folder is never removed, like the holding folder.
     public var journal: CleanJournal?
+    /// Kill tests only: called with the name of each step of a move into or out of the holding folder
+    /// (`ReceiptLog.swift`), so a test can stop the process at that exact step. Nil everywhere else.
+    public var testStep: (@Sendable (String) -> Void)? = nil
 
     /// The device of a path from lstat.
     public static let realDevice: @Sendable (String) -> Int32? = { path in
@@ -591,17 +594,17 @@ public final class RemovalEngine: @unchecked Sendable {
     static let notFreedHeld = Finding("notFreedHeld", "It could not be deleted or put back, so it stays in Recently removed.")
 
     func runPlanAndFree(_ plan: CleanPlan, rec: JournalRun? = nil) -> RemovalReport {
-        var rep = runPlan(plan, mode: .remove, rec: rec)
+        var moved: [String: Int] = [:]
+        var rep = runPlan(plan, mode: .remove, rec: rec, heldLines: &moved)
         guard let dir = rep.holdingFolder, let receipt = try? receipt(cleanFolder: dir) else { return rep }
-        // The receipt lists the moved items in the order they moved. A database put back beside its journal during the
-        // run (`runPlan`) is in the receipt as put back, and not moved in the report.
-        let movedAt = rep.items.indices.filter { rep.items[$0].status == .moved }
-        var reportIndex: [String: Int] = [:]
-        for (k, e) in receipt.entries.filter({ !$0.putBack }).enumerated() where k < movedAt.count { reportIndex[e.heldName] = movedAt[k] }
+        // The report line of each item moved as checked, by held name. A database put back beside its journal during
+        // the run (`runPlan`) is in the receipt as put back, and not moved in the report.
+        let reportIndex = moved.filter { rep.items[$0.value].status == .moved }
         let heldByPath = Dictionary(receipt.entries.map { ($0.originalPath, $0.heldName) }, uniquingKeysWith: { a, _ in a })
 
         // Each item freed is written down as it goes; what is put back or stays held is written when the run ends.
-        let free = freeHeld(cleanFolder: dir, mode: .remove) { _, o in
+        // Only what moved as checked is freed: an object found in the holding folder in its place stays held.
+        let free = freeHeld(cleanFolder: dir, mode: .remove, only: Set(reportIndex.keys)) { _, o in
             guard let rec, o.status == .freed, let h = heldByPath[o.path], let i = reportIndex[h] else { return }
             var x = rep.items[i]
             x.status = .freed
@@ -615,7 +618,7 @@ public final class RemovalEngine: @unchecked Sendable {
         }
         // A free refused whole (something unknown in the items folder, unreadable lists) names no entry.
         let whole = free.items.filter { heldByPath[$0.path] == nil }.flatMap(\.reasons)
-        let notFreed = Set(receipt.entries.filter { !$0.putBack }.map(\.heldName)).subtracting(freed)
+        let notFreed = Set(reportIndex.keys).subtracting(freed)
         var back = Set<String>()
         if !notFreed.isEmpty {
             for o in putBackHeld(cleanFolder: dir, only: notFreed, mode: .remove).items where o.status == .putBack {
@@ -637,6 +640,7 @@ public final class RemovalEngine: @unchecked Sendable {
         let itemsDir = dir + "/" + Receipt.itemsFolder
         if freed.union(back).count == receipt.entries.filter({ !$0.putBack }).count,
            ((try? FileManager.default.contentsOfDirectory(atPath: itemsDir)) ?? ["?"]).isEmpty {
+            unlink(dir + "/" + Receipt.logFileName)
             unlink(dir + "/" + Receipt.fileName)
             rmdir(itemsDir)
             if rmdir(dir) == 0 { rep.holdingFolder = nil; rep.receiptPath = nil }
@@ -662,7 +666,7 @@ public final class RemovalEngine: @unchecked Sendable {
 
     /// Runs `body` holding the lock on the holding folder, or says why it could not: another removal holds it, or
     /// the holding folder cannot be opened as a plain folder (missing, or a link).
-    func withRemovalLock<T>(_ body: () -> T) -> Result<T, LockRefusal> {
+    func withRemovalLockRecovering<T>(_ body: ([Recovery]) -> T) -> Result<T, LockRefusal> {
         let fd = open(holding, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         guard fd >= 0 else { return .failure(LockRefusal(finding: Self.holdingUnavailable)) }
         defer { close(fd) }
@@ -670,10 +674,120 @@ public final class RemovalEngine: @unchecked Sendable {
             return .failure(LockRefusal(finding: errno == EWOULDBLOCK ? Self.busy : Self.holdingUnavailable))
         }
         defer { flock(fd, LOCK_UN) }
-        return .success(body())
+        // A process killed midway left a move its receipt opened and did not close: close it first (`recoverLocked`).
+        let found = recoverLocked()
+        return .success(body(found))
+    }
+
+    func withRemovalLock<T>(_ body: () -> T) -> Result<T, LockRefusal> {
+        withRemovalLockRecovering { _ in body() }
+    }
+
+    /// What `recover` found: per clean folder, each move a receipt opened and did not close, and where the item is.
+    public struct Recovery: Sendable, Equatable {
+        public enum Found: String, Sendable { case held, notHeld, movedBack, heldInItsPlace }
+        public var cleanFolder: String
+        public var heldName: String
+        public var found: Found
+    }
+
+    /// Closes, in every clean of the holding folder, a move a killed or crashed process left open, under the lock. Nil
+    /// when another clean, put-back or free runs. Every clean, put-back and free does this first by itself.
+    public func recover() -> [Recovery]? {
+        if case .success(let v) = withRemovalLockRecovering({ $0 }) { return v }
+        return nil
+    }
+
+    /// Reads only the last megabyte of each clean's receipt log; a log whose last lines open a move is read whole, and
+    /// each open move's held name is looked up in the items folder. Nothing inside a held item is read, and nothing else is looked at.
+    /// Closing a move: the held name is there with the inode the line names, so the item is held; it is not there, so
+    /// it is where it was before that move (a rename is atomic). Another object there under that name (swapped in the
+    /// instant of the move) goes back to the place it came from, never overwriting; if that place is taken it stays
+    /// held under its own identity, listed, so it can be put back.
+    func recoverLocked() -> [Recovery] {
+        var found: [Recovery] = []
+        for dir in cleanFolders() {
+            guard let st = lstatItem(dir + "/" + Receipt.logFileName), st.st_mode & S_IFMT == S_IFREG, st.st_size > 0,
+                  Self.tailHasOpenMove(dir + "/" + Receipt.logFileName) else { continue }
+            guard let w = try? ReceiptLogWriter(cleanFolder: dir),
+                  let head = Receipt.readFile(dir + "/" + Receipt.fileName, max: 256 << 20),
+                  let log = Receipt.readFile(dir + "/" + Receipt.logFileName, max: 256 << 20) else { continue }
+            let dec = JSONDecoder(); dec.dateDecodingStrategy = .iso8601
+            let itemsDir = dir + "/" + Receipt.itemsFolder
+            guard let header = try? dec.decode(Receipt.self, from: head),
+                  let folded = try? Receipt.folded(header: header, log: log, heldNow: { lstatItem(itemsDir + "/" + $0) }) else { continue }
+            // An entry the folded receipt lists: every open move whose held name is in the items folder.
+            let entries = Dictionary(folded.receipt.entries.map { ($0.heldName, $0) }, uniquingKeysWith: { a, _ in a })
+            for m in folded.open {
+                guard let now = lstatItem(itemsDir + "/" + m.name), let e = entries[m.name] else {
+                    try? w.mark(m.line == .intent ? .out : .back, m.name)
+                    found.append(Recovery(cleanFolder: dir, heldName: m.name, found: .notHeld))
+                    continue
+                }
+                if m.line != .intent || (now.st_ino == e.identity.inode && now.st_dev == e.identity.device) {
+                    try? w.mark(.held, m.name)
+                    found.append(Recovery(cleanFolder: dir, heldName: m.name, found: .held))
+                    continue
+                }
+                if moveBackSwapped(e, heldDir: itemsDir, name: m.name) {
+                    try? w.mark(.out, m.name)
+                    found.append(Recovery(cleanFolder: dir, heldName: m.name, found: .movedBack))
+                } else {
+                    try? w.mark(.held, m.name, identity: ItemIdentity(now))
+                    found.append(Recovery(cleanFolder: dir, heldName: m.name, found: .heldInItsPlace))
+                }
+            }
+        }
+        return found
+    }
+
+    /// True when a receipt log's last lines open a move they do not close. Reads at most its last megabyte: a clean
+    /// writes at most `intentsAhead` lines ahead, each under 2 KB, and closes them before it names more, so an open
+    /// move is always in the last lines. When that megabyte cannot be read or parsed, true: the whole log is read.
+    static func tailHasOpenMove(_ path: String) -> Bool {
+        let fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
+        var st = stat()
+        guard fstat(fd, &st) == 0, st.st_size > 0 else { return false }
+        let n = Int(min(st.st_size, 1 << 20))
+        var buf = [UInt8](repeating: 0, count: n)
+        guard pread(fd, &buf, n, st.st_size - off_t(n)) == n else { return true }
+        // From the first whole line in the tail to the last newline. A line cut short after it never opened a move.
+        let first = off_t(n) == st.st_size ? 0 : (buf.firstIndex(of: 0x0A).map { $0 + 1 } ?? n)
+        guard let end = buf.lastIndex(of: 0x0A), end >= first else { return off_t(n) < st.st_size }
+        guard let lines = try? Receipt.lines(Data(buf[first...end])) else { return true }
+        var open = Set<String>()
+        for l in lines {
+            guard let name = l.n else { continue }
+            if l.opensMove { open.insert(name) } else { open.remove(name) }
+        }
+        return !open.isEmpty
+    }
+
+    /// Moves an object that is not the one an intent names out of the holding folder, to the place the intent names,
+    /// into the same folder it was taken from (device and inode), never overwriting. True: moved back.
+    func moveBackSwapped(_ e: ReceiptEntry, heldDir: String, name: String) -> Bool {
+        guard let comps = strictComponents(e.originalPath), let leaf = comps.last else { return false }
+        let parent = "/" + comps.dropLast().joined(separator: "/")
+        let pfd = open(parent, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
+        let hfd = open(heldDir, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
+        defer { if pfd >= 0 { close(pfd) }; if hfd >= 0 { close(hfd) } }
+        var pst = stat()
+        guard pfd >= 0, hfd >= 0, fstat(pfd, &pst) == 0, pst.st_ino == e.parentInode, pst.st_dev == e.parentDevice else { return false }
+        return renameatx_np(hfd, name, pfd, leaf, UInt32(RENAME_EXCL)) == 0
     }
 
     func runPlan(_ plan: CleanPlan, mode: RemovalMode, rec: JournalRun? = nil) -> RemovalReport {
+        var lines: [String: Int] = [:]
+        return runPlan(plan, mode: mode, rec: rec, heldLines: &lines)
+    }
+
+    /// Kill tests only: names the step a move is at (`RemovalEnvironment.testStep`).
+    func step(_ name: String) { env.testStep?(name) }
+
+    /// `heldLines`: the report line of each item moved as checked, by held name.
+    func runPlan(_ plan: CleanPlan, mode: RemovalMode, rec: JournalRun? = nil, heldLines: inout [String: Int]) -> RemovalReport {
         var report = RemovalReport(mode: mode, planId: plan.id, items: [], commands: [], holdingFolder: nil,
                                    receiptPath: nil, availableBefore: availableBytes(holding), availableAfter: nil)
         // Every item's outcome is written to the journal the moment it is known.
@@ -681,7 +795,8 @@ public final class RemovalEngine: @unchecked Sendable {
             report.items.append(o)
             rec?.item(report.items.count - 1, o)
         }
-        var receipt: Receipt? = nil
+        var log: ReceiptLogWriter? = nil
+        var nextHeld = 0
         var cleanDir: String? = nil
         let planPaths = Set(plan.items.flatMap { [$0.path, resolvedPath($0.path) ?? $0.path] })
         let lists = Result { try env.personal.load() }
@@ -691,7 +806,11 @@ public final class RemovalEngine: @unchecked Sendable {
         var movedDatabases: [String: (line: Int, held: String)] = [:]
         // Databases whose journal could not be taken and is still at its place: they go back beside it.
         var journalStayed: [String] = []
-        for item in plan.items.filter({ !isJournal($0) }) + journals {
+        let order = plan.items.filter({ !isJournal($0) }) + journals
+        // Intents written ahead and not yet closed, by place in `order` (`writeAhead`).
+        var ahead: [Int: ReceiptEntry] = [:]
+        for (k, item) in order.enumerated() {
+            step("beforeCheck")
             defer {
                 if isJournal(item), report.items.last?.path == item.path, report.items.last?.status != .moved, mode == .remove {
                     let j = resolvedPath(item.path) ?? item.path
@@ -704,6 +823,8 @@ public final class RemovalEngine: @unchecked Sendable {
             if let c = checked, let f = journalLeftBehind(item, canonical: c.canonical, planPaths: planPaths) { why.append(f) }
             if let f = keptCheck(item.path, canonical: checked?.canonical, lists: lists) { why.append(f) }
             guard let c = checked, why.isEmpty else {
+                // Named ahead and not moved: the receipt says so.
+                if let a = ahead.removeValue(forKey: k) { try? log?.mark(.out, a.heldName) }
                 add(ItemOutcome(ruleId: item.ruleId, path: item.path, status: .skipped, reasons: why, allocated: item.allocated))
                 continue
             }
@@ -713,8 +834,9 @@ public final class RemovalEngine: @unchecked Sendable {
             }
             if cleanDir == nil {
                 do {
-                    let (dir, r) = try makeCleanFolder(planId: plan.id)
-                    cleanDir = dir; receipt = r
+                    let dir = try makeCleanFolder(planId: plan.id)
+                    log = try ReceiptLogWriter(cleanFolder: dir)
+                    cleanDir = dir
                     report.holdingFolder = dir
                     report.receiptPath = dir + "/" + Receipt.fileName
                 } catch {
@@ -723,25 +845,49 @@ public final class RemovalEngine: @unchecked Sendable {
                     continue
                 }
             }
-            let heldName = String(receipt!.entries.count)
-            switch move(c, expected: item.identity, toHeld: cleanDir! + "/" + Receipt.itemsFolder, name: heldName) {
-            case .success(let parentSt):
-                receipt!.entries.append(ReceiptEntry(ruleId: item.ruleId, originalPath: c.canonical, parentDevice: parentSt.st_dev,
-                                                     parentInode: parentSt.st_ino, heldName: heldName, identity: item.identity,
-                                                     allocated: item.allocated, putBack: false))
-                do { try writeReceipt(receipt!, in: cleanDir!) } catch {
-                    add(ItemOutcome(ruleId: item.ruleId, path: item.path, status: .moved,
-                                    reasons: [Finding("receiptFailed", "Moved, but the receipt could not be written: \(error)")],
-                                    allocated: item.allocated))
-                    continue
-                }
+            // Write-ahead (`ReceiptLog.swift`): the receipt names the item, on the disk, before it moves, and says where
+            // it ended after. A process killed at any step leaves a receipt the next start can close. The items ahead
+            // are named with this one, one sync for all; each is still checked just before its own move.
+            let w = log!
+            if ahead[k] == nil {
+                step("beforeIntent")
+                writeAhead(order, from: k, lists: lists, log: w, ahead: &ahead, nextHeld: &nextHeld)
+            }
+            var named = ahead.removeValue(forKey: k)
+            var heldName = named?.heldName ?? ""
+            let outcome = move(c, expected: item.identity, toHeld: cleanDir! + "/" + Receipt.itemsFolder, name: { heldName }) { pst in
+                // The line written ahead names this place and this folder: it is on the disk already.
+                if let e = named, e.originalPath == c.canonical, e.parentDevice == pst.st_dev, e.parentInode == pst.st_ino { return }
+                // It does not (a folder on the way was swapped since, or none was written): a line of its own, synced.
+                if let e = named { try? w.mark(.out, e.heldName); named = nil }
+                let e = ReceiptEntry(ruleId: item.ruleId, originalPath: c.canonical, parentDevice: pst.st_dev,
+                                     parentInode: pst.st_ino, heldName: String(nextHeld), identity: item.identity,
+                                     allocated: item.allocated, putBack: false)
+                nextHeld += 1
+                try w.intent(e)
+                named = e
+                heldName = e.heldName
+            }
+            if case .notMoved(_, false) = outcome, let e = named { try? w.mark(.out, e.heldName) }
+            switch outcome {
+            case .moved:
+                // Lost or not written, this line is answered again from the items folder (`recoverLocked`).
+                try? w.mark(.held, heldName)
+                step("afterOutcome")
                 add(ItemOutcome(ruleId: item.ruleId, path: item.path, status: .moved, reasons: [], allocated: item.allocated))
+                heldLines[heldName] = report.items.count - 1
                 if !isJournal(item), env.rules.rule(item.ruleId)?.target.kind == .filesMatching {
                     movedDatabases[c.canonical] = (report.items.count - 1, heldName)
                 }
-            case .failure(let f):
+            case .notMoved(let f, let intentWritten):
+                if intentWritten { try? w.mark(.out, heldName) }
                 add(ItemOutcome(ruleId: item.ruleId, path: item.path, status: f.code == "changed" ? .skipped : .failed,
                                 reasons: [f], allocated: item.allocated))
+            case .heldOther(let f, let id):
+                // Not the item that was checked, and its place was taken before it could go back: it stays held,
+                // listed under its own identity so it can be put back, and is never freed with this clean.
+                try? w.mark(.held, heldName, identity: id)
+                add(ItemOutcome(ruleId: item.ruleId, path: item.path, status: .failed, reasons: [f], allocated: item.allocated))
             }
         }
         // A database and its journal go together or not at all: when the journal could not be taken (it changed, or
@@ -773,6 +919,40 @@ public final class RemovalEngine: @unchecked Sendable {
         return report
     }
 
+    /// How many items one sync of the receipt's log names ahead. A sync costs about 0.26 ms here on a quiet disk and
+    /// several times that on a busy one (docs/PERFORMANCE.md, "The receipt's log").
+    static let intentsAhead = 32
+
+    /// Names in the receipt's log, with one sync, the item at `from` and the items after it up to `intentsAhead`,
+    /// before any of them is checked and moved. An item on the keep or skip list is never named, nor one whose folder
+    /// cannot be resolved; each named one is closed with `held` or `out` when its turn comes. If the lines cannot be
+    /// written or synced, none of them is relied on: each gets `out` and `ahead` stays empty, and the item's own move
+    /// writes and syncs its own line.
+    func writeAhead(_ order: [PlanItem], from k: Int, lists: Result<PersonalLists, Error>, log w: ReceiptLogWriter,
+                    ahead: inout [Int: ReceiptEntry], nextHeld: inout Int) {
+        var written: [Int] = []
+        do {
+            for j in k..<min(order.count, k + Self.intentsAhead) where ahead[j] == nil {
+                let it = order[j]
+                guard keptCheck(it.path, canonical: nil, lists: lists) == nil,
+                      let comps = strictComponents(it.path), let leaf = comps.last,
+                      let parent = resolvedPath("/" + comps.dropLast().joined(separator: "/")),
+                      let pst = lstatItem(parent) else { continue }
+                let canonical = parent == "/" ? "/" + leaf : parent + "/" + leaf
+                if keptCheck(canonical, canonical: nil, lists: lists) != nil { continue }
+                let e = ReceiptEntry(ruleId: it.ruleId, originalPath: canonical, parentDevice: pst.st_dev, parentInode: pst.st_ino,
+                                     heldName: String(nextHeld), identity: it.identity, allocated: it.allocated, putBack: false)
+                nextHeld += 1
+                try w.intent(e, barrier: false)
+                ahead[j] = e
+                written.append(j)
+            }
+            if !written.isEmpty { try w.sync() }
+        } catch {
+            for j in written { if let e = ahead.removeValue(forKey: j) { try? w.mark(.out, e.heldName) } }
+        }
+    }
+
     static let journalStayedSoDatabaseStays = Finding("journalStayed",
         "Its journal could not be taken, so the database was put back beside it. Neither was removed.")
 
@@ -796,7 +976,7 @@ public final class RemovalEngine: @unchecked Sendable {
         item.path.hasSuffix(Self.journalSuffix) && env.rules.rule(item.ruleId)?.target.kind == .filesMatching
     }
 
-    func makeCleanFolder(planId: String) throws -> (String, Receipt) {
+    func makeCleanFolder(planId: String) throws -> String {
         let stamp = ISO8601DateFormatter.string(from: Date(), timeZone: TimeZone(identifier: "UTC")!,
                                                 formatOptions: [.withYear, .withMonth, .withDay, .withTime])
         let id = stamp + "-" + UUID().uuidString.prefix(8).lowercased()
@@ -805,47 +985,88 @@ public final class RemovalEngine: @unchecked Sendable {
         guard mkdir(dir, 0o700) == 0 else { throw PosixError("mkdir holding folder", errno) }
         guard mkdir(dir + "/" + Receipt.itemsFolder, 0o700) == 0 else { throw PosixError("mkdir items folder", errno) }
         let now = Date()
-        let r = Receipt(schemaVersion: 1, cleanId: id, planId: planId, createdAt: now,
+        // Schema 2: the entries are in `receipt.log` (`ReceiptLog.swift`). A build that knows only schema 1 reads no
+        // entries here, so it neither shows nor frees this clean (its items folder holds what it does not list).
+        let r = Receipt(schemaVersion: 2, cleanId: id, planId: planId, createdAt: now,
                         keepUntil: now.addingTimeInterval(7 * 86_400), entries: [], freed: false)
-        try writeReceipt(r, in: dir)
-        return (dir, r)
+        try writeReceiptHeader(r, in: dir)
+        return dir
     }
 
-    func writeReceipt(_ r: Receipt, in dir: String) throws {
+    /// Writes `receipt.json` once, when the clean folder is made. The first line of its log syncs it to the disk
+    /// before any item moves (`ReceiptLogWriter.sync`).
+    func writeReceiptHeader(_ r: Receipt, in dir: String) throws {
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
         enc.dateEncodingStrategy = .iso8601
         let data = try enc.encode(r)
-        try data.write(to: URL(fileURLWithPath: dir + "/" + Receipt.fileName), options: [.atomic])
+        let fd = open(dir + "/" + Receipt.fileName, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { throw PosixError("create receipt", errno) }
+        defer { close(fd) }
+        let ok = data.withUnsafeBytes { b -> Bool in
+            var off = 0
+            while off < b.count {
+                let n = Darwin.write(fd, b.baseAddress! + off, b.count - off)
+                if n < 0 && errno == EINTR { continue }
+                if n <= 0 { return false }
+                off += n
+            }
+            return true
+        }
+        guard ok, fsync(fd) == 0 else { throw PosixError("write receipt", errno) }
+    }
+
+    static let replacedAndHeld = Finding("changedHeld",
+        "It was replaced during the move and its place was taken, so what was moved stays in Recently removed.")
+
+    enum MoveOutcome {
+        /// In the holding folder, and the object that was checked.
+        case moved
+        /// Not moved, or moved back. `intentWritten`: the receipt's log named it first and needs its closing line.
+        case notMoved(Finding, intentWritten: Bool)
+        /// Another object than the one checked was moved and could not go back: it stays held under its own identity.
+        case heldOther(Finding, ItemIdentity)
     }
 
     /// Moves one item by a rename relative to open folder descriptors, then checks the moved object is the one
-    /// that was checked. A swap in between is moved back and reported.
-    func move(_ c: Checked, expected: ItemIdentity, toHeld heldDir: String, name: String) -> Result<stat, Finding> {
+    /// that was checked. A swap in between is moved back and reported. `intent` runs just before the rename, with the
+    /// stat of the folder the item is in, and writes the receipt's line; if it throws, nothing moves.
+    func move(_ c: Checked, expected: ItemIdentity, toHeld heldDir: String, name heldName: () -> String,
+              intent: (stat) throws -> Void) -> MoveOutcome {
         let pfd = open(c.parent, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
-        guard pfd >= 0 else { return .failure(Finding("changed", "Its folder could not be opened without following a symlink.", data: [c.parent])) }
+        guard pfd >= 0 else { return .notMoved(Finding("changed", "Its folder could not be opened without following a symlink.", data: [c.parent]), intentWritten: false) }
         defer { close(pfd) }
         let hfd = open(heldDir, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
-        guard hfd >= 0 else { return .failure(Finding("holdingFailed", "The holding folder could not be opened: \(errnoText(errno))")) }
+        guard hfd >= 0 else { return .notMoved(Finding("holdingFailed", "The holding folder could not be opened: \(errnoText(errno))"), intentWritten: false) }
         defer { close(hfd) }
         var pst = stat()
         guard fstat(pfd, &pst) == 0, let rst = lstatItem(c.root), pst.st_dev == rst.st_dev else {
-            return .failure(Finding("mountPoint", "Its folder is not on the allowed folder's device."))
+            return .notMoved(Finding("mountPoint", "Its folder is not on the allowed folder's device."), intentWritten: false)
         }
         var st = stat()
         guard fstatat(pfd, c.leaf, &st, AT_SYMLINK_NOFOLLOW) == 0, ItemIdentity(st) == expected else {
-            return .failure(Finding("changed", "It changed just before the move."))
+            return .notMoved(Finding("changed", "It changed just before the move."), intentWritten: false)
         }
+        do { try intent(pst) } catch {
+            return .notMoved(Finding("holdingFailed", "\(error)"), intentWritten: false)
+        }
+        let name = heldName()
+        step("afterIntent")
         guard renameatx_np(pfd, c.leaf, hfd, name, UInt32(RENAME_EXCL)) == 0 else {
-            return .failure(Finding("moveFailed", "The move failed: \(errnoText(errno))"))
+            return .notMoved(Finding("moveFailed", "The move failed: \(errnoText(errno))"), intentWritten: true)
         }
+        step("afterRename")
         var moved = stat()
         if fstatat(hfd, name, &moved, AT_SYMLINK_NOFOLLOW) != 0 || moved.st_ino != expected.inode || moved.st_dev != expected.device {
             // Not the object that was checked. Put it back where it was, never overwriting.
-            _ = renameatx_np(hfd, name, pfd, c.leaf, UInt32(RENAME_EXCL))
-            return .failure(Finding("changed", "It was replaced during the move and was put back."))
+            let f = Finding("changed", "It was replaced during the move and was put back.")
+            if renameatx_np(hfd, name, pfd, c.leaf, UInt32(RENAME_EXCL)) == 0 || fstatat(hfd, name, &moved, AT_SYMLINK_NOFOLLOW) != 0 {
+                return .notMoved(f, intentWritten: true)
+            }
+            return .heldOther(Self.replacedAndHeld, ItemIdentity(moved))
         }
-        return .success(pst)
+        step("afterVerify")
+        return .moved
     }
 
     /// Rule 11: nothing on the person's keep or skip list, inside an entry, or holding one, is removed, whatever
@@ -924,11 +1145,7 @@ public final class RemovalEngine: @unchecked Sendable {
 
     /// Reads a receipt from a clean folder inside this engine's holding folder.
     public func receipt(cleanFolder: String) throws -> Receipt {
-        let dir = try ownCleanFolder(cleanFolder)
-        let data = try Data(contentsOf: URL(fileURLWithPath: dir + "/" + Receipt.fileName))
-        let dec = JSONDecoder()
-        dec.dateDecodingStrategy = .iso8601
-        return try dec.decode(Receipt.self, from: data)
+        try Receipt.read(cleanFolder: ownCleanFolder(cleanFolder))
     }
 
     /// Clean folders in the holding folder, oldest first.
@@ -973,11 +1190,12 @@ public final class RemovalEngine: @unchecked Sendable {
             report.items.append(o)
             onItem?(report.items.count - 1, o)
         }
-        guard let dir = try? ownCleanFolder(cleanFolder), var r = try? receipt(cleanFolder: dir) else {
+        guard let dir = try? ownCleanFolder(cleanFolder), let r = try? receipt(cleanFolder: dir) else {
             add(ItemOutcome(ruleId: "", path: cleanFolder, status: .failed,
                             reasons: [Finding("noReceipt", "No readable receipt in this folder.")], allocated: 0))
             return report
         }
+        var log: ReceiptLogWriter? = nil
         report.planId = r.planId
         report.receiptPath = dir + "/" + Receipt.fileName
         if r.freed {
@@ -1023,20 +1241,38 @@ public final class RemovalEngine: @unchecked Sendable {
             // database deletes it (SQLite does not roll a journal into an empty database), and the database's move
             // then finds its name taken. When the database cannot follow, the journal goes back into the holding
             // folder, so neither is back.
+            // Each move is written in the receipt's log before and after (`ReceiptLog.swift`); a move back into the
+            // holding folder is written to the disk before it starts.
+            if log == nil { log = try? ReceiptLogWriter(cleanFolder: dir) }
             let order = unit.sorted { isHeldJournal(r.entries[$0]) && !isHeldJournal(r.entries[$1]) }
             var done: [Int] = []
             var failure: Finding? = nil
             for i in order {
-                if let f = putBackMove(r.entries[i], heldDir: heldDir) { failure = f; break }
+                let n = r.entries[i].heldName
+                try? log?.mark(.backIntent, n)
+                step("putBack.afterIntent")
+                if let f = putBackMove(r.entries[i], heldDir: heldDir) {
+                    try? log?.mark(.held, n)
+                    failure = f; break
+                }
+                step("putBack.afterRename")
+                try? log?.mark(.back, n)
                 done.append(i)
             }
             if let failure {
-                var undone = true
-                for i in done.reversed() where !putBackUndo(r.entries[i], heldDir: heldDir) { undone = false }
+                var reheld = Set<Int>()
+                for i in done.reversed() {
+                    let n = r.entries[i].heldName
+                    guard let w = log, (try? w.mark(.rehold, n)) != nil else { continue }
+                    if putBackUndo(r.entries[i], heldDir: heldDir) {
+                        try? w.mark(.held, n); reheld.insert(i)
+                    } else {
+                        try? w.mark(.back, n)
+                    }
+                }
                 for i in unit {
                     let e = r.entries[i]
-                    let back = done.contains(i) && !undone
-                    if back { r.entries[i].putBack = true }
+                    let back = done.contains(i) && !reheld.contains(i)
                     add(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: back ? .putBack : .skipped,
                                     reasons: back ? [] : [unit.count > 1 && failure.code == "destinationExists" ? Self.newDatabaseThere : failure],
                                     allocated: e.allocated))
@@ -1045,11 +1281,9 @@ public final class RemovalEngine: @unchecked Sendable {
             }
             for i in unit {
                 let e = r.entries[i]
-                r.entries[i].putBack = true
                 add(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .putBack, reasons: [], allocated: e.allocated))
             }
         }
-        if mode == .remove { try? writeReceipt(r, in: dir) }
         return report
     }
 
@@ -1152,14 +1386,16 @@ public final class RemovalEngine: @unchecked Sendable {
         return rep
     }
 
-    func freeHeld(cleanFolder: String, mode: RemovalMode, onItem: ((Int, ItemOutcome) -> Void)? = nil) -> RemovalReport {
+    /// With `only`, just the entries with those held names; the rest stay held.
+    func freeHeld(cleanFolder: String, mode: RemovalMode, only: Set<String>? = nil,
+                  onItem: ((Int, ItemOutcome) -> Void)? = nil) -> RemovalReport {
         var report = RemovalReport(mode: mode, planId: "", items: [], commands: [], holdingFolder: cleanFolder,
                                    receiptPath: nil, availableBefore: availableBytes(holding), availableAfter: nil)
         func add(_ o: ItemOutcome) {
             report.items.append(o)
             onItem?(report.items.count - 1, o)
         }
-        guard let dir = try? ownCleanFolder(cleanFolder), var r = try? receipt(cleanFolder: dir) else {
+        guard let dir = try? ownCleanFolder(cleanFolder), let r = try? receipt(cleanFolder: dir) else {
             add(ItemOutcome(ruleId: "", path: cleanFolder, status: .failed,
                             reasons: [Finding("noReceipt", "No readable receipt in this folder.")], allocated: 0))
             return report
@@ -1185,7 +1421,7 @@ public final class RemovalEngine: @unchecked Sendable {
                             reasons: [Finding("personalListsUnreadable", "\(err)")], allocated: 0))
             return report
         }
-        for e in r.entries where !e.putBack && present.contains(e.heldName) {
+        for e in r.entries where !e.putBack && present.contains(e.heldName) && (only?.contains(e.heldName) ?? true) {
             if let f = keptCheck(e.originalPath, canonical: nil, lists: lists) {
                 add(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .skipped,
                                 reasons: [Finding("keptByYou", "On your keep list, so it stays held and can be put back. It is not freed.",
@@ -1205,16 +1441,14 @@ public final class RemovalEngine: @unchecked Sendable {
             var errors: [String] = []
             removeTree(parentFd: hfd, name: e.heldName, dev: hst.st_dev, errors: &errors)
             close(hfd)
+            step("free.afterItem")
             add(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: errors.isEmpty ? .freed : .failed,
                             reasons: errors.isEmpty ? [] : [Finding("freeFailed", "Some parts could not be deleted.", data: Array(errors.prefix(20)))],
                             allocated: e.allocated))
         }
         if mode == .remove {
             let left = (try? FileManager.default.contentsOfDirectory(atPath: heldDir)) ?? []
-            if left.isEmpty {
-                r.freed = true
-                try? writeReceipt(r, in: dir)
-            }
+            if left.isEmpty, !r.freed { try? ReceiptLogWriter(cleanFolder: dir).freed() }
         }
         report.availableAfter = availableBytes(holding)
         return report

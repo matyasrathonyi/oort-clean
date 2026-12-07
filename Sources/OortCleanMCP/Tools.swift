@@ -462,15 +462,12 @@ public final class MCPTools {
         let cleans: [Clean]
     }
 
-    /// The receipts of the holding folder, oldest first. Reads only receipts, each at most 8 MB, never a held item.
+    /// The receipts of the holding folder, oldest first. Reads only receipts and their logs, each at most 8 MB, and
+    /// never a held item: one is looked up by name only for a move a receipt opened and did not close (`Receipt.read`).
     func receipts() -> [Receipt] {
         let held = config.share.held
         let names = ((try? FileManager.default.contentsOfDirectory(atPath: held)) ?? []).sorted()
-        let dec = JSONDecoder(); dec.dateDecodingStrategy = .iso8601
-        return names.prefix(200).compactMap { n in
-            guard let d = AgentShare.readSmall(held + "/" + n + "/" + Receipt.fileName, max: 8 << 20) else { return nil }
-            return try? dec.decode(Receipt.self, from: d)
-        }
+        return names.prefix(200).compactMap { n in try? Receipt.read(cleanFolder: held + "/" + n, maxBytes: 8 << 20) }
     }
 
     /// True while a clean still holds an item: not freed, not put back.

@@ -396,7 +396,12 @@ leaves its profile. Close by: before testers (suggested).
    Held items can be put back to their exact place. A put-back never overwrites.
    The holding folder is `~/Library/Application Support/oort clean/Held`, readable by this user only (decided
    2026-12-04). It is on the home folder's volume, outside every allowed root, outside iCloud Drive and every File
-   Provider folder, and not on the deny list. Each clean has its own folder with the items and a receipt. At
+   Provider folder, and not on the deny list. Each clean has its own folder with the items and a receipt. The
+   receipt names each item on the disk before it moves into the holding folder and says where it ended after (a
+   write-ahead log, `ReceiptLog.swift`, 2026-12-07), so after a kill or a crash at any instant every item is either in
+   its place or held and listed; the next clean, put-back or free closes what the killed one left open by looking up
+   that one held name in the items folder, and opens no held item. Checked with SIGKILL at every step of a move in
+   temporary folders (`docs/PERFORMANCE.md`, "The receipt's log"); not yet with the app in a guest. At
    launch, cleans whose 7 days are over are freed, and only the items their receipt lists; if anything else is in
    the items folder, nothing is freed. A held item under a keep entry (rule 11) is never freed, by hand or after 7
    days: it stays held, can be put back, and the person is told; if the lists cannot be read, nothing is freed.
@@ -804,12 +809,11 @@ and its receipt is deleted when nothing stays held. The removal engine and Tune 
 - Seen in a test guest on 2026-12-07 with the released build: a Junk clean with items freed, skipped (changed after
   the read) and failed (a locked folder), a clean that held (the Settings switch on), and the app killed (`kill -9`)
   two seconds into a clean of 3,000 folders. After the kill the journal and the clean's receipt listed the same 167
-  held items, and `journal` said the run did not finish. Known limit: the one item being moved at the moment of the
-  kill was in the holding folder but in neither the journal nor the receipt. That window is the engine's (the move
-  comes before the receipt is written), and an items folder holding something its receipt does not list is never
-  freed (rule 8): the app never frees that clean, and nothing in the app can put that one item back. How Recently
-  removed shows such a clean was not looked at (not confirmed). Who it affects: a person
-  whose app is killed or crashes mid-clean. Close by: before testers (suggested).
+  held items, and `journal` said the run did not finish. The one item being moved at the moment of the kill was then
+  in the holding folder and in neither; since 2026-12-07 the receipt names an item before it moves (rule 8), so that
+  item is listed, can be put back and is freed with its clean. The journal can still lack the line of that one item,
+  because it writes an item's line once its outcome is known; the run has no end line, and the receipt is the record
+  of what is held.
 
 An example run, with made-up paths:
 

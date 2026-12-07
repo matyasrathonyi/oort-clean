@@ -95,7 +95,7 @@ Documents or Downloads (macOS would ask the person about the agent's app); `dupl
   settings could name programs git runs (the file system monitor ran during `git check-ignore` before 2026-12-05).
   The check switches every such setting off, reads no system or global configuration, passes no environment, has a
   10 second limit and fails closed (`GitCheckTests`, with a temporary repository for each hostile setting).
-- **Flooding.** 60 calls a minute, 1 MB a message, 200 receipts read at most, 8 MB a receipt. Each message is
+- **Flooding.** 60 calls a minute, 1 MB a message, 200 receipts read at most, 8 MB a receipt file (`receipt.json` and its log, `receipt.log`). Each message is
   handled in its own autorelease pool: measured on the release build with `scripts/mcp-memory.py`, 50,000 requests
   left the server at 10,480 KB resident on 2026-12-05 (the check fails above 40 MB); before the pools, the same run
   ended at 292,704 KB.
