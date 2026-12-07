@@ -630,6 +630,10 @@ Observed in a test guest on macOS 27.2, 2026-12-04, with the released build (`do
   of the app (`open -n`, or the Dev build beside the release) can each raise one, because "one task at a time" holds
   per process. Who it affects: a person who leaves the dialog up, or runs two copies. Close by: after release
   (suggested).
+- The app's icon has only its default tile (2026-12-07): no dark, tinted or clear variant and no Icon Composer
+  file. With a dark or tinted icon style macOS derives its own version from the light tile; how that looks is not
+  checked. Who it affects: a person who uses a dark, tinted or clear icon style. Close by: after release
+  (suggested). `icons/README.md`, "The app's icon".
 - The administrator dialog's own words come from macOS: it names the app only by its process name and never shows
   the command, and with an ad-hoc signature it says Apple could not verify the app. Not checked with the notarised
   build. Who it affects: everyone who presses one of the three tasks. Close by: before testers (suggested), with a

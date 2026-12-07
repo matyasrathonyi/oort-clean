@@ -169,6 +169,29 @@ elevation_allows() { # elevation_allows <app|agent> <entry>
   [ "$1" = app ] && elevation_present && entries allow-elevation | grep -q -x -F -e "$2"
 }
 
+check_icon() { # check_icon <bundle> <who> <px>: Info.plist names an icon, the .icns is there and holds a px image
+  local b="$1" who="$2" want="$3" name file px
+  name="$(plutil -extract CFBundleIconFile raw -o - "$b/Contents/Info.plist" 2>/dev/null || true)"
+  [ -n "$name" ] || { fail "$who icon: Info.plist names none (CFBundleIconFile)"; return; }
+  file="$b/Contents/Resources/${name%.icns}.icns"
+  [ -f "$file" ] || { fail "$who icon: $name, no such file in Contents/Resources"; return; }
+  # The largest image in the file: PNG entries by their header, ic04 is 16 px.
+  px="$(/usr/bin/python3 -I -c '
+import struct, sys
+b = open(sys.argv[1], "rb").read(); i, best = 8, 0
+if b[:4] != b"icns": sys.exit(print(0))
+while i + 8 <= len(b):
+    t, n = b[i:i + 4], struct.unpack(">I", b[i + 4:i + 8])[0]
+    d = b[i + 8:i + n]
+    if d[:8] == b"\x89PNG\r\n\x1a\n": best = max(best, struct.unpack(">I", d[16:20])[0])
+    elif t == b"ic04": best = max(best, 16)
+    if n < 8: break
+    i += n
+print(best)' "$file")"
+  if [ "$px" -ge "$want" ]; then pass "$who icon: $(basename "$file"), largest image $px px"
+  else fail "$who icon: $(basename "$file") holds no $want px image (largest $px px)"; fi
+}
+
 check_bundle() { # check_bundle <app>
   local a="$1" bin info kb bytes execs n priv logins ents keys k pat sym fw s url
   info="$a/Contents/Info.plist"
@@ -234,6 +257,7 @@ check_bundle() { # check_bundle <app>
     done <<< "$keys"
   done < <(entries forbid-plist-key)
   [ "$n" -gt 0 ] || pass "Info.plist: no privileged, prompt or background key"
+  check_icon "$a" app 1024
 
   check_binary "$bin" app
 }
@@ -297,6 +321,8 @@ check_agent() { # check_agent <login item app>: the menu bar part (docs/MENU-BAR
     done <<< "$keys"
   done < <(entries forbid-plist-key)
   [ "$n" -gt 0 ] || pass "menu bar part's Info.plist: no privileged, prompt or background key"
+  # macOS shows the posting app's icon on a notification: the reminder's notifications show this one.
+  check_icon "$g" "menu bar part" 128
   check_binary "$bin" agent
   everything="$(nm -a "$bin" 2>/dev/null; otool -L "$bin"; strings -a "$bin")"
   n=0
@@ -421,7 +447,7 @@ selftest() {
     else echo "FAIL  self-test: $what is refused"; selftest_fails=$((selftest_fails + 1)); fi
   }
   selftest_fails=0
-  for planted in daemon login-item two-login-items prompt-key helper-tool agent-dock; do
+  for planted in daemon login-item two-login-items prompt-key helper-tool agent-dock no-icon agent-no-icon; do
     rm -rf "$t/app.app"; ditto "$a" "$t/app.app"
     case "$planted" in
       daemon) mkdir -p "$t/app.app/Contents/Library/LaunchDaemons"
@@ -429,6 +455,12 @@ selftest() {
               expect "a planted launch daemon" "privileged part in the bundle" check_bundle_only "$t/app.app" ;;
       login-item) mkdir -p "$t/app.app/Contents/Library/LoginItems/Planted.app"
               expect "a planted second login item" "over $(limit login-items)" check_bundle_only "$t/app.app" ;;
+      no-icon) rm -f "$t/app.app/Contents/Resources/AppIcon.icns"
+              expect "an app without its icon file" "app icon: AppIcon, no such file" check_bundle_only "$t/app.app" ;;
+      agent-no-icon) local m
+              m="$(find "$t/app.app/Contents/Library/LoginItems" -mindepth 1 -maxdepth 1 -name '*.app' | head -1)"
+              plutil -remove CFBundleIconFile "$m/Contents/Info.plist"
+              expect "a menu bar part whose Info.plist names no icon" "menu bar part icon: Info.plist names none" check_bundle_only "$t/app.app" ;;
       agent-dock) local g
               g="$(find "$t/app.app/Contents/Library/LoginItems" -mindepth 1 -maxdepth 1 -name '*.app' | head -1)"
               plutil -remove LSUIElement "$g/Contents/Info.plist"

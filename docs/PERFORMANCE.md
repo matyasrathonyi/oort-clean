@@ -499,19 +499,26 @@ forbidden API. Every pull request that adds a feature runs the script and states
 
 | Budget | Limit | Today | Checked by |
 |---|---:|---:|---|
-| Download (DMG) | 3,500,000 bytes | 2,253,462 bytes unsigned with the menu bar part and stripped binaries (2026-12-05, `menu-agent` branch); 2,898,798 bytes unsigned from `main` at 4cf3284; the signed, notarised build 30 DMG: 2,667,034 bytes | the script, anywhere |
-| App on disk | 11,000,000 bytes | 4,952 KB (5,070,848 bytes) with the menu bar part, Release binaries stripped (2026-12-05; 10,984 KB unstripped). The symbols stay in the dSYMs beside the build | the script, anywhere |
+| Download (DMG) | 3,500,000 bytes | 3,351,197 bytes unsigned with the app's icon (2026-12-07; 2,442,679 bytes before it, `main` at e6b6db4); 2,253,462 bytes unsigned with the menu bar part and stripped binaries (2026-12-05, `menu-agent` branch); 2,898,798 bytes unsigned from `main` at 4cf3284; the signed, notarised build 30 DMG: 2,667,034 bytes | the script, anywhere |
+| App on disk | 11,000,000 bytes | 6,284 KB (6,434,816 bytes) with the app's icon (2026-12-07; 5,400 KB before it); 4,952 KB (5,070,848 bytes) with the menu bar part, Release binaries stripped (2026-12-05; 10,984 KB unstripped). The symbols stay in the dSYMs beside the build | the script, anywhere |
 | Executables in the bundle, outside the menu bar part | 1 | 1 | the script, anywhere |
 | Persistent privileged parts: a bundled or registered daemon (`SMAppService.daemon`), a helper for `SMJobBless`, a job submitted to launchd, a system extension | 0 | 0 | the script (bundle, imports, strings) and the source test |
 | Elevation: an administrator's dialog by any route (`NSAppleScript`, `osascript`, the admin clause in any spelling, Authorization Services, `security execute-with-privileges`, `authopen`, `sudo`), and code found by name (`dlopen`, `dlsym`, `NSClassFromString`) | only in the one `elevation-file` of `scripts/budgets.tsv`, whose SHA-256 is pinned there: any change to it fails until the pin changes too. In it: exactly 3 script lines, each a private constant of a fixed shape; no backslash, no joining or formatting in its code; nothing that puts a privileged part in place. The app binary may hold only the 5 `allow-elevation` entries, the menu bar part none | Tune up's file (2026-12-05): 3 lines, run with NSAppleScript in the app; `_OBJC_CLASS_$_NSAppleScript`, its two error keys, `do shell script` and `with administrator privileges` in the binary, no `osascript` | the script and the source test; `--self-test` plants every bypass two reviews found and must catch each. A tripwire for mistakes and a forcing function for review, not proof against deliberate evasion |
 | Login or background items | at most 1, and only behind a switch the person turns on (an `allow-source` line names the one file that may use `SMAppService`) | 1, the menu bar part (`docs/MENU-BAR.md`), registered only from Settings | the script and the source test; `--self-test` plants a second one and must fail |
-| The menu bar part: on disk, executables, an accessory app, no SwiftUI, scan engine or rules in its binary | 1,000,000 bytes, 1 | 160 KB, 1 (2026-12-05, `menu-agent` branch, stripped) | the script, anywhere; `--self-test` removes its `LSUIElement` and must fail |
+| The menu bar part: on disk, executables, an accessory app, no SwiftUI, scan engine or rules in its binary | 1,000,000 bytes, 1 | 228 KB with its icon (2026-12-07; 204 KB before it); 160 KB, 1 (2026-12-05, `menu-agent` branch, stripped) | the script, anywhere; `--self-test` removes its `LSUIElement` and must fail |
 | The menu bar part, menu closed, over 60 s after 10 s: memory, CPU, wakeups | 15 MB, 0.05 % of one core, 0.5 per s | free space in the bar: 12.7 MB, 0.0023 %, 0.094 per s; icon only: 12.4 MB, 0.0015 %, 0.047 per s (M1 Max server, loaded by other builds, 2026-12-05) | `--agent`, anywhere: its own `--measure-usage` flag, `proc_pid_rusage` |
 | Entitlements | 0 | 0 | the script, anywhere |
 | New prompts at first launch: Info.plist usage keys, notification, Automation, Accessibility, screen, camera, location, contacts, calendars, photos | none | none | the script and the source test |
 | Network use beyond SPEC section 7 (the browser opens oort's page) | none | none: no socket, URL session, Network framework or web view; the only URLs are `https://oortdrive.com/?from=oortclean` and the source's page, `https://github.com/matyasrathonyi/oort-clean`, each opened in the browser | the script and the source test |
 | Memory with the window open and the Map shown | 70 MB | not measured by the script yet; 66 MB on the server iMac (2026-12-04) and 62 MB in a Tart guest (2026-12-05), above | `--runtime`, in a guest or on the iMac only |
 | Launch to the first Map frame, from the saved Map | 300 ms, and no launch mark before it beyond the six listed | not measured by the script yet; 270 ms on the server iMac (2026-12-04), above | `--runtime`, in a guest or on the iMac only |
+
+The app's icon (2026-12-07) costs 876,571 bytes in the app and 21,218 bytes in the menu bar part, and about 0.9 MB
+of download: its PNGs are already compressed. Most of it is the 1024 px image, 792,313 bytes, whose film grain
+does not compress. It fits under the limits without a visible loss: one image per pixel size and no 512 px image
+(macOS scales the 1024 for it as faithfully as the script's own 512). A palette PNG of the 1024 was 73 KB but
+posterised the shadow and the slice, so it was not used. `scripts/budgets.sh` checks that the built app and its menu
+bar part name their icon and hold it (`icons/README.md`, "The app's icon").
 
 The static checks run anywhere and open no window (about 6 s on the MacBook with the app built):
 

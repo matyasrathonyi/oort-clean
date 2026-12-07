@@ -179,6 +179,15 @@ white. Folders alternate 16 % and 30 % toward white with depth (30 % and 55 % in
   disclosure macOS draws). Chevrons, ticks and checks oort clean draws itself are the set's.
 - The sample icons of dummy Macs and renders stand in for other apps' icons, so they stay system symbols on a plate.
 - The menu bar glyph is the oort mark with its near disc as a pie, a quarter out: the disk in use.
+- The app's icon (2026-12-07, `icons/app`): the oort family mark of three discs on the rising diagonal in brand blue
+  on a near-white tile, with the family's fine film grain, in the macOS icon shape with the system's shadow. The near
+  disc is the pie of the menu bar glyph, but whole: its lower right quarter stays in place in the lightest tone,
+  set off by the same gap as the discs. Every tip and inner corner is rounded at one radius, the notch's inner corner
+  concentric with the slice's so the gap stays even, and a soft blue shadow lifts the mark off the tile. oort's own
+  icon is the inverse, white discs on a blue tile, so the two read as a pair; the mark sits where oort's does. The
+  16, 32 and 64 px images are drawn for their pixel grid (no grain, no lift, a larger mark, the slice's gap in whole
+  pixels; none at 16 px). The menu bar part carries a small copy, because macOS shows the posting app's icon on the
+  reminder's notifications. Only the default tile exists (`docs/SPEC.md`, known limits).
 - `IconLibraryTests` fails when a system symbol comes back into the interface or a mark has no vector.
 
 ## 4. Motion
