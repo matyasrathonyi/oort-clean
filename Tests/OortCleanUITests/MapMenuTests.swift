@@ -139,6 +139,24 @@ import Testing
         #expect(t.exists("Code/web/build/out.bin"))
     }
 
+    /// After the removal, Done drops the folder chosen for it, and a read of it that was still running is dropped too:
+    /// the Files page does not keep showing a folder the person never chose (seen in a guest, 2026-12-07).
+    @Test func doneAfterAnOverviewRemovalLeavesNothingOfTheTemporaryFolder() async throws {
+        let t = seeded()
+        t.write("Code/web/build/out.bin", bytes: 3 * Self.mb)
+        t.write("Code/other/x.bin", bytes: 2 * Self.mb)
+        let m = try await overviewApp(t)
+        await m.files.askToRemove(overviewFolder: t.home + "/Code/web")
+        await m.files.confirmClean()
+        guard case .freed = m.files.step else { Issue.record("not freed: \(m.files.step)"); return }
+        #expect(!t.exists("Code/web") && t.exists("Code/other/x.bin"))
+        await m.files.done()
+        await m.files.menuTask?.value
+        #expect(m.files.services.chosenFolders.load().isEmpty)
+        #expect(m.files.index == nil, "\(m.files.index?.roots ?? [])")
+        #expect(!m.files.folders.contains { $0.path == t.home + "/Code" })
+    }
+
     @Test func withHoldingOnTheTemporaryChoiceStaysSoItCanBePutBack() async throws {
         let t = seeded()
         t.write("Code/web/build/out.bin", bytes: 3 * Self.mb)

@@ -396,8 +396,9 @@ public final class FilesModel: CleanFlow {
 
     public func scan() async {
         let roots = readPaths
-        guard !roots.isEmpty else { index = nil; rows = []; rowsVersion += 1; return }
         generation += 1
+        // Nothing chosen any more: a read still running for the folders chosen before is dropped when it ends.
+        guard !roots.isEmpty else { index = nil; scanning = false; streamed = nil; rows = []; rowsVersion += 1; return }
         let g = generation
         scanning = true
         let first = index == nil
