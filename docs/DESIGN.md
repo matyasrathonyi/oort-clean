@@ -12,8 +12,8 @@ The app is visual where a picture says more than a list, and only there. Each ta
 | Overview | The Map: a squarified treemap of the disk's used space | Built |
 | Junk | The pile (section 8): one block per rule that found something, sized by what it frees, packed like a small Map; pressing a block opens that rule's review in place | Built |
 | Files | The same Map, drawn only inside the folders the person chose, each kind of file in its own tint of the files colour with a legend that is also a filter, and "Keep in oort" beside it (SPEC section 7: the oort offer appears only next to a person's own files) | Built |
-| Apps | Tiles that fill the stage, each sized by the app's true size (the app plus its data), largest first, in a quiet tint so the icons carry the colour; pointing at a tile outlines it and the detail line under the tiles gives its name, its size and when it was last opened, when that is known; pressing a tile opens the app's page on the stage: its icon and name as the title, what removing it frees as the figure, its parts as a row of blocks over one row each | Built, on the stage 2026-12-07 |
-| Apps, what removed apps left | A state of the Apps pane on the stage, opened by "Review leftovers": one row of blocks of everything removed apps left, split by app, the ticked share filling in with the colour of what can go, as high as the list leaves room; then one row per removed app, largest first, with the set's `app-missing` mark on the apps tint where its icon would be, a name made from its identifier with the identifier under it, a thin bar of its share, its size and one tick for the whole app. A row opens in place to its parts | Built 2026-12-07 |
+| Apps | Tiles that fill the stage, each sized by the app's true size (the app plus its data), largest first, in a quiet tint so the icons carry the colour; pointing at a tile outlines it and the detail line under the tiles gives its name, its size and when it was last opened, when that is known; pressing a tile opens the app's page on the stage: its icon and name as the title, what removing it frees as the figure, its parts as one calm bar over one row each | Built, on the stage 2026-12-07 |
+| Apps, what removed apps left | A state of the Apps pane on the stage, opened by "Review leftovers": one calm bar of everything removed apps left, split by app, the ticked share filling in with the colour of what can go, one row high; then one row per removed app, largest first, with the set's `app-missing` mark on the apps tint where its icon would be, a name made from its identifier with the identifier under it, a thin bar of its share, its size and one tick for the whole app. A row opens in place to its parts | Built 2026-12-07 |
 | Apps, what runs in the background | A state of the Apps pane, opened by the quiet "Runs in the background": blocks of even width that fill the row, in three sections (left by removed apps, in the colour of what can go; belongs to an app, in the apps tint with the app's icon in the block; tied to no app); an item oort clean leaves alone is in the grey of what no app may touch, with a lock. Each block is titled with a readable name (a label such as `com.sample.nightly-backup` reads "Nightly backup"). The count is said once per section; no sentence under the figure, and the detail line is empty at rest. Pointing at a block gives the detail line (how it runs, the app, who signed it); pressing it opens its page on the same stage: the app's icon and name as the title (without an app, the item's block and its readable name, the raw label as the quiet line under it), then three tiles of even width, each a mark from the set with its state in a few words: Runs (how, and whose), Program (on this Mac, or gone as the dashed `app-missing` mark in the colour of what can go) and Signed (the signer, a macOS tool, or not known). What keeps it from oort clean's action is a mark and a few words under the tiles (the lock and why it is left alone, left by a removed app, a label another item uses). The tiles are as tall as the tallest one's words (2026-12-07; they had a fixed 168 pt with empty space inside). The paths, the label and the command are one quiet line under the tiles, with the rest of the page: the plist's place at rest, the pointed tile's raw string on hover, selectable, with Show in Finder and Copy in its context menu. Back and the one action in the button row; no sentence explains the button | Built 2026-12-05; page and names 2026-12-07 |
 | Overview, Tune up | A state of the Overview's pane, opened by the quiet "Tune up" chip at the top of Details (2026-12-07): a grid of equal tiles in three bands set apart by space (runs as you, asks for an administrator's password, opens macOS's own place), no headers and no dividers. A tile is the task's mark from the set, its title and its one sentence, and the whole tile is the button. The top corner draws its state: a lock on a task that asks for the password, an arrow on one that opens macOS's place, a ring while it runs, the done coin or the attention coin after; how it ended takes the sentence's place (the whole reason on hover). The sentence keeps two lines whatever it says, so a tile never changes size; while one task runs the others dim, and the tile that runs or has run keeps its mark and title at full strength (2026-12-07). Hover outlines the tile, as an Apps tile | Built 2026-12-05, tiles 2026-12-07 |
 
@@ -531,7 +531,9 @@ Apps, by default (the owner, 2026-12-07: "i want every surface to be visual and 
 app is sized with what belongs to it." and the resting hint "Point at an app to see what it is", which explained the
 interface): the tab's name, the figure of every app with what belongs to it, "in 18 apps", no sentence, the filled
 "Review leftovers" when removed apps left something (a quiet one when it is under 1 MB, 2026-12-07), a quiet
-"Details", over the tiles. The tiles add up to the figure. Details adds search, the order as one segmented control
+"Details", over the tiles. The quiet "Runs in the background" sits at the end of the detail line under the tiles,
+with Details' "Look again" beside it (2026-12-07; before, it was in the button row, where at 800 pt with Details open
+its label was cut, and "Look again" had a row of its own under the tiles). The tiles add up to the figure. Details adds search, the order as one segmented control
 (largest, name, least used; where an order's dates come from is said on hover of "Least used"), what was not looked
 at as one row with its mark and "Open settings", Recently removed and "Look again"; the tiles leave them room.
 Recently removed says once per removal when it is deleted for good ("Kept until December 14, then deleted", with
@@ -542,10 +544,12 @@ figure demoted to a line, the facts as one chain "Version 1.0, signed by team SA
 paragraph above the list): the app's icon and name as the title, what removing the ticked parts frees as the figure
 ("frees", or "can go" when a local snapshot holds part of it), the app's facts as quiet marks of the set (version,
 team or App Store, its folder, when it was last opened, and "Starts at login" in the text colour when it does), then
-the app and what belongs to it as one row of blocks (`BlockRow`): largest first, each as wide as its share, the ticked
-ones in the colour of what can go, the rest in the apps tint, the same seams as the bar, as high as the room the list
-leaves, so a short window shows a bar and a tall one a picture with each wide block's name, mark and size. Then the
-parts, one row each, "Back" and "Remove". The picture has nothing to press; the rows are the controls.
+the app and what belongs to it as one calm bar (`BlockRow`): largest first, each block as wide as its share, the
+ticked ones in the colour of what can go, the rest in the apps tint, the same seams as the bar, one row (36 pt) high at
+every window size, each block with its mark, name and size on one line where they fit whole, else its mark and size,
+else its mark (2026-12-07; replaces blocks as high as the room the list left, which in a tall window filled most of
+the page in the colour of what can go). Then the parts, one row each, with the rest of the room, "Back" and
+"Remove". The bar has nothing to press; the rows are the controls.
 
 The Apps lists are pictures too (the owner, 2026-12-07: "this looks bad i want every surface to be visual and
 nice"; replaces a card per removed app with its identifier as the title, the same two sentences on every entry and
@@ -560,8 +564,8 @@ cannot be set, and hover on it says the whole caution ("Only its name matches. I
 you remove it."); "Show in Finder" stays at its end. No row on an app's page has a share bar: the row of blocks above
 splits the app already, and a caution needs the room. What removed apps left (`LeftoversStage`, on the stage since
 2026-12-07; `oortclean-shots <folder> --leftovers-only` draws it with one, eight and sixty removed apps): the total
-as the figure with "left by N removed apps", one row of blocks split by app (`BlockRow`), largest first, blocks too
-thin to draw joined at its end, the ticked share filling in, as high as the list leaves room; under 1 MB the total is
+as the figure with "left by N removed apps", one calm bar split by app (`BlockRow`), largest first, blocks too
+thin to draw joined at its end, the ticked share filling in, one row high; under 1 MB the total is
 said in the sentence and the bar thin, so a few kilobytes do not read as a headline. Then one
 list: a removed app per row, largest first (`LeftoverRow`), its tick for every part at once (mixed when some are
 ticked), its plate (the set's `app-missing` mark on the apps tile's tint: the app is gone and no copy of it is left to
@@ -621,7 +625,7 @@ not: no gradient, glass, 3D object or glow. The stage is `Design/Stage.swift`.
   checks the gap for every state at every size. A band with a height of its own (the Map above a list, the pile as a strip, the meter)
   gives way down to a least height in a short window (`stageBand`); a list keeps at least two rows and scrolls inside
   itself (`StageScroll`). The filled button always shows its whole name. The app's page and the leftovers are on the
-  stage too (2026-12-07): their row of blocks takes the room their list leaves. Duplicates and the oort offer use the
+  stage too (2026-12-07): their bar is one row high and their list takes the rest of the room. Duplicates and the oort offer use the
   stage's own button row. `WindowSizeTests` walks every state (`StageStates.swift`) in a hosted window at 800 by 520,
   960 by 640, 1600 by 1000 and 1400 by 560 and fails when the window's frame changes, a button row or header leaves
   the window, or the middle needs more room than it has. `oortclean-shots <folder> --window-pass` draws them all,
@@ -691,7 +695,12 @@ not: no gradient, glass, 3D object or glow. The stage is `Design/Stage.swift`.
   the other kinds gather in each folder into one block "Other kinds", so every folder keeps its true size and the
   chosen kind stands out; the Map re-flows on its springs. Pressing it again shows every kind. Not remembered.
 - Apps: the tile is a quiet tint and the real icon is large (56 % of the tile's shorter side, 74 % on the smallest,
-  at most 200 pt). Hover outlines the tile; the detail line under the tiles gives the name, the true size and "Last
+  at most 200 pt). What a tile says follows from its size alone, so tiles of one size look alike (2026-12-07,
+  `AppTile.words`; before, a tile's shape chose, and some tiles showed a size and no name beside a tile of the same
+  size with both): at least 112 pt high and 96 pt wide, the name and size under the icon; else at least 64 pt high
+  and 144 pt wide, the name and size beside a 48 pt icon; else at least 72 pt high and 84 pt wide, the size under the
+  icon; else the icon alone. A larger tile never says less. The size is one line and never wraps; a long name ends
+  in an ellipsis. The name is always in the detail line on hover and in what VoiceOver reads. Hover outlines the tile; the detail line under the tiles gives the name, the true size and "Last
   opened" with Spotlight's date only when Spotlight knows it (section 1, "Hover"); with nothing pointed at it is empty,
   its room kept so nothing moves.
 - Not built yet, kept for later: Junk's rules arriving one by one while the read runs (the read returns all rules at

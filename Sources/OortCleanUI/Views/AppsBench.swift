@@ -7,6 +7,11 @@ import SwiftUI
 
 /// Frame times of the Apps grid with synthetic apps, off screen. Reads nothing from the disk.
 @MainActor public enum AppsBench {
+    /// Long real app names, so the renders show how a tile treats a name that does not fit.
+    static let names = ["Adobe Lightroom Classic", "Microsoft PowerPoint", "Visual Studio Code", "Final Cut Pro",
+                        "Affinity Designer 2", "Google Chrome", "Microsoft Excel", "Logic Pro", "Pixelmator Pro",
+                        "Zoom", "1Password", "Notes"]
+
     static func sample(_ n: Int) -> [AppEntry] {
         var out: [AppEntry] = []
         var seed: UInt64 = 7
@@ -14,7 +19,8 @@ import SwiftUI
             seed = seed &* 6364136223846793005 &+ 1442695040888963407
             let size = Int64(1 << 20) + Int64(seed >> 33) % Int64(4 << 30) / Int64(i + 1)
             let id = ItemIdentity(device: 1, inode: UInt64(i + 1), type: .directory, size: 0, mtimeNanos: 0)
-            let b = AppBundle(path: "/Applications/App \(i).app", bundleId: "com.sample.app\(i)", name: "App \(i)", version: "1.0",
+            let name = i < Self.names.count ? Self.names[i] : "\(Self.names[i % Self.names.count]) \(i / Self.names.count + 1)"
+            let b = AppBundle(path: "/Applications/\(name).app", bundleId: "com.sample.app\(i)", name: name, version: "1.0",
                               teamId: "SAMPLE", groupIds: [], nestedIds: [], executables: [], fromAppStore: false,
                               hasSystemExtension: false, movable: true, moveBlock: nil, identity: id)
             let part = AppPart(placeId: "app-bundle", title: "The app", path: b.path, evidence: .appBundle, evidenceId: b.bundleId,
