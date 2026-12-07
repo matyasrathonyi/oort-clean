@@ -203,11 +203,14 @@ enum CleanPaneState: Equatable {
             }
             let kept = o.failed.filter { $0.reasons.contains { $0.code == "keptByYou" } }.count
             // A delete that began and could not finish: never put back, so never "stays in Recently removed" as held.
-            let begun = o.failed.filter { $0.reasons.contains { $0.code == "notDeleted" || $0.code == "keptMayBeHollow" } }.count
-            let other = o.failed.count - kept - begun
+            let begun = o.failed.filter { $0.reasons.contains { $0.code == "notDeleted" } }.count
+            // One whose delete may have begun, on the keep list: nothing tries it again while it is listed.
+            let keptBegun = o.failed.filter { $0.reasons.contains { $0.code == "keptMayBeHollow" } }.count
+            let other = o.failed.count - kept - begun - keptBegun
             if kept > 0 { s += (s.isEmpty ? "" : " ") + "\(Format.count(kept, "item is", "items are")) on your keep list, so \(kept == 1 ? "it was" : "they were") not freed and \(kept == 1 ? "stays" : "stay") held. You can put \(kept == 1 ? "it" : "them") back." }
             if other > 0 { s += (s.isEmpty ? "" : " ") + "\(Format.count(other, "item", "items")) could not be deleted or put back. \(other == 1 ? "It stays" : "They stay") in Recently removed." }
             if begun > 0 { s += (s.isEmpty ? "" : " ") + Self.notDeletedLine(begun) }
+            if keptBegun > 0 { s += (s.isEmpty ? "" : " ") + Self.keptNotDeletedLine(keptBegun) }
             if !o.putBack.isEmpty {
                 s += (s.isEmpty ? "" : " ") + "\(Format.count(o.putBack.count, "item", "items")) could not be deleted, so \(o.putBack.count == 1 ? "it was" : "they were") put back where \(o.putBack.count == 1 ? "it was" : "they were")."
             }
@@ -223,6 +226,11 @@ enum CleanPaneState: Equatable {
     /// Items whose delete began and could not finish (SPEC section 3 rule 8).
     static func notDeletedLine(_ n: Int) -> String {
         "\(Format.count(n, "item", "items")) could not finish deleting, so \(n == 1 ? "it" : "they") cannot be put back. Free now in Recently removed tries again."
+    }
+
+    /// Items on the keep list whose delete may have begun (SPEC section 3 rule 8): not freed, never put back.
+    static func keptNotDeletedLine(_ n: Int) -> String {
+        "\(Format.count(n, "item is", "items are")) on your keep list, so \(n == 1 ? "it was" : "they were") not freed. \(n == 1 ? "Its delete" : "Their deletes") may have begun, so \(n == 1 ? "it" : "they") cannot be put back."
     }
 
     /// More than 1 percent apart, or more than 1 MB.

@@ -81,8 +81,8 @@ struct OverviewView: View {
                         .transition(.opacity)
                 } else if !active {
                     // The detail line, always there while the Map is: the block under the pointer, or the access
-                    // line, the offer of oort or the hint in its place.
-                    OverviewDetailLine(app: app)
+                    // line, the offer of oort or, in Details, the way into Tune up in its place.
+                    OverviewDetailLine(app: app, tuneUp: model.detail)
                 }
                 if active {
                     below(parts)
@@ -91,8 +91,8 @@ struct OverviewView: View {
                         VStack(alignment: .leading, spacing: Space.xl) {
                             // Small things macOS can do, each on a press (SPEC section 2, Overview). A quiet chip
                             // first in Details, not another control in the button row, which has no room for it at
-                            // the least size.
-                            TuneUpEntryRow(app: app)
+                            // the least size: in the row under the Map when that row is free, else here.
+                            if !OverviewDetailLine.isFree(app) { TuneUpEntryRow(app: app) }
                             MapDetails(app: app)
                             // What a removal of the person's own files holds, right under the Map's legend, as Apps
                             // shows its own under its picture.

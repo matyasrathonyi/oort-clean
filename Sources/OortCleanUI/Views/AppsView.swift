@@ -265,8 +265,9 @@ struct AppsView: View {
     private var heldBox: some View {
         VStack(alignment: .leading, spacing: Space.s) {
             SectionHeading(title: "Recently removed") {
-                Text(Format.bytes(model.held.reduce(0) { $0 + $1.bytes + $1.notDeletedBytes })).font(TypeStyle.amount)
-                    .foregroundStyle(Palette.secondaryText)
+                // What can be put back, as "Held now" in Settings; a row that could not finish deleting shows its own size.
+                let held = model.held.reduce(0) { $0 + $1.bytes }
+                if held > 0 { Text(Format.bytes(held)).font(TypeStyle.amount).foregroundStyle(Palette.secondaryText) }
             }
             if let m = model.message {
                 Text(m).font(TypeStyle.body).foregroundStyle(Palette.problem).fixedSize(horizontal: false, vertical: true)
@@ -294,9 +295,8 @@ struct AppsView: View {
                             }
                         }
                         ForEach(h.notDeleted) { e in
-                            NotDeletedRow(entry: e, home: model.home, appURL: model.services.appURL, amountWidth: GroupBar.amountWidth) {
-                                Task { await model.freeNow(h.folder, onlyNotDeleted: true) }
-                            }
+                            NotDeletedRow(entry: e, home: model.home, appURL: model.services.appURL, amountWidth: GroupBar.amountWidth,
+                                          free: h.freeRow == e.id ? { Task { await model.freeNow(h.folder, onlyNotDeleted: true) } } : nil)
                         }
                     }
                 }

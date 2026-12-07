@@ -13,6 +13,7 @@ import Darwin
 import Foundation
 import Testing
 @testable import OortCleanCore
+import OortCleanMCP
 
 @Suite struct NotDeletedTests {
     func folders(_ s: Sandbox, _ n: Int) -> [String] {
@@ -172,6 +173,61 @@ import Testing
         let r = try Receipt.read(cleanFolder: dir)
         #expect(r.entries.isEmpty && r.freedEntries?.map(\.freeing) == [true] && r.freedEntries?.map(\.mayBeHollow) == [true])
         #expect(e.finishDeletes(cleanFolder: dir).items.map { $0.reasons.map(\.code) } == [["keptMayBeHollow"]])
+    }
+
+    /// Finding (b) of PR 87: the launch pass ran `finishDeletes` on such a clean at every launch, forever, and each run
+    /// wrote a journal run and receipt log lines though it changed nothing. With only kept possibly hollow items left it
+    /// takes no lock and writes nothing, and still says why the item stays.
+    @Test func aCleanWithOnlyAKeptPossiblyHollowItemLeavesNoTraceAtLaunch() throws {
+        let s = Sandbox()
+        let p = folders(s, 1)
+        s.tmp.write("home/Library/Caches/com.example.q0/second", bytes: 9, byte: 9)
+        let dir = try #require(s.engine().run(s.plan([s.item(p[0])]), mode: .remove).holdingFolder)
+        try asWrittenBeforeTheFormatLine(dir)
+        try append(dir, #"{"n":"0","t":"freeing"}"#)
+        #expect(unlink(dir + "/items/0/second") == 0)
+        let e = s.engine(journal: s.journal(), lists: .memory(try PersonalLists(keep: [p[0]])))
+        // The first pass closes the open `freeing` above (recovery writes its line); from then on nothing changes.
+        #expect(e.finishDeletes(cleanFolder: dir).items.first?.reasons.map(\.code) == ["keptMayBeHollow"])
+        #expect(try rawLines(dir).contains { $0.t == .hollow })
+        #expect(s.journalText().isEmpty)
+        let log = try #require(contents(dir + "/" + Receipt.logFileName))
+        for _ in 0..<3 {
+            let rep = e.finishDeletes(cleanFolder: dir)
+            #expect(rep.items.map(\.status) == [.skipped] && rep.items[0].reasons.map(\.code) == ["keptMayBeHollow"])
+        }
+        #expect(contents(dir + "/" + Receipt.logFileName) == log)
+        #expect(s.journalText().isEmpty)
+        #expect(exists(dir + "/items/0/blob"))
+        // Off the keep list, the next pass deletes it, and that run is written.
+        let off = s.engine(journal: s.journal())
+        #expect(off.finishDeletes(cleanFolder: dir).items.map(\.status) == [.freed])
+        let runs = JournalReader.runs(folder: s.journalFolder, limit: 5, items: true)
+        #expect(runs.count == 1 && runs.first?.items?.map(\.outcome) == ["freed"])
+    }
+
+    /// A delete that keeps failing the same way (still locked, nothing of it deleted) is tried at every launch, and a
+    /// try that changed nothing writes no journal run. Once it changes something, the run is written, with the free
+    /// space read before the try.
+    @Test func aTryThatChangedNothingIsNotJournaled() throws {
+        let s = Sandbox()
+        let p = folders(s, 1)
+        s.tmp.write("home/Library/Caches/com.example.q0/locked", bytes: 5, byte: 7)
+        #expect(chflags(p[0] + "/locked", UInt32(UF_IMMUTABLE)) == 0)
+        let e = s.engine(journal: s.journal())
+        let dir = try #require(e.runAndFree(s.plan([s.item(p[0])])).holdingFolder)
+        defer { chflags(dir + "/items/0-deleting/locked", 0); chflags(p[0] + "/locked", 0) }
+        func runs() -> [JournalRunSummary] { JournalReader.runs(folder: s.journalFolder, limit: 10, items: true) }
+        #expect(runs().count == 1)
+        for _ in 0..<2 {
+            let again = e.finishDeletes(cleanFolder: dir)
+            #expect(again.items.map(\.status) == [.failed] && again.items[0].reasons.map(\.code).contains("notDeleted"))
+        }
+        #expect(runs().count == 1)
+        chflags(dir + "/items/0-deleting/locked", 0)
+        #expect(e.finishDeletes(cleanFolder: dir).items.map(\.status) == [.freed])
+        let last = try #require(runs().first { $0.operation == "free" })
+        #expect(runs().count == 2 && last.finished && last.items?.map(\.outcome) == ["freed"])
     }
 
     /// PR 83's build wrote the same shape for a delete that never began (killed after `freeing`, before the rename).

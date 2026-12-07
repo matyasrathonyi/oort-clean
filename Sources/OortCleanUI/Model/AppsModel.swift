@@ -480,10 +480,10 @@ public final class AppsModel: CleanFlow {
     }
 
     public func loadHeld() async {
-        let make = services.appsEngine
+        let make = services.appsEngine, store = services.personalLists
         held = await Task.detached { () -> [HeldClean] in
             guard let e = try? make(false) else { return [] }
-            return HeldClean.read(e, kind: .apps)
+            return HeldClean.read(e, kind: .apps, lists: try? store.load())
         }.value
     }
 
