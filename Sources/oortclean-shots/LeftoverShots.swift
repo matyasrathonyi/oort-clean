@@ -72,7 +72,7 @@ import SwiftUI
             l("com.sample.emptyshell.viewer", [("app-container", 0), ("app-scripts", 0)]),
         ]
         let vendors = ["northwind", "bluefin", "paperkite", "riverstone", "oldgames", "trialsoft", "lumenhaus", "cobalt-labs", "fernhill", "quillworks"]
-        let products = ["PhotoLab", "notes", "transcoder", "MailClient", "sync.helper", "viewer", "Recorder", "weather.widget", "VectorSketchPro",
+        let products = ["PhotoKiln", "notes", "transcoder", "MailClient", "sync.helper", "viewer", "Recorder", "weather.widget", "VectorSketchPro",
                         "budget-planner", "client", "TerminalPlus"]
         let places = ["app-support", "app-caches", "app-container", "app-saved-state", "app-preferences", "app-logs", "app-webkit"]
         var sixty: [Leftover] = []

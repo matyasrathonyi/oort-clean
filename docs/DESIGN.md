@@ -689,7 +689,8 @@ not: no gradient, glass, 3D object or glow. The stage is `Design/Stage.swift`.
   what rebuilds by itself."), nothing left ("Nothing left that rebuilds by itself.", with "Scan again"), the rules
   could not run; the Overview before the disk is read; Apps reading, failing (with "Look again"), with no apps ("No apps in
   Applications.") or no match for a search, the calm block filling the room the tiles would; Files with no folder
-  chosen ("Nothing is read until you choose a folder."). In Files a folder not looked at yet is a dotted outline with its
+  chosen ("Nothing is read until you choose a folder."): nothing is ever read there, so that one box takes the height
+  of its mark and line with the usual inner spacing, under the folder tiles, instead of the room (2026-12-07). In Files a folder not looked at yet is a dotted outline with its
   mark and name only; once chosen it fills and shows its size or its state.
 - Files' legend: one pill per kind present, with its tint, its glyph and its name. Pressing one is a filter: files of
   the other kinds gather in each folder into one block "Other kinds", so every folder keeps its true size and the

@@ -7,10 +7,11 @@ import SwiftUI
 
 /// Frame times of the Apps grid with synthetic apps, off screen. Reads nothing from the disk.
 @MainActor public enum AppsBench {
-    /// Long real app names, so the renders show how a tile treats a name that does not fit.
-    static let names = ["Adobe Lightroom Classic", "Microsoft PowerPoint", "Visual Studio Code", "Final Cut Pro",
-                        "Affinity Designer 2", "Google Chrome", "Microsoft Excel", "Logic Pro", "Pixelmator Pro",
-                        "Zoom", "1Password", "Notes"]
+    /// Invented app names from short to very long, so the renders show how a tile treats a name that does not fit.
+    /// Sample data names no real product or company.
+    static let names = ["Harbor Darkroom Classic", "Fernhill Slide Maker", "Bright Source Text", "Reel Trim Pro",
+                        "Quillworks Drafts 2", "Paper Browser", "Fernhill Ledger", "Tempo Pro", "Brushworks Pro",
+                        "Hail", "1Safehold", "Memos"]
 
     static func sample(_ n: Int) -> [AppEntry] {
         var out: [AppEntry] = []

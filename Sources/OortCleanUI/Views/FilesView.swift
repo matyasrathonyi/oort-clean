@@ -132,8 +132,9 @@ struct FilesView: View {
     private var chooser: some View {
         VStack(alignment: .leading, spacing: Space.m) {
             folderGrid
-            // The calm picture of a page with nothing chosen yet.
-            StageCalm(symbol: .folder, line: "Nothing is read until you choose a folder.")
+            // The calm picture of a page with nothing chosen yet. Nothing is read here, so the box takes the height
+            // of its words and is not held at the room a read would fill.
+            StageCalm(symbol: .folder, line: "Nothing is read until you choose a folder.", hugs: true)
         }
     }
 

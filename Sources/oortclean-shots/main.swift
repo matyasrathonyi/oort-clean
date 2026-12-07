@@ -1520,7 +1520,7 @@ func resolved(_ p: String) -> String {
                   "/Library/Application Support/Photo Restoration Studio Professional/Projects/Archive of every restored print"] {
             m.settings.lists.addKeep(h + p)
         }
-        m.settings.lists.addSkip(h + "/Movies/Final Cut Libraries")
+        m.settings.lists.addSkip(h + "/Movies/Film Edit Libraries")
     }))
     func refused(_ kind: DummyScenario.Kind) -> StageState {
         StageState(name: "settings", kind: kind) { m in
