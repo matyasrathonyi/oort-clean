@@ -639,6 +639,11 @@ if args.contains("--fold-only") {
     exit(0)
 }
 
+if args.contains("--apps-page-only") {
+    // The Apps grid at 12, 40 and 120 apps, filling, and from an earlier run (AppsPageShots.swift). Dummy Macs only.
+    await AppsPageShots.run(scale: scale) { cg, name in writePNG(cg, name) }
+    exit(0)
+}
 if args.contains("--leftovers-only") {
     // Dummy Macs with sample leftovers: nothing on this Mac is read.
     await LeftoverShots.run { v, name, size, dark in render(v, name, dark: dark, height: size.height, scale: 1, width: size.width) }

@@ -66,11 +66,14 @@ import SwiftUI
         }
         // The main thread's longest stall while the person waits, and the Map rebuilt when the Overview changes, as
         // the window's `.task(id: mapInputs)` does.
+        // The window is up before the press: its first draw (fonts, the view framework's own start) is not the wait.
+        _ = draw(m)
+        final class Flag: @unchecked Sendable { var on = true }
         var worstStall = 0.0
-        var running = true
+        let running = Flag()
         let ticker = Task { @MainActor in
             var revision = -1
-            while running {
+            while running.on {
                 let t = monotonicSeconds()
                 try? await Task.sleep(for: .milliseconds(5))
                 worstStall = max(worstStall, monotonicSeconds() - t - 0.005)
@@ -88,14 +91,11 @@ import SwiftUI
         var firstData: Double?, firstDrawn: Double?, firstDraw = 0.0
         var finalData: Double?, finalDrawn: Double?, finalDraw = 0.0
         var tilesAtFirst = 0
+        func whole() -> Bool { m.apps.phase == .ready || { if case .failed = m.apps.phase { return true }; return false }() }
         while finalDrawn == nil {
-            if firstData == nil, !m.apps.shown.isEmpty {
-                firstData = monotonicSeconds() - t0
-                tilesAtFirst = m.apps.shown.count
-                firstDraw = draw(m)
-                firstDrawn = monotonicSeconds() - t0
-            }
-            if m.apps.phase == .ready || { if case .failed = m.apps.phase { return true }; return false }() {
+            // Both looked at before any draw, so a list that arrives whole is one moment for (a) and (b).
+            let shown = !m.apps.shown.isEmpty, done = whole()
+            if done {
                 finalData = monotonicSeconds() - t0
                 if firstData == nil { firstData = finalData; tilesAtFirst = m.apps.shown.count }
                 finalDraw = draw(m)
@@ -103,9 +103,15 @@ import SwiftUI
                 if firstDrawn == nil { firstDrawn = finalDrawn; firstDraw = finalDraw }
                 break
             }
+            if firstData == nil, shown {
+                firstData = monotonicSeconds() - t0
+                tilesAtFirst = m.apps.shown.count
+                firstDraw = draw(m)
+                firstDrawn = monotonicSeconds() - t0
+            }
             try? await Task.sleep(for: .milliseconds(2))
         }
-        running = false
+        running.on = false
         _ = await ticker.value
         let overviewDone = !m.overview.isScanning
         work.cancel()
@@ -164,6 +170,27 @@ import SwiftUI
 }
 
 extension AppsPageBench {
-    /// What a launch shows of an earlier run's Apps read before Scan is pressed.
+    /// What a launch shows of an earlier run's Apps read before Scan is pressed: nothing, the state before a scan.
     static func showKept(_ m: AppModel) {}
+
+    /// The page while the first read runs, and what lets that read end (`AppsPageShots`).
+    static func fillingModel(_ n: Int, services s: Services) async -> (AppModel, () -> Void) {
+        var s = s
+        let report = AppsBench.report(n, home: s.home)
+        let gate = DispatchSemaphore(value: 0)
+        s.appsReport = { gate.wait(); return report }
+        let m = AppModel(services: s)
+        m.tab = .apps
+        Task { await m.apps.scan() }
+        for _ in 0..<400 where m.apps.phase != .scanning { try? await Task.sleep(for: .milliseconds(5)) }
+        return (m, { gate.signal() })
+    }
+
+    /// The page at launch after an earlier run read the apps.
+    static func keptModel(_ n: Int, services s: Services) async -> AppModel {
+        let m = AppModel(services: s)
+        m.tab = .apps
+        showKept(m)
+        return m
+    }
 }
