@@ -426,6 +426,24 @@ read of 100,000 files, nothing read from disk.
 
 The list's median scroll frame is at the 4 ms budget and its worst frame is over it. Not tuned further here.
 
+### The list of Largest and Old (measured 2026-12-07)
+
+Since the Files tab merged into the Overview (2026-12-07) the list is the shared SwiftUI tick row, not the AppKit
+table above. Every row is one row high, so only the rows in view and 8 above and under them are built, the rest is
+room, and a row scrolling in takes the place of one that scrolled out (`LensList`). A lazy stack, tried first, laid
+out every row it passed: dragging the scroller to the end of 10,000 rows took 1,883 ms and of 100,000 rows 27,515 ms.
+
+`swift build -c release`, then `oortclean-shots --list-bench`: synthetic reads, nothing read from disk; the list
+520 by 300 points in a window that is never shown; each scroll step is 40 points, laid out and drawn. On the server
+iMac (M1, 8 cores), load 5 to 9 from other jobs, two runs:
+
+| Rows | First display (ms) | Scroll step median (ms) | p99 (ms) | worst (ms) | Jump to the end (ms) |
+|---:|---:|---:|---:|---:|---:|
+| 10,000 | 27.3, 30.7 | 2.75, 2.77 | 4.43, 4.86 | 5.83, 6.61 | 14.7, 14.9 |
+| 100,000 | 20.5, 20.4 | 2.75, 2.75 | 4.04, 3.95 | 5.39, 5.88 | 13.9, 14.2 |
+
+Not measured: the same on the MacBook, and a real window on screen, where only the scrolled part is drawn again.
+
 In a Tart guest on the MacBook (4 cores, 8 GB, macOS 27.2), the release app, with Documents (1.6 GB) and Movies
 (4.2 GB, both by `du`) chosen, `footprint` of the running app:
 

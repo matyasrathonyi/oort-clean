@@ -480,8 +480,8 @@ leaves its profile. Close by: before testers (suggested).
    blocked every clean until relaunch).
    The app's allowed roots are the folders its moving rules name (`base` and `searchRoots` in `rules.json`) that
    exist, never the home folder. The person's own files have their own engine (decided 2026-12-04): its allowed roots
-   are the visible folders directly in the home folder except Library and Applications, each that `refusal` lets
-   through (2026-12-07, when the owner chose to merge Files into the Overview; it replaces "exactly the chosen folders
+   are the folders directly in the home folder, dot folders too, except Library and Applications, each that `refusal`
+   lets through (2026-12-07, when the owner chose to merge Files into the Overview; it replaces "exactly the chosen folders
    it read"), it accepts only the rule `own-files` and Junk's engine refuses that rule, it
    removes regular files, never a file with other hard links, and whole folders as one item (2026-12-07, the owner,
    for a block of the Map; it replaces "regular files only"), never inside a library of Photos, Music or TV or a
