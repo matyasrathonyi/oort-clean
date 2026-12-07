@@ -248,7 +248,23 @@ func runAppsBench(runs: Int, tree: String?, home: String) -> [TimingStats] {
         try? e.encode(r).write(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]))
     }
     FileHandle.standardError.write(Data(("apps: " + counts.sorted().joined(separator: " | ") + (counts.count == 1 ? ", stable" : ", changed during runs") + "\n").utf8))
-    return [timing("apps", "first read in this process", "s", [first]), timing("apps", "read again", "s", again)]
+    var out = [timing("apps", "first read in this process", "s", [first]), timing("apps", "read again", "s", again)]
+    // The app keeps folder sizes between reads (`AppSizeCache`): a read with an empty cache, then reads that use it.
+    if CommandLine.arguments.contains("--no-cache") { return out }
+    let cache = AppSizeCache()
+    reader.sizeCache = cache
+    var kept: [Double] = []
+    var line = ""
+    for i in 0...max(1, runs) {
+        let t0 = monotonicSeconds()
+        let r = reader.read()
+        let dt = monotonicSeconds() - t0
+        if i > 0 { kept.append(dt) }
+        line = "\(r.apps.count) apps, \(r.apps.reduce(0) { $0 + $1.trueSize }) bytes; \(cache.lastKept) folder sizes kept, \(cache.lastWalked) walked (\(cache.lastReason))"
+    }
+    FileHandle.standardError.write(Data(("apps with kept sizes: " + line + "\n").utf8))
+    out.append(timing("apps", "read again, sizes kept", "s", kept))
+    return out
 }
 
 // MARK: how fast it feels
