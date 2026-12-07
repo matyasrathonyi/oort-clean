@@ -3,7 +3,8 @@
 
 // The one loading path of the icon library (icons/README.md): a mark is path data compiled into the binary, read
 // into a CGPath on first use and kept. No asset catalog, no file read, nothing at launch. The app (OortIcon) and the
-// menu bar part (MenuGlyph) both draw through here, so the menu bar part carries this reader and its one glyph only.
+// menu bar part (MenuGlyph, MenuMark) both draw through here, so the menu bar part carries this reader, its glyph and
+// the few marks its panel draws.
 
 import CoreGraphics
 import Foundation

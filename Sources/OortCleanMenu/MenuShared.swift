@@ -2,7 +2,7 @@
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 
 // What the app and its menu bar part share: the small summary the app saves for the menu, the names of the switches,
-// and the notice the app posts when one changes. The menu bar part links only this module, AppKit and Foundation:
+// and the notice the app posts when one changes. The menu bar part links only this module, its panel, AppKit and Foundation:
 // no scan engine, no rules, no view framework.
 
 import Darwin

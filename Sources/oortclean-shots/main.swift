@@ -6,7 +6,7 @@
 // names before drawing. The steps of a clean are drawn from a real clean inside a temporary folder this tool makes
 // and removes; nothing outside it is moved.
 //
-// usage: oortclean-shots <output folder> [--scale N] [--map-only] [--press-films-only] [--clean-films-only]
+// usage: oortclean-shots <output folder> [--scale N] [--menu-panel-only] [--map-only] [--press-films-only] [--clean-films-only]
 //        oortclean-shots --bench [sizes...]     frame times of the Map's animations, as a Markdown table
 //        oortclean-shots --hover-bench [blocks]  the hover sweep alone
 //        oortclean-shots <output folder> --hover-only   hover on every picture, light and dark, and a pointer film
@@ -114,6 +114,11 @@ if args.contains("--window-pass") {
 if args.contains("--icons-only") {
     // The icon library's contact sheet; reads nothing from the disk.
     for s in iconSheets() { render(s.view, s.name, dark: s.dark, scale: 1) }
+    exit(0)
+}
+if args.contains("--menu-panel-only") {
+    // The menu bar part's panel, from sample readings; reads nothing from the disk.
+    renderMenuPanel(outDir)
     exit(0)
 }
 if args.contains("--tune-up-only") {

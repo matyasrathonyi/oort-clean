@@ -1,8 +1,9 @@
 # The menu bar part
 
 Built 2026-12-05 (the owner chose "a small login item"). Off by default. When the person turns on "Show in the menu
-bar" in Settings, a small separate app, `oort clean Menu.app`, shows an icon in the menu bar with a plain menu of
-readings. The app itself is unchanged: it still quits with its window.
+bar" in Settings, a small separate app, `oort clean Menu.app`, shows an icon in the menu bar. A click on it opens a
+panel oort clean draws itself, with the readings drawn and the actions as buttons (below, "The panel"). The app
+itself is unchanged: it still quits with its window.
 
 ## What it is
 
@@ -12,9 +13,10 @@ readings. The app itself is unchanged: it still quits with its window.
   app's launch, and nothing is asked before the switch is turned on (SPEC section 3, rule 9).
 - macOS lists it under oort clean in System Settings, General, Login Items. If the person turns it off there,
   Settings says so and offers "Open Login Items".
-- An accessory app (`LSUIElement`): no Dock icon, no window, one status item, an `NSMenu`, not a popover. AppKit,
-  Foundation and its own module `OortCleanMenu` only: no SwiftUI, no scan engine, no rules (`scripts/budgets.sh`
-  checks the binary; `Tests/OortCleanMenuTests` checks the sources).
+- An accessory app (`LSUIElement`): no Dock icon, no window, one status item and its panel in a popover. Until
+  2026-12-07 it was an `NSMenu`; the panel replaced it (below). AppKit, Foundation, Core Graphics and its own modules
+  `OortCleanMenu` (the readings, no AppKit) and `OortCleanMenuPanel` (the panel's drawing) only: no SwiftUI, no scan
+  engine, no rules (`scripts/budgets.sh` checks the binary; `Tests/OortCleanMenuTests` checks the sources).
 - Its bundle id is the app's with `.menu` (`com.oortdrive.clean.menu`; the Dev build's is
   `com.oortdrive.clean.dev.menu`). It reads the app's names from the app bundle it sits in, so the Dev build's part
   reads the Dev build's preferences and opens the Dev build.
@@ -23,16 +25,16 @@ readings. The app itself is unchanged: it still quits with its window.
 
 | Line | Read with | When |
 |---|---|---|
-| Free space, of the total | `statfs` on the home folder's volume: the figure the Overview shows | menu open: every second; closed, with the figure in the bar: once a minute |
-| Memory in use, of the total, and memory pressure | `host_statistics64(HOST_VM_INFO64)`: app memory, wired and compressed, as Activity Monitor adds it up; pressure from `kern.memorystatus_vm_pressure_level` once, then by the dispatch memory pressure event | menu open: every second |
-| CPU in use, and "running hot" or "slowed by heat" when macOS says so | `host_statistics(HOST_CPU_LOAD_INFO)` between two readings; `ProcessInfo.thermalState` (no degrees: they need private calls) | menu open: every second, from the second reading |
-| Battery: percent, and charging, on power or on battery | `IOPSCopyPowerSourcesInfo`; the line is hidden on a Mac with no battery | menu open: every second |
-| Network: bytes in and out per second | `getifaddrs` counters of every interface but loopback; it opens no connection | menu open: every second, from the second reading |
+| Free space, of the total | `statfs` on the home folder's volume: the figure the Overview shows | panel open: every second; closed, with the figure in the bar: once a minute |
+| Memory in use, of the total, and memory pressure | `host_statistics64(HOST_VM_INFO64)`: app memory, wired and compressed, as Activity Monitor adds it up; pressure from `kern.memorystatus_vm_pressure_level` once, then by the dispatch memory pressure event | panel open: every second |
+| CPU in use, and "running hot" or "slowed by heat" when macOS says so | `host_statistics(HOST_CPU_LOAD_INFO)` between two readings; `ProcessInfo.thermalState` (no degrees: they need private calls) | panel open: every second, from the second reading |
+| Battery: percent, and charging, on power or on battery | `IOPSCopyPowerSourcesInfo`; the row is hidden on a Mac with no battery | panel open: every second |
+| Network: bytes in and out per second | `getifaddrs` counters of every interface but loopback; it opens no connection | panel open: every second, from the second reading |
 
-Then, from the app's last look (`menu-summary.json`, below): "Junk: 3.2 GB can go…", which opens the app at Junk,
-and "Open oort clean". At the foot, "Settings…" opens the app's Settings and "Quit" quits until the next login.
+Then, from the app's last look (`menu-summary.json`, below): "Junk: 3.2 GB can go", which opens the app at Junk,
+and "Open oort clean". At the foot, "Settings" opens the app's Settings and "Quit" quits until the next login.
 
-The readings are rows of plain text, not items to press. Every action uses the app's link (`AppLink`:
+The readings are drawn, not items to press. Every action uses the app's link (`AppLink`:
 `oortclean://junk`, `oortclean://overview`, `oortclean://files`, `oortclean://settings`), which only brings the
 window forward at a place. The menu bar part never cleans: only a person, in the app's own window, runs a clean
 (SPEC section 5).
@@ -40,6 +42,57 @@ window forward at a place. The menu bar part never cleans: only a person, in the
 The bar shows an icon only. "Show the free space beside the icon", a second switch, adds the free space as text
 ("118 GB": whole GB from 10 GB, one decimal below). It is read once a minute and the text is set only when it
 changes: setting a status item's title costs about 50 times what the readings cost, even when the text is the same.
+
+## The panel
+
+Written 2026-12-07 (the owner: "we should use a custom not native illustrated menu similar to oort drive"). It replaces
+the `NSMenu` of rows of plain text that the menu bar part showed from 2026-12-05. Same content: nothing added, nothing
+lost. Drawn in the look of oort's own menu bar popover: tonal boxes 8 pt from the popover's edge and from each other,
+their corners 12 pt (the popover's 20 less the 8), 12 pt inside a box, figures in tabular digits
+(`Sources/OortCleanMenuPanel`).
+
+- An `NSPopover` (`behavior = .transient`), as oort's: it opens under the status item on a click, with the system's
+  material, corner, shadow and arrow, and closes on a click outside, on Escape and when an action is pressed. A
+  borderless panel was not chosen: it would have to draw the popover's material and arrow and watch clicks outside
+  by hand, to end up looking like this one. The status item is highlighted while it is open; a second click on it
+  closes it. The popover and its view are made at the first open and kept.
+- From the top: the disk, as the pie the glyph and the app's icon show (the part in use in categorySystem, the free
+  slice in the bars' track colour, standing out at the lower right as in the glyph), with "118 GB free" in Funnel
+  Display and "of 994 GB" under it. Then one box of readings, a row each: memory, CPU, battery (only with a
+  battery) and network, each with its mark from the oort icon set (`memory`, `chip`, `battery`, `network`). Memory,
+  CPU and battery are a share of a whole and draw it as a ring round their mark, in the bars' blue; the network has
+  no whole and no ring. Each figure is text beside its drawing; the pressure, the heat words and the battery's state
+  are at the row's end, the network's out figure too. Then the Junk line, a band with the `clean` mark and an arrow:
+  the panel's one filled button (`Palette.press`) when the app's last look found something to free, a quiet box
+  otherwise ("Look for junk", "Junk: nothing to clean"). The offer of oort, when it shows, is a quiet band under it.
+  At the foot three quiet buttons: "Open oort clean", "Settings", "Quit". The arrow says that a band opens
+  something, so no words end in an ellipsis.
+- No text explains the panel, no divider line, no gradient. Readings take no pointer and draw no hover; actions show
+  hover (brighter; a white button lifts with a soft shadow), press (a little darker) and the keyboard's focus (a
+  2 pt ring in the press colour, concentric).
+- Nothing moves because a figure changed: every piece has a fixed place, the figures use tabular digits, and the
+  panel's height changes only with its shape (a battery, the offer). The longest figures (1.02 TB of 2 TB, 100 %,
+  999.9 MB/s, pressure critical, slowed by heat) fit at 1x.
+- Light and dark from the popover's appearance. Increase contrast: secondary text in the text colour and an edge on
+  every box, ring and pie part. Reduce motion: the popover opens and closes without its animation.
+- VoiceOver reads each reading as text with its name ("Free space", "Memory", "CPU", "Battery", "Network") and the
+  menu's own line as its value, and each action as a button with its words. Keyboard: the panel takes the keyboard
+  when it opens (the menu bar part is active while it is open and gives the keyboard back when it closes). Tab,
+  Shift-Tab and the arrow keys move between the actions, Return or Space presses the focused one (with none focused,
+  Return presses the filled Junk button), Escape closes, Command-comma opens Settings and Command-Q quits.
+- Opening draws at once from what is known: the disk, memory, pressure and battery are read before the first frame
+  (one cheap call each), the app's last look is read from its file, and CPU and network, which need two readings a
+  second apart, show their last figures from the previous open until the first new reading a second later. Only the
+  first open after a login shows "Reading…" there for that second. Decided by the builder 2026-12-07, revertible.
+- The marks are the set's own drawings (`icons/src/`), copied by the generator into the menu bar part's module as
+  `MenuMark`: `arrow-right`, `battery`, `chip`, `clean`, `memory`, `network`, and nothing else. `memory`, `battery`
+  and `network` were drawn for it on 2026-12-07; `arrow-right` is the set's.
+- The disk's figure is in Funnel Display, registered from the app's own bundle when the panel is first made, so the
+  menu bar part carries no font. When the font cannot be found it is the system face in bold.
+- The menu bar glyph is unchanged: `menubar-clean`, a template image, in every state of the item.
+- Renders: `oortclean-shots <folder> --menu-panel-only` draws the panel off screen with sample readings, light and
+  dark, at 1x and 2x: a Mac and a laptop, with something to free, nothing, Junk not yet read, the longest figures,
+  the first open, the offer, Increase contrast, hover and keyboard focus.
 
 ## The low-disk reminder
 
@@ -49,7 +102,7 @@ off.
 
 - It compares the free space (the same `statfs` figure) with the threshold, 10 GB unless the person picks 5, 20 or
   50 GB in Settings. It checks at every reading it makes anyway (once a minute with the figure in the bar, every
-  second with the menu open) and at least once an hour.
+  second with the panel open) and at least once an hour.
 - One notification per fall: "Your disk is nearly full" and "8.2 GB free. Open Junk in oort clean to see what can
   go.", with two buttons, "Open Junk" and "Clean junk". Then none again until the free space is back 2 GB above the threshold and
   falls again. Whether this fall was told is kept in the menu bar part's own preferences
@@ -77,13 +130,13 @@ off.
 
 ## Polling
 
-- Menu closed, icon only: no timer at all. The process sleeps until the menu opens, a switch changes or memory
+- Panel closed, icon only: no timer at all. The process sleeps until the panel opens, a switch changes or memory
   pressure changes.
-- Menu closed, free space in the bar: one `statfs` a minute (10 s timer tolerance), nothing else.
-- Menu closed, icon only or no icon, with the reminder on: one `statfs` an hour (5 min tolerance).
-- Menu open: every reading once a second, on a timer in the common run loop modes so it goes on while the menu tracks.
-  CPU and network start again from the moment the menu opens, so a figure is never an average over the time it was
-  closed.
+- Panel closed, free space in the bar: one `statfs` a minute (10 s timer tolerance), nothing else.
+- Panel closed, icon only or no icon, with the reminder on: one `statfs` an hour (5 min tolerance).
+- Panel open: every reading once a second, on a timer in the common run loop modes so it goes on while the pointer
+  presses in the panel. CPU and network start again from the moment the panel opens, so a figure is never an average
+  over the time it was closed. Only the parts of the panel whose figures changed are drawn again.
 
 ## What the app saves for it
 
@@ -91,7 +144,7 @@ While "Show in the menu bar" is on, the app saves `menu-summary.json` in its own
 when it saved, what Junk's ticks would free at its last finished read, and the bytes of the person's own files when
 the app shows the offer of oort. It is written when those figures change after a finished Junk read with no clean
 running, and once when the switch is turned on, readable by this user only. It is deleted when the switch is turned
-off and by "Forget what was scanned". The menu bar part reads it when the menu opens, from the opened file itself:
+off and by "Forget what was scanned". The menu bar part reads it when the panel opens, from the opened file itself:
 not through a link, a regular file of this user, at most 4 KB (`MenuFile`).
 
 Any process of this user can write that file, and nothing can keep a same-user process out. So the menu bar part
@@ -103,7 +156,7 @@ reads Junk itself.
 
 ## The offer of oort
 
-At most one quiet line at the foot of the menu, "Your own files take 412 GB. Keep them in oort…", and only when the
+At most one quiet band under the Junk line, "Your own files take 412 GB. Keep them in oort", and only when the
 app itself shows the Overview's own-files line (SPEC section 7: the person's own files are the largest part of the
 disk and little can be cleaned). The file alone never shows it: the menu bar part's own reading must agree that the
 disk is nearly full (less free space than the reminder's threshold, 10 GB by default) and that little can be cleaned
@@ -131,7 +184,7 @@ again; Settings shows "Not running now." with "Start again" (SPEC section 8, kno
 
 ## Budgets
 
-`scripts/budgets.tsv`: at most 1,000,000 bytes on disk, one executable, an accessory app, and with the menu closed at
+`scripts/budgets.tsv`: at most 1,000,000 bytes on disk, one executable, an accessory app, and with the panel closed at
 most 15 MB, 0.05 % of one core and 0.5 wakeups a second over 60 s. Measured with the agent's own flag, which shows the
 item whatever the switches say, waits 10 s, then reports its `proc_pid_rusage` over the given seconds and quits:
 

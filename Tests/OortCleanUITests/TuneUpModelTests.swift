@@ -174,7 +174,7 @@ final class FakeTuneUp: TuneUpRunning, @unchecked Sendable {
 
     /// The command-line tool, the MCP server and the menu bar part (its readings and its app) name nothing of it.
     @Test func theCommandLineTheServerAndTheMenuBarPartNameNothingOfIt() throws {
-        for rel in ["Sources/oortclean", "Sources/OortCleanMCP", "Sources/OortCleanMenu", "Sources/OortCleanMenuApp"] {
+        for rel in ["Sources/oortclean", "Sources/OortCleanMCP", "Sources/OortCleanMenu", "Sources/OortCleanMenuApp", "Sources/OortCleanMenuPanel"] {
             let files = try Self.swiftFiles(rel)
             #expect(!files.isEmpty, "\(rel) was not found")
             for (path, text) in files {

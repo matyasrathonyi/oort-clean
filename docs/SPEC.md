@@ -522,12 +522,12 @@ The scanner reads directories in bulk with `getattrlistbulk` on one thread per c
 - The app counts three events with no identifier: the oort offer was shown, was pressed, led to a purchase. It says
   so in the app. It sends nothing else. As built (2026-12-04): the counts stay in the app's preferences on this Mac
   and are sent nowhere; Settings shows them. A purchase is not counted, because the app cannot see one.
-- The menu bar part, when the person turned it on, shows at most one quiet line at the foot of its menu ("Your own
-  files take 412 GB. Keep them in oort…"), only when the app shows the Overview's own-files line, and hidden by the
-  same switch. Never in the bar, never a badge or a notification (2026-12-05, `docs/MENU-BAR.md`). The app's saved
-  file alone never shows it: the menu bar part's own reading of the disk must agree that the disk is nearly full and
-  that little can be cleaned (2026-12-05, after a hostile review; the line is rarer than the app's). What a forged
-  file can and cannot show is in `docs/MENU-BAR.md`.
+- The menu bar part, when the person turned it on, shows at most one quiet band in its panel, under the Junk line
+  ("Your own files take 412 GB. Keep them in oort"; a line at the foot of its menu until 2026-12-07), only when the
+  app shows the Overview's own-files line, and hidden by the same switch. Never in the bar, never a badge or a
+  notification (2026-12-05, `docs/MENU-BAR.md`). The app's saved file alone never shows it: the menu bar part's own
+  reading of the disk must agree that the disk is nearly full and that little can be cleaned (2026-12-05, after a
+  hostile review; the line is rarer than the app's). What a forged file can and cannot show is in `docs/MENU-BAR.md`.
 - Settings has one switch that hides the offer everywhere, and shows the counts as plain words ("Shown 3 times,
   pressed once.") with "Set to zero".
 - "Learn about oort" opens `https://oortdrive.com/?from=oortclean` in the browser, or opens oort when it is

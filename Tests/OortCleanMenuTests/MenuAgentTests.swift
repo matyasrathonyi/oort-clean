@@ -314,9 +314,9 @@ import Testing
 
     @Test func itLinksOnlyAppKitFoundationAndItsOwnModule() throws {
         // CoreGraphics: the icon reader and the menu bar glyph (IconPath.swift, MenuGlyph.swift) build a CGPath. AppKit
-        // loads it anyway; it is no view framework.
-        let allowed: Set<String> = ["AppKit", "Foundation", "Darwin", "IOKit.ps", "OortCleanMenu", "CoreGraphics"]
-        let files = try Self.sources("OortCleanMenuApp") + Self.sources("OortCleanMenu")
+        // loads it anyway; it is no view framework. The panel (OortCleanMenuPanel) is AppKit and Core Graphics drawing.
+        let allowed: Set<String> = ["AppKit", "Foundation", "Darwin", "IOKit.ps", "OortCleanMenu", "OortCleanMenuPanel", "CoreGraphics"]
+        let files = try Self.sources("OortCleanMenuApp") + Self.sources("OortCleanMenu") + Self.sources("OortCleanMenuPanel")
         #expect(files.count >= 5)
         for (name, code) in files {
             for line in code.split(separator: "\n") where line.hasPrefix("import ") {
@@ -331,7 +331,7 @@ import Testing
     @Test func itNeverRemovesRegistersOrReadsPrivately() throws {
         let words = ["removeItem", "trashItem", "unlink(", "rmdir(", "RemovalEngine", "Matcher", "SMAppService", "SwiftUI",
                      "IOReport", "AppleSMC", "IOHIDEventSystem", "dlopen", "Process(", "posix_spawn", "CFPreferencesSetAppValue"]
-        for (name, code) in try Self.sources("OortCleanMenuApp") + Self.sources("OortCleanMenu") {
+        for (name, code) in try Self.sources("OortCleanMenuApp") + Self.sources("OortCleanMenu") + Self.sources("OortCleanMenuPanel") {
             for w in words { #expect(!code.contains(w), "\(name) names \(w)") }
             // It writes only its own preferences (whether this fall of the free space was told), in one file.
             if name != "Reminder.swift" { #expect(!code.contains("UserDefaults.standard.set"), "\(name) writes preferences") }

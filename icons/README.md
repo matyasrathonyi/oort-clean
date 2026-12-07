@@ -57,7 +57,8 @@ it is drawn and kept. `Icon(.folder, size: 13)` is the SwiftUI view; `size` is t
 drawn 1.4 times that, square (oort draws an 18 pt mark beside 13 pt text). In the layout the view takes what a system
 symbol took: its ink's width and `size` in height, so a mark against an edge keeps its ink on that edge.
 `IconImages.image(_:size:)` gives AppKit a template image.
-The menu bar part carries only the reader and its one glyph.
+The menu bar part carries the reader, its glyph and the six marks its panel draws (`MENU_MARKS` in
+`src/export.py`, written to `Sources/OortCleanMenu/MenuGlyph.swift` as `MenuMark`), and no other.
 
 Measured on an M1 Max (2026-12-06): the path data of all 45 marks is about 20 KB in the binary, against 105,576 bytes
 for an asset catalog of the same SVGs. The first mark drawn in a fresh process took about 5 ms either way (Core
