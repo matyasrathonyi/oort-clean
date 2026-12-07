@@ -207,7 +207,10 @@ struct LensList: View {
 
     var body: some View {
         let rows = model.rows
-        Box(tone: Palette.box) {
+        // The box's look, with its padding inside the scroll, so the rows scroll to the box's own edge as Junk's
+        // lists do.
+        let shape = RoundedRectangle(cornerRadius: Radius.box, style: .continuous)
+        Group {
             if live {
                 let w = Self.window(first: first, height: height, count: rows.count)
                 let places = Self.places(height: height)
@@ -218,9 +221,11 @@ struct LensList: View {
                         Color.clear.frame(height: CGFloat(rows.count - w.upperBound) * Size.row)
                     }
                     .background(ScrollTop(scroller: scroller) { y in
-                        let f = max(0, Int(y / Size.row))
+                        let f = max(0, Int((y - Space.s) / Size.row))
                         if f != first { first = f }
                     })
+                    .padding(.horizontal, Space.m)
+                    .padding(.vertical, Space.s)
                 }
                 .scrollIndicators(.automatic)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
@@ -231,7 +236,7 @@ struct LensList: View {
                           follow: { p in
                               // The arrow keys: the row the focus moved to scrolls into view.
                               if let k = model.rows.firstIndex(where: { model.path(row: $0) == p }) {
-                                  scroller.reveal(top: CGFloat(k) * Size.row, height: Size.row)
+                                  scroller.reveal(top: Space.s + CGFloat(k) * Size.row, height: Size.row)
                               }
                           })
             } else {
@@ -239,10 +244,15 @@ struct LensList: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(rows.prefix(30), id: \.self) { i in row(i).frame(height: Size.row) }
                 }
+                .padding(.horizontal, Space.m)
+                .padding(.vertical, Space.s)
                 .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
-                .clipped()
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.box, in: shape)
+        .clipShape(shape)
+        .environment(\.onBox, true)
     }
 
     private func toggle(_ i: Int32) { LensRow.toggle(model, i) }
@@ -274,8 +284,7 @@ private struct LensRow: View {
                        path: path, reveal: { [model] in model.services.reveal(path) },
                        toggle: { [model, i] in Self.toggle(model, i) }) {
             ItemRow(title: f?.name ?? "", detail: DuplicatesPane.readableFolder(folder), place: path) {
-                Icon(FilesMap.symbol(f?.kind ?? .other), size: TypeStyle.bodySize)
-                    .foregroundStyle(Palette.secondaryText).frame(width: Size.icon)
+                RowMark(glyph: FilesMap.symbol(f?.kind ?? .other))
             } trailing: {
                 if let used {
                     Text(used).font(TypeStyle.body).monospacedDigit().foregroundStyle(Palette.secondaryText).lineLimit(1).fixedSize()
@@ -397,9 +406,10 @@ struct RefusedLine: View {
 
     @ViewBuilder private static var markViews: some View {
         ForEach(OortOffer.marks, id: \.text) { m in
-            HStack(spacing: Space.xs) {
-                Icon(m.icon, size: Size.icon).foregroundStyle(Palette.press)
-                Text(m.text).font(TypeStyle.medium).foregroundStyle(Palette.text).fixedSize()
+            MarkText(face: .medium) {
+                MarkGlyph(icon: m.icon, face: TextFace(size: Size.icon), tone: Palette.press)
+            } words: {
+                Text(m.text).foregroundStyle(Palette.text).fixedSize()
             }
         }
     }

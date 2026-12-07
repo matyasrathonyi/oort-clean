@@ -962,8 +962,8 @@ bar panel and the Files table (AppKit) all place marks with it.
   and the real rows of twelve dummy states, light and dark.
 - `oortclean-shots <folder> --align-only` measures every mark the probe sees in every state, light and dark, at the
   four window sizes, and writes `align/measure.tsv`; `--align-compare <before> <after>` measures the same marks on an
-  older set of renders and lists every render whose pixels changed; `--align-panel` and `--align-files-table` measure
-  the AppKit panel and table.
+  older set of renders and lists every render whose pixels changed; `--align-panel` measures the AppKit panel. The
+  lists of the Overview's views use the shared row, so `--align-only` measures them.
 
 Known limits of the measurement: the baseline is read as the row most columns of ink end on, so a line of only round
 glyphs ("8%") reads up to 1.7 pt off and is checked by eye; rows cut by a scroll edge are not read.
