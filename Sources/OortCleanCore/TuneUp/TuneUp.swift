@@ -201,7 +201,12 @@ public struct TuneUpRunner: TuneUpRunning {
     /// The plain tools' whole environment. Nothing of oort clean's own passes.
     static let environment = ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin"]
 
-    public init(runner: CommandRunner = ProcessCommandRunner()) { self.runner = runner }
+    /// Where each task is written down (`CleanJournal`, SPEC section 10). Nil: no record.
+    public var journal: CleanJournal?
+
+    public init(runner: CommandRunner = ProcessCommandRunner(), journal: CleanJournal? = nil) {
+        self.runner = runner; self.journal = journal
+    }
 
     nonisolated(unsafe) private static var busy = false
     private static let lock = NSLock()
@@ -219,12 +224,24 @@ public struct TuneUpRunner: TuneUpRunning {
         guard t.kind != .guide else { return .failed("A guide opens a place in macOS; it runs nothing.") }
         guard Self.begin() else { return .failed("Another task is running. Try again when it ends.") }
         defer { Self.end() }
+        let rec = journal?.begin(operation: "tune-up", origin: "tune-up", task: t.rawValue, plannedItems: nil,
+                                 plannedCommands: t.elevated == nil ? t.commands.count : 1)
+        defer { rec?.finish(nil) }
         if let e = t.elevated {
+            let outcome: TuneUpOutcome
             switch Elevation.run(e, asker: asker) {
-            case .done: return .done(nil)
-            case .cancelled: return .cancelled
-            case .failed(let why): return .failed(why)
+            case .done: outcome = .done(nil)
+            case .cancelled: outcome = .cancelled
+            case .failed(let why): outcome = .failed(why)
             }
+            switch outcome {
+            case .done: rec?.tool(executable: nil, arguments: nil, elevated: e.rawValue, outcome: "ran", exitStatus: nil, reasons: [])
+            case .cancelled: rec?.tool(executable: nil, arguments: nil, elevated: e.rawValue, outcome: "skipped", exitStatus: nil,
+                                       reasons: [Finding("cancelled", "The person pressed Cancel in macOS's password dialog.")])
+            case .failed(let why): rec?.tool(executable: nil, arguments: nil, elevated: e.rawValue, outcome: "failed", exitStatus: nil,
+                                             reasons: [Finding("toolFailed", why)])
+            }
+            return outcome
         }
         var said: [String] = []
         for c in t.commands {
@@ -232,11 +249,21 @@ public struct TuneUpRunner: TuneUpRunning {
             do {
                 r = try runner.run(executable: c.executable, arguments: c.arguments, environment: Self.environment, timeout: t.timeout)
             } catch CommandError.timedOut {
+                rec?.tool(executable: c.executable, arguments: c.arguments, elevated: nil, outcome: "failed", exitStatus: nil,
+                          reasons: [Finding("toolTimedOut", "It did not end in time and was stopped.")])
                 return .failed("It did not end in time and was stopped.")
             } catch {
+                rec?.tool(executable: c.executable, arguments: c.arguments, elevated: nil, outcome: "failed", exitStatus: nil,
+                          reasons: [Finding("toolFailed", "It could not start: \(error)")])
                 return .failed("It could not start: \(error)")
             }
-            guard r.status == 0 else { return .failed(Self.why(t, r)) }
+            guard r.status == 0 else {
+                let why = Self.why(t, r)
+                rec?.tool(executable: c.executable, arguments: c.arguments, elevated: nil, outcome: "failed", exitStatus: r.status,
+                          reasons: [Finding("toolFailed", why)])
+                return .failed(why)
+            }
+            rec?.tool(executable: c.executable, arguments: c.arguments, elevated: nil, outcome: "ran", exitStatus: r.status, reasons: [])
             if let s = Self.answer(t, r) { said.append(s) }
         }
         return .done(said.isEmpty ? nil : said.joined(separator: " "))

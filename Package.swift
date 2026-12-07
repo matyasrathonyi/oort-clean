@@ -99,7 +99,8 @@ let package = Package(
         ),
         .testTarget(
             name: "OortCleanCoreTests",
-            dependencies: ["OortCleanCore"],
+            // The MCP module for the journal's reader only (JournalTests).
+            dependencies: ["OortCleanCore", "OortCleanMCP"],
             path: "Tests/OortCleanCoreTests",
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),

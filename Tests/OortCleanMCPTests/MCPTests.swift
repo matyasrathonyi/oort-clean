@@ -89,7 +89,7 @@ func sentence(_ r: [String: Any]) -> String { ((r["content"] as! [[String: Any]]
         #expect((send(s, ["jsonrpc": "2.0", "id": 2, "method": "ping"])!["result"] as? [String: Any])?.isEmpty == true)
         let list = send(s, ["jsonrpc": "2.0", "id": 3, "method": "tools/list"])!["result"] as! [String: Any]
         let names = (list["tools"] as! [[String: Any]]).map { $0["name"] as! String }
-        #expect(names == ["why_is_disk_full", "overview", "system_data", "junk", "apps", "background_items", "large_files", "duplicates", "keep_list", "hand_to_person"])
+        #expect(names == ["why_is_disk_full", "overview", "system_data", "junk", "apps", "background_items", "large_files", "duplicates", "journal", "keep_list", "hand_to_person"])
         #expect(list["resultType"] == nil)
     }
 
@@ -427,7 +427,7 @@ func sentence(_ r: [String: Any]) -> String { ((r["content"] as! [[String: Any]]
     @Test func everyToolOnlyReads() throws {
         let verbs = ["remove", "delete", "clean", "free", "move", "put", "propose", "approve", "write", "set", "trash", "empty",
                      "purge", "run", "start", "quit", "kill", "uninstall", "open", "launch", "change", "add"]
-        #expect(MCPTools.allNames.count == 11)
+        #expect(MCPTools.allNames.count == 12)
         for n in MCPTools.allNames {
             for v in verbs { #expect(!n.split(separator: "_").contains { $0 == v }, "\(n) says \(v)") }
         }

@@ -51,6 +51,9 @@ public struct RemovalEnvironment: Sendable {
     /// one-removal lock is held, so a hang must not block every clean, put-back and free. Generous: a package
     /// manager's cleanup of a large cache can take minutes. Decided 2026-12-05.
     public var ownerCommandTimeout: TimeInterval = 900
+    /// Where a clean, a free and a put-back are written down as they go (`CleanJournal`, SPEC section 10). Nil: no
+    /// record, as in most tests. Dry runs are never written. Its folder is never removed, like the holding folder.
+    public var journal: CleanJournal?
 
     /// The device of a path from lstat.
     public static let realDevice: @Sendable (String) -> Int32? = { path in
@@ -233,6 +236,13 @@ public final class RemovalEngine: @unchecked Sendable {
         // The holding folder is never an item, and never inside one.
         if isSameOrUnder(canonical, holding) || isSameOrUnder(holding, canonical) {
             return (nil, [Finding("holding", "The holding folder is never removed.", data: [canonical])])
+        }
+        // The journal of cleans is the app's own record: never an item, never inside one (SPEC section 10).
+        if let j = env.journal?.folder {
+            let jc = resolvedPath(j) ?? j
+            if isSameOrUnder(canonical, jc) || isSameOrUnder(jc, canonical) {
+                return (nil, [Finding("journal", "The journal of cleans is never removed.", data: [canonical])])
+            }
         }
         // Rule 1: a rule must name the path.
         var rule: Rule? = nil
@@ -531,7 +541,23 @@ public final class RemovalEngine: @unchecked Sendable {
     /// runs on this holding folder, in this process or another, nothing moves and every item says so.
     public func run(_ plan: CleanPlan, mode: RemovalMode = .dryRun) -> RemovalReport {
         if mode == .dryRun { return runPlan(plan, mode: mode) }
-        return lockedPlan(plan, mode: mode) { runPlan(plan, mode: mode) }
+        let rec = beginJournal("clean", items: plan.items.count, commands: plan.commands.count)
+        let rep = lockedPlan(plan, mode: mode) { runPlan(plan, mode: mode, rec: rec) }
+        rec?.finish(rep)
+        return rep
+    }
+
+    /// What started this engine's runs, for the journal: Junk (and the Overview's Clean), Files or Apps.
+    var origin: String {
+        switch env.scope {
+        case .rules: "junk"
+        case .chosenFolders: "files"
+        case .apps: "apps"
+        }
+    }
+
+    func beginJournal(_ operation: String, items: Int?, commands: Int) -> JournalRun? {
+        env.journal?.begin(operation: operation, origin: origin, plannedItems: items, plannedCommands: commands)
     }
 
     /// Runs a plan and frees its space in one go, under one hold of the lock (the owner's decision of 2026-12-05: a
@@ -541,7 +567,10 @@ public final class RemovalEngine: @unchecked Sendable {
     /// deleted nor put back stays held (status `moved`, with the reason) and shows in Recently removed. When nothing
     /// stays held, the clean's folder and receipt are removed, so the holding folder keeps nothing of it.
     public func runAndFree(_ plan: CleanPlan) -> RemovalReport {
-        lockedPlan(plan, mode: .remove) { runPlanAndFree(plan) }
+        let rec = beginJournal("clean", items: plan.items.count, commands: plan.commands.count)
+        let rep = lockedPlan(plan, mode: .remove) { runPlanAndFree(plan, rec: rec) }
+        rec?.finish(rep)
+        return rep
     }
 
     /// `body`'s report under the one-removal lock, or every item and command skipped with the reason the lock was
@@ -561,8 +590,8 @@ public final class RemovalEngine: @unchecked Sendable {
     static let notFreedPutBack = Finding("notFreedPutBack", "It could not be deleted, so it was put back where it was.")
     static let notFreedHeld = Finding("notFreedHeld", "It could not be deleted or put back, so it stays in Recently removed.")
 
-    func runPlanAndFree(_ plan: CleanPlan) -> RemovalReport {
-        var rep = runPlan(plan, mode: .remove)
+    func runPlanAndFree(_ plan: CleanPlan, rec: JournalRun? = nil) -> RemovalReport {
+        var rep = runPlan(plan, mode: .remove, rec: rec)
         guard let dir = rep.holdingFolder, let receipt = try? receipt(cleanFolder: dir) else { return rep }
         // The receipt lists the moved items in the order they moved. A database put back beside its journal during the
         // run (`runPlan`) is in the receipt as put back, and not moved in the report.
@@ -571,7 +600,13 @@ public final class RemovalEngine: @unchecked Sendable {
         for (k, e) in receipt.entries.filter({ !$0.putBack }).enumerated() where k < movedAt.count { reportIndex[e.heldName] = movedAt[k] }
         let heldByPath = Dictionary(receipt.entries.map { ($0.originalPath, $0.heldName) }, uniquingKeysWith: { a, _ in a })
 
-        let free = freeHeld(cleanFolder: dir, mode: .remove)
+        // Each item freed is written down as it goes; what is put back or stays held is written when the run ends.
+        let free = freeHeld(cleanFolder: dir, mode: .remove) { _, o in
+            guard let rec, o.status == .freed, let h = heldByPath[o.path], let i = reportIndex[h] else { return }
+            var x = rep.items[i]
+            x.status = .freed
+            rec.item(i, x)
+        }
         var freed = Set<String>()
         var why: [String: [Finding]] = [:]
         for o in free.items {
@@ -638,9 +673,14 @@ public final class RemovalEngine: @unchecked Sendable {
         return .success(body())
     }
 
-    func runPlan(_ plan: CleanPlan, mode: RemovalMode) -> RemovalReport {
+    func runPlan(_ plan: CleanPlan, mode: RemovalMode, rec: JournalRun? = nil) -> RemovalReport {
         var report = RemovalReport(mode: mode, planId: plan.id, items: [], commands: [], holdingFolder: nil,
                                    receiptPath: nil, availableBefore: availableBytes(holding), availableAfter: nil)
+        // Every item's outcome is written to the journal the moment it is known.
+        func add(_ o: ItemOutcome) {
+            report.items.append(o)
+            rec?.item(report.items.count - 1, o)
+        }
         var receipt: Receipt? = nil
         var cleanDir: String? = nil
         let planPaths = Set(plan.items.flatMap { [$0.path, resolvedPath($0.path) ?? $0.path] })
@@ -664,11 +704,11 @@ public final class RemovalEngine: @unchecked Sendable {
             if let c = checked, let f = journalLeftBehind(item, canonical: c.canonical, planPaths: planPaths) { why.append(f) }
             if let f = keptCheck(item.path, canonical: checked?.canonical, lists: lists) { why.append(f) }
             guard let c = checked, why.isEmpty else {
-                report.items.append(ItemOutcome(ruleId: item.ruleId, path: item.path, status: .skipped, reasons: why, allocated: item.allocated))
+                add(ItemOutcome(ruleId: item.ruleId, path: item.path, status: .skipped, reasons: why, allocated: item.allocated))
                 continue
             }
             if mode == .dryRun {
-                report.items.append(ItemOutcome(ruleId: item.ruleId, path: item.path, status: .wouldMove, reasons: [], allocated: item.allocated))
+                add(ItemOutcome(ruleId: item.ruleId, path: item.path, status: .wouldMove, reasons: [], allocated: item.allocated))
                 continue
             }
             if cleanDir == nil {
@@ -678,8 +718,8 @@ public final class RemovalEngine: @unchecked Sendable {
                     report.holdingFolder = dir
                     report.receiptPath = dir + "/" + Receipt.fileName
                 } catch {
-                    report.items.append(ItemOutcome(ruleId: item.ruleId, path: item.path, status: .failed,
-                                                    reasons: [Finding("holdingFailed", "\(error)")], allocated: item.allocated))
+                    add(ItemOutcome(ruleId: item.ruleId, path: item.path, status: .failed,
+                                    reasons: [Finding("holdingFailed", "\(error)")], allocated: item.allocated))
                     continue
                 }
             }
@@ -690,18 +730,18 @@ public final class RemovalEngine: @unchecked Sendable {
                                                      parentInode: parentSt.st_ino, heldName: heldName, identity: item.identity,
                                                      allocated: item.allocated, putBack: false))
                 do { try writeReceipt(receipt!, in: cleanDir!) } catch {
-                    report.items.append(ItemOutcome(ruleId: item.ruleId, path: item.path, status: .moved,
-                                                    reasons: [Finding("receiptFailed", "Moved, but the receipt could not be written: \(error)")],
-                                                    allocated: item.allocated))
+                    add(ItemOutcome(ruleId: item.ruleId, path: item.path, status: .moved,
+                                    reasons: [Finding("receiptFailed", "Moved, but the receipt could not be written: \(error)")],
+                                    allocated: item.allocated))
                     continue
                 }
-                report.items.append(ItemOutcome(ruleId: item.ruleId, path: item.path, status: .moved, reasons: [], allocated: item.allocated))
+                add(ItemOutcome(ruleId: item.ruleId, path: item.path, status: .moved, reasons: [], allocated: item.allocated))
                 if !isJournal(item), env.rules.rule(item.ruleId)?.target.kind == .filesMatching {
                     movedDatabases[c.canonical] = (report.items.count - 1, heldName)
                 }
             case .failure(let f):
-                report.items.append(ItemOutcome(ruleId: item.ruleId, path: item.path, status: f.code == "changed" ? .skipped : .failed,
-                                                reasons: [f], allocated: item.allocated))
+                add(ItemOutcome(ruleId: item.ruleId, path: item.path, status: f.code == "changed" ? .skipped : .failed,
+                                reasons: [f], allocated: item.allocated))
             }
         }
         // A database and its journal go together or not at all: when the journal could not be taken (it changed, or
@@ -715,6 +755,7 @@ public final class RemovalEngine: @unchecked Sendable {
                 if back.items.contains(where: { $0.status == .putBack }) {
                     report.items[m.line].status = .skipped
                     report.items[m.line].reasons = [Self.journalStayedSoDatabaseStays]
+                    rec?.item(m.line, report.items[m.line])
                 }
             }
         }
@@ -722,9 +763,11 @@ public final class RemovalEngine: @unchecked Sendable {
             if let f = keptCommandCheck(cmd, lists: lists) {
                 report.commands.append(CommandOutcome(ruleId: cmd.ruleId, executable: cmd.executable, arguments: cmd.arguments,
                                                       status: .skipped, reasons: [f], exitStatus: nil))
+                rec?.command(report.commands.last!)
                 continue
             }
             report.commands.append(runCommand(cmd, mode: mode))
+            rec?.command(report.commands.last!)
         }
         report.availableAfter = availableBytes(holding)
         return report
@@ -906,7 +949,10 @@ public final class RemovalEngine: @unchecked Sendable {
     /// With `only`, just the entries with those held names.
     public func putBack(cleanFolder: String, only: Set<String>? = nil, mode: RemovalMode = .dryRun) -> RemovalReport {
         if mode == .dryRun { return putBackHeld(cleanFolder: cleanFolder, only: only, mode: mode) }
-        return lockedReport(cleanFolder, mode) { putBackHeld(cleanFolder: cleanFolder, only: only, mode: mode) }
+        let rec = beginJournal("putBack", items: only?.count, commands: 0)
+        let rep = lockedReport(cleanFolder, mode) { putBackHeld(cleanFolder: cleanFolder, only: only, mode: mode) { rec?.item($0, $1) } }
+        rec?.finish(rep)
+        return rep
     }
 
     /// `body`'s report under the one-removal lock, or one skipped item that says why the lock was not taken.
@@ -919,19 +965,24 @@ public final class RemovalEngine: @unchecked Sendable {
         }
     }
 
-    func putBackHeld(cleanFolder: String, only: Set<String>?, mode: RemovalMode) -> RemovalReport {
+    func putBackHeld(cleanFolder: String, only: Set<String>?, mode: RemovalMode,
+                     onItem: ((Int, ItemOutcome) -> Void)? = nil) -> RemovalReport {
         var report = RemovalReport(mode: mode, planId: "", items: [], commands: [], holdingFolder: cleanFolder,
                                    receiptPath: nil, availableBefore: nil, availableAfter: nil)
+        func add(_ o: ItemOutcome) {
+            report.items.append(o)
+            onItem?(report.items.count - 1, o)
+        }
         guard let dir = try? ownCleanFolder(cleanFolder), var r = try? receipt(cleanFolder: dir) else {
-            report.items.append(ItemOutcome(ruleId: "", path: cleanFolder, status: .failed,
-                                            reasons: [Finding("noReceipt", "No readable receipt in this folder.")], allocated: 0))
+            add(ItemOutcome(ruleId: "", path: cleanFolder, status: .failed,
+                            reasons: [Finding("noReceipt", "No readable receipt in this folder.")], allocated: 0))
             return report
         }
         report.planId = r.planId
         report.receiptPath = dir + "/" + Receipt.fileName
         if r.freed {
-            report.items.append(ItemOutcome(ruleId: "", path: dir, status: .failed,
-                                            reasons: [Finding("alreadyFreed", "The space was freed. Nothing can be put back.")], allocated: 0))
+            add(ItemOutcome(ruleId: "", path: dir, status: .failed,
+                            reasons: [Finding("alreadyFreed", "The space was freed. Nothing can be put back.")], allocated: 0))
             return report
         }
         let heldDir = dir + "/" + Receipt.itemsFolder
@@ -956,15 +1007,15 @@ public final class RemovalEngine: @unchecked Sendable {
             if why.contains(where: { !$0.isEmpty }) {
                 for (k, i) in unit.enumerated() {
                     let e = r.entries[i]
-                    report.items.append(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .skipped,
-                                                    reasons: why[k].isEmpty ? [Self.pairNotPutBack] : why[k], allocated: e.allocated))
+                    add(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .skipped,
+                                    reasons: why[k].isEmpty ? [Self.pairNotPutBack] : why[k], allocated: e.allocated))
                 }
                 continue
             }
             if mode == .dryRun {
                 for i in unit {
                     let e = r.entries[i]
-                    report.items.append(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .wouldPutBack, reasons: [], allocated: e.allocated))
+                    add(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .wouldPutBack, reasons: [], allocated: e.allocated))
                 }
                 continue
             }
@@ -986,16 +1037,16 @@ public final class RemovalEngine: @unchecked Sendable {
                     let e = r.entries[i]
                     let back = done.contains(i) && !undone
                     if back { r.entries[i].putBack = true }
-                    report.items.append(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: back ? .putBack : .skipped,
-                                                    reasons: back ? [] : [unit.count > 1 && failure.code == "destinationExists" ? Self.newDatabaseThere : failure],
-                                                    allocated: e.allocated))
+                    add(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: back ? .putBack : .skipped,
+                                    reasons: back ? [] : [unit.count > 1 && failure.code == "destinationExists" ? Self.newDatabaseThere : failure],
+                                    allocated: e.allocated))
                 }
                 continue
             }
             for i in unit {
                 let e = r.entries[i]
                 r.entries[i].putBack = true
-                report.items.append(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .putBack, reasons: [], allocated: e.allocated))
+                add(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .putBack, reasons: [], allocated: e.allocated))
             }
         }
         if mode == .remove { try? writeReceipt(r, in: dir) }
@@ -1095,15 +1146,22 @@ public final class RemovalEngine: @unchecked Sendable {
     /// skipped with `keptByYou`, and can be put back. If the lists cannot be read, nothing is freed.
     public func freeNow(cleanFolder: String, mode: RemovalMode = .dryRun) -> RemovalReport {
         if mode == .dryRun { return freeHeld(cleanFolder: cleanFolder, mode: mode) }
-        return lockedReport(cleanFolder, mode) { freeHeld(cleanFolder: cleanFolder, mode: mode) }
+        let rec = beginJournal("free", items: nil, commands: 0)
+        let rep = lockedReport(cleanFolder, mode) { freeHeld(cleanFolder: cleanFolder, mode: mode) { rec?.item($0, $1) } }
+        rec?.finish(rep)
+        return rep
     }
 
-    func freeHeld(cleanFolder: String, mode: RemovalMode) -> RemovalReport {
+    func freeHeld(cleanFolder: String, mode: RemovalMode, onItem: ((Int, ItemOutcome) -> Void)? = nil) -> RemovalReport {
         var report = RemovalReport(mode: mode, planId: "", items: [], commands: [], holdingFolder: cleanFolder,
                                    receiptPath: nil, availableBefore: availableBytes(holding), availableAfter: nil)
+        func add(_ o: ItemOutcome) {
+            report.items.append(o)
+            onItem?(report.items.count - 1, o)
+        }
         guard let dir = try? ownCleanFolder(cleanFolder), var r = try? receipt(cleanFolder: dir) else {
-            report.items.append(ItemOutcome(ruleId: "", path: cleanFolder, status: .failed,
-                                            reasons: [Finding("noReceipt", "No readable receipt in this folder.")], allocated: 0))
+            add(ItemOutcome(ruleId: "", path: cleanFolder, status: .failed,
+                            reasons: [Finding("noReceipt", "No readable receipt in this folder.")], allocated: 0))
             return report
         }
         report.planId = r.planId
@@ -1112,44 +1170,44 @@ public final class RemovalEngine: @unchecked Sendable {
         let known = Set(r.entries.filter { !$0.putBack }.map(\.heldName))
         let present = Set((try? FileManager.default.contentsOfDirectory(atPath: heldDir)) ?? [])
         if !present.isSubset(of: known) {
-            report.items.append(ItemOutcome(ruleId: "", path: heldDir, status: .failed,
-                                            reasons: [Finding("unknownHeldItem", "The holding folder holds something the receipt does not list. Nothing is freed.",
-                                                              data: present.subtracting(known).sorted())], allocated: 0))
+            add(ItemOutcome(ruleId: "", path: heldDir, status: .failed,
+                            reasons: [Finding("unknownHeldItem", "The holding folder holds something the receipt does not list. Nothing is freed.",
+                                              data: present.subtracting(known).sorted())], allocated: 0))
             return report
         }
         guard let hst = lstatItem(heldDir), hst.st_mode & S_IFMT == S_IFDIR else {
-            report.items.append(ItemOutcome(ruleId: "", path: heldDir, status: .failed, reasons: [Finding("heldMissing", "No items folder.")], allocated: 0))
+            add(ItemOutcome(ruleId: "", path: heldDir, status: .failed, reasons: [Finding("heldMissing", "No items folder.")], allocated: 0))
             return report
         }
         let lists = Result { try env.personal.load() }
         if case .failure(let err) = lists {
-            report.items.append(ItemOutcome(ruleId: "", path: heldDir, status: .skipped,
-                                            reasons: [Finding("personalListsUnreadable", "\(err)")], allocated: 0))
+            add(ItemOutcome(ruleId: "", path: heldDir, status: .skipped,
+                            reasons: [Finding("personalListsUnreadable", "\(err)")], allocated: 0))
             return report
         }
         for e in r.entries where !e.putBack && present.contains(e.heldName) {
             if let f = keptCheck(e.originalPath, canonical: nil, lists: lists) {
-                report.items.append(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .skipped,
-                                                reasons: [Finding("keptByYou", "On your keep list, so it stays held and can be put back. It is not freed.",
-                                                                  data: f.data)], allocated: e.allocated))
+                add(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .skipped,
+                                reasons: [Finding("keptByYou", "On your keep list, so it stays held and can be put back. It is not freed.",
+                                                  data: f.data)], allocated: e.allocated))
                 continue
             }
             if mode == .dryRun {
-                report.items.append(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .wouldFree, reasons: [], allocated: e.allocated))
+                add(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .wouldFree, reasons: [], allocated: e.allocated))
                 continue
             }
             let hfd = open(heldDir, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
             guard hfd >= 0 else {
-                report.items.append(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .failed,
-                                                reasons: [Finding("holdingFailed", errnoText(errno))], allocated: e.allocated))
+                add(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .failed,
+                                reasons: [Finding("holdingFailed", errnoText(errno))], allocated: e.allocated))
                 continue
             }
             var errors: [String] = []
             removeTree(parentFd: hfd, name: e.heldName, dev: hst.st_dev, errors: &errors)
             close(hfd)
-            report.items.append(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: errors.isEmpty ? .freed : .failed,
-                                            reasons: errors.isEmpty ? [] : [Finding("freeFailed", "Some parts could not be deleted.", data: Array(errors.prefix(20)))],
-                                            allocated: e.allocated))
+            add(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: errors.isEmpty ? .freed : .failed,
+                            reasons: errors.isEmpty ? [] : [Finding("freeFailed", "Some parts could not be deleted.", data: Array(errors.prefix(20)))],
+                            allocated: e.allocated))
         }
         if mode == .remove {
             let left = (try? FileManager.default.contentsOfDirectory(atPath: heldDir)) ?? []

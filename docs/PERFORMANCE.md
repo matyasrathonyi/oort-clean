@@ -458,6 +458,38 @@ takes 0.004 to 0.006 ms; laying out and drawing the whole grid of 300 tiles at 2
 (median of 10). The second figure is a full redraw of every tile into one image, not a frame on screen, where the
 tiles are composited and only the visible rows draw. A frame time on a real screen with 300 apps was not measured.
 
+## The journal of cleans (measured 2026-12-07)
+
+The journal (SPEC section 10) writes one line per item as it ends, one more when a held item is freed or put back,
+and an end line with a sync. Measured on the M1 Max server, loaded by other builds (load average 8 to 13), with the
+removal engine in a temporary folder (`Tests/OortCleanCoreTests/JournalBenchTests.swift`, run by hand): a clean that
+frees N folders of one 4 KB file each, journal off and on, alternated.
+
+| Items | Journal off | Journal on | Journal written |
+|---:|---|---|---:|
+| 1,000 | 4.42 s, 4.52 s | 4.73 s, 4.63 s | 341,099 bytes |
+| 10,000 | 321.60 s, 311.29 s | 336.91 s, 315.26 s | 3,467,101 bytes |
+
+The journal adds about 3 to 5 percent, inside the noise of a loaded machine, and about 347 bytes an item. A clean of
+10,000 items is slow with the journal or without it: the engine writes the whole receipt again after every item it
+moves, so ten times the items took about seventy times as long (about 4.5 s for 1,000, about 316 s for 10,000). That is not
+the journal's cost and is not changed here; it is listed below.
+
+What it weighs (`scripts/budgets.sh`, against `main` at 1d1a0ae): the app on disk 6,316,032 to 6,369,280 bytes, the
+download 3,075,633 to 3,104,193 bytes (against b30894b, before the smaller icon: 6,639,616 to 6,692,864 and
+3,449,462 to 3,475,383). A first version with Codable lines and the reader in the app added 59,058
+bytes to the download and passed the 3,500,000 limit; the app now makes its lines with JSONSerialization and only
+`oortclean mcp` carries the reader.
+
+```sh
+D=$(mktemp -d /tmp/oc-journal.XXXX)
+OORTCLEAN_JOURNAL_BENCH=$D OORTCLEAN_JOURNAL_BENCH_ITEMS=1000 swift test --filter JournalByHand/benchmark
+OORTCLEAN_JOURNAL_SCENARIO=$D swift test --filter JournalByHand/scenario     # freed, put back, skipped, failed, held
+OORTCLEAN_JOURNAL_KILL=$D swift test --filter JournalByHand/killedMidway     # SIGKILL while checking item 301
+.build/debug/oortclean mcp --home $D/home                                       # then call the journal tool
+rm -rf $D
+```
+
 ## Not measured
 
 - SwiftUI's cost per update, and the app's peak memory during a first-ever scan.
@@ -467,6 +499,8 @@ tiles are composited and only the visible rows draw. A frame time on a real scre
 - Other Macs, and Intel Macs.
 - The Apps grid's frame time on a real screen, and the Apps tab on an M1 Mac.
 - How long the event history goes back. If it is shorter than the time since the last launch, the app scans in full.
+- A clean of many thousands of items: the receipt is written again after every moved item, so 10,000 items took
+  about 5 minutes in a temporary folder (2026-12-07, above). Not fixed.
 
 ## Against other tools in a 4-core virtual machine (measured 2026-12-05)
 

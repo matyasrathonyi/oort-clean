@@ -34,7 +34,7 @@ read from these lines.
 | Name | oort clean | oort clean Dev, a DEV badge on its Dock icon, "Dummy data" or "Real files" beside the traffic lights |
 | Bundle id and preferences | `com.oortdrive.clean` | `com.oortdrive.clean.dev` |
 | Icon | `icons/app/AppIcon.icns` | the same file; the DEV badge is the Dock tile's label, drawn at run time |
-| Application Support (index, holding folder) | `oort clean` | `oort clean Dev` (Info.plist key `OortCleanSupportFolder`) |
+| Application Support (index, holding folder, journal of cleans) | `oort clean` | `oort clean Dev` (Info.plist key `OortCleanSupportFolder`) |
 | Xcode target | `OortClean` | `OortCleanDevApp`, flag `OORTCLEAN_DEV`, links `OortCleanDev` |
 
 The released target neither links the `OortCleanDev` module nor sets the flag, and `App/` names the Dev code only
@@ -63,7 +63,7 @@ The clean, put-back, free and Apps timings are not measured; they are set to fee
 
 ## What dummy mode does not do
 
-- It reads, moves and deletes no file, runs no command and opens nothing on the network. Opening the oort website,
+- It reads, moves and deletes no file, runs no command, writes no journal of cleans (SPEC section 10) and opens nothing on the network. Opening the oort website,
   oort itself or System Settings, showing an app in the Finder, or opening the app again, only says, in the sidebar,
   what it would do. macOS's questions for Desktop, Documents and Downloads are answered by the scenario.
 - The dummy code (`Sources/OortCleanDev/Dummy/`) never names the core's scanner, rule matcher, removal engine,

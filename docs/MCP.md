@@ -50,6 +50,7 @@ Every tool is marked `readOnlyHint: true`, `destructiveHint: false`. None takes 
 | `large_files` | The largest files of the folders the person chose in Files, from the app's saved read. |
 | `duplicates` | Groups of copies in those folders: the copy that stays, and what removing each other copy frees. |
 | `recently_removed` | Listed only while a clean still holds something: what is held, and until when. Answers either way. |
+| `journal` | The last runs of the journal of cleans (SPEC section 10), newest first: cleans, frees, put-backs and Tune up tasks, each with when, what started it, how many items were freed, held, put back, skipped or failed and their bytes, the same per rule, each command with its exit status, the free space before and after, and up to 20 skipped or failed items with their reasons. `finished` false: the run stopped midway. `limit` (1 to 50, default 5) and `items` (true lists each run's items, at most 500). For "did my last clean go well". Reads only the journal's files, at most 32 MB each. |
 | `keep_list` | The person's keep list and skip list, as set in Settings. |
 | `hand_to_person` | What to tell the person who asks to clean: the words, `oortclean://junk` (or another tab), the command `open oortclean://junk`, and `open -a "oort clean"` as the fallback. The server runs none of it. |
 
