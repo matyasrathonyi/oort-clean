@@ -266,19 +266,20 @@ struct JunkView: View {
         let count = model.needsAccess(g) ? "Needs Full Disk Access to look here"
             : g.command != nil && g.items.isEmpty ? "Runs its own tool" : Format.count(g.items.count, "item", "items")
         return VStack(alignment: .leading, spacing: Space.xxs) {
-            HStack(spacing: Space.xs) {
+            TextLine(face: .medium, spacing: Space.xs) {
                 CheckBox(state: tickState(g), enabled: selectable, label: g.title,
                          refusal: model.needsAccess(g) ? "Needs Full Disk Access to look here" : "Nothing here can be ticked") {
                     model.toggleGroup(g)
                 }
                 // The box lines up with the rows' ticks; its target is still a full control.
                 .padding(.horizontal, -(Size.control - Size.icon) / 2)
+                .markBeside(.medium)
                 PlateButton(help: open ? "Hide the items" : "Show the items") {
                     withAnimation(Motion.curve(Motion.fade)) { model.toggleExpanded(g) }
                 } label: {
-                    HStack(spacing: Space.xs) {
-                        RowMark(glyph: PileItem.glyph(g.ruleId))
-                        HStack(spacing: Space.xs) {
+                    TextLine(face: .medium, spacing: Space.xs) {
+                        RowMark(glyph: PileItem.glyph(g.ruleId)).markBeside(.medium)
+                        TextLine(face: .medium, spacing: Space.xs) {
                             Text(PileItem.shortTitle(g)).font(TypeStyle.medium).foregroundStyle(Palette.text).lineLimit(1)
                                 .layoutPriority(1)
                             Text(count).font(TypeStyle.body).foregroundStyle(Palette.secondaryText).monospacedDigit().lineLimit(1)
@@ -291,16 +292,15 @@ struct JunkView: View {
                             Text(g.command?.folderBytes.map { "folder \(Format.bytes($0))" } ?? "").font(TypeStyle.amount)
                                 .foregroundStyle(Palette.secondaryText)
                         } else {
-                            GroupBar(found: model.foundBytes(g), chosen: model.tickedBytes(g), largest: largestGroup)
+                            GroupBar(found: model.foundBytes(g), chosen: model.tickedBytes(g), largest: largestGroup).markBeside(.body)
                             Text(Format.bytes(model.foundBytes(g))).font(TypeStyle.amount)
                                 .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(model.foundBytes(g))))
                                 // A fixed column, so every bar starts at the same place and nothing moves when a figure changes width.
                                 .frame(minWidth: GroupBar.amountWidth, alignment: .trailing)
                         }
-                        Icon(.chevron, size: TypeStyle.bodySize - 2)
-                            .foregroundStyle(Palette.secondaryText)
+                        MarkGlyph(icon: .chevron, face: TextFace.medium.chevron, tone: Palette.secondaryText)
                             .rotationEffect(.degrees(open ? 90 : 0))
-                            .frame(width: Size.check)
+                            .markBeside(.medium, column: Size.check)
                     }
                     .frame(minHeight: Size.row)
                 }
@@ -439,11 +439,10 @@ struct JunkView: View {
                 PlateButton(help: open ? "Hide the items" : "Show the items") {
                     withAnimation(Motion.curve(Motion.fade)) { if open { openHeld.remove(h.id) } else { openHeld.insert(h.id) } }
                 } label: {
-                    HStack(spacing: Space.xs) {
-                        Icon(.chevron, size: TypeStyle.bodySize - 2)
-                            .foregroundStyle(Palette.secondaryText)
+                    TextLine(face: .medium, spacing: Space.xs) {
+                        MarkGlyph(icon: .chevron, face: TextFace.medium.chevron, tone: Palette.secondaryText)
                             .rotationEffect(.degrees(open ? 90 : 0))
-                            .frame(width: Size.icon)
+                            .markBeside(.medium, column: Size.icon)
                         VStack(alignment: .leading, spacing: 0) {
                             Text(Format.date(h.createdAt)).font(TypeStyle.medium).monospacedDigit()
                             Text("\(Format.count(h.entries.count, "item", "items")), \(Format.bytes(h.bytes)). Kept until \(Format.day(h.keepUntil))")

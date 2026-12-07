@@ -123,13 +123,12 @@ struct SettingsGroup<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s) {
-            HStack(spacing: Space.xs) {
-                // The glyph's ink starts on the plate's edge, in a box of one width, so every heading starts there too.
-                Icon(section.symbol, size: TypeStyle.headingSize)
-                    .foregroundStyle(Palette.secondaryText)
-                    .frame(width: Size.icon, height: Size.icon, alignment: .leading)
+            TextLine(face: .heading, spacing: Space.xs) {
+                // The glyph's ink starts on the plate's edge, in a column of one width, so every heading starts there too.
+                MarkGlyph(icon: section.symbol, face: .heading, tone: Palette.secondaryText)
+                    .markBeside(.heading, column: Size.icon, columnAlignment: .leading)
                     .accessibilityHidden(true)
-                Text(section.title).font(TypeStyle.heading).foregroundStyle(Palette.text)
+                Text(section.title).foregroundStyle(Palette.text)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: Space.m)
                 if let reset {
@@ -167,7 +166,7 @@ struct SettingsSwitch: View {
 
     var body: some View {
         TickRow(id: "settings-\(id)", state: on ? .on : .off, refusal: refusal,
-                label: help.map { "\(title), \($0)" } ?? title, alignment: .center, switchStyle: true, toggle: { set(!on) }) {
+                label: help.map { "\(title), \($0)" } ?? title, switchStyle: true, toggle: { set(!on) }) {
             VStack(alignment: .leading, spacing: 2) { // off-scale: a name and its clause read as one
                 Text(title).font(TypeStyle.medium).foregroundStyle(Palette.text)
                 if let help {
@@ -234,7 +233,7 @@ struct SettingsState: View {
     var body: some View {
         Group {
             if ok {
-                Icon(.done, size: TypeStyle.bodySize).foregroundStyle(Palette.safe).help(words)
+                MarkGlyph(icon: .done, face: .body, tone: Palette.safe).markBeside(.body).help(words)
             } else {
                 Text(words).font(TypeStyle.body).foregroundStyle(Palette.secondaryText).lineLimit(1)
             }
@@ -275,13 +274,13 @@ struct CleaningSection: View {
             SettingsSwitch(id: "ask", title: "Ask before every clean", help: "Junk and the Overview show the exact list first.",
                            on: model.askBeforeClean, set: model.setAskBeforeClean)
             PlateButton(action: { withAnimation(Motion.curve(Motion.glide)) { rulesOpen.toggle() } }) {
-                HStack(spacing: Space.s) {
-                    Text("What Junk ticks by default").font(TypeStyle.medium).foregroundStyle(Palette.text)
+                TextLine(face: .medium, spacing: Space.s) {
+                    Text("What Junk ticks by default").foregroundStyle(Palette.text)
                     Spacer(minLength: Space.m)
                     SettingsValue(text: ticksValue)
-                    Icon(.chevron, size: TypeStyle.bodySize)
-                        .foregroundStyle(Palette.secondaryText)
+                    MarkGlyph(icon: .chevron, face: .body, tone: Palette.secondaryText)
                         .rotationEffect(.degrees(open ? 90 : 0))
+                        .markBeside(.body)
                         .accessibilityHidden(true)
                 }
                 .frame(minHeight: Size.row)
@@ -309,9 +308,9 @@ struct CleaningSection: View {
                 let ticks = model.ticksByDefault(r)
                 let changed = fixed == nil && ticks != r.ruleDefault
                 TickRow(id: "settings-rule-\(r.id)", state: ticks ? .on : .off, refusal: fixed,
-                        label: "\(r.title), ticked by default\(changed ? ", changed from the rules' choice" : "")", alignment: .top,
+                        label: "\(r.title), ticked by default\(changed ? ", changed from the rules' choice" : "")",
                         toggle: { model.setTicksByDefault(r, !ticks) }) {
-                    HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+                    TextLine(face: .body, spacing: Space.s) {
                         VStack(alignment: .leading, spacing: 2) { // off-scale: a name and its line read as one
                             Text(r.title).font(TypeStyle.body).foregroundStyle(Palette.text)
                             Text(fixed ?? r.why).font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
@@ -341,8 +340,9 @@ struct NeverTouchSection: View {
     var body: some View {
         SettingsGroup(section: .never) {
             if let p = model.problem {
-                HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
-                    Icon(.attention, size: TypeStyle.bodySize).foregroundStyle(Palette.problem).accessibilityHidden(true)
+                MarkText(face: .body) {
+                    MarkGlyph(icon: .attention, face: .body, tone: Palette.problem).accessibilityHidden(true)
+                } words: {
                     SettingsLine(text: p, tone: Palette.problem)
                 }
                 .padding(.vertical, Space.xs)
@@ -415,9 +415,10 @@ struct DropWell: View {
 
     var body: some View {
         PressButton(action: action) {
-            HStack(spacing: Space.xs) {
-                Icon(.folderAdd, size: TypeStyle.bodySize).accessibilityHidden(true)
-                Text(title).font(TypeStyle.medium)
+            MarkText(face: .medium) {
+                MarkGlyph(icon: .folderAdd, face: .medium, tone: nil).accessibilityHidden(true)
+            } words: {
+                Text(title)
                 Spacer(minLength: 0)
             }
             .foregroundStyle(enabled ? Palette.press : Palette.disabledText)

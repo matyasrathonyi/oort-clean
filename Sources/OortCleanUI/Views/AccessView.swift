@@ -118,7 +118,7 @@ public struct AccessView: View {
     private func option(symbol: OortIcon, title: String, line: String, button: String, action: @escaping () -> Void) -> some View {
         Box {
             VStack(alignment: .leading, spacing: Space.s) {
-                Icon(symbol, size: TypeStyle.titleSize - 6) // off-scale: the option's picture
+                Icon(symbol, size: TypeStyle.titleSize - 6) // alone: the option's picture, above its words; off-scale
                     .foregroundStyle(Palette.press)
                     .frame(height: Space.xl, alignment: .leading)
                     .accessibilityHidden(true)

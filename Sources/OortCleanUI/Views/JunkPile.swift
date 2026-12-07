@@ -288,7 +288,7 @@ struct PileBlockView: View {
                 if size.height >= 96 && size.width >= 120 {
                     HStack {
                         Spacer(minLength: 0)
-                        Icon(content.glyph, size: big ? 28 : 15) // off-scale: the block's glyph
+                        Icon(content.glyph, size: big ? 28 : 15) // alone: the block's glyph; off-scale
                     }
                 }
             }

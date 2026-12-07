@@ -90,7 +90,7 @@ struct TuneUpTile: View {
         PressButton(target: .none, action: { Task { await model.press(entry.id) } }) {
             VStack(alignment: .leading, spacing: Space.xs) {
                 HStack(alignment: .center, spacing: 0) {
-                    Icon(Self.mark(entry.id), size: Self.markText)
+                    Icon(Self.mark(entry.id), size: Self.markText) // alone: the tile's picture, above its words
                         .foregroundStyle(strong ? Palette.graphite : Palette.disabledText)
                     Spacer(minLength: Space.xs)
                     TuneUpCorner(kind: entry.kind, state: state, enabled: enabled)
@@ -192,12 +192,12 @@ struct TuneUpCorner: View {
         ZStack {
             switch state {
             case .running: TuneUpRing()
-            case .done: Icon(.done, size: Self.text).foregroundStyle(Palette.safe)
-            case .failed: Icon(.attention, size: Self.text).foregroundStyle(Palette.problem)
+            case .done: Icon(.done, size: Self.text).foregroundStyle(Palette.safe) // alone: the tile's corner state
+            case .failed: Icon(.attention, size: Self.text).foregroundStyle(Palette.problem) // alone: the tile's corner state
             case .rest:
                 switch kind {
-                case .administrator: Icon(.encrypted, size: Self.text).foregroundStyle(enabled ? Palette.secondaryText : Palette.disabledText)
-                case .guide: Icon(.arrowRight, size: Self.text).foregroundStyle(enabled ? Palette.secondaryText : Palette.disabledText)
+                case .administrator: Icon(.encrypted, size: Self.text).foregroundStyle(enabled ? Palette.secondaryText : Palette.disabledText) // alone: the tile's corner state
+                case .guide: Icon(.arrowRight, size: Self.text).foregroundStyle(enabled ? Palette.secondaryText : Palette.disabledText) // alone: the tile's corner state
                 case .plain: EmptyView()
                 }
             }

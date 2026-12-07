@@ -152,14 +152,16 @@ struct SidebarRow: View {
         let p = place
         let selected = model.place == p
         PressButton(target: .rows(gap: Space.xxs), action: action) {
-            HStack(spacing: Space.xs) {
+            TextLine(face: .medium, spacing: Space.xs) {
+                // The plate is the mark beside the name; its glyph is centred in it by its ink.
                 ZStack {
                     RoundedRectangle(cornerRadius: Sidebar.glyphRadius, style: .continuous).fill(p.squircle)
-                    Icon(p.symbol, size: TypeStyle.bodySize - 1)
+                    Icon(p.symbol, size: TypeStyle.bodySize - 1) // alone: a glyph centred in its plate
                         .foregroundStyle(p.glyphTone)
                 }
                 .frame(width: Sidebar.glyphBlock, height: Sidebar.glyphBlock)
-                Text(p.title).font(TypeStyle.medium).foregroundStyle(Palette.text)
+                .markBeside(.medium)
+                Text(p.title).foregroundStyle(Palette.text)
                 Spacer(minLength: 0)
                 if p == .tab(.junk), model.junk.phase == .ready, model.junk.total > 0 {
                     // What can go, live: the same figure as Junk's headline and the Clean button.
@@ -170,7 +172,7 @@ struct SidebarRow: View {
                 }
             }
             .padding(.horizontal, Space.xxs + 1) // the squircle sits as far from the row's edge as from its text
-            .frame(height: Size.sidebarRow)
+            .capsCentred(.medium, height: Size.sidebarRow, horizontal: .leading)
             // Hover: a quiet plate under a row that is not the selected one (the selection block is its own).
             .background(RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
                 .fill(Palette.text).opacity(hover && !selected ? 0.05 : 0)

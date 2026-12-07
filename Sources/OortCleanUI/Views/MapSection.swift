@@ -42,11 +42,10 @@ struct MapSection: View {
 
     private var trail: some View {
         let t = map.trail
-        return HStack(spacing: Space.xxs) {
+        return TextLine(face: .medium, spacing: Space.xxs) {
             ForEach(Array(t.enumerated()), id: \.element.id) { i, step in
                 if i > 0 {
-                    Icon(.chevron, size: TypeStyle.bodySize - 3)
-                        .foregroundStyle(Palette.secondaryText)
+                    MarkGlyph(icon: .chevron, face: TextFace.medium.chevron, tone: Palette.secondaryText).markBeside(.medium)
                 }
                 if i == t.count - 1 {
                     Text(step.name).font(TypeStyle.medium).foregroundStyle(Palette.text).lineLimit(1)

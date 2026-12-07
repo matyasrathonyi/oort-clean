@@ -31,6 +31,21 @@ The product is "oort clean", lowercase. This repository is public and GPL-3.0. S
 - The only exceptions: a pill or a circle, and a corner derived around a pill so the two curves stay concentric.
   Name the exception in a comment when you use one.
 - Nested corners stay concentric: inner radius = outer radius minus the inset.
+- Hard rule of the oort suite, marks beside text: anything that sits in a row with text (an icon, a state coin, a
+  tick box, a dot, a chevron, a spinner, a switch or other small control, an app icon) has its ink centre on the
+  middle of the capitals of the text's first line, half the font's cap height above the baseline, within half a point
+  measured on the render at 2x. Not on the line box, not on the x-height, not by eye, never with an offset, a padding
+  or an alignment written at the call site: one shared component places it from the font's own metrics, for the view
+  framework and for AppKit alike. The gap from a mark's ink to its text is one token per text size. When the text
+  wraps, the mark stays with the first line; a picture that stands for a block of lines is centred on the block's ink,
+  from the first line's capitals to the last line's baseline. Texts of two sizes on one line share a baseline. A line
+  with a mark and the same line without it have the same height and baseline, so a mark appearing moves nothing.
+  Labels in buttons, chips and rows have their capitals on the shape's middle.
+- Here: `docs/DESIGN.md` section 11 says why and how; the component is `Sources/OortCleanUI/Design/MarkText.swift`
+  (`MarkText`, `TextLine`, `.markBeside`, `MarkBlock`, `.capsCentred`) on the numbers of
+  `Sources/OortCleanMenu/MarkBesideText.swift`. `Tests/OortCleanUITests/AlignmentRuleTests.swift` keeps hand-placed
+  marks out of the source; `Tests/OortCleanDevTests/MarkTextTests.swift` measures the ink. A change that adds a row
+  with a mark runs `oortclean-shots <folder> --align-only` and states the worst offset in its description.
 - Interaction follows `docs/DESIGN.md` section 9, "Interaction rules": whole-row targets, hover, press and disabled
   states, keyboard, menus and VoiceOver. `Tests/OortCleanDevTests/InteractionTests.swift` checks them.
 

@@ -122,8 +122,8 @@ private struct DetailRow: View {
     var info: DetailInfo
 
     var body: some View {
-        HStack(spacing: Space.xs) {
-            DetailChip(tone: info.chip, hatched: info.hatched)
+        TextLine(face: .medium, spacing: Space.xs) {
+            DetailChip(tone: info.chip, hatched: info.hatched).markBeside(.medium)
             ViewThatFits(in: .horizontal) {
                 words(kind: true, sentence: true)
                 words(kind: true, sentence: false)
@@ -135,7 +135,7 @@ private struct DetailRow: View {
     }
 
     @ViewBuilder private func words(kind: Bool, sentence: Bool) -> some View {
-        HStack(spacing: Space.s) {
+        TextLine(face: .medium, spacing: Space.s) {
             Text(info.name).font(TypeStyle.medium).foregroundStyle(Palette.text).lineLimit(1)
                 .truncationMode(.middle)
                 .fixedSize(horizontal: kind, vertical: false)

@@ -60,7 +60,7 @@ struct QuietButton: View {
                 .font(TypeStyle.body)
                 .foregroundStyle(enabled ? Palette.text : Palette.disabledText)
                 .padding(.horizontal, Space.s)
-                .frame(height: Size.control)
+                .capsCentred(.body, height: Size.control)
                 .background(Capsule().fill(onBox ? Palette.quietFillBox : Palette.quietFillWindow))
                 .overlay(Capsule().strokeBorder(onBox ? Palette.quietEdgeBox : Palette.quietEdgeWindow, lineWidth: 1))
                 // A shadow's blur and offset, not gaps.
@@ -95,7 +95,7 @@ struct FilledButton: View {
                 .animation(Motion.curve(Motion.roll), value: title)
                 .foregroundStyle(enabled ? Palette.pressLabel : Palette.disabledText)
                 .padding(.horizontal, Space.m)
-                .frame(height: Size.control)
+                .capsCentred(.emphasis, height: Size.control)
                 .background(Capsule().fill(enabled ? Palette.press : Palette.disabledFill))
                 .opacity(hover && enabled ? 0.9 : 1)
                 .animation(Motion.curve(Motion.hover), value: hover)
@@ -178,11 +178,12 @@ struct LegendRow: View {
     var amount: String
 
     var body: some View {
-        HStack(spacing: Space.xs) {
+        TextLine(face: .body, spacing: Space.xs) {
             Circle()
                 .fill(tone.map { AnyShapeStyle($0) } ?? AnyShapeStyle(Palette.track))
                 .overlay(Circle().strokeBorder(Palette.quietEdgeBox, lineWidth: tone == nil ? 1 : 0))
                 .frame(width: Size.swatch, height: Size.swatch)
+                .markBeside(.body)
             Text(title).font(TypeStyle.body).foregroundStyle(Palette.text)
             Spacer(minLength: Space.m)
             Text(amount).font(TypeStyle.amount).foregroundStyle(Palette.text)
@@ -293,8 +294,10 @@ struct ItemRow<Leading: View, Trailing: View>: View {
 
     var body: some View {
         let quiet = detail ?? ((hover || rowHovered) ? place : nil)
-        HStack(spacing: Space.xs) {
-            leading
+        // One line on the name's baseline: the leading mark centred on its capitals in the icon's column, the size and
+        // any control at the end on the same baseline (MarkText.swift).
+        TextLine(face: .body, spacing: Space.xs) {
+            leading.markBeside(.body, column: Size.icon)
             NameAndBar(bar: share == nil ? { _ in 0 } : ShareLine.length) {
                 HStack(spacing: Space.xs) {
                     Text(title).font(TypeStyle.body).foregroundStyle(Palette.text).lineLimit(1).truncationMode(.middle)
@@ -325,9 +328,9 @@ struct ListGroupHeader: View {
     var placeTone: Tone = Palette.secondaryText
 
     var body: some View {
-        HStack(spacing: Space.xs) {
+        TextLine(face: .medium, spacing: Space.xs) {
             if let mark {
-                Icon(mark, size: TypeStyle.bodySize).foregroundStyle(Palette.text).frame(width: Size.icon)
+                MarkGlyph(icon: mark, face: .body, tone: Palette.text).markBeside(.body, column: Size.icon)
             }
             Text(title).font(TypeStyle.medium).foregroundStyle(Palette.text).lineLimit(1).layoutPriority(1)
             if let place {
@@ -346,6 +349,7 @@ struct ListGroupHeader: View {
 struct RowMark: View {
     var name: ReadableName? = nil
     var glyph: OortIcon? = nil
+    var tone: Tone = Palette.secondaryText
     @Environment(\.appIcons) private var icons
 
     var body: some View {
@@ -353,7 +357,7 @@ struct RowMark: View {
             if let n = name, let url = n.app, let image = icons.icon(Self.bundle(n, url)) {
                 Image(nsImage: image).resizable().interpolation(.high)
             } else if let glyph {
-                Icon(glyph, size: TypeStyle.bodySize).foregroundStyle(Palette.secondaryText)
+                MarkGlyph(icon: glyph, face: .body, tone: tone)
             } else {
                 Color.clear
             }
@@ -385,14 +389,13 @@ struct Chip: View {
     @State private var hover = false
 
     var body: some View {
-        let label = HStack(spacing: Space.xxs) {
-            if let symbol { Icon(symbol, size: TypeStyle.bodySize - 1) }
-            Text(title).font(TypeStyle.medium)
+        let label = TextLine(face: .medium, spacing: Space.xxs) {
+            if let symbol { MarkText(symbol, title, face: .medium) } else { Text(title) }
             if let detail { Text(detail).font(TypeStyle.amount).foregroundStyle(Palette.secondaryText) }
         }
         .foregroundStyle(action == nil ? Palette.text : Palette.press)
         .padding(.horizontal, Space.s)
-        .frame(height: Size.control)
+        .capsCentred(.medium, height: Size.control)
         .background(Capsule().fill(Palette.box))
         .opacity(hover ? 0.85 : 1)
         if let action {

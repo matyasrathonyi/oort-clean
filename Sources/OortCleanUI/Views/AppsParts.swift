@@ -108,7 +108,7 @@ struct MissingAppPlate: View {
     var body: some View {
         RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
             .fill(AppTile.fill)
-            .overlay(Icon(.appMissing, size: TypeStyle.headingSize).foregroundStyle(AppTile.label))
+            .overlay(Icon(.appMissing, size: TypeStyle.headingSize).foregroundStyle(AppTile.label)) // alone: centred on its plate
             .frame(width: Self.side, height: Self.side)
             .accessibilityHidden(true)
     }
@@ -221,18 +221,19 @@ struct BlockRow: View {
                         if let item, h >= Self.wordsLeast {
                             // The words only where they fit whole, on one line.
                             ViewThatFits(in: .horizontal) {
-                                HStack(spacing: Space.xs) {
-                                    Icon(item.mark, size: TypeStyle.bodySize)
-                                    Text(item.name).font(TypeStyle.medium)
+                                MarkText(item.mark, face: .medium) {
+                                    Text(item.name)
                                     Text(Format.bytes(item.bytes)).font(TypeStyle.amount)
                                 }
                                 .fixedSize()
                                 amount(item).fixedSize()
-                                Icon(item.mark, size: TypeStyle.bodySize).fixedSize()
+                                Icon(item.mark, size: TypeStyle.bodySize).fixedSize() // alone: the block's only mark, centred in it
                                 Color.clear.frame(width: 0, height: 0)
                             }
                             .foregroundStyle(b.chosen >= 0.5 ? Self.labelOnCanGo : AppTile.label)
                             .padding(.horizontal, Space.s)
+                            // The words' capitals centred in the block, not their line box.
+                            .capsCentred(.medium, height: h, horizontal: .leading)
                             .frame(width: b.width, alignment: .leading)
                         }
                     }
@@ -247,10 +248,7 @@ struct BlockRow: View {
     }
 
     private func amount(_ item: Item) -> some View {
-        HStack(spacing: Space.xxs) {
-            Icon(item.mark, size: TypeStyle.bodySize)
-            Text(Format.bytes(item.bytes)).font(TypeStyle.amount)
-        }
+        MarkText(item.mark, Format.bytes(item.bytes), face: .amount)
     }
 
     /// Words on a block of what can go: the label colour the category gives that fill.
@@ -276,16 +274,20 @@ struct LeftoverRow: View {
         let open = model.leftoverIsOpen(l)
         let chosen = model.leftoverTickedBytes(l)
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: Space.xs) {
+            // The tick, the size and the chevron on the name's line; the plate stands for the name and its identifier.
+            TextLine(face: .medium, spacing: Space.xs) {
                 CheckBox(state: tickState, enabled: l.parts.contains(where: \.removable), label: name,
                          refusal: "Nothing here can be ticked") { model.toggleLeftoverApp(l) }
                     // The box lines up with the parts' ticks; its target is still a full control.
                     .padding(.horizontal, -(Size.control - Size.icon) / 2)
+                    .markBeside(.medium)
                 PlateButton(help: "\(name), \(l.bundleId). \(l.why)") {
                     withAnimation(reduceMotion ? nil : Motion.curve(Motion.fade)) { model.toggleLeftoverExpanded(l) }
                 } label: {
-                    HStack(spacing: Space.s) {
+                    MarkBlock(face: .medium, spacing: Space.s) {
                         MissingAppPlate()
+                    } words: {
+                      TextLine(face: .medium, spacing: Space.s) {
                         // The name takes what the bar leaves; every row's bar starts at the same place.
                         NameAndBar(bar: model.leftovers.count > 1 ? ShareLine.length : { _ in 0 }) {
                             VStack(alignment: .leading, spacing: 0) {
@@ -298,10 +300,10 @@ struct LeftoverRow: View {
                         }
                         Text(Format.bytes(l.allocated)).font(TypeStyle.amount).foregroundStyle(Palette.text)
                             .frame(minWidth: GroupBar.amountWidth, alignment: .trailing)
-                        Icon(.chevron, size: TypeStyle.bodySize - 2)
-                            .foregroundStyle(Palette.secondaryText)
+                        MarkGlyph(icon: .chevron, face: TextFace.medium.chevron, tone: Palette.secondaryText)
                             .rotationEffect(.degrees(open ? 90 : 0))
-                            .frame(width: Size.check)
+                            .markBeside(.medium, column: Size.check)
+                      }
                     }
                     .padding(.vertical, Space.xxs)
                     .frame(minHeight: Size.row + Space.xs)
@@ -400,5 +402,13 @@ struct NameAndBar: Layout {
         subviews.first?.place(at: CGPoint(x: r.minX, y: r.midY), anchor: .leading, proposal: ProposedViewSize(width: nameW, height: r.height))
         guard subviews.count > 1 else { return }
         subviews[1].place(at: CGPoint(x: r.maxX - b, y: r.midY), anchor: .leading, proposal: ProposedViewSize(width: b, height: Size.thinBar))
+    }
+
+    /// The name's baselines are the row's, so the row's mark and size sit on its text (MarkText.swift).
+    func explicitAlignment(of guide: VerticalAlignment, in r: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGFloat? {
+        guard guide == .firstTextBaseline || guide == .lastTextBaseline, let name = subviews.first else { return nil }
+        let b = bar(r.width)
+        let d = name.dimensions(in: ProposedViewSize(width: max(0, r.width - (b > 0 ? b + Space.m : 0)), height: r.height))
+        return r.minY + (r.height - d.height) / 2 + d[guide]
     }
 }

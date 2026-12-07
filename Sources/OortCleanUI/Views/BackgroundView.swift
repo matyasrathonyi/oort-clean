@@ -138,23 +138,28 @@ struct BackgroundBlock: View {
         let lit = action != nil && (hover || focused || feedback.peeking || (stillHover != nil && stillHover == item.path))
         let block = ZStack(alignment: .leading) {
             RoundedRectangle(cornerRadius: AppTile.radius, style: .continuous).fill(Self.fill(look))
-            HStack(alignment: .center, spacing: Space.xs) {
+            // The icon stands for the name and what it is: centred on the two lines' ink. The lock of an item left
+            // alone is a mark on the name's line.
+            MarkBlock(face: .medium, spacing: Space.xs) {
                 if let app, let img = icons.icon(app) {
                     Image(nsImage: img).resizable().interpolation(.high).frame(width: Self.iconSide, height: Self.iconSide)
                 } else {
-                    Icon(item.leftover != nil ? .appMissing : .system, size: TypeStyle.headingSize).opacity(0.7)
+                    MarkGlyph(icon: item.leftover != nil ? .appMissing : .system, face: .heading, tone: nil).opacity(0.7)
                         .frame(width: Self.iconSide, height: Self.iconSide)
                 }
+            } words: {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(item.shownName).font(TypeStyle.medium).lineLimit(1).truncationMode(.middle)
+                    TextLine(face: .medium, spacing: Space.xs) {
+                        Text(item.shownName).lineLimit(1).truncationMode(.middle)
+                        Spacer(minLength: 0)
+                        if look == .leftAlone {
+                            MarkGlyph(icon: .encrypted, face: TextFace.medium.chevron, tone: nil).opacity(0.7)
+                                .markBeside(.medium)
+                                .accessibilityHidden(true)
+                        }
+                    }
                     Text(item.programState == .missing ? "Its program is gone" : item.how).font(TypeStyle.body).lineLimit(1)
                         .opacity(0.8)
-                }
-                Spacer(minLength: 0)
-                if look == .leftAlone {
-                    Icon(.encrypted, size: TypeStyle.bodySize - 2).opacity(0.7)
-                        .frame(maxHeight: .infinity, alignment: .top).padding(.top, Space.s)
-                        .accessibilityHidden(true)
                 }
             }
             .foregroundStyle(Self.label(look))
@@ -289,16 +294,17 @@ struct BackgroundItemPage: View {
             if let l = item.label, l != title { return l }
             return Format.path(item.path, home: model.home)
         }()
-        return HStack(alignment: .center, spacing: Space.m) {
+        return MarkBlock(face: .title, spacing: Space.m) {
             if let app, let img = icons.icon(app) {
                 Image(nsImage: img).resizable().interpolation(.high).frame(width: Self.iconSide, height: Self.iconSide)
             } else {
                 RoundedRectangle(cornerRadius: AppTile.radius, style: .continuous)
                     .fill(BackgroundBlock.fill(BackgroundBlock.look(item)))
-                    .overlay(Icon(item.leftover != nil ? .appMissing : .system, size: TypeStyle.titleSize - 6)
+                    .overlay(Icon(item.leftover != nil ? .appMissing : .system, size: TypeStyle.titleSize - 6) // alone: centred on its plate
                         .foregroundStyle(BackgroundBlock.label(BackgroundBlock.look(item))))
                     .frame(width: Self.iconSide, height: Self.iconSide)
             }
+        } words: {
             VStack(alignment: .leading, spacing: Space.xxs) {
                 Text(title).font(TypeStyle.title).foregroundStyle(Palette.text).lineLimit(1).truncationMode(.middle)
                 Text(quiet).font(TypeStyle.body).foregroundStyle(Palette.secondaryText).lineLimit(1).truncationMode(.middle)
@@ -306,6 +312,7 @@ struct BackgroundItemPage: View {
             }
             Spacer(minLength: 0)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .contextMenu { menu }
         .accessibilityElement(children: .combine)
@@ -318,8 +325,9 @@ struct BackgroundItemPage: View {
         if !lines.isEmpty || model.backgroundMessage != nil {
             VStack(alignment: .leading, spacing: Space.xs) {
                 ForEach(lines, id: \.words) { l in
-                    HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
-                        Icon(l.mark, size: TypeStyle.bodySize).foregroundStyle(l.tone).accessibilityHidden(true)
+                    MarkText(face: .medium) {
+                        MarkGlyph(icon: l.mark, face: .medium, tone: l.tone).accessibilityHidden(true)
+                    } words: {
                         (Text(l.words).font(TypeStyle.medium).foregroundStyle(Palette.text)
                             + Text(l.why.map { " \($0)" } ?? "").font(TypeStyle.body).foregroundStyle(Palette.secondaryText))
                             .fixedSize(horizontal: false, vertical: true)
@@ -327,8 +335,9 @@ struct BackgroundItemPage: View {
                     .accessibilityElement(children: .combine)
                 }
                 if let m = model.backgroundMessage {
-                    HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
-                        Icon(.attention, size: TypeStyle.bodySize).foregroundStyle(Palette.problem).accessibilityHidden(true)
+                    MarkText(face: .body) {
+                        MarkGlyph(icon: .attention, face: .body, tone: Palette.problem).accessibilityHidden(true)
+                    } words: {
                         Text(m).font(TypeStyle.body).foregroundStyle(Palette.problem).fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -455,7 +464,7 @@ struct BackgroundMarkTile: View {
         VStack(alignment: .leading, spacing: Space.s) {
             // The mark is the tile's picture, at its top; the words follow it. The mark has one height in every tile,
             // so the three titles share a line.
-            Icon(mark.mark, size: Self.markSize).foregroundStyle(mark.tone ?? Palette.text)
+            Icon(mark.mark, size: Self.markSize).foregroundStyle(mark.tone ?? Palette.text) // alone: the tile's picture, above its words
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Space.xxs) {
                 Text(mark.title).font(TypeStyle.body).foregroundStyle(Palette.secondaryText).lineLimit(1)
