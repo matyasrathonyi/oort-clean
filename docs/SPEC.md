@@ -581,6 +581,11 @@ The scanner reads directories in bulk with `getattrlistbulk` on one thread per c
   list shows, whose total is then the headline (before, Details with Largest headed 32.3 GB while the offer named the
   old files' 20.9 GB); for a selection, the selected files. From the Overview's line the pane shows the disk's Map
   with the person's own files lit (`OortOffer.ownFilesLit`), since that amount is the whole disk's.
+- Lit means counted (2026-12-07): on the Files Map every file the figure counts is drawn in the files colour itself,
+  whatever its kind (`FilesMap.offerTint`), and everything else in a folder, small files included, is the quiet
+  "Other files" block. Before, the lit files kept their kinds' tints, so an archive in the amount looked pale like
+  what was not, and "Smaller files" looked lit while it was not counted. A test adds up the lit blocks in every
+  state of the offer and finds the figure.
 - No least amount: the offer shows for any true size above zero, under 1 GB too (as built; not decided by the owner).
 - The owner's decision (2026-12-05): the cleaner helps first; the offer comes when it cannot. The Overview's line
   shows only when the person's own files are the largest part of the disk and little can be cleaned. "Little" means

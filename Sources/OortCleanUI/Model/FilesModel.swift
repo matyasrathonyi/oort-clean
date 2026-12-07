@@ -553,12 +553,13 @@ public final class FilesModel: CleanFlow {
     func rebuildMap(arrival: MapArrival) {
         guard let idx = index else { return }
         // Duplicates open: its copies are lit and the ticked ones go; the selection is not drawn behind them. The
-        // offer open: the files it is about are lit in their own tints.
+        // offer open: the files it is about are lit in one tint (`FilesMap.offerTint`).
         let offering = offer != nil && offerLit != nil
         let sel = offering ? [] : dupesLit != nil ? dupesTicked : selection
         let opened = lastOpened
         let r = FilesMap.tree(idx, selected: sel, only: kindFilter, going: goingFolder, lit: offering ? offerLit : dupesLit,
-                              aside: offering ? FilesMap.offerAside : FilesMap.copiesAside) { i in
+                              aside: offering ? FilesMap.offerAside : FilesMap.copiesAside,
+                              litTint: offering ? FilesMap.offerTint : nil) { i in
             let m = idx.files[i].modifiedDate
             if let o = opened[idx.path(file: i)], o > m { return o }
             return m

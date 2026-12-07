@@ -110,6 +110,42 @@ import Testing
         #expect(m.files.offerMap == nil)
     }
 
+    /// What the offer's Map draws as lit: every block at the bottom of the tree that is not the quiet set-aside
+    /// block. The Files Map draws each one in `FilesMap.offerTint`; the disk's Map draws them as own files. Returns
+    /// the lit total, or -1 when a lit block is drawn in another way.
+    func drawnLit(_ m: AppModel) -> Int64 {
+        let disk = m.files.offerMap?.tree
+        guard let t = disk ?? m.files.map.tree else { return -1 }
+        var total: Int64 = 0
+        var odd = false
+        func walk(_ n: MapNode) {
+            guard n.children.isEmpty else { n.children.forEach(walk); return }
+            if n.tint == Category.FileTint.setAside.rawValue { return }
+            total += n.bytes
+            if disk != nil { if n.kind != .yourFiles { odd = true } }
+            else if n.tint != FilesMap.offerTint.rawValue || m.files.mapFiles[n.id] == nil { odd = true }
+        }
+        t.children.forEach(walk)
+        return odd ? -1 : total
+    }
+
+    /// The owner's rule after option B: every file the figure counts is lit the same way, and nothing else is, in
+    /// every state of the offer. PR 76's render showed an archive drawn pale beside lit movies.
+    @Test(arguments: StageStates.all.filter { $0.name.hasPrefix("offer") })
+    func whatIsLitIsTheFigure(_ s: StageStates.State) async throws {
+        let m = await s.model()
+        let shown = try #require(m.files.offer)
+        #expect(drawnLit(m) == shown)
+    }
+
+    @Test func zoomedWhatIsLitIsTheFigure() async throws {
+        let m = await files()
+        let folder = try #require(m.files.map.tree?.children.first { !$0.children.isEmpty })
+        m.files.map.zoom(to: folder.id)
+        m.files.showOffer(try #require(m.files.offerSubject))
+        #expect(drawnLit(m) == m.files.offer)
+    }
+
     /// The button opens oort's address as it ships, in the default browser, and nothing else.
     @Test func theButtonOpensTheSameAddress() async throws {
         let opened = Opened()
