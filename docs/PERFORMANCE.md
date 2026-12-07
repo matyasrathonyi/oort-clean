@@ -476,6 +476,35 @@ takes 0.004 to 0.006 ms; laying out and drawing the whole grid of 300 tiles at 2
 (median of 10). The second figure is a full redraw of every tile into one image, not a frame on screen, where the
 tiles are composited and only the visible rows draw. A frame time on a real screen with 300 apps was not measured.
 
+### The Apps read, round 2 (measured 2026-12-07, night)
+
+`oortclean bench --only apps` (Benchmarks/speed/README.md): the tab's whole read, first in a new process, then again,
+then again with the folder sizes kept between reads. Release builds; before and after alternated, same machine.
+
+| Where | Before | After, every folder walked | After, sizes kept |
+|---|---|---|---|
+| A second Mac (M1 Max, 10 cores), its own app folders: 9 apps, 5.2 GB, 4 leftovers, load 28 to 41 | 0.92 to 1.19 s (5 runs, after a first cold read of 3.32 s) | 0.63 to 0.93 s | 0.12 s (0.11 to 0.31) |
+| The same Mac, 200 generated apps (`mkapps.py`, 590,000 entries) on its data volume, load 28 to 33 | 1.13 to 1.43 s (3 runs) | 1.00 to 1.13 s | 0.11 s (0.11 to 0.26) |
+| The same tree on a disk image mounted fresh before each run (cold first read), load 11 to 27 | first read 3.98 to 4.33 s, again 3.28 to 4.04 s | first read 4.19 to 4.23 s, again 4.22 to 4.34 s (slower: the image serves one walk at a time) | not possible: no event history on the image |
+| This MacBook (M5 Pro), 37 apps, 27.5 GB, load 6 to 7 | 2.31 to 2.65 s (3 runs) | not measured under the same load | not measured under the same load |
+
+Where the time went before, on this MacBook: 1.47 s walking each app and part one after another (two threads each),
+0.70 s finding leftovers (listing about 83,000 names in one Library folder and compiling the identifier pattern
+again for each name), 0.16 s reading `Info.plist` files and signatures.
+
+What changed: every path is walked side by side (four walks of two threads), the leftovers are looked for during the
+walks, names are checked on their bytes before they become strings, the pattern is compiled once, bundles are read
+side by side. And a folder's size is kept from the last read (`AppSizeCache`, in the app's support folder) when the
+file-system event history shows no change at or inside it since then, the folder is the same inode, and nothing
+outside it can change its figure (no hard link with a name outside, no large file sharing blocks); else it is walked.
+
+The floor without kept sizes is the walk itself: the kernel's directory reads (`getattrlistbulk`), which several
+walks side by side shorten only a little, and on a disk image not at all. The first read after a launch uses the kept
+sizes too, after a replay of the history since the last read (10 to 20 ms for minutes, about 1 s for a large
+history; 3 s at most, then every folder is walked). Equality: the reports of the old and new read were identical on
+both Macs' app folders and on the generated tree (`--dump`), and the tests compare every size with a walk of that
+path alone.
+
 ## The journal of cleans (measured 2026-12-07)
 
 The journal (SPEC section 10) writes one line per item as it ends, one more when a held item is freed or put back,

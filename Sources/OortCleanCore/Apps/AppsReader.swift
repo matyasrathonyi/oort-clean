@@ -432,8 +432,10 @@ public struct AppsReader: Sendable {
     static let bundleIdRegex = try! NSRegularExpression(pattern: Matcher.bundleIdPattern)
 
     static func looksLikeId(_ s: String) -> Bool {
-        let ns = s as NSString
-        return bundleIdRegex.firstMatch(in: s, range: NSRange(location: 0, length: ns.length)) != nil && s.split(separator: ".").count >= 3
+        // The whole string: a compiled `$` also matches before a last line break, which `range(of:)` never took.
+        let n = (s as NSString).length
+        guard let m = bundleIdRegex.firstMatch(in: s, range: NSRange(location: 0, length: n)), m.range.length == n else { return false }
+        return s.split(separator: ".").count >= 3
     }
 
     /// Evidence that an identifier was an app with windows, or nil.

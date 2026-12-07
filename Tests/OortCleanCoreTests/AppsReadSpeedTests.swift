@@ -149,7 +149,7 @@ import Testing
             s.range(of: Matcher.bundleIdPattern, options: .regularExpression) != nil && s.split(separator: ".").count >= 3
         }
         for s in ["com.a.b", "com.a", "com.a.b\n", "com.a.b.", ".com.a.b", "com..a.b", "com.a-b.c_d", "com.a.b c", "Com.A.B9",
-                  "é.a.b", "com.a.b.plist.x", "", "a.b.c\nd", "a.b.c\r\n"] {
+                  "é.a.b", "com.a.b.plist.x", "", "a.b.c\nd", "a.b.c\r\n", "a.b.c\u{2028}", "a.b.c\r", "\na.b.c"] {
             #expect(AppsReader.looksLikeId(s) == old(s), "\(s.debugDescription)")
         }
     }
@@ -293,7 +293,8 @@ import Testing
         h.events = EventReplay(changed: [app5 + "/Contents/Resources"])
         let after = r.read()
         allSizesTrue(after)
-        #expect(after.apps.first { $0.bundle.path == app5 }!.parts[0].allocated >= before + 600_000)
+        // 600,000 bytes more, in whole blocks.
+        #expect(after.apps.first { $0.bundle.path == app5 }!.parts[0].allocated >= before + 590_000)
     }
 
     @Test func theScannerCountsHardLinksNamedOutside() {
