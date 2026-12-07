@@ -360,7 +360,7 @@ names and container records.
 ## `maintenance.json`
 
 Added 2026-12-05. Tune up's words (SPEC section 2, Overview): one entry per task, by `id`. The keys are `id`,
-`title`, `sentence`, `button` and, for a task that runs, `done` (what its row says after a clean run). Nothing else:
+`title`, `sentence`, `button` and, for a task that runs, `done` (what its tile says after a clean run). Nothing else:
 the file names no command, tool, argument, path or kind. What a task runs and whether it asks for an administrator
 come from code, the closed enum `TuneUpTask` (`Sources/OortCleanCore/TuneUp/TuneUp.swift`) and, for the three
 administrator tasks, `Elevation.swift`. `MaintenanceLoader` refuses the whole file, and Tune up then offers nothing,
@@ -369,7 +369,9 @@ names one twice, has an empty text or a line break, says "optimise", "boost", "s
 when a button's ellipsis does not match whether the task asks for a password.
 
 The wording rule (the lead, 2026-12-05): each task's sentence says what it really does and when it helps. No speed
-promise. Presence is fine where the benefit is mostly felt; a false claim is not.
+promise. Since 2026-12-07 a task's sentence is one short clause on a tile: the title names what it does, the sentence
+says when it helps and what it costs (windows that close, minutes, hours of partial search); what to do after a run
+is in its `done` line. Presence is fine where the benefit is mostly felt; a false claim is not.
 
 ## A person's own lists
 

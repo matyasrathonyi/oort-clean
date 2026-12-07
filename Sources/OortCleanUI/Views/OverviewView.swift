@@ -66,9 +66,9 @@ struct OverviewView: View {
                 } else if model.detail, case .ready(let o) = model.phase {
                     scroll {
                         VStack(alignment: .leading, spacing: Space.xl) {
-                            // Small things macOS can do, each on a press (SPEC section 2, Overview). A row first in
-                            // Details, not another control in the button row, which has no room for it at the least
-                            // size.
+                            // Small things macOS can do, each on a press (SPEC section 2, Overview). A quiet chip
+                            // first in Details, not another control in the button row, which has no room for it at
+                            // the least size.
                             TuneUpEntryRow(app: app)
                             MapDetails(app: app)
                             volumeBox(o)
