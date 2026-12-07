@@ -61,6 +61,14 @@ public struct MapFolders: Sendable {
         }
     }
 
+    /// The folder a block of the Map stands for, as a plain path (without `scanPrefix`), or nil for a block that is
+    /// not one folder ("Smaller items", a group, System Data).
+    public func path(of id: MapID) -> String? {
+        guard let x = folders.first(where: { mapID($0.path) == id }) else { return nil }
+        if !scanPrefix.isEmpty, x.path.hasPrefix(scanPrefix + "/") { return String(x.path.dropFirst(scanPrefix.count)) }
+        return x.path
+    }
+
     /// The same folders with every path passed through `rename`. The offscreen renderer uses it to draw sample names.
     public func renamed(_ rename: (String) -> String, home: String) -> MapFolders {
         var m = self
@@ -394,8 +402,10 @@ public enum MapAdapter {
         let total = kids.isEmpty ? x.bytes : kids.reduce(0) { $0 + $1.bytes }
         // A folder that is nearly all one folder is drawn as one block, named for both, so no block only frames another.
         if kids.count == 1, let only = kids.first, only.kind == x.kind {
-            return MapNode(id: mapID(x.path), name: x.name + "/" + only.name, bytes: total, kind: x.kind, place: only.place,
-                           children: only.children)
+            var merged = MapNode(id: mapID(x.path), name: x.name + "/" + only.name, bytes: total, kind: x.kind, place: only.place,
+                                 children: only.children)
+            merged.standsFor = only.standsFor ?? only.id
+            return merged
         }
         return MapNode(id: mapID(x.path), name: x.name, bytes: total, kind: x.kind, place: MapFolders.place(x.kind), children: kids)
     }

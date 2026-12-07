@@ -17,7 +17,8 @@ public enum RemovalScope: String, Codable, Sendable {
     /// Junk: the allowed roots are the folders the rules name. A `chosenFiles` rule is refused.
     case rules
     /// Files: the allowed roots are exactly the folders the person chose. Only a `chosenFiles` rule is accepted, a
-    /// regular file at a time, and the deny list's own-files folders do not deny a file inside them.
+    /// regular file or a whole folder as one item (since 2026-12-07, for a block of the Map), and the deny list's
+    /// own-files folders do not deny an item inside them.
     case chosenFolders
     /// Apps: the allowed roots are `/Applications`, `~/Applications` and the folders the app rules name. Only the
     /// app rules (`app-rules.json`) are accepted, and each item's evidence is checked again before it moves.
@@ -251,6 +252,7 @@ public final class RemovalEngine: @unchecked Sendable {
             }
             if let f = ruleNames(r, canonical: canonical, parent: parent, leaf: leaf) { why.append(f) }
             if r.target.kind == .chosenFiles, let f = chosenFileCheck(canonical: canonical, root: root) { why.append(f) }
+            if r.target.kind == .chosenFiles, let f = chosenFolderCheck(canonical: canonical) { why.append(f) }
             rule = r
         }
         // Rule 2: the deny list. Only Junk's engine names the rule, so a deny entry's file exception (browser
@@ -365,12 +367,20 @@ public final class RemovalEngine: @unchecked Sendable {
         case .none:
             return Finding("notNamedByRule", "This rule removes nothing by path.", data: [canonical])
         case .chosenFiles:
-            // Only a regular file, never a folder or a link: a person picks files one by one.
-            guard let st = lstatItem(canonical), st.st_mode & S_IFMT == S_IFREG else {
-                return Finding("notAFile", "Only files are removed from the Files tab.", data: [canonical])
+            // A regular file, or a whole folder as one item (a block of the Map, 2026-12-07). Never a link or anything
+            // else. What a folder holds is checked by `chosenFolderCheck` and `mountCheck`.
+            guard let st = lstatItem(canonical) else {
+                return Finding("notAFile", "Only files and folders are removed from the Files tab.", data: [canonical])
             }
-            if st.st_nlink > 1 { return Finding("hardLinked", "Other names point to this file, so removing it frees nothing.", data: [canonical]) }
-            return nil
+            switch st.st_mode & S_IFMT {
+            case S_IFREG:
+                if st.st_nlink > 1 { return Finding("hardLinked", "Other names point to this file, so removing it frees nothing.", data: [canonical]) }
+                return nil
+            case S_IFDIR:
+                return nil
+            default:
+                return Finding("notAFile", "Only files and folders are removed from the Files tab.", data: [canonical])
+            }
         }
     }
 
@@ -385,6 +395,46 @@ public final class RemovalEngine: @unchecked Sendable {
             let p = home + "/" + rel
             if isSameOrUnder(canonical, p) && !isSameOrUnder(root, p) {
                 return Finding("protected", "Inside a place macOS guards that was not chosen.", data: [canonical])
+            }
+        }
+        return nil
+    }
+
+    /// A whole folder from the Files tab (2026-12-07) never holds another chosen folder, a place macOS guards, or a
+    /// library of Photos, Music or TV. Its keep entries, deny entries, mount points, firmlinks, cloud-only items and
+    /// unreadable parts are refused by the checks every item gets (`keptCheck`, the deny list, `mountCheck`).
+    func chosenFolderCheck(canonical: String) -> Finding? {
+        guard let st = lstatItem(canonical), st.st_mode & S_IFMT == S_IFDIR else { return nil }
+        if roots.contains(where: { isSameOrUnder($0, canonical) }) {
+            return Finding("holdsChosen", "It holds a folder you chose to look at.", data: [canonical])
+        }
+        for rel in ProtectedPlaces.underHome where isSameOrUnder(home + "/" + rel, canonical) {
+            return Finding("protected", "It holds a place macOS guards.", data: [canonical])
+        }
+        if let lib = firstLibrary(inside: canonical) {
+            return Finding("protected", "It holds a library of Photos, Music or TV. Its app manages it.", data: [lib])
+        }
+        return nil
+    }
+
+    /// The first library of Photos, Music or TV inside a folder, found without entering one. Links are not followed
+    /// and another volume is not entered (`mountCheck` refuses it). Nil when there is none.
+    func firstLibrary(inside folder: String) -> String? {
+        guard let top = lstatItem(folder) else { return nil }
+        var stack = [folder]
+        while let d = stack.popLast() {
+            FolderOpens.willOpen(d)
+            guard let dir = opendir(d) else { continue }
+            defer { closedir(dir) }
+            while let e = readdir(dir) {
+                guard Int32(e.pointee.d_type) == DT_DIR else { continue }
+                let name = withUnsafeBytes(of: e.pointee.d_name) { raw in
+                    String(decoding: raw.prefix(Int(e.pointee.d_namlen)), as: UTF8.self)
+                }
+                guard name != ".", name != ".." else { continue }
+                let p = d + "/" + name
+                if ProtectedPlaces.isLibrary(name: name) { return p }
+                if let st = lstatItem(p), st.st_dev == top.st_dev { stack.append(p) }
             }
         }
         return nil

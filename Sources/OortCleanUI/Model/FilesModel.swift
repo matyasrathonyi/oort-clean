@@ -181,12 +181,14 @@ public final class FilesModel: CleanFlow {
     public private(set) var snapshotsSeen: [String: SnapshotState] = [:]
     /// When Spotlight last saw a file opened, for the files that look old by their last change.
     public private(set) var lastOpened: [String: Date] = [:]
-    public var step: JunkModel.Step = .none
+    public var step: JunkModel.Step = .none {
+        didSet { if step == .none, oldValue != .none { reviewEnded() } }
+    }
     /// True while and after a clean that frees its space at once (the Settings switch, read when the clean starts).
     public private(set) var freesAtOnce = true
     /// The person's keep and skip entries as last read, each also resolved. Nil when the lists could not be read:
     /// then no file can be selected.
-    @ObservationIgnored private var keptRoots: [String]? = []
+    @ObservationIgnored var keptRoots: [String]? = []
     /// The offer of oort as the pane's state: the true size it was pressed for. Nil when not shown.
     public internal(set) var offer: Int64?
     public private(set) var held: [HeldClean] = []
@@ -209,7 +211,18 @@ public final class FilesModel: CleanFlow {
     /// Whether a "Keep in oort" control may show now: the Settings switch is on and this is not the first launch.
     public var offerShows: Bool { offerEnabled && !firstLaunch }
     public private(set) var oortInstalled = false
-    private var mapFiles: [MapID: Int32] = [:]
+    var mapFiles: [MapID: Int32] = [:]
+    /// The folder behind each folder block of the Map (`FilesMap.Result.folders`).
+    var mapFolders: [MapID: Int32] = [:]
+    /// A folder in the exact list, drawn as one block in the colour of what goes (FilesModel+MapMenu.swift).
+    var goingFolder: Int32?
+    /// A folder chosen only so a block of the Overview's Map could be removed. Dropped again when the removal ends,
+    /// unless what it removed is held and needs it to be put back (FilesModel+MapMenu.swift).
+    var temporaryRoot: String?
+    var temporaryHeld = false
+    /// The last thing a block's menu started that runs on (reading a file's size, dropping a temporary choice), so a
+    /// test can wait for it.
+    @ObservationIgnored var menuTask: Task<Void, Never>?
     private var started = false
     private var generation = 0
 
@@ -227,6 +240,7 @@ public final class FilesModel: CleanFlow {
             self.pick(id)
             return true
         }
+        map.menu = { [weak self] id in self?.blockMenu(id) ?? .none }
     }
 
     // MARK: start
@@ -382,8 +396,9 @@ public final class FilesModel: CleanFlow {
 
     public func scan() async {
         let roots = readPaths
-        guard !roots.isEmpty else { index = nil; rows = []; rowsVersion += 1; return }
         generation += 1
+        // Nothing chosen any more: a read still running for the folders chosen before is dropped when it ends.
+        guard !roots.isEmpty else { index = nil; scanning = false; streamed = nil; rows = []; rowsVersion += 1; return }
         let g = generation
         scanning = true
         let first = index == nil
@@ -419,6 +434,7 @@ public final class FilesModel: CleanFlow {
         streamed = p.largest
         let r = FilesMap.tree(streamed: p.largest, roots: roots)
         mapFiles = [:]
+        mapFolders = [:]
         map.set(r.tree, arrival: map.tree == nil ? .biggestFirst : .reflow)
     }
 
@@ -435,7 +451,7 @@ public final class FilesModel: CleanFlow {
                roots: roots, generation: generation)
     }
 
-    private func install(_ idx: FilesIndex, arrival: MapArrival) {
+    func install(_ idx: FilesIndex, arrival: MapArrival) {
         // The selection follows its files into the new read, by path.
         let wanted = Set(selectedPaths)
         index = idx
@@ -511,16 +527,17 @@ public final class FilesModel: CleanFlow {
         rowsVersion += 1
     }
 
-    private func rebuildMap(arrival: MapArrival) {
+    func rebuildMap(arrival: MapArrival) {
         guard let idx = index else { return }
         let sel = selection
         let opened = lastOpened
-        let r = FilesMap.tree(idx, selected: sel, only: kindFilter) { i in
+        let r = FilesMap.tree(idx, selected: sel, only: kindFilter, going: goingFolder) { i in
             let m = idx.files[i].modifiedDate
             if let o = opened[idx.path(file: i)], o > m { return o }
             return m
         }
         mapFiles = r.files
+        mapFolders = r.folders
         map.set(r.tree, arrival: arrival)
     }
 
@@ -534,7 +551,7 @@ public final class FilesModel: CleanFlow {
         return k.contains { isSameOrUnderPath(path, $0) }
     }
 
-    private func readKeptRoots() {
+    func readKeptRoots() {
         guard let l = try? services.personalLists.load() else { keptRoots = nil; return }
         keptRoots = (l.keep + l.skip).flatMap { e in [e] + (resolvedPathUI(e).map { $0 == e ? [] : [$0] } ?? []) }
     }
@@ -608,10 +625,20 @@ public final class FilesModel: CleanFlow {
         // "One copy of each file stays" only when every item names the copy that stays: the engine refuses to move a
         // copy whose kept copy is gone, changed or in the same plan, so then it is true.
         if !plan.items.isEmpty && plan.items.allSatisfy({ $0.keeps != nil }) { return duplicatesReviewSentence(plan) }
-        if !services.keepsRemoved {
-            return "These are your own files. \(Format.count(plan.items.count, "file is", "files are")) deleted for good. This cannot be undone."
+        // What goes, as the subject of the sentence: files, or a whole folder from a block of the Map (itemCount set).
+        let n = plan.items.count, folders = plan.items.filter { $0.itemCount != nil }
+        let subject: String, many: Bool
+        if folders.isEmpty {
+            subject = Format.count(n, "file", "files"); many = n != 1
+        } else if n == 1, let c = folders[0].itemCount {
+            subject = c == 0 ? "This empty folder" : "This folder and the \(Format.count(c, "item", "items")) in it"; many = c > 0
+        } else {
+            subject = folders.count == n ? Format.count(n, "folder", "folders") : Format.count(n, "item", "items"); many = n != 1
         }
-        return "These are your own files. \(Format.count(plan.items.count, "file moves", "files move")) to Recently removed and \(plan.items.count == 1 ? "is" : "are") kept 7 days, so you can put \(plan.items.count == 1 ? "it" : "them") back, unless you free the space. Nothing else is touched."
+        if !services.keepsRemoved {
+            return "These are your own files. \(subject) \(many ? "are" : "is") deleted for good. This cannot be undone."
+        }
+        return "These are your own files. \(subject) \(many ? "move" : "moves") to Recently removed and \(many ? "are" : "is") kept 7 days, so you can put \(many ? "them" : "it") back, unless you free the space. Nothing else is touched."
     }
 
     public func bytes(of plan: CleanPlan) -> Int64 { plan.upTo }
@@ -619,15 +646,22 @@ public final class FilesModel: CleanFlow {
     /// The exact list of the selection, before anything moves.
     public func askToRemove() {
         guard let idx = index, !selection.isEmpty else { return }
-        var items: [PlanItem] = []
-        for i in selection where Int(i) < idx.files.count {
-            let p = idx.path(file: Int(i))
-            let f = idx.files[Int(i)]
-            items.append(PlanItem(ruleId: HeldClean.ownFilesRule, path: p, identity: f.identity, allocated: f.allocated,
-                                  privateBytes: privateBytes[p], heldBySnapshots: heldBySnapshots[p],
-                                  heldByOtherSnapshots: heldByOtherSnapshots[p], snapshotsSeen: snapshotsSeen[p]))
-        }
-        items.sort { $0.allocated > $1.allocated }
+        review(selection.filter { Int($0) < idx.files.count }.map { fileItem($0, in: idx) })
+    }
+
+    /// The plan item of one listed file, with what its reading says it frees.
+    func fileItem(_ i: Int32, in idx: FilesIndex) -> PlanItem {
+        let p = idx.path(file: Int(i))
+        let f = idx.files[Int(i)]
+        return PlanItem(ruleId: HeldClean.ownFilesRule, path: p, identity: f.identity, allocated: f.allocated,
+                        privateBytes: privateBytes[p], heldBySnapshots: heldBySnapshots[p],
+                        heldByOtherSnapshots: heldByOtherSnapshots[p], snapshotsSeen: snapshotsSeen[p])
+    }
+
+    /// The exact list of these items, as a state of the pane. The one way into a removal from Files: "Remove" under
+    /// the selection, and "Remove" in a block's menu on the Map.
+    func review(_ list: [PlanItem]) {
+        let items = list.sorted { $0.allocated > $1.allocated }
         offer = nil
         // The review's Map shows every file that goes: the whole of the chosen folders, not the block it was inside.
         map.zoom(to: FilesMap.rootID)
@@ -664,15 +698,11 @@ public final class FilesModel: CleanFlow {
                                              cleanFolder: rep.holdingFolder,
                                              gained: zip2(rep.availableBefore, rep.availableAfter).map { $1 - $0 }))
             }
-            // The files that left leave the Map: their blocks fold away and the rest close over the room.
+            if !frees && !moved.isEmpty && temporaryRoot != nil { temporaryHeld = true }
+            // The files and folders that left leave the Map: their blocks fold away and the rest close over the room.
             let gone = Set(rep.gone.map(\.path))
             dupesRemoved(gone)
-            if var idx = index {
-                selection = selection.filter { !gone.contains(idx.path(file: Int($0))) }
-                let keep = idx.files.indices.filter { !gone.contains(idx.path(file: $0)) }
-                idx.files = keep.map { idx.files[$0] }
-                install(idx, arrival: .reflow)
-            }
+            if let idx = index { install(Self.without(gone, in: idx), arrival: .reflow) }
         }
         await loadHeld()
     }

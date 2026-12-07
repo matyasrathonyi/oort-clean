@@ -4,6 +4,7 @@
 // What a press on the Map acts on (`MapHit`): the deepest block drawn with its own label, slivers belong to their
 // labelled ancestor, a finger a few points off a labelled block still gets it, and hover shows the same block.
 
+import AppKit
 import CoreGraphics
 @testable import OortCleanUI
 import Testing
@@ -123,6 +124,50 @@ import Testing
         #expect(v.pressedBlock == mapID("pictures"))
         await v.pendingPress?.value
         #expect(zoomed == [mapID("pictures")])
+    }
+
+    /// A right click (and a Control-click) opens the menu of the block a press there would act on, in `MapMenu`'s
+    /// order; the block keeps its outline while the menu is open, and a block that is no place still gets the menu.
+    @Test func aRightClickOpensTheMenuOfThePressedBlockAndKeepsItsOutline() throws {
+        let v = MapNSView(frame: CGRect(x: 0, y: 0, width: 864, height: 520))
+        let win = NSWindow(contentRect: v.frame, styleMask: [.borderless], backing: .buffered, defer: true)
+        win.contentView = v
+        v.update(tree: Self.tree(), version: 1, arrival: .instant, focus: MapAdapter.rootID, dark: false, reduceMotion: false)
+        var asked: [MapID] = []
+        var removed: [MapID] = []
+        var hovered: MapID?
+        v.onHover = { hovered = $0?.id }
+        v.menuFor = { id in
+            asked.append(id)
+            return id == mapID("pictures") ? MapMenu(path: "/Users/x/Pictures", canRemove: true, remove: { removed.append(id) }) : .none
+        }
+        let pictures = try #require(v.animator.blocks.first { $0.block.id == mapID("pictures") })
+        let p = CGPoint(x: pictures.rect.minX + 20, y: pictures.rect.minY + 12)
+        // The view is flipped; an event's location is in the window's coordinates, bottom up.
+        let event = try #require(NSEvent.mouseEvent(with: .rightMouseDown, location: CGPoint(x: p.x, y: v.bounds.height - p.y),
+                                                    modifierFlags: [], timestamp: 0, windowNumber: win.windowNumber, context: nil,
+                                                    eventNumber: 0, clickCount: 1, pressure: 1))
+        let menu = try #require(v.menu(for: event))
+        #expect(asked == [mapID("pictures")])
+        #expect(menu.items.filter { !$0.isSeparatorItem }.map(\.title) == MapMenu.titles)
+        #expect(menu.items.filter { !$0.isSeparatorItem }.map(\.isEnabled) == [true, true, true, true, false])
+        #expect(hovered == mapID("pictures") && v.openMenu?.block == mapID("pictures"))
+        // The pointer moving while the menu is open does not move the outline.
+        v.pointerMoved(to: CGPoint(x: 2, y: 2))
+        #expect(hovered == mapID("pictures"))
+        // Remove hands the choice to the page's menu, for this block.
+        let remove = try #require(menu.items.first { $0.title == MapMenu.remove })
+        _ = remove.target?.perform(remove.action, with: remove)
+        #expect(removed == [mapID("pictures")])
+        v.menuDidClose(menu)
+        #expect(v.openMenu == nil)
+        // VoiceOver and Full Keyboard Access see "show menu" on every block element.
+        let elements = (v.accessibilityChildren() ?? []).compactMap { $0 as? NSAccessibilityElement }
+        #expect(!elements.isEmpty && elements.allSatisfy { $0.accessibilityActionNames().contains(.showMenu) })
+        // A group is no single place: the menu still opens, every item disabled.
+        let group = try #require(v.animator.blocks.first { $0.block.level == 1 && $0.block.id != mapID("pictures") })
+        let m2 = try #require(v.contextMenu(for: group))
+        #expect(m2.items.filter { !$0.isSeparatorItem }.allSatisfy { !$0.isEnabled })
     }
 }
 

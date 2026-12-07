@@ -12,6 +12,7 @@
 
 import AppKit
 import os
+import Quartz
 import SwiftUI
 
 /// The block under the pointer (or focused, or rested on), for the detail line under the Map.
@@ -86,6 +87,13 @@ public final class MapNSView: NSView {
     /// A block with nothing inside was pressed. Returns whether the page did something with it (Files picks the
     /// file; the Overview opens System Data for the remainder).
     var onPick: (MapID) -> Bool = { _ in false }
+    /// The context menu of a block (`MapMenu`), from the page that owns the Map. Nil: no menu.
+    var menuFor: (MapID) -> MapMenu? = { _ in nil }
+    /// The menu open now and its block. The block keeps the pointer's highlight while the menu is open, so the
+    /// person sees which block it is for.
+    private(set) var openMenu: (block: MapID, menu: MapMenu)?
+    private var controlClicked = false
+    private let quickLook = MapQuickLook()
     /// The layout's measures. The app keeps the standard ones; the hover bench packs more blocks with `.dense`.
     var metrics: MapMetrics = .standard
 
@@ -380,16 +388,20 @@ public final class MapNSView: NSView {
     public override func mouseExited(with event: NSEvent) {
         pendingPointer = nil
         lastPointer = nil
-        if !peeked { setHover(nil) }
+        if !peeked && openMenu == nil { setHover(nil) }
     }
 
     /// The pointer is at `p`: the block a press there would act on lights up, and the detail line tells about it.
     func pointerMoved(to p: CGPoint) {
         lastPointer = p
-        // While a finger rests on a block the line keeps it, whatever the emulated pointer does.
-        guard !peeked else { return }
+        // While a finger rests on a block the line keeps it, whatever the emulated pointer does; while a block's menu
+        // is open the block keeps it.
+        guard !peeked, openMenu == nil else { return }
         setHover(target(at: p))
     }
+
+    /// After a block's menu closed: the block under the pointer now, or none.
+    fileprivate func setHoverAfterMenu() { setHover(lastPointer.flatMap { target(at: $0) }) }
 
     /// Lights up `b` and tells the page, only when the block changed. Sets the two highlight layers, nothing else.
     private func setHover(_ b: LiveBlock?, tell: Bool = true) {
@@ -401,6 +413,12 @@ public final class MapNSView: NSView {
     }
 
     public override func mouseDown(with event: NSEvent) {
+        // A Control-click is a right click: the block's menu, never a press.
+        if event.modifierFlags.contains(.control), let m = menu(for: event) {
+            controlClicked = true
+            NSMenu.popUpContextMenu(m, with: event, for: self)
+            return
+        }
         InputLog.shared.mouse(event, at: "the Map")
         // A click puts the keyboard on the Map, so arrow keys and Return work after it.
         window?.makeFirstResponder(self)
@@ -408,6 +426,7 @@ public final class MapNSView: NSView {
     }
 
     public override func mouseUp(with event: NSEvent) {
+        if controlClicked { controlClicked = false; return }
         InputLog.shared.mouse(event, at: "the Map")
         keyRing = false
         pointerUp(at: convert(event.locationInWindow, from: nil))
@@ -565,6 +584,73 @@ public final class MapNSView: NSView {
         onZoom(path[path.count - 2])
     }
 
+    // MARK: the block's menu
+
+    /// A right click or a two-finger click (and a Control-click, `mouseDown`): the menu of the block under the
+    /// pointer, the block a press there would act on.
+    public override func menu(for event: NSEvent) -> NSMenu? {
+        guard let b = target(at: convert(event.locationInWindow, from: nil)) else { return nil }
+        return contextMenu(for: b)
+    }
+
+    /// The menu of a block, in `MapMenu`'s order: "Remove", then the Files list's items. The block lights up as the
+    /// pointer's would and keeps it until the menu closes.
+    func contextMenu(for b: LiveBlock) -> NSMenu? {
+        guard let m = menuFor(b.block.id) else { return nil }
+        openMenu = (b.block.id, m)
+        setHover(b)
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        menu.delegate = self
+        for (i, s) in m.states.enumerated() {
+            if s.title == MapMenu.quickLook || s.title == MapMenu.neverTouch { menu.addItem(.separator()) }
+            let item = NSMenuItem(title: s.title, action: #selector(chooseMenuItem(_:)), keyEquivalent: "")
+            item.target = self
+            item.tag = i
+            item.isEnabled = s.enabled
+            menu.addItem(item)
+        }
+        return menu
+    }
+
+    @objc private func chooseMenuItem(_ item: NSMenuItem) {
+        guard let m = openMenu?.menu ?? lastMenu, item.tag < MapMenu.titles.count else { return }
+        switch MapMenu.titles[item.tag] {
+        case MapMenu.remove: m.remove()
+        case MapMenu.quickLook: showQuickLook(m.path)
+        case MapMenu.showInFinder: m.reveal()
+        case MapMenu.copyPath: m.copy()
+        default: m.neverTouch()
+        }
+    }
+
+    /// The menu just closed, kept for its chosen item: AppKit sends the item's action after `menuDidClose`.
+    private var lastMenu: MapMenu?
+
+    /// Opens the menu of a block where it is drawn: VoiceOver's and Full Keyboard Access's "show menu".
+    func showMenu(for b: PlacedBlock) -> Bool {
+        guard let live = animator.blocks.first(where: { $0.block.id == b.id }), let m = contextMenu(for: live) else { return false }
+        m.popUp(positioning: nil, at: CGPoint(x: live.rect.midX, y: live.rect.midY), in: self)
+        return true
+    }
+
+    /// "Show menu" on the Map itself acts on the block the arrow keys chose.
+    public override func accessibilityPerformShowMenu() -> Bool {
+        guard let b = topBlocks.first(where: { $0.id == keyFocus }) else { return false }
+        return showMenu(for: b)
+    }
+
+    private func showQuickLook(_ path: String?) {
+        guard let path, let panel = QLPreviewPanel.shared() else { return }
+        quickLook.url = URL(fileURLWithPath: path)
+        window?.makeFirstResponder(self)
+        if panel.isVisible { panel.reloadData() } else { panel.makeKeyAndOrderFront(nil) }
+    }
+
+    public override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool { quickLook.url != nil }
+    public override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) { panel.dataSource = quickLook }
+    public override func endPreviewPanelControl(_ panel: QLPreviewPanel!) { panel.dataSource = nil }
+
     // MARK: keyboard
 
     private var topBlocks: [PlacedBlock] { animator.layout?.blocks.filter { $0.level == 1 } ?? [] }
@@ -663,6 +749,22 @@ final class MapElement: NSAccessibilityElement {
         // The view is flipped; the parent space of an element is the view's own coordinates, bottom up.
         guard let v = view else { return block.rect }
         return NSRect(x: block.rect.minX, y: v.bounds.height - block.rect.maxY, width: block.rect.width, height: block.rect.height)
+    }
+
+    override func accessibilityPerformShowMenu() -> Bool {
+        view?.showMenu(for: block) ?? false
+    }
+
+    /// Both actions are listed, so VoiceOver (VO-Shift-M) and Full Keyboard Access offer the block's menu: an element
+    /// that does not list "show menu" never gets it, though it implements it (seen in a guest, 2026-12-07).
+    override func accessibilityActionNames() -> [NSAccessibility.Action] { [.press, .showMenu] }
+
+    override func accessibilityPerformAction(_ action: NSAccessibility.Action) {
+        switch action {
+        case .showMenu: _ = accessibilityPerformShowMenu()
+        case .press: _ = accessibilityPerformPress()
+        default: break
+        }
     }
 
     override func accessibilityPerformPress() -> Bool {
@@ -821,10 +923,29 @@ struct MapRepresentable: NSViewRepresentable {
         v.onZoom = { id in model.zoom(to: id) }
         v.onHover = { h in model.hover = h }
         v.onPick = { id in model.onPick?(id) ?? false }
+        v.menuFor = { id in model.menu?(id) }
         return v
     }
 
     func updateNSView(_ v: MapNSView, context: Context) {
         v.update(tree: model.tree, version: model.version, arrival: model.arrival, focus: model.focus, dark: dark, reduceMotion: reduceMotion)
     }
+}
+
+// MARK: the block's menu, closing
+
+extension MapNSView: NSMenuDelegate {
+    public func menuDidClose(_ menu: NSMenu) {
+        lastMenu = openMenu?.menu
+        openMenu = nil
+        // The highlight goes back to the block under the pointer, if any.
+        setHoverAfterMenu()
+    }
+}
+
+/// What Quick Look shows for a block chosen from its menu: the one file or folder.
+final class MapQuickLook: NSObject, QLPreviewPanelDataSource {
+    var url: URL?
+    func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int { url == nil ? 0 : 1 }
+    func previewPanel(_ panel: QLPreviewPanel!, previewItemAt index: Int) -> (any QLPreviewItem)! { url as NSURL? }
 }

@@ -29,14 +29,18 @@ public struct PlanItem: Codable, Sendable, Equatable {
     /// still there, unchanged, the same contents at its edges, and not in the same plan, so a group of duplicates
     /// never loses its last copy.
     public var keeps: KeptCopy?
+    /// Files tab only, for a whole folder (a block of the Map): how many files and folders it holds, for the exact
+    /// list. Nil for a file.
+    public var itemCount: Int?
 
     public init(ruleId: String, path: String, identity: ItemIdentity, allocated: Int64, privateBytes: Int64? = nil,
                 mustBeClosed: [CloseRequirement] = [], ownerBundleId: String? = nil, evidenceId: String? = nil,
-                keeps: KeptCopy? = nil, heldBySnapshots: Int64? = nil, heldByOtherSnapshots: Int64? = nil, snapshotsSeen: SnapshotState? = nil) {
+                keeps: KeptCopy? = nil, heldBySnapshots: Int64? = nil, heldByOtherSnapshots: Int64? = nil, snapshotsSeen: SnapshotState? = nil,
+                itemCount: Int? = nil) {
         self.ruleId = ruleId; self.path = path; self.identity = identity; self.allocated = allocated
         self.privateBytes = privateBytes; self.heldBySnapshots = heldBySnapshots; self.mustBeClosed = mustBeClosed; self.ownerBundleId = ownerBundleId
         self.evidenceId = evidenceId; self.keeps = keeps
-        self.heldByOtherSnapshots = heldByOtherSnapshots; self.snapshotsSeen = snapshotsSeen
+        self.heldByOtherSnapshots = heldByOtherSnapshots; self.snapshotsSeen = snapshotsSeen; self.itemCount = itemCount
     }
 
     /// Takes a reading's figures: what the item frees, what it frees once macOS removes its snapshots, what another
