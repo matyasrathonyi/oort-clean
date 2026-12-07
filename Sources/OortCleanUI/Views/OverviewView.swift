@@ -205,7 +205,9 @@ struct OverviewView: View {
         if case .failed = j.phase {
             return ["The rules could not run, so nothing is marked to go.", age].compactMap { $0 }.joined(separator: " ")
         }
-        let free = CanGo.hasResult(j) || j.phase == .scanning ? CanGo.freeLine(app) : nil
+        // The first read of Junk: the words the Overview has always said while it looks.
+        if j.phase == .scanning && !CanGo.hasResult(j) { return "Finding what can go." }
+        let free = CanGo.hasResult(j) ? CanGo.freeLine(app) : nil
         let words = [free, age].compactMap { $0 }
         // Before any scan: the promise, which also holds the line the free space takes later, so nothing moves.
         if words.isEmpty && !app.scanAsked { return CanGo.beforeScan }
