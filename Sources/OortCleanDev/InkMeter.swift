@@ -153,7 +153,7 @@ public struct MarkMeasure: Sendable {
         let lineH = ceil(m.textSize * 1.25) + 2
         let top = m.frame.midY - lineH * 0.75 - over, bottom = m.frame.midY + lineH * 0.5 + over
         // Nothing with a mark is drawn under the picture's room: what is there is a list cut by its edge.
-        if let p = picture, m.frame.midX > p.minX, m.frame.midX < p.maxX, m.frame.midY > p.minY, bottom > p.maxY { return false }
+        if let p = picture, m.frame.midX > p.minX, m.frame.midX < p.maxX, m.frame.midY > p.minY, m.frame.maxY + 1 > p.maxY { return false }
         return top >= window.minY && bottom <= window.maxY && m.frame.minX >= window.minX && m.frame.maxX <= window.maxX
     }
 

@@ -90,16 +90,13 @@ struct DuplicatesPane: View {
                        more: kept ? [] : [RowChoice(title: "Keep This Copy Instead") { model.keepInstead(c.path) }],
                        toggle: { model.toggleDuplicate(c.path) }) {
             ItemRow(title: folder, detail: held ?? own, detailIsSentence: held != nil, place: c.path) {
+                // The copy that stays: a filled lock in the empty place of the tick, so the column of ticks and the lock
+                // read as one column. The folder's mark keeps the icon column; the lock reaches left of it.
                 HStack(spacing: Space.xs) {
-                    if kept {
-                        // The copy that stays: a filled lock in the empty place of the tick, so the column of ticks
-                        // and the lock read as one column.
-                        Icon(.encrypted, size: TypeStyle.bodySize).foregroundStyle(Palette.text).frame(width: Size.icon)
-                    }
-                    Icon(FolderTile.symbol(Self.firstFolder(folder)), size: TypeStyle.bodySize)
-                        .foregroundStyle(Palette.secondaryText).frame(width: Size.icon)
+                    if kept { RowMark(glyph: .encrypted, tone: Palette.text) }
+                    RowMark(glyph: FolderTile.symbol(Self.firstFolder(folder)))
                 }
-                .padding(.leading, kept ? -(Size.icon + Space.xs) : 0)
+                .frame(width: Size.icon, alignment: .trailing)
             } trailing: {
                 if !kept {
                     Text(frees).font(TypeStyle.amount).foregroundStyle(c.sharesSpace ? Palette.secondaryText : Palette.text)

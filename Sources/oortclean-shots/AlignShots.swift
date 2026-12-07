@@ -9,6 +9,9 @@
 import AppKit
 import Foundation
 import OortCleanDev
+import OortCleanCore
+import OortCleanMenu
+import OortCleanMenuPanel
 import OortCleanUI
 import SwiftUI
 
@@ -132,5 +135,62 @@ enum AlignShots {
         let rep = NSBitmapImageRep(cgImage: cg)
         guard let png = rep.representation(using: .png, properties: [:]) else { return }
         try? png.write(to: URL(fileURLWithPath: path))
+    }
+}
+
+/// `--align-panel`: the menu bar panel at 2x, light and dark, with every row's mark and every button's words measured
+/// against the words' capitals (docs/DESIGN.md section 12). The panel is AppKit and Core Graphics; its marks and lines
+/// are placed by the same numbers as the app's.
+enum AlignPanel {
+    @MainActor static func run(_ outDir: String) {
+        let dir = outDir + "/align-panel"
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        let mac = PanelReadings(disk: DiskSpace(free: 118_420_000_000, total: 994_660_000_000),
+                                memory: MemoryUse(used: 21_340_000_000, total: 34_359_738_368), pressure: .normal, cpu: 0.084,
+                                heat: .nominal, battery: Battery(percent: 84, charging: false, onPower: false, charged: false),
+                                network: .init(inPerSecond: 1_243_000, outPerSecond: 41_700))
+        let offer = MenuText.offer(MenuSummary(savedAt: 0, canGo: 1_200_000_000, ownFilesOffer: 412_000_000_000),
+                                   disk: DiskSpace(free: 6_000_000_000, total: 994_000_000_000), nearlyFullGB: 10, offerSwitch: true)
+        let capMiddle = PanelType.body.capHeight / 2
+        var table = ["case\tscheme\tpiece\tmark off\tcaps off in shape"]
+        for (name, canGo, off) in [("junk", Int64(3_214_000_000), String?.none), ("offer", Int64(1_200_000_000), offer), ("nothing", Int64(0), nil)] {
+            for dark in [false, true] {
+                let v = PanelView(content: PanelContent.make(mac, canGo: canGo, offer: off))
+                v.standInGround = true
+                v.forcedLook = PanelLook(dark: dark, increaseContrast: false)
+                v.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+                let size = v.bounds.size
+                guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width) * 2, pixelsHigh: Int(size.height) * 2,
+                                                 bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                                 colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { continue }
+                rep.size = size
+                v.cacheDisplay(in: v.bounds, to: rep)
+                guard let cg = rep.cgImage, let b = InkBitmap(cg, scale: 2) else { continue }
+                AlignShots.write(cg, dir + "/panel-\(name)-\(dark ? "dark" : "light").png")
+                let m = PanelMetrics.self, l = v.layout
+                func row(_ piece: String, mark: CGRect?, words: CGRect, shape: CGRect) {
+                    let g = b.ground(shape.insetBy(dx: 2, dy: 2))
+                    guard let base = b.baseline(words, ground: g) else { table.append("\(name)\t\(dark ? "dark" : "light")\t\(piece)\t-\t-"); return }
+                    let caps = base - capMiddle
+                    let markOff = mark.flatMap { b.inkBounds($0, ground: g, threshold: 0.5) }.map { String(format: "%+.2f", $0.midY - caps) } ?? "-"
+                    table.append("\(name)\t\(dark ? "dark" : "light")\t\(piece)\t\(markOff)\t\(String(format: "%+.2f", caps - shape.midY))")
+                }
+                for i in 0..<v.content.rows.count {
+                    let r = l.row(i)
+                    let ring = CGRect(x: r.minX + m.padding, y: r.midY - m.ring / 2 - 1, width: m.ring, height: m.ring + 2)
+                    // The reading's mark inside the ring (the ring's share arc is drawn around it).
+                    row("row \(i)", mark: ring.insetBy(dx: 5, dy: 5), words: CGRect(x: ring.maxX + m.padding, y: r.minY, width: 120, height: r.height), shape: r)
+                }
+                for a in [PanelAction.junk, .offer, .open, .settings, .quit] {
+                    guard let r = l.frame(a) else { continue }
+                    let mark: CGRect? = a == .junk ? CGRect(x: r.minX + m.padding - 1, y: r.minY + 2, width: m.bandMark + 2, height: r.height - 4) : nil
+                    let start = a == .junk ? r.minX + m.padding + m.bandMark + 2 : r.minX + 4
+                    let end = (a == .junk || a == .offer) ? r.maxX - m.padding - m.bandMark - 4 : r.maxX - 4
+                    row("\(a)", mark: mark, words: CGRect(x: start, y: r.minY + 1, width: end - start, height: r.height - 2), shape: r)
+                }
+            }
+        }
+        try? table.joined(separator: "\n").write(toFile: dir + "/measure.tsv", atomically: true, encoding: .utf8)
+        print(table.joined(separator: "\n"))
     }
 }

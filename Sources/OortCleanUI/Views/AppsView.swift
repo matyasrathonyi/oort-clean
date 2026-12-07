@@ -528,8 +528,8 @@ struct SearchField: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        HStack(spacing: Space.xxs) {
-            Icon(.search, size: TypeStyle.bodySize).frame(width: 16).foregroundStyle(Palette.secondaryText) // off-scale: the width the symbol took
+        TextLine(face: .body) {
+            MarkGlyph(icon: .search, face: .body, tone: Palette.secondaryText).markBeside(.body)
             if live {
                 TextField("Search apps", text: $text).textFieldStyle(.plain).font(TypeStyle.body)
                     .focused($focused)
@@ -800,9 +800,8 @@ struct AppPage: View {
             .frame(height: BlockRow.height)
             // Why nothing of it can go (Apple's, running, protected): the caution in the text colour, with its mark.
             if let why = app.notRemovable {
-                HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
-                    Icon(.attention, size: TypeStyle.bodySize).foregroundStyle(Palette.text).frame(width: Size.icon)
-                    Text(why).font(TypeStyle.body).foregroundStyle(Palette.text).fixedSize(horizontal: false, vertical: true)
+                MarkText(.attention, face: .body, tone: Palette.text) {
+                    Text(why).foregroundStyle(Palette.text).fixedSize(horizontal: false, vertical: true)
                 }
             }
             if let m = model.message { Text(m).font(TypeStyle.body).foregroundStyle(Palette.secondaryText) }
@@ -857,9 +856,8 @@ struct AppMark: View {
     var mark: Mark
 
     var body: some View {
-        HStack(spacing: Space.xxs) {
-            Icon(mark.icon, size: TypeStyle.bodySize).frame(width: Size.icon)
-            Text(mark.text).font(TypeStyle.body).lineLimit(1)
+        MarkText(mark.icon, face: .body) {
+            Text(mark.text).lineLimit(1)
         }
         .foregroundStyle(mark.strong ? Palette.text : Palette.secondaryText)
         .frame(height: Size.textRow - Space.xxs)

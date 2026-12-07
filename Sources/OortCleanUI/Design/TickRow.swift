@@ -26,7 +26,7 @@ struct CheckMark: View {
             // Ticked: the filled box fades in over the empty one and the mark grows into place (opacity and size
             // only, DESIGN.md section 4).
             shape.fill(Palette.press).opacity(on ? 1 : 0)
-            Icon(state == .mixed ? .minus : .check, size: 9) // off-scale: a glyph inside a 14 pt mark
+            Icon(state == .mixed ? .minus : .check, size: 9) // alone: a glyph inside the 14 pt box; off-scale
                 .foregroundStyle(Palette.pressLabel)
                 .scaleEffect(on || reduceMotion ? 1 : 0.4)
                 .opacity(on ? 1 : 0)

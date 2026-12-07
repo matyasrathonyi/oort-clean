@@ -142,14 +142,14 @@ struct FilesView: View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), spacing: Space.s)], alignment: .leading, spacing: Space.s) {
             ForEach(model.folders) { f in FolderTile(folder: f, model: model) }
             PressButton(action: { Task { await model.chooseOther() } }) {
-                HStack(spacing: Space.xs) {
-                    Icon(.folderAdd, size: TypeStyle.bodySize + 2)
-                        .foregroundStyle(Palette.press).frame(width: Size.icon)
-                    Text("Choose a folder").font(TypeStyle.medium).foregroundStyle(Palette.press)
+                MarkText(face: .medium, column: Size.icon) {
+                    MarkGlyph(icon: .folderAdd, face: TextFace(size: TypeStyle.bodySize + 2), tone: Palette.press)
+                } words: {
+                    Text("Choose a folder").foregroundStyle(Palette.press)
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, Space.s)
-                .frame(height: Size.row + Space.s)
+                .capsCentred(.medium, height: Size.row + Space.s)
                 .background(Palette.box, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
                 .contentShape(Rectangle())
             }
@@ -335,7 +335,7 @@ struct FilesView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(streamed.prefix(8).enumerated()), id: \.offset) { _, e in
                         ItemRow(title: e.record.name, detail: Format.folder(e.path, home: model.home)) {
-                            Icon(FilesMap.symbol(e.record.kind), size: TypeStyle.bodySize).foregroundStyle(Palette.secondaryText).frame(width: Size.icon)
+                            RowMark(glyph: FilesMap.symbol(e.record.kind))
                         } trailing: { Text(Format.bytes(e.record.allocated)).font(TypeStyle.amount) }
                         .transition(.opacity)
                     }
@@ -407,9 +407,10 @@ struct FolderTile: View {
 
     var body: some View {
         PressButton(action: { if folder.status == .notLooked || folder.status == .askAgain { Task { await model.press(folder.path) } } }) {
-            HStack(spacing: Space.xs) {
-                Icon(symbol, size: TypeStyle.bodySize + 2)
-                    .foregroundStyle(folder.status == .notLooked ? Palette.press : Palette.graphite).frame(width: Size.icon)
+            MarkBlock(face: .medium, spacing: Space.xs) {
+                MarkGlyph(icon: symbol, face: TextFace(size: TypeStyle.bodySize + 2), tone: folder.status == .notLooked ? Palette.press : Palette.graphite)
+                    .frame(width: Size.icon)
+            } words: {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(folder.name).font(TypeStyle.medium).foregroundStyle(Palette.text).lineLimit(1)
                     // Not looked at: the name alone; the dotted outline says the rest.
@@ -521,11 +522,10 @@ struct FilesTrail: View {
 
     var body: some View {
         let t = model.map.trail
-        HStack(spacing: Space.xxs) {
+        TextLine(face: .medium, spacing: Space.xxs) {
             ForEach(Array(t.enumerated()), id: \.element.id) { i, step in
                 if i > 0 {
-                    Icon(.chevron, size: TypeStyle.bodySize - 3)
-                        .foregroundStyle(Palette.secondaryText)
+                    MarkGlyph(icon: .chevron, face: TextFace.medium.chevron, tone: Palette.secondaryText).markBeside(.medium)
                 }
                 if i == t.count - 1 {
                     Text(step.name).font(TypeStyle.medium).foregroundStyle(Palette.text).lineLimit(1)
@@ -558,9 +558,13 @@ struct StillRows: View {
                 ForEach(Array(model.rows.prefix(8)), id: \.self) { i in
                     let f = idx.files[Int(i)]
                     let selected = model.selection.contains(i)
-                    HStack(spacing: Space.xs) {
-                        Icon(FilesMap.symbol(f.kind), size: TypeStyle.bodySize).foregroundStyle(selected ? Palette.pressLabel : Palette.secondaryText)
+                    // The kind's mark stands for the name and its folder: centred on the two lines; the date and the
+                    // size on the name's line.
+                    MarkBlock(face: .body, spacing: Space.xs) {
+                        MarkGlyph(icon: FilesMap.symbol(f.kind), face: .body, tone: selected ? Palette.pressLabel : Palette.secondaryText)
                             .frame(width: Size.icon)
+                    } words: {
+                      TextLine(face: .body, spacing: Space.xs) {
                         VStack(alignment: .leading, spacing: 0) {
                             Text(f.name).font(TypeStyle.body).lineLimit(1)
                             Text(Format.folder(idx.path(file: Int(i)), home: model.home)).font(TypeStyle.body).lineLimit(1)
@@ -570,6 +574,7 @@ struct StillRows: View {
                         Text(model.lastUsed(Int(i)).formatted(.dateTime.day().month(.abbreviated).year()))
                             .font(TypeStyle.body).frame(width: 120, alignment: .leading)
                         Text(Format.bytes(f.allocated)).font(TypeStyle.amount).frame(width: 80, alignment: .trailing)
+                      }
                     }
                     .foregroundStyle(selected ? Palette.pressLabel : Palette.text)
                     .padding(.horizontal, Space.xxs)
@@ -605,9 +610,10 @@ struct StillRows: View {
 
     @ViewBuilder private static var markViews: some View {
         ForEach(OortOffer.marks, id: \.text) { m in
-            HStack(spacing: Space.xs) {
-                Icon(m.icon, size: Size.icon).foregroundStyle(Palette.press)
-                Text(m.text).font(TypeStyle.medium).foregroundStyle(Palette.text).fixedSize()
+            MarkText(face: .medium) {
+                MarkGlyph(icon: m.icon, face: TextFace(size: Size.icon), tone: Palette.press)
+            } words: {
+                Text(m.text).foregroundStyle(Palette.text).fixedSize()
             }
         }
     }
@@ -643,7 +649,7 @@ struct KindLegend: View {
                         ZStack {
                             RoundedRectangle(cornerRadius: 4, style: .continuous) // off-scale: the swatch's corner
                                 .fill(Tone(Category.fileTint(k.rawValue, dark: false), Category.fileTint(k.rawValue, dark: true)))
-                            Icon(Self.symbol(k), size: 9) // off-scale: a glyph in a swatch
+                            Icon(Self.symbol(k), size: 9) // alone: a glyph in a swatch; off-scale
                                 .foregroundStyle(Tone(Category.label(on: Category.fileTint(k.rawValue, dark: false)),
                                                       Category.label(on: Category.fileTint(k.rawValue, dark: true))))
                         }

@@ -299,8 +299,10 @@ public final class PanelView: NSView {
         let m = PanelMetrics.self
         let ring = CGRect(x: r.minX + m.padding, y: r.midY - m.ring / 2, width: m.ring, height: m.ring)
         if row.hasRing { PanelDrawing.ring(ctx, in: ring, share: row.share, look: look) }
-        let mark = CGRect(x: ring.midX - m.ringMark / 2, y: ring.midY - m.ringMark / 2, width: m.ringMark, height: m.ringMark)
-        IconPath.draw(row.kind.mark.layers, in: ctx, rect: mark, color: look.c(PanelPalette.text))
+        // The mark's ink centred in the ring; the ring centred on the figure's capitals.
+        let layers = row.kind.mark.layers, ink = MarkBesideText.ink(layers)
+        let mark = MarkBesideText.markRect(ink: ink, side: m.ringMark, inkLeft: ring.midX - ink.width * m.ringMark / 2, centerY: ring.midY)
+        IconPath.draw(layers, in: ctx, rect: mark, color: look.c(PanelPalette.text))
         let x = ring.maxX + m.padding
         let end = r.maxX - m.padding
         var detailStart = end
@@ -328,15 +330,20 @@ public final class PanelView: NSView {
             let ink = filled ? look.c(PanelPalette.pressLabel) : look.c(a == .offer ? look.secondary : PanelPalette.text)
             let inkNS = NSColor(cgColor: ink) ?? .labelColor
             var x = r.minX + m.padding
+            // Marks by their ink: the broom's on the padding, the arrow's on the far padding, both centred on the
+            // band's middle, where the words' capitals are; the words a mark's gap from each.
+            let gap = MarkBesideText.gap(PanelType.bodySize)
             if a == .junk {
-                let mark = CGRect(x: x, y: r.midY - m.bandMark / 2, width: m.bandMark, height: m.bandMark)
-                IconPath.draw(MenuMark.clean.layers, in: ctx, rect: mark, color: ink)
-                x = mark.maxX + 8
+                let layers = MenuMark.clean.layers, inkBox = MarkBesideText.ink(layers)
+                let mark = MarkBesideText.markRect(ink: inkBox, side: m.bandMark, inkLeft: x, centerY: r.midY)
+                IconPath.draw(layers, in: ctx, rect: mark, color: ink)
+                x += inkBox.width * m.bandMark + gap
             }
-            let arrow = CGRect(x: r.maxX - m.padding - m.bandMark, y: r.midY - m.bandMark / 2, width: m.bandMark, height: m.bandMark)
-            IconPath.draw(MenuMark.arrowRight.layers, in: ctx, rect: arrow, color: ink)
+            let arrowLayers = MenuMark.arrowRight.layers, arrowInk = MarkBesideText.ink(arrowLayers)
+            let arrowLeft = r.maxX - m.padding - arrowInk.width * m.bandMark
+            IconPath.draw(arrowLayers, in: ctx, rect: MarkBesideText.markRect(ink: arrowInk, side: m.bandMark, inkLeft: arrowLeft, centerY: r.midY), color: ink)
             let font = filled ? PanelType.emphasis : PanelType.body
-            PanelDrawing.lines(title(a), font: font, color: inkNS, x: x, width: arrow.minX - 8 - x, centerY: r.midY, maxLines: 2)
+            PanelDrawing.lines(title(a), font: font, color: inkNS, x: x, width: arrowLeft - gap - x, centerY: r.midY, maxLines: 2)
         case .open, .settings, .quit:
             var fill = PanelPalette.quietFill
             if down { fill = fill.toward(0x000000, 0.05) } else if hot && look.dark { fill = fill.toward(0xFFFFFF, 0.08) }
@@ -512,12 +519,39 @@ public enum PanelDrawing {
         ceil((s as NSString).size(withAttributes: [.font: font]).width)
     }
 
-    /// One line, centred on `centerY`, cut short with an ellipsis when wider than `width`.
+    /// Where a line's box starts so its capitals are centred on `centerY` (docs/DESIGN.md section 12): the
+    /// baseline goes half the cap height under the centre, and the box starts the typesetter's baseline offset above
+    /// it. A mark beside it is centred on `centerY` by its ink.
+    public static func lineTop(capsCenteredOn centerY: CGFloat, font: NSFont) -> CGFloat {
+        // On the half point, where text drawing would snap it anyway on a 2x screen: rounded here, it lands on the
+        // nearest one instead of the next one down.
+        (MarkBesideText.baseline(capsCenteredOn: centerY, font: font) * 2).rounded() / 2 - baselineOffset(font)
+    }
+
+    /// How far under the top of its box string drawing puts a line's baseline: read from a line laid out the way
+    /// `draw(with:options:)` lays it out, once per font.
+    static func baselineOffset(_ font: NSFont) -> CGFloat {
+        let key = "\(font.fontName)@\(font.pointSize)"
+        if let v = baselineOffsets[key] { return v }
+        let storage = NSTextStorage(string: "H", attributes: [.font: font])
+        let manager = NSLayoutManager()
+        let container = NSTextContainer(size: CGSize(width: 1000, height: 1000))
+        container.lineFragmentPadding = 0
+        manager.addTextContainer(container)
+        storage.addLayoutManager(manager)
+        manager.ensureLayout(for: container)
+        let v = manager.lineFragmentRect(forGlyphAt: 0, effectiveRange: nil).minY + manager.location(forGlyphAt: 0).y
+        baselineOffsets[key] = v
+        return v
+    }
+    nonisolated(unsafe) static var baselineOffsets: [String: CGFloat] = [:]
+
+    /// One line with its capitals centred on `centerY`, cut short with an ellipsis when wider than `width`.
     public static func line(_ s: String, font: NSFont, color: NSColor, x: CGFloat, width: CGFloat, centerY: CGFloat,
                             align: NSTextAlignment = .left) {
         guard width > 0 else { return }
         let h = ceil(font.ascender - font.descender)
-        let rect = CGRect(x: x, y: centerY - h / 2, width: width, height: h)
+        let rect = CGRect(x: x, y: lineTop(capsCenteredOn: centerY, font: font), width: width, height: h + 1)
         (s as NSString).draw(with: rect, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
                              attributes: attributes(font, color, align: align))
     }
@@ -531,11 +565,15 @@ public enum PanelDrawing {
         let fit = (s as NSString).boundingRect(with: CGSize(width: width, height: lineH * CGFloat(maxLines)),
                                                options: [.usesLineFragmentOrigin], attributes: attrs)
         let h = min(ceil(fit.height), lineH * CGFloat(maxLines))
-        let rect = CGRect(x: x, y: centerY - h / 2, width: width, height: h)
+        // One line: its capitals on `centerY`. More: the block's ink (first capitals to last baseline) centred there.
+        let lines = max(1, Int((h / lineH).rounded()))
+        let first = centerY - (CGFloat(lines - 1) * lineH) / 2
+        let rect = CGRect(x: x, y: lineTop(capsCenteredOn: first, font: font), width: width, height: h + 1)
         (s as NSString).draw(with: rect, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], attributes: attrs)
     }
 
-    /// Lines of different fonts one under the other, the block centred on `centerY`.
+    /// Lines of different fonts one under the other, the block centred on `centerY`. Each line keeps the place of
+    /// its box; the box's middle is where its capitals go.
     public static func stack(_ lines: [(String, NSFont, NSColor)], x: CGFloat, width: CGFloat, centerY: CGFloat, gap: CGFloat) {
         let heights = lines.map { ceil($0.1.ascender - $0.1.descender) }
         var y = centerY - (heights.reduce(0, +) + gap * CGFloat(max(0, lines.count - 1))) / 2

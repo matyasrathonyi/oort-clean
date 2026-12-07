@@ -167,7 +167,7 @@ struct SystemDataBlock: View {
                 if size.height >= 96 && size.width >= 120 {
                     HStack {
                         Spacer(minLength: 0)
-                        Icon(block.glyph, size: 15) // off-scale: the block's glyph
+                        Icon(block.glyph, size: 15) // alone: the block's glyph; off-scale
                     }
                 }
             }

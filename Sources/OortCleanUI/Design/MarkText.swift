@@ -135,7 +135,34 @@ public struct TextLine<Content: View>: View {
     }
 }
 
+/// A picture that stands for a block of lines (a tile's app icon beside its name and what it is), centred on the
+/// block's ink: from the top of the first line's capitals to the last line's baseline. `face` is the first line's.
+public struct MarkBlock<Mark: View, Words: View>: View {
+    var face: TextFace
+    var spacing: CGFloat
+    var mark: Mark
+    var words: Words
+
+    public init(face: TextFace, spacing: CGFloat? = nil, @ViewBuilder mark: () -> Mark, @ViewBuilder words: () -> Words) {
+        self.face = face; self.spacing = spacing ?? face.gap; self.mark = mark(); self.words = words()
+    }
+
+    public var body: some View {
+        let cap = 2 * face.capMiddle
+        HStack(alignment: .textBlockMiddle, spacing: spacing) {
+            mark
+            words.alignmentGuide(.textBlockMiddle) { d in (d[.firstTextBaseline] - cap + d[.lastTextBaseline]) / 2 }
+        }
+    }
+}
+
 extension VerticalAlignment {
+    /// The middle of a block of lines' ink (`MarkBlock`). A view without text: its centre.
+    enum TextBlockMiddle: AlignmentID {
+        static func defaultValue(in d: ViewDimensions) -> CGFloat { d[VerticalAlignment.center] }
+    }
+    static let textBlockMiddle = VerticalAlignment(TextBlockMiddle.self)
+
     /// The middle of the capitals of a text's first line (`capsCentred`). A view without text: its centre.
     enum CapMiddle: AlignmentID {
         static func defaultValue(in d: ViewDimensions) -> CGFloat { d[VerticalAlignment.center] }

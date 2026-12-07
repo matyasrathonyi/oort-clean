@@ -332,7 +332,7 @@ private struct CalmWords: View {
 
     var body: some View {
         VStack(spacing: Space.s) {
-            Icon(symbol, size: 26) // off-scale: the calm glyph
+            Icon(symbol, size: 26) // alone: the calm glyph, above its line; off-scale
                 .foregroundStyle(Palette.secondaryText)
                 .frame(height: 40) // off-scale: the glyph's line
             Text(line).font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
