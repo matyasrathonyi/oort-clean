@@ -18,6 +18,8 @@ public enum StageMetrics {
     /// The least room a list in the middle keeps when the window is short: about two rows, so it still reads as a list
     /// that scrolls.
     public static let listLeast: CGFloat = 88 // off-scale: two rows and a gap
+    /// An app's icon on the title's line of its page.
+    public static let titleImageSide: CGFloat = 22 // off-scale
 }
 
 extension View {
@@ -54,6 +56,8 @@ struct Stage<Picture: View, Quiet: View, Filled: View>: View {
     var noteTone: Tone = Palette.secondaryText
     /// A mark beside the title once a result has settled (the freed check), from 0 to 1.
     var settle: Double? = nil
+    /// An image before the title, when the stage is one thing's own (an app's page: its icon).
+    var titleImage: Image? = nil
     @ViewBuilder var picture: Picture
     @ViewBuilder var quiet: Quiet
     @ViewBuilder var filled: Filled
@@ -103,6 +107,11 @@ struct Stage<Picture: View, Quiet: View, Filled: View>: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: Space.xxs) {
             HStack(spacing: Space.xs) {
+                if let titleImage {
+                    titleImage.resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+                        .frame(width: StageMetrics.titleImageSide, height: StageMetrics.titleImageSide)
+                        .accessibilityHidden(true)
+                }
                 Text(title).font(TypeStyle.heading).foregroundStyle(Palette.secondaryText)
                     .accessibilityAddTraits(.isHeader)
                 if let settle {

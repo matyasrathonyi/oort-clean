@@ -55,15 +55,31 @@ import Testing
         #expect(SampleAppIcons.tint(for: "Browser") == SampleAppIcons.tint(for: "Browser"))
     }
 
-    @Test func fewAppsFillTheRoomAndManyScroll() {
-        let few: [CGFloat] = [168, 133, 128, 122]
-        let room = CGSize(width: 730, height: 450)
-        let k = AppsGridLayout.fill(few, in: room, spacing: 8)
-        #expect(k > 1.3)
-        let rows = AppsGridLayout.rows(few.map { CGSize(width: $0 * k, height: $0 * k) }, width: room.width, spacing: 8)
-        let h = rows.reduce(0) { $0 + $1.height } + 8 * CGFloat(rows.count - 1)
-        #expect(h <= room.height && h > room.height * 0.8)
-        // Ratios stay: each tile still shows its true size against the others.
-        #expect(AppsGridLayout.fill(Array(repeating: 64, count: 300), in: room, spacing: 8) == 1)
+    @Test func tilesFillTheRoomAndManyScrollInFullRows() throws {
+        let room = CGSize(width: 632, height: 403)
+        // One, four and twelve apps fill the room: the tiles and the gaps between them cover it, every tile reads.
+        for few in [[CGFloat(168)], [168, 166, 145, 103], [168, 166, 145, 113, 104, 103, 100, 98, 96, 94, 93, 87]] {
+            let l = try #require(AppsTreemap.layout(few, in: room, gap: 8, sizeOrder: true))
+            #expect(l.height == room.height)
+            #expect(AppsTreemap.reads(l.rects))
+            let covered = l.rects.reduce(0) { $0 + $1.width * $1.height }
+            #expect(covered > room.width * room.height * 0.85)
+            #expect(l.rects.allSatisfy { CGRect(origin: .zero, size: room).insetBy(dx: -0.5, dy: -0.5).contains($0) })
+            // No two tiles overlap.
+            for (i, a) in l.rects.enumerated() { for b in l.rects[(i + 1)...] { #expect(!a.insetBy(dx: 0.5, dy: 0.5).intersects(b)) } }
+            // Areas keep their order: a larger app never gets a smaller tile.
+            let areas = l.rects.map { $0.width * $0.height }
+            #expect(zip(areas, areas.dropFirst()).allSatisfy { $0 >= $1 * 0.9 })
+        }
+        // Sixty apps run past the room in rows as wide as it, every tile still readable, and scroll.
+        let many = (0..<60).map { (CGFloat(168) - CGFloat($0) * 1.6).rounded() }
+        let l = try #require(AppsTreemap.layout(many, in: room, gap: 8, sizeOrder: true))
+        #expect(l.height > room.height)
+        #expect(AppsTreemap.reads(l.rects))
+        #expect(abs((l.rects.map(\CGRect.maxX).max() ?? 0) - room.width) <= 1)
+        // In another order the tiles read in rows, in that order.
+        let named = try #require(AppsTreemap.layout([100, 168, 90, 140], in: room, gap: 8, sizeOrder: false))
+        let starts = named.rects.map { ($0.minY, $0.minX) }
+        #expect(zip(starts, starts.dropFirst()).allSatisfy { $0.0 < $1.0 || ($0.0 == $1.0 && $0.1 < $1.1) })
     }
 }

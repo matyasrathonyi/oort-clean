@@ -48,10 +48,10 @@ struct AppsView: View {
     var body: some View {
         Group {
             if !paneState.isActive, let a = model.openApp {
-                Page(title: "Apps") { EmptyView() } content: { AppPage(model: model, app: a) } footer: { AppPageButtons(model: model, app: a) }
+                AppPageStage(model: model, app: a)
             } else if !paneState.isActive && model.leftoversOpen {
                 let back = { withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.leftoversOpen = false } }
-                Page(title: "Apps") { EmptyView() } content: { LeftoversPane(model: model) } footer: { LeftoversButtons(model: model, back: back) }
+                LeftoversStage(model: model, back: back)
             } else if !paneState.isActive && model.backgroundOpen {
                 if let i = model.openBackgroundItem {
                     BackgroundItemStage(model: model, item: i)
@@ -76,7 +76,7 @@ struct AppsView: View {
         let active = paneState.isActive
         let parts = CleanParts(flow: model, step: model.step, progress: still ?? progress)
         return Stage(title: active ? parts.title : "Apps", figure: active ? parts.figure : figure,
-                     sentence: active ? parts.sentence : sentence, note: active ? parts.note : nil,
+                     sentence: active ? parts.sentence : nil, note: active ? parts.note : nil,
                      noteTone: parts.problem ? Palette.problem : Palette.secondaryText, settle: parts.settle) {
             if active {
                 VStack(alignment: .leading, spacing: Space.m) {
@@ -86,8 +86,9 @@ struct AppsView: View {
                     } else {
                         if let m = parts.meter(capacity: capacity) {
                             // Under the tile the meter is the picture: it takes the rest of the room unless a list
-                            // shares it.
-                            DiskPicture(capacity: m.capacity, before: m.before, given: max(0, m.after - m.before), bands: bands, progress: parts.rolled, after: m.after,
+                            // shares it. The Map was read before the removal: what left comes out of its band.
+                            DiskPicture(capacity: m.capacity, before: m.before, given: max(0, m.after - m.before),
+                                        bands: model.bands(bands, rolled: parts.rolled), progress: parts.rolled, after: m.after,
                             fromHeld: !parts.flow.freesAtOnce)
                                 .stageBand(parts.listBelow(showList: showList, capacity: capacity) ? DiskPicture.compactHeight : nil,
                                            least: DiskPicture.leastHeight)
@@ -98,20 +99,20 @@ struct AppsView: View {
                     }
                 }
             } else {
-                // The grid fills the room the stage gives it, like the Map and the pile: the tiles grow together with
-                // the window, each still sized by its true size. When they cannot all fit at their least size, the
-                // grid scrolls.
+                // The tiles fill the room the stage gives it, like the Map and the pile: in size order they are one
+                // treemap of the room, each tile's area its share; when they cannot all show their icon that way, or in
+                // another order, they are rows of squares that scroll.
                 VStack(alignment: .leading, spacing: Space.m) {
                     GeometryReader { g in
                         scroll {
                             VStack(alignment: .leading, spacing: Space.l) {
-                                if model.detail { controls }
-                                grid(room: CGSize(width: g.size.width, height: g.size.height - (model.detail ? Size.control + Space.l : 0)))
-                                if model.detail { details }
+                                if model.detail && model.phase == .ready { controls }
+                                grid(room: CGSize(width: g.size.width, height: max(StageMetrics.listLeast, g.size.height - detailsHeight)))
+                                if model.detail && model.phase == .ready { details }
                             }
                         }
                     }
-                    // The detail line under the grid, there while the grid is: the app pointed at, or the hint.
+                    // The detail line under the tiles: the app pointed at. Its room stays when nothing is.
                     if !model.shown.isEmpty { AppsDetailLine(model: model) }
                 }
             }
@@ -131,6 +132,8 @@ struct AppsView: View {
                         withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.leftoversOpen = true }
                     }
                 }
+            } else if case .failed = model.phase {
+                QuietButton(title: "Look again") { Task { await model.scan() } }
             }
         } filled: {
             if active {
@@ -145,42 +148,79 @@ struct AppsView: View {
 
     private func scroll<C: View>(@ViewBuilder _ c: () -> C) -> some View { StageScroll(content: c()) }
 
-    // MARK: the grid
+    /// What Details puts above and under the tiles, so the tiles leave it room and it shows without a scroll when the
+    /// window has the room: the search and order, what was not looked at, Recently removed and "Look again".
+    private var detailsHeight: CGFloat {
+        guard model.detail && model.phase == .ready else { return 0 }
+        var h = Size.control + Space.l + Size.control + Space.l
+        if model.report?.unseen.isEmpty == false { h += Size.row + 2 * Space.s + Space.l }
+        if !model.held.isEmpty {
+            let entries = model.held.reduce(0) { $0 + $1.entries.count }
+            h += Size.textRow + Space.s + 2 * Space.s + CGFloat(entries + model.held.count) * Size.textRow + Space.l
+        }
+        return h
+    }
+
+    // MARK: the tiles
 
     @ViewBuilder private func grid(room: CGSize) -> some View {
+        // An empty stage is still a picture: the calm block fills the room the tiles would.
+        let calm = max(StageMetrics.listLeast, room.height)
         switch model.phase {
         case .idle:
-            StageCalm(symbol: .apps, line: "Reading the apps in Applications.").frame(height: 320)
+            StageCalm(symbol: .apps, line: "Reading the apps in Applications.").frame(height: calm)
         case .scanning where model.report == nil:
-            StageCalm(symbol: .apps, line: "Reading the apps in Applications.").frame(height: 320)
+            StageCalm(symbol: .apps, line: "Reading the apps in Applications.").frame(height: calm)
         case .failed(let why):
-            StageCalm(symbol: .reload, line: "The apps could not be read. \(why)").frame(height: 320)
+            StageCalm(symbol: .reload, line: "The apps could not be read. \(why)").frame(height: calm)
         default:
-            let largest = model.apps.first?.trueSize ?? 1
-            let k = AppsGridLayout.fill(model.shown.map { AppTile.side($0.trueSize, largest: largest) }, in: room, spacing: Space.xs)
+            if model.apps.isEmpty {
+                StageCalm(symbol: .apps, line: "No apps in Applications.").frame(height: calm)
+            } else if model.shown.isEmpty {
+                StageCalm(symbol: .search, line: "No app matches \u{201C}\(model.search.trimmingCharacters(in: .whitespaces))\u{201D}.")
+                    .frame(height: calm)
+            } else {
+                tiles(room: room)
+            }
+        }
+    }
+
+    @ViewBuilder private func tiles(room: CGSize) -> some View {
+        let largest = model.apps.first?.trueSize ?? 1
+        let sides = model.shown.map { AppTile.side($0.trueSize, largest: largest) }
+        let sizeOrder = !model.detail || model.sort == .size
+        if let l = AppsTreemap.layout(sides, in: room, gap: Space.xs, sizeOrder: sizeOrder) {
+            ZStack(alignment: .topLeading) {
+                ForEach(Array(model.shown.enumerated()), id: \.element.id) { i, a in
+                    tile(a, rank: i, width: l.rects[i].width, height: l.rects[i].height)
+                        .offset(x: l.rects[i].minX, y: l.rects[i].minY)
+                }
+            }
+            .frame(width: room.width, height: l.height, alignment: .topLeading)
+            .animation(Motion.curve(Motion.glide), value: model.shown.map(\.id))
+        } else {
+            // A room too small for even one row of tiles: squares at their least, in rows that scroll.
             AppsGridLayout(spacing: Space.xs) {
                 ForEach(Array(model.shown.enumerated()), id: \.element.id) { i, a in
-                    AppTile(app: a, side: (AppTile.side(a.trueSize, largest: largest) * k).rounded(), lastUsed: model.lastUsed[a.bundle.path],
-                            action: { Task { await model.openPage(a) } },
-                            hovering: { inside in HoverTarget.update(&model.hovered, id: a.bundle.path, inside: inside) })
-                    .transition(reduceMotion ? .opacity
-                                : .scale(scale: 0.2).combined(with: .opacity)
-                                    .animation(Motion.curve(Motion.glide).delay(SceneMotion.delay(rank: i))))
+                    tile(a, rank: i, width: sides[i], height: sides[i])
                 }
             }
             .animation(Motion.curve(Motion.glide), value: model.shown.map(\.id))
         }
     }
 
+    private func tile(_ a: AppEntry, rank i: Int, width: CGFloat, height: CGFloat) -> some View {
+        AppTile(app: a, side: width, height: height, lastUsed: model.lastUsed[a.bundle.path],
+                action: { Task { await model.openPage(a) } },
+                hovering: { inside in HoverTarget.update(&model.hovered, id: a.bundle.path, inside: inside) })
+        .transition(reduceMotion ? .opacity
+                    : .scale(scale: 0.2).combined(with: .opacity)
+                        .animation(Motion.curve(Motion.glide).delay(SceneMotion.delay(rank: i))))
+    }
+
     private var figure: StageFigure? {
         if model.report == nil { return StageFigure(text: " ", value: 0) }
         return StageFigure(text: Format.bytes(model.total), value: Double(model.total), qualifier: "in \(Format.count(model.apps.count, "app", "apps"))")
-    }
-
-    private var sentence: String {
-        if model.phase == .scanning && model.report == nil { return "Reading the apps." }
-        return model.leftovers.isEmpty ? "Each app is sized with what belongs to it. Press one to see its parts."
-            : "Each app is sized with what belongs to it. Removed apps left \(Format.bytes(model.leftoverBytes))."
     }
 
     // MARK: details
@@ -189,33 +229,20 @@ struct AppsView: View {
         HStack(spacing: Space.xs) {
             SearchField(text: Binding(get: { model.search }, set: { model.search = $0 }),
                         wantsFocus: Binding(get: { model.wantsSearchFocus }, set: { model.wantsSearchFocus = $0 }))
-            ForEach(AppsModel.Sort.allCases, id: \.self) { s in
-                Chip(title: sortTitle(s), symbol: model.sort == s ? .check : nil) { model.sort = s }
-                    .accessibilityAddTraits(model.sort == s ? .isSelected : [])
-            }
+            SortSegments(selection: model.sort) { model.sort = $0 }
             Spacer(minLength: 0)
         }
     }
 
-    private func sortTitle(_ s: AppsModel.Sort) -> String {
-        switch s {
-        case .size: "Largest"
-        case .name: "Name"
-        case .lastUsed: "Least used"
-        }
-    }
-
     @ViewBuilder private var details: some View {
-        if model.sort == .lastUsed {
-            Text("Last used is the date Spotlight records when an app is opened. It is missing when Spotlight is off for the disk or never saw the app open.")
-                .font(TypeStyle.body).foregroundStyle(Palette.secondaryText).fixedSize(horizontal: false, vertical: true)
-        }
         if let unseen = model.report?.unseen, !unseen.isEmpty {
-            VStack(alignment: .leading, spacing: Space.xs) {
-                SectionHeading(title: "Not looked at")
-                Text("Without Full Disk Access, macOS keeps apps' containers and shared containers closed to other apps, so their size is not counted and leftovers there are not found.")
-                    .font(TypeStyle.body).foregroundStyle(Palette.secondaryText).fixedSize(horizontal: false, vertical: true)
-                QuietButton(title: "Open Full Disk Access settings") { model.services.openSettings(Services.fullDiskAccessURL) }
+            // What was not looked at, as one row: a state with its mark and the one control that changes it.
+            Box {
+                ItemRow(title: "Containers not looked at", detail: "Needs Full Disk Access", detailIsSentence: true) {
+                    RowMark(glyph: .privacy)
+                } trailing: {
+                    QuietButton(title: "Open settings") { model.services.openSettings(Services.fullDiskAccessURL) }
+                }
             }
         }
         if !model.held.isEmpty { heldBox }
@@ -227,24 +254,32 @@ struct AppsView: View {
 
     private var heldBox: some View {
         VStack(alignment: .leading, spacing: Space.s) {
-            SectionHeading(title: "Recently removed from Apps")
+            SectionHeading(title: "Recently removed") {
+                Text(Format.bytes(model.held.reduce(0) { $0 + $1.bytes })).font(TypeStyle.amount)
+                    .foregroundStyle(Palette.secondaryText)
+            }
+            if let m = model.message {
+                Text(m).font(TypeStyle.body).foregroundStyle(Palette.problem).fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, Space.m)
+            }
             Box {
-                VStack(alignment: .leading, spacing: Space.xxs) {
-                    Text("Kept 7 days from their removal, then deleted for good. Put one back to its exact place, or free the space now.")
-                        .font(TypeStyle.body).foregroundStyle(Palette.secondaryText).fixedSize(horizontal: false, vertical: true)
-                    if let m = model.message { Text(m).font(TypeStyle.body).foregroundStyle(Palette.problem) }
+                VStack(alignment: .leading, spacing: 0) {
                     ForEach(model.held) { h in
+                        // When a removal is deleted for good, said once for its items; then each item where it was.
+                        HStack(spacing: Space.xs) {
+                            ListGroupHeader(mark: .clock, title: "Kept until \(Format.day(h.keepUntil)), then deleted")
+                            QuietButton(title: "Free \(Format.bytes(h.bytes)) now") { Task { await model.freeNow(h.folder) } }
+                        }
                         ForEach(h.entries) { e in
-                            ItemRow(title: Format.name(e.originalPath), detail: "Kept until \(Format.day(h.keepUntil))") {
-                                Swatch(kind: .held)
+                            let name = ReadableName.of(e.originalPath, appURL: model.services.appURL)
+                            ItemRow(title: name.name, detail: Format.folder(e.originalPath, home: model.home),
+                                    place: Format.path(e.originalPath, home: model.home)) {
+                                RowMark(name: name, glyph: e.originalPath.hasSuffix(".app") ? .apps : .folder)
                             } trailing: {
                                 Text(Format.bytes(e.allocated)).font(TypeStyle.amount)
+                                    .frame(minWidth: GroupBar.amountWidth, alignment: .trailing)
                                 QuietButton(title: "Put back") { Task { await model.putBack(h, only: e) } }
                             }
-                        }
-                        HStack {
-                            Spacer()
-                            QuietButton(title: "Free \(Format.bytes(h.bytes)) now") { Task { await model.freeNow(h.folder) } }
                         }
                     }
                 }
@@ -278,7 +313,9 @@ struct AppsView: View {
 /// The tile's side grows with the square root of the true size, so its area follows the size.
 struct AppTile: View {
     var app: AppEntry
+    /// The tile's width; its height too unless `height` is set (a tile of the treemap).
     var side: CGFloat
+    var height: CGFloat? = nil
     /// When Spotlight saw the app last opened, if it knows. Said by the detail line and VoiceOver.
     var lastUsed: Date? = nil
     var action: (() -> Void)?
@@ -295,6 +332,7 @@ struct AppTile: View {
     static let maxSide: CGFloat = 168  // off-scale: the largest app's tile
     static let paneSide: CGFloat = 112 // off-scale: the tile in the pane while it is removed, with its name
     static let radius: CGFloat = 14    // off-scale: the tile's corner, continuous; the icon's own shape sits inside
+    static let iconMost: CGFloat = 200 // off-scale: past this an icon is larger than it is drawn sharp
 
     static func side(_ size: Int64, largest: Int64) -> CGFloat {
         guard largest > 0 else { return minSide }
@@ -315,22 +353,34 @@ struct AppTile: View {
         let lit = action != nil && (hover || focused || feedback.peeking || (stillHover != nil && stillHover == app.bundle.path))
         let tile = ZStack {
             RoundedRectangle(cornerRadius: Self.radius, style: .continuous).fill(Self.fill)
-            VStack(spacing: Space.xxs) {
-                if let img = icons.icon(app.bundle) {
-                    Image(nsImage: img).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
-                        .frame(width: iconSide, height: iconSide)
+            if wide {
+                // A wide, low tile: the icon at the left of its name and size, so the words keep their room.
+                HStack(spacing: Space.s) {
+                    icon
+                    VStack(alignment: .leading, spacing: 0) {
+                        if side - iconSide - 3 * Space.s >= Self.wordsLeast {
+                            Text(app.bundle.name).font(TypeStyle.medium).lineLimit(1).truncationMode(.tail)
+                        }
+                        Text(Format.bytes(app.trueSize)).font(TypeStyle.amount)
+                    }
                 }
-                if side >= 112 {
-                    Text(app.bundle.name).font(TypeStyle.medium).lineLimit(1).truncationMode(.tail)
+                .foregroundStyle(Self.label)
+                .padding(.horizontal, Space.s)
+            } else {
+                VStack(spacing: Space.xxs) {
+                    icon
+                    if tall >= 112 && side >= 84 {
+                        Text(app.bundle.name).font(TypeStyle.medium).lineLimit(1).truncationMode(.tail)
+                    }
+                    if tall >= 84 && side >= 64 {
+                        Text(Format.bytes(app.trueSize)).font(TypeStyle.amount)
+                    }
                 }
-                if side >= 84 {
-                    Text(Format.bytes(app.trueSize)).font(TypeStyle.amount)
-                }
+                .foregroundStyle(Self.label)
+                .padding(.horizontal, Space.xs)
             }
-            .foregroundStyle(Self.label)
-            .padding(.horizontal, Space.xs)
         }
-        .frame(width: side, height: side)
+        .frame(width: side, height: tall)
         .blockHighlight(lit, radius: Self.radius, ink: Self.label)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Self.detail(app, lastUsed: lastUsed).accessibilityLabel)
@@ -360,8 +410,26 @@ struct AppTile: View {
                    chip: Tone(Category.fill(.apps, step: 0, dark: false), Category.fill(.apps, step: 0, dark: true)))
     }
 
+    private var tall: CGFloat { height ?? side }
+
+    /// Low for its name under the icon, and wide enough for it beside the icon.
+    private var wide: Bool { tall < 112 && side >= tall * 1.6 }
+
+    /// The least room the name and size take beside the icon.
+    static let wordsLeast: CGFloat = 56 // off-scale
+
+    @ViewBuilder private var icon: some View {
+        if let img = icons.icon(app.bundle) {
+            Image(nsImage: img).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+                .frame(width: iconSide, height: iconSide)
+        }
+    }
+
+    /// The icon takes a share of the tile's shorter side, more of it when no words are under it.
     private var iconSide: CGFloat {
-        side >= 112 ? side * 0.56 : side >= 84 ? side * 0.56 : side * 0.74
+        let short = min(side, tall)
+        if wide { return min(Self.iconMost, short * 0.6).rounded() }
+        return min(Self.iconMost, tall >= 84 && side >= 64 ? short * 0.56 : short * 0.74).rounded()
     }
 }
 
@@ -371,19 +439,20 @@ struct AppsDetailLine: View {
 
     var body: some View {
         let app = model.hovered.flatMap { p in model.apps.first { $0.bundle.path == p } }
-        DetailLine(info: app.map { AppTile.detail($0, lastUsed: model.lastUsed[$0.bundle.path]) },
-                   hint: "Point at an app to see what it is")
+        DetailLine(info: app.map { AppTile.detail($0, lastUsed: model.lastUsed[$0.bundle.path]) }, hint: nil)
     }
 }
 
 /// Tiles in rows, largest first, each row as full as it fits. Rows align at the top.
 struct AppsGridLayout: Layout {
     var spacing: CGFloat
+    /// Between rows; the same as between items unless set.
+    var lineSpacing: CGFloat? = nil
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width ?? 800
         let rows = Self.rows(subviews.map { $0.sizeThatFits(.unspecified) }, width: width, spacing: spacing)
-        let h = rows.reduce(0) { $0 + $1.height } + spacing * CGFloat(max(0, rows.count - 1))
+        let h = rows.reduce(0) { $0 + $1.height } + (lineSpacing ?? spacing) * CGFloat(max(0, rows.count - 1))
         return CGSize(width: width, height: h)
     }
 
@@ -396,33 +465,11 @@ struct AppsGridLayout: Layout {
                 subviews[i].place(at: CGPoint(x: x.rounded(), y: y.rounded()), proposal: ProposedViewSize(sizes[i]))
                 x += sizes[i].width + spacing
             }
-            y += row.height + spacing
+            y += row.height + (lineSpacing ?? spacing)
         }
     }
 
     struct Row { var items: [Int]; var height: CGFloat }
-
-    /// The largest tile at its greatest: past this an icon is larger than it is drawn sharp.
-    static let fillCap: CGFloat = 420 // off-scale: the largest tile when few apps fill a large window
-
-    /// How much to scale every tile so the grid fills `room` as fully as it can: the largest scale, from 1 up to the
-    /// cap, at which the rows still fit its height. Tiles keep their ratios, so each still shows its true size.
-    static func fill(_ sides: [CGFloat], in room: CGSize, spacing: CGFloat) -> CGFloat {
-        guard let top = sides.max(), top > 0, room.width > 0, room.height > 0 else { return 1 }
-        func height(_ k: CGFloat) -> CGFloat {
-            let rs = rows(sides.map { CGSize(width: $0 * k, height: $0 * k) }, width: room.width, spacing: spacing)
-            return rs.reduce(0) { $0 + $1.height } + spacing * CGFloat(max(0, rs.count - 1))
-        }
-        let most = max(1, fillCap / top)
-        if height(1) > room.height { return 1 }
-        if height(most) <= room.height && sides.allSatisfy({ $0 * most <= room.width }) { return most }
-        var lo: CGFloat = 1, hi = most
-        for _ in 0..<24 {
-            let mid = (lo + hi) / 2
-            if height(mid) <= room.height && top * mid <= room.width { lo = mid } else { hi = mid }
-        }
-        return lo
-    }
 
     static func rows(_ sizes: [CGSize], width: CGFloat, spacing: CGFloat) -> [Row] {
         var out: [Row] = []
@@ -468,92 +515,341 @@ struct SearchField: View {
     }
 }
 
+/// The tiles fill the room: each tile's area its share of the tiles' areas (the same areas the rows of squares give
+/// them). In size order the squarified treemap, strips across or along the room, and full rows are tried; in another
+/// order, full rows that read in that order. The layout whose most stretched tile is the least stretched is drawn.
+/// When no layout of the room can show each tile's icon, full rows run past the room's foot and scroll.
+enum AppsTreemap {
+    /// A tile narrower than `AppTile.minSide`, or longer than `stretch` times its width, does not read as an app's tile.
+    static let stretch: CGFloat = 4 // off-scale
+    /// The rows that scroll: about this high, and the smallest tile about `scrollWidth` wide in them, a little more
+    /// than the least, as full rows are not all of one height.
+    static let scrollRow: CGFloat = 112 // off-scale: a tile with its name under its icon
+    static let scrollWidth: CGFloat = 80 // off-scale
+
+    /// The tiles' frames and the height they take: the room's when they fill it, more when they scroll.
+    static func layout(_ sides: [CGFloat], in room: CGSize, gap: CGFloat, sizeOrder: Bool) -> (rects: [CGRect], height: CGFloat)? {
+        guard !sides.isEmpty, room.width >= AppTile.minSide, room.height >= AppTile.minSide else { return nil }
+        let areas = sides.map { Double($0 * $0) }
+        let bounds = CGRect(origin: .zero, size: room)
+        var choices: [[CGRect]] = sizeOrder ? [PileLayout.squarify(areas, in: bounds, gap: gap)] : []
+        for count in 1...min(areas.count, 8) {
+            if sizeOrder {
+                choices.append(strips(areas, count: count, across: true, in: bounds, gap: gap))
+                choices.append(strips(areas, count: count, across: false, in: bounds, gap: gap))
+            }
+            // Full rows about a `count`th of the room high; together they are exactly as high as the room.
+            let scale = Double(room.width * room.height) / areas.reduce(0, +)
+            choices.append(fullRows(areas.map { $0 * scale }, rowHeight: Double(room.height) / Double(count), in: bounds, gap: gap).rects)
+        }
+        if let best = choices.filter(reads).min(by: { worst($0) < worst($1) }) { return (best, room.height) }
+        // Rows as wide as the room that scroll, about a tile's height each. Here a tile's width follows its side, not
+        // its area, so a small app and a large one fit in one row and both read; larger apps still come first and wider.
+        let scrolling = [1.0, 0.93, 1.07, 0.86, 1.14].map { k -> (rects: [CGRect], height: CGFloat) in
+            let h = Double(scrollRow) * k
+            return fullRows(sides.map { Double($0) * Double(scrollWidth) * h / Double(AppTile.minSide) }, rowHeight: h,
+                            in: CGRect(x: 0, y: 0, width: room.width, height: .greatestFiniteMagnitude), gap: gap)
+        }
+        if let best = scrolling.filter({ reads($0.rects) }).min(by: { worst($0.rects) < worst($1.rects) }) {
+            return (best.rects, max(room.height, best.height))
+        }
+        return nil
+    }
+
+    /// Every tile shows its icon whole and none is stretched past `stretch`.
+    static func reads(_ rects: [CGRect]) -> Bool {
+        rects.allSatisfy { min($0.width, $0.height) >= AppTile.minSide } && worst(rects) <= stretch
+    }
+
+    /// The areas in order, in rows as wide as `r`: a row takes tiles while it would be about `rowHeight` high, and is
+    /// then as high as its tiles' areas over the width, so every row is full. Returns the frames and their height.
+    static func fullRows(_ areas: [Double], rowHeight h: Double, in r: CGRect, gap: CGFloat) -> (rects: [CGRect], height: CGFloat) {
+        let w = Double(r.width)
+        guard w > 0, h > 0 else { return (areas.map { _ in .zero }, 0) }
+        var groups: [[Int]] = []
+        var current: [Int] = [], sum = 0.0
+        for i in areas.indices {
+            let with = sum + areas[i]
+            if !current.isEmpty && with / w > h {
+                // Close the row with this tile or before it, whichever leaves its height nearer the aim, and never
+                // much higher than it: a higher row makes its narrow tiles narrower.
+                if abs(with / w - h) < abs(sum / w - h) && with / w <= h * 1.15 {
+                    current.append(i); groups.append(current); current = []; sum = 0
+                } else {
+                    groups.append(current); current = [i]; sum = areas[i]
+                }
+                continue
+            }
+            current.append(i); sum = with
+        }
+        if !current.isEmpty { groups.append(current) }
+        var out = [CGRect](repeating: .zero, count: areas.count)
+        var y = Double(r.minY)
+        for (n, g) in groups.enumerated() {
+            let rowSum = g.reduce(0) { $0 + areas[$1] }
+            // A last row much lower than the aim keeps the aim's height and its tiles' own widths, from the left,
+            // rather than stretch thin across the width.
+            let rh = n == groups.count - 1 && groups.count > 1 && rowSum / w < h * 0.6 ? h : rowSum / w
+            var x = Double(r.minX)
+            for i in g {
+                let tw = areas[i] / rh
+                out[i] = CGRect(x: x, y: y, width: tw, height: rh)
+                x += tw
+            }
+            y += rh
+        }
+        let bottom = CGFloat(y)
+        return (inset(out, in: CGRect(x: r.minX, y: r.minY, width: r.width, height: bottom - r.minY), gap: gap), bottom - r.minY)
+    }
+
+    /// The areas in `count` strips of about equal area, in order: rows when `across`, else columns. Each strip's
+    /// thickness and each tile's length follow their areas.
+    static func strips(_ areas: [Double], count: Int, across: Bool, in r: CGRect, gap: CGFloat) -> [CGRect] {
+        let total = areas.reduce(0, +)
+        guard total > 0 else { return areas.map { _ in .zero } }
+        // Contiguous groups, each closed once it reaches its share; every group keeps at least one area.
+        var groups: [[Int]] = []
+        var current: [Int] = [], sum = 0.0
+        for i in areas.indices {
+            current.append(i); sum += areas[i]
+            let left = areas.count - i - 1, groupsLeft = count - groups.count - 1
+            if groupsLeft > 0 && (sum >= total * Double(groups.count + 1) / Double(count) || left == groupsLeft) {
+                groups.append(current); current = []
+            }
+        }
+        if !current.isEmpty { groups.append(current) }
+        let long = across ? r.width : r.height, thick = across ? r.height : r.width
+        var out = [CGRect](repeating: .zero, count: areas.count)
+        var at = 0.0
+        for g in groups {
+            let gs = g.reduce(0) { $0 + areas[$1] }
+            let t = thick * CGFloat(gs / total)
+            var along = 0.0
+            for i in g {
+                let l = long * CGFloat(areas[i] / gs)
+                out[i] = across ? CGRect(x: along, y: at, width: l, height: t) : CGRect(x: at, y: along, width: t, height: l)
+                along += l
+            }
+            at += t
+        }
+        return inset(out, in: r, gap: gap)
+    }
+
+    /// The gap: each tile gives half of it on every inner side; edges on whole points.
+    static func inset(_ rects: [CGRect], in r: CGRect, gap: CGFloat) -> [CGRect] {
+        rects.map { b in
+            var g = b
+            if b.minX > r.minX + 0.5 { g.origin.x += gap / 2; g.size.width -= gap / 2 }
+            if b.maxX < r.maxX - 0.5 { g.size.width -= gap / 2 }
+            if b.minY > r.minY + 0.5 { g.origin.y += gap / 2; g.size.height -= gap / 2 }
+            if b.maxY < r.maxY - 0.5 { g.size.height -= gap / 2 }
+            return CGRect(x: g.minX.rounded(), y: g.minY.rounded(), width: max(0, g.width.rounded()), height: max(0, g.height.rounded()))
+        }
+    }
+
+    /// How stretched the most stretched tile is: its long side over its short side.
+    static func worst(_ rects: [CGRect]) -> CGFloat {
+        rects.map { max($0.width, $0.height) / max(1, min($0.width, $0.height)) }.max() ?? .infinity
+    }
+}
+
+/// The order of the tiles in Details: one segmented control, the chosen order raised. Pills (the corner rule's pill
+/// exception), the inner ones concentric with the track.
+struct SortSegments: View {
+    var selection: AppsModel.Sort
+    var choose: (AppsModel.Sort) -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(AppsModel.Sort.allCases, id: \.self) { s in
+                SortSegment(title: Self.title(s), on: selection == s) { choose(s) }
+                    .help(Self.help(s))
+            }
+        }
+        .padding(Self.inset)
+        .frame(height: Size.control)
+        .background(Capsule().fill(Palette.box))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Order")
+    }
+
+    static let inset: CGFloat = 2 // off-scale: the raised segment inside the track
+
+    static func title(_ s: AppsModel.Sort) -> String {
+        switch s {
+        case .size: "Largest"
+        case .name: "Name"
+        case .lastUsed: "Least used"
+        }
+    }
+
+    /// Where an order's figures come from, on hover.
+    static func help(_ s: AppsModel.Sort) -> String {
+        switch s {
+        case .size: "Largest first, with what belongs to each app"
+        case .name: "By name"
+        case .lastUsed: "Least recently opened first, by the date Spotlight records. Missing when Spotlight is off for the disk or never saw the app open."
+        }
+    }
+}
+
+private struct SortSegment: View {
+    var title: String
+    var on: Bool
+    var action: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        PressButton(action: action) {
+            // One weight for both states, so choosing an order moves nothing.
+            Text(title).font(TypeStyle.medium)
+                .foregroundStyle(on ? Palette.text : Palette.secondaryText)
+                .padding(.horizontal, Space.s)
+                .frame(height: Size.control - 2 * SortSegments.inset)
+                .background {
+                    Capsule().fill(on ? Palette.quietFillBox : Palette.hoverPlate).opacity(on || hover ? 1 : 0)
+                        .overlay(Capsule().strokeBorder(Palette.quietEdgeBox, lineWidth: 1).opacity(on ? 1 : 0))
+                        .shadow(color: Palette.quietShadow.color(.light).opacity(on ? 1 : 0), radius: 1, y: 1)
+                }
+                .animation(Motion.curve(Motion.hover), value: hover)
+                .contentShape(Capsule())
+        }
+        .focusEffectDisabled()
+        .onHover { hover = $0 }
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
 // MARK: an app's page
 
-/// One app, as a state of the pane: what it is, its parts with sizes and the evidence for each, what is ticked,
-/// and "Remove".
-struct AppPage: View {
+/// One app, as a state of the pane on the stage: its icon and name as the title, what removing the ticked parts frees
+/// as the figure, its facts as quiet marks, one bar of its parts, the parts, "Back" and "Remove".
+struct AppPageStage: View {
     var model: AppsModel
     var app: AppEntry
     @Environment(\.appIcons) private var icons
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.l) {
-            HStack(alignment: .center, spacing: Space.m) {
-                if let img = icons.icon(app.bundle) {
-                    Image(nsImage: img).resizable().frame(width: 64, height: 64) // off-scale: the app's icon at page size
-                }
-                VStack(alignment: .leading, spacing: Space.xxs) {
-                    Text(app.bundle.name).font(TypeStyle.heading).foregroundStyle(Palette.text)
-                    Text(facts).font(TypeStyle.body).foregroundStyle(Palette.secondaryText).lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let line = model.backgroundLine(app) {
-                        Text(line).font(TypeStyle.body).foregroundStyle(Palette.text)
-                    }
-                }
-                Spacer(minLength: 0)
-            }
-            VStack(alignment: .leading, spacing: Space.s) {
-                HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
-                    Text(Format.bytes(app.notRemovable == nil ? model.tickedFrees : app.trueSize)).font(TypeStyle.figure)
-                    // "can go" when a local snapshot holds part of it, as Junk's total: each part's line says what comes at once.
-                    Text(app.notRemovable == nil ? "\(model.tickedLater > 0 ? "can go" : "frees"), of \(Format.bytes(app.trueSize)) with what belongs to it" : "with what belongs to it")
-                        .font(TypeStyle.amount).foregroundStyle(Palette.secondaryText)
-                }
-                // The app and what belongs to it, part by part, largest first; what is ticked fills in.
-                ShareBar(parts: app.parts.filter { $0.evidence != .nameHint }.map {
-                    ShareBar.Part(id: $0.id, bytes: $0.allocated, chosen: model.ticked.contains($0.id) ? $0.allocated : 0)
-                }, rest: AppTile.fill)
-                if let why = app.notRemovable {
-                    Text(why).font(TypeStyle.body).foregroundStyle(Palette.text).fixedSize(horizontal: false, vertical: true)
-                }
-                if let m = model.message { Text(m).font(TypeStyle.body).foregroundStyle(Palette.secondaryText) }
-            }
-            Box {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(app.parts) { p in
-                        PartRow(part: p, ticked: model.ticked.contains(p.id), frees: model.upTo(p), home: model.home,
-                                freesNote: model.freesNote(p), reveal: { model.services.reveal($0) }, appRefusal: app.notRemovable) { model.toggle(p) }
-                    }
-                }
-                .tickList(ids: { app.parts.map(\.id) }, isTicked: { model.ticked.contains($0) },
-                          canTick: { id in app.parts.first { $0.id == id }?.removable == true },
-                          toggle: { id in if let p = app.parts.first(where: { $0.id == id }) { model.toggle(p) } })
-            }
+        let frees = app.notRemovable == nil ? model.tickedFrees : app.trueSize
+        // "can go" when a local snapshot holds part of it, as Junk's total: each part's line says what comes at once.
+        let verb = app.notRemovable != nil ? "with what belongs to it" : model.tickedLater > 0 ? "can go" : "frees"
+        Stage(title: app.bundle.name, figure: StageFigure(text: Format.bytes(frees), value: Double(frees), qualifier: verb),
+              sentence: nil, titleImage: icons.icon(app.bundle).map { Image(nsImage: $0) }) {
+            AppPage(model: model, app: app)
+        } quiet: {
+            QuietButton(title: "Back") { model.closePage() }
+            // oort clean never quits an app: the person quits it, then looks again.
+            if app.running { QuietButton(title: "Look again") { Task { await model.scan() } } }
+        } filled: {
+            FilledButton(title: model.tickedFrees > 0 ? "Remove \(Format.bytes(model.tickedFrees))" : "Remove",
+                         enabled: app.notRemovable == nil && !model.ticked.isEmpty) { model.askToRemoveApp() }
         }
-    }
-
-    private var facts: String {
-        var f: [String] = []
-        if let v = app.bundle.version { f.append("Version \(v)") }
-        if app.bundle.fromAppStore { f.append("from the App Store") }
-        else if let t = app.bundle.teamId { f.append("signed by team \(t)") }
-        else { f.append("no developer signature") }
-        f.append("in \(Format.folder(app.bundle.path, home: model.home))")
-        if let d = model.lastUsed[app.bundle.path] { f.append("last opened \(Format.day(d))") }
-        return f.joined(separator: ", ")
     }
 }
 
-/// An app page's buttons, anchored at the bottom of the page.
-struct AppPageButtons: View {
+/// An app page's picture: the app's facts as marks, the bar of its parts, why nothing of it can go when that is so,
+/// and its parts, one row each, in a list that scrolls on its own.
+struct AppPage: View {
     var model: AppsModel
     var app: AppEntry
 
     var body: some View {
-        QuietButton(title: "Back") { model.closePage() }
-        // oort clean never quits an app: the person quits it, then looks again.
-        if app.running { QuietButton(title: "Look again") { Task { await model.scan() } } }
-        Spacer()
-        FilledButton(title: model.tickedFrees > 0 ? "Remove \(Format.bytes(model.tickedFrees))" : "Remove",
-                     enabled: app.notRemovable == nil && !model.ticked.isEmpty) { model.askToRemoveApp() }
-            .keyboardShortcut(.defaultAction)
+        VStack(alignment: .leading, spacing: Space.m) {
+            AppsGridLayout(spacing: Space.m, lineSpacing: Space.xxs) {
+                ForEach(marks, id: \.text) { m in AppMark(mark: m) }
+            }
+            GeometryReader { g in
+                // The picture takes the room the list leaves, down to a bar when the list needs it all; the list keeps
+                // its whole height while it fits and scrolls past that.
+                let list = CGFloat(app.parts.count) * Size.row + 2 * Space.s
+                let caution: CGFloat = (app.notRemovable == nil ? 0 : Size.textRow + Space.m) + (model.message == nil ? 0 : Size.textRow + Space.m)
+                let picture = BlockRow.height(room: g.size.height, list: list, above: caution)
+                VStack(alignment: .leading, spacing: Space.m) {
+                    // The app and what belongs to it, part by part, largest first; what is ticked fills in.
+                    BlockRow(items: app.parts.filter { $0.evidence != .nameHint }.map {
+                        BlockRow.Item(id: $0.id, bytes: $0.allocated, chosen: model.ticked.contains($0.id) ? $0.allocated : 0,
+                                      mark: PartLook.mark($0), name: PartRow.name($0))
+                    })
+                    .frame(height: picture)
+                    // Why nothing of it can go (Apple's, running, protected): the caution in the text colour, with its mark.
+                    if let why = app.notRemovable {
+                        HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
+                            Icon(.attention, size: TypeStyle.bodySize).foregroundStyle(Palette.text).frame(width: Size.icon)
+                            Text(why).font(TypeStyle.body).foregroundStyle(Palette.text).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    if let m = model.message { Text(m).font(TypeStyle.body).foregroundStyle(Palette.secondaryText) }
+                    StageScroll(content: self.list)
+                }
+            }
+        }
+    }
+
+    private var list: some View {
+        // No bar on each row: the bar above already splits the app by its parts, and a caution needs the room.
+        Box {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(app.parts) { p in
+                    PartRow(part: p, ticked: model.ticked.contains(p.id), frees: model.upTo(p), home: model.home,
+                            freesNote: model.freesNote(p), reveal: { model.services.reveal($0) }, appRefusal: app.notRemovable) { model.toggle(p) }
+                }
+            }
+            .tickList(ids: { app.parts.map(\.id) }, isTicked: { model.ticked.contains($0) },
+                      canTick: { id in app.parts.first { $0.id == id }?.removable == true },
+                      toggle: { id in if let p = app.parts.first(where: { $0.id == id }) { model.toggle(p) } })
+        }
+    }
+
+    /// What the app is, as marks: its version, who signed it, where it is, when it was last opened, and whether it
+    /// starts at login or runs in the background. Each says the rest on hover.
+    private var marks: [AppMark.Mark] {
+        var out: [AppMark.Mark] = []
+        if let v = app.bundle.version { out.append(.init(icon: .info, text: "Version \(v)", help: "Version \(v)")) }
+        if app.bundle.fromAppStore {
+            out.append(.init(icon: .download, text: "App Store", help: "From the App Store"))
+        } else if let t = app.bundle.teamId {
+            out.append(.init(icon: .key, text: t, help: "Signed by team \(t)"))
+        } else {
+            out.append(.init(icon: .attention, text: "Not signed", help: "No developer signature"))
+        }
+        let folder = Format.folder(app.bundle.path, home: model.home)
+        out.append(.init(icon: .folder, text: folder, help: Format.path(app.bundle.path, home: model.home)))
+        if let d = model.lastUsed[app.bundle.path] { out.append(.init(icon: .clock, text: "Opened \(Format.day(d))", help: "Last opened \(Format.day(d))")) }
+        if let line = model.backgroundLine(app) { out.append(.init(icon: .reload, text: line, help: line, strong: true)) }
+        return out
     }
 }
 
-/// One part of an app, one compact row: its tick, the set's mark for its kind, its name with how it was tied to the app
-/// when the path does not show it, a caution when there is one, its path on one quiet line (whole on hover, and "Copy
-/// Path" in the menu), and its size. The whole row ticks it.
+/// One fact of an app: a mark of the set and a few words, quiet; the whole fact on hover.
+struct AppMark: View {
+    struct Mark: Equatable {
+        var icon: OortIcon
+        var text: String
+        var help: String
+        /// Said in the text colour: what the app does by itself (it starts at login).
+        var strong = false
+    }
+    var mark: Mark
+
+    var body: some View {
+        HStack(spacing: Space.xxs) {
+            Icon(mark.icon, size: TypeStyle.bodySize).frame(width: Size.icon)
+            Text(mark.text).font(TypeStyle.body).lineLimit(1)
+        }
+        .foregroundStyle(mark.strong ? Palette.text : Palette.secondaryText)
+        .frame(height: Size.textRow - Space.xxs)
+        .help(mark.help)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(mark.help)
+    }
+}
+
+/// One part of an app, on the shared one-line row (`ItemRow`): its tick, the set's mark for its kind, its name, a
+/// caution in the text colour when there is one (who else uses it, why it is not ticked, why removing it frees
+/// nothing) or else how it was tied to the app where its path does not show it, a share bar where sizes differ, and
+/// its size. Its path shows in the quiet spot on hover, whole in the tooltip, with "Copy Path" in the menu. A folder
+/// that only shares the app's name is marked as such, never ticked, and keeps "Show in Finder" at its end. The whole
+/// row ticks it.
 struct PartRow: View {
     var part: AppPart
     var ticked: Bool
@@ -566,11 +862,16 @@ struct PartRow: View {
     var reveal: ((String) -> Void)? = nil
     /// Why nothing of this app can be removed, when the app itself is protected.
     var appRefusal: String? = nil
+    /// The list's largest part, when the list draws share bars.
+    var largest: Int64? = nil
     /// Room left after the size, so it lines up with a row's size that has a chevron after it.
     var trailingGap: CGFloat = 0
     var toggle: () -> Void
 
-    var title: String { part.evidence == .appBundle ? Format.name(part.path) : part.title }
+    var title: String { Self.name(part) }
+    /// A part's name: the app's own file name for the app itself, else what the rule calls it.
+    static func name(_ part: AppPart) -> String { part.evidence == .appBundle ? Format.name(part.path) : part.title }
+    var hint: Bool { part.evidence == .nameHint }
 
     /// Why the part cannot be ticked. Nil when it can.
     var refusal: String? {
@@ -578,62 +879,61 @@ struct PartRow: View {
         return part.note ?? appRefusal ?? "oort clean does not remove this part"
     }
 
+    /// The row's quiet words and whether they are a caution (said in the text colour).
+    var words: (text: String?, caution: Bool) {
+        if hint { return ("May belong", true) }
+        if let n = part.note ?? freesNote { return (n, true) }
+        return (PartLook.phrase(part), false)
+    }
+
     var body: some View {
-        let size = Format.bytes(ticked ? frees : part.allocated)
+        let shown = ticked ? frees : part.allocated
+        let size = Format.bytes(shown)
         let place = Format.path(part.path, home: home)
         let why = part.note ?? part.because
-        let phrase = PartLook.phrase(part)
+        let w = words
         TickRow(id: part.id, state: ticked ? .on : .off, refusal: refusal,
                 label: ([title, why] + (freesNote.map { [$0] } ?? []) + [place, size]).joined(separator: ", "), path: part.path,
-                reveal: reveal.map { r in { r(part.path) } }, revealButton: part.evidence == .nameHint,
-                alignment: .top, toggle: toggle) {
-            HStack(alignment: .top, spacing: Space.xs) {
-                Icon(PartLook.mark(part), size: TypeStyle.bodySize).foregroundStyle(Palette.secondaryText)
-                    .frame(width: Size.icon, height: Self.line)
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack(alignment: .top, spacing: Space.xs) {
-                        // The evidence beside the name when it fits, under it when the row is narrow; never cut.
-                        ViewThatFits(in: .horizontal) {
-                            HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
-                                Text(title).font(TypeStyle.medium).foregroundStyle(Palette.text)
-                                if let phrase { Text(phrase).font(TypeStyle.body).foregroundStyle(Palette.secondaryText) }
-                            }
-                            .lineLimit(1).fixedSize()
-                            VStack(alignment: .leading, spacing: 0) {
-                                Text(title).font(TypeStyle.medium).foregroundStyle(Palette.text)
-                                if let phrase { Text(phrase).font(TypeStyle.body).foregroundStyle(Palette.secondaryText) }
-                            }
-                            .fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer(minLength: Space.m)
-                        Text(size).font(TypeStyle.amount).foregroundStyle(part.removable ? Palette.text : Palette.secondaryText)
-                            .frame(minWidth: GroupBar.amountWidth, minHeight: Self.line, alignment: .trailing)
-                    }
-                    // A caution stays whole and in the text colour: who else uses it, why it is not ticked, a folder
-                    // that only shares the app's name, why removing it frees nothing.
-                    if let note = part.note {
-                        Text(note).font(TypeStyle.body).foregroundStyle(Palette.text).fixedSize(horizontal: false, vertical: true)
-                    }
-                    if let freesNote {
-                        Text(freesNote).font(TypeStyle.body).foregroundStyle(Palette.text).fixedSize(horizontal: false, vertical: true)
-                    }
-                    // The path runs under the size too: one quiet line, cut in the middle so both ends stay.
-                    PartLook.path(part.path, home: home).font(TypeStyle.body).lineLimit(1).truncationMode(.middle)
-                }
+                reveal: reveal.map { r in { r(part.path) } }, revealButton: hint, toggle: toggle) {
+            ItemRow(title: title, detail: w.text, detailTone: w.caution ? Palette.text : Palette.secondaryText, detailIsSentence: true,
+                    place: place, share: largest.map { RowShare(bytes: part.allocated, chosen: ticked ? part.allocated : 0, largest: $0) }) {
+                RowMark(glyph: hint ? .unknown : PartLook.mark(part))
+            } trailing: {
+                Text(size).font(TypeStyle.amount).foregroundStyle(part.removable ? Palette.text : Palette.secondaryText)
+                    .frame(minWidth: GroupBar.amountWidth, alignment: .trailing)
                 if trailingGap > 0 { Color.clear.frame(width: trailingGap - Space.xs, height: 1) }
             }
         }
     }
-
-    /// The height of the first line, so the mark and the size sit on it.
-    static let line: CGFloat = 16 // off-scale: a 13 pt line
 }
 
 // MARK: leftovers
 
-/// Support files of apps that are no longer on this Mac, as a state of the pane: one bar of everything they left,
-/// split by app, then one row per removed app, largest first, each opening in place to its parts. Nothing is ticked
-/// by default; the empty ticks say so.
+/// What removed apps left, as a state of the pane on the stage: the total as the figure (under 1 MB said in the
+/// sentence, so a few kilobytes do not read as a headline), one row of blocks split by removed app, then one row per
+/// removed app, largest first, each opening in place to its parts. Nothing is ticked by default; the empty ticks say so.
+struct LeftoversStage: View {
+    var model: AppsModel
+    var back: () -> Void
+
+    var body: some View {
+        let total = model.leftoverBytes
+        let words = "left by \(Format.count(model.leftovers.count, "removed app", "removed apps"))"
+        let small = total < LeftoversPane.small
+        Stage(title: "Apps", figure: small ? nil : StageFigure(text: Format.bytes(total), value: Double(total), qualifier: words),
+              sentence: small ? "\(Format.bytes(total)) \(words)" : nil) {
+            LeftoversPane(model: model)
+        } quiet: {
+            QuietButton(title: "Back") { back() }
+        } filled: {
+            FilledButton(title: model.leftoverTickedFrees > 0 ? "Remove \(Format.bytes(model.leftoverTickedFrees))" : "Remove",
+                         enabled: !model.leftoverTicked.isEmpty) { Task { await model.askToRemoveLeftovers() } }
+        }
+    }
+}
+
+/// The leftovers' picture and list: one row of blocks of everything removed apps left, split by app, then one row per
+/// removed app.
 struct LeftoversPane: View {
     var model: AppsModel
 
@@ -644,44 +944,37 @@ struct LeftoversPane: View {
         let list = model.leftovers.sorted { $0.allocated > $1.allocated }
         let names = LeftoverName.names(list)
         let total = model.leftoverBytes
-        let small = total < Self.small
-        VStack(alignment: .leading, spacing: Space.l) {
-            VStack(alignment: .leading, spacing: Space.s) {
-                HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
-                    Text(Format.bytes(total)).font(small ? TypeStyle.emphasis : TypeStyle.figure).foregroundStyle(Palette.text)
-                    Text("left by \(Format.count(list.count, "removed app", "removed apps"))")
-                        .font(small ? TypeStyle.body : TypeStyle.amount).foregroundStyle(Palette.secondaryText)
-                }
-                ShareBar(parts: list.map { ShareBar.Part(id: $0.id, bytes: $0.allocated, chosen: model.leftoverTickedBytes($0)) },
-                         height: small ? Size.thinBar + 2 * Radius.barInset : Size.bar)
-                if model.report?.unseen.isEmpty == false {
-                    Text("Containers were not looked at: that needs Full Disk Access.").font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
-                }
+        let unseen = model.report?.unseen.isEmpty == false
+        GeometryReader { g in
+            // The picture takes the room the list leaves (a thin bar for nearly nothing); the list keeps its whole
+            // height while it fits and scrolls past that.
+            let rows = list.reduce(CGFloat(2 * Space.s)) { h, l in
+                h + Size.row + Space.xs + (model.leftoverIsOpen(l) ? Size.textRow + CGFloat(l.parts.count) * Size.row + Space.xs : 0)
             }
-            // One list, so the arrows and Command-A reach every part shown.
-            Box {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(list) { l in
-                        LeftoverRow(model: model, leftover: l, name: names[l.id] ?? l.bundleId, total: total)
+            let picture = total < Self.small ? Size.thinBar + 2 * Radius.barInset
+                : BlockRow.height(room: g.size.height, list: rows, above: unseen ? Size.textRow + Space.m : 0)
+            VStack(alignment: .leading, spacing: Space.m) {
+                BlockRow(items: list.map { l in
+                    BlockRow.Item(id: l.id, bytes: l.allocated, chosen: model.leftoverTickedBytes(l), mark: .appMissing, name: names[l.id] ?? l.bundleId)
+                })
+                .frame(height: picture)
+                if unseen {
+                    Text("Containers were not looked at: that needs Full Disk Access.").font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
+                        .frame(height: Size.textRow, alignment: .leading)
+                }
+                // One list, so the arrows and Command-A reach every part shown.
+                StageScroll(content: Box {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(list) { l in
+                            LeftoverRow(model: model, leftover: l, name: names[l.id] ?? l.bundleId, total: total)
+                        }
                     }
                 }
+                .tickList(ids: { list.filter(model.leftoverIsOpen).flatMap(\.parts).map(\.id) }, isTicked: { model.leftoverTicked.contains($0) },
+                          canTick: { id in list.flatMap(\.parts).first { $0.id == id }?.removable == true },
+                          toggle: { id in if let p = list.flatMap(\.parts).first(where: { $0.id == id }) { model.toggleLeftover(p) } }))
             }
-            .tickList(ids: { list.filter(model.leftoverIsOpen).flatMap(\.parts).map(\.id) }, isTicked: { model.leftoverTicked.contains($0) },
-                      canTick: { id in list.flatMap(\.parts).first { $0.id == id }?.removable == true },
-                      toggle: { id in if let p = list.flatMap(\.parts).first(where: { $0.id == id }) { model.toggleLeftover(p) } })
         }
     }
 }
 
-/// The leftovers' buttons, anchored at the bottom of the page.
-struct LeftoversButtons: View {
-    var model: AppsModel
-    var back: () -> Void
-
-    var body: some View {
-        QuietButton(title: "Back") { back() }
-        Spacer()
-        FilledButton(title: model.leftoverTickedFrees > 0 ? "Remove \(Format.bytes(model.leftoverTickedFrees))" : "Remove",
-                     enabled: !model.leftoverTicked.isEmpty) { Task { await model.askToRemoveLeftovers() } }
-    }
-}
