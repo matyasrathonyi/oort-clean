@@ -54,6 +54,14 @@ if args.first == "--apps-bench" {
     print(await MainActor.run { AppsBench.run(apps: n) })
     exit(0)
 }
+if args.first == "--apps-page-bench" {
+    // The Apps page from the person's press to the first tile and to the full list (AppsPageBench.swift). Reads this
+    // Mac read-only; writes only in a temporary support folder.
+    try forbidCloudDownloads()
+    raiseOpenFileLimit()
+    await AppsPageBench.run(args)
+    exit(0)
+}
 if args.first == "--list-bench" {
     // Synthetic reads of 10,000 and 100,000 files in Largest's list; reads nothing from the disk, shows no window.
     print("| Rows | First display (ms) | Scroll step median (ms) | p99 (ms) | worst (ms) | Jump to the end (ms) |")
