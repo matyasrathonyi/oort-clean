@@ -779,6 +779,14 @@ and its receipt is deleted when nothing stays held. The removal engine and Tune 
   window shows nothing new; what it shows after a clean is unchanged.
 - If the journal cannot be written (its folder is a link, or the disk is full), the clean still runs, without a
   record.
+- Seen in a test guest on 2026-12-07 with the released build: a Junk clean with items freed, skipped (changed after
+  the read) and failed (a locked folder), a clean that held (the Settings switch on), and the app killed (`kill -9`)
+  two seconds into a clean of 3,000 folders. After the kill the journal and the clean's receipt listed the same 167
+  held items, and `journal` said the run did not finish. Known limit: the one item being moved at the moment of the
+  kill was in the holding folder but in neither the journal nor the receipt. That window is the engine's (the move
+  comes before the receipt is written), and an items folder holding something its receipt does not list is never
+  freed (rule 8), so that clean stays in Recently removed until the person puts it back. Who it affects: a person
+  whose app is killed or crashes mid-clean. Close by: before testers (suggested).
 
 An example run, with made-up paths:
 
