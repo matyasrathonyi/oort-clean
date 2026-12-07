@@ -475,6 +475,11 @@ The journal adds about 3 to 5 percent, inside the noise of a loaded machine, and
 moves, so ten times the items took about seventy times as long (about 4.5 s for 1,000, about 316 s for 10,000). That is not
 the journal's cost and is not changed here; it is listed below.
 
+What it weighs (`scripts/budgets.sh`, against `main` at b30894b): the app on disk 6,639,616 to 6,692,864 bytes, the
+download 3,449,462 to 3,475,383 bytes. A first version with Codable lines and the reader in the app added 59,058
+bytes to the download and passed the 3,500,000 limit; the app now makes its lines with JSONSerialization and only
+`oortclean mcp` carries the reader.
+
 ```sh
 D=$(mktemp -d /tmp/oc-journal.XXXX)
 OORTCLEAN_JOURNAL_BENCH=$D OORTCLEAN_JOURNAL_BENCH_ITEMS=1000 swift test --filter JournalByHand/benchmark

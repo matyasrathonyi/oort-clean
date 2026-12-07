@@ -9,6 +9,7 @@ import Darwin
 import Foundation
 import Testing
 @testable import OortCleanCore
+import OortCleanMCP
 
 extension Sandbox {
     var journalFolder: String { tmp.path + "/support/Journal" }
@@ -60,13 +61,15 @@ extension Sandbox {
         let raw = s.journalText().split(separator: "\n")
         #expect(raw.count == lines.count, "every line parses")
         let start = try #require(lines.first)
-        #expect(start.type == .start && start.operation == "clean" && start.origin == "junk" && start.mode == "real")
-        #expect(start.app == "test" && start.version == "0.1.0 (1)" && start.build == "abc123")
-        #expect(start.plannedItems == 4 && start.freeBefore != nil)
+        #expect(start["type"] as? String == "start" && start["operation"] as? String == "clean" && start["origin"] as? String == "junk")
+        #expect(start["mode"] as? String == "real" && start["v"] as? Int == 1)
+        #expect(start["app"] as? String == "test" && start["version"] as? String == "0.1.0 (1)" && start["build"] as? String == "abc123")
+        #expect(start["plannedItems"] as? Int == 4 && start["freeBefore"] != nil)
         let end = try #require(lines.last)
-        #expect(end.type == .end && end.freeAfter != nil)
-        #expect(end.totals?["user-caches"]?["freed"]?.items == 1 && end.totals?["user-caches"]?["failed"]?.items == 1)
-        #expect(Set(lines.map(\.run)).count == 1)
+        #expect(end["type"] as? String == "end" && end["freeAfter"] != nil)
+        let totals = try #require(end["totals"] as? [String: [String: [String: Int]]])
+        #expect(totals["user-caches"]?["freed"]?["items"] == 1 && totals["user-caches"]?["failed"]?["items"] == 1)
+        #expect(Set(lines.compactMap { $0["run"] as? String }).count == 1)
 
         let run = try #require(JournalReader.runs(folder: s.journalFolder, limit: 5, items: true).first)
         #expect(run.finished)
