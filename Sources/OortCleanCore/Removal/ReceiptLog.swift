@@ -10,23 +10,49 @@
 // to the disk with a write barrier before the move starts, and followed by a line saying where it ended (`held`,
 // `out`). A clean names up to 32 items ahead with one barrier (`RemovalEngine.writeAhead`); each is still checked just
 // before its own move, and one that does not move gets `out`. So at most 32 moves are open at any instant, all in the
-// log's last lines. A move out of the holding folder is preceded by `back?` and followed by `back`. A line that opens a
-// move and has no closing line is closed by looking at the items folder: the held name is there, so the item is held;
-// it is not, so the item is where it was before that move. A rename is atomic, so there is no third answer. `recover`
-// writes that answer down at the next start of a clean, put-back or free; it reads only the log's last megabyte unless
-// that shows an open move.
+// log's last lines. A move out of the holding folder is preceded by `back?` and followed by `back`. A delete is
+// preceded by `freeing`, pushed to the disk with a barrier for up to 32 items at once, and followed by `gone`, or by
+// `held` when the delete failed and what is left stays held. A line that opens a move and has no closing line is
+// closed by looking at the items folder: the held name is there, so the item is held (or, after `freeing`, still
+// being freed); it is not, so the item is where it was before that move (or, after `freeing`, gone). A rename is
+// atomic, so there is no third answer. `recover` writes that answer down at the next start of a clean, put-back or
+// free, and finishes a delete a kill cut short; it reads only the log's last megabyte unless that shows an open move.
 //
-// Lines: `t` is the kind, `n` the held name. intent: `entry`, the whole receipt entry. held: `identity` only for
-// another object than the intent names, moved in a swap and unable to go back. freed: no name.
+// Lines: `t` is the kind, `n` the held name, always decimal digits (the engine counts from 0). intent: `entry`, the
+// whole receipt entry. held: `swap` true and `identity` for another object than the intent names, moved in a swap and
+// unable to go back (builds of PR 78 wrote `identity` without `swap`; it means the same). freed: no name, every held
+// item is deleted.
+//
+// A swapped object is never freed, by any free (SPEC section 3 rule 7): the receipt lists it with `swapped`, every free
+// skips it, and a free deletes only an object whose device and inode are the ones its entry records. The reader also
+// marks as swapped an open move whose held name holds another inode than its entry names, so every reader agrees
+// before recovery writes it down.
 //
 // Sync policy. A kill or crash of the app loses nothing a `write` returned: the kernel has it. Only a power loss or a
-// kernel panic can lose written lines, so only the lines whose loss would leave an unlisted item in the holding folder
-// are pushed to the disk before the move: `intent` and `rehold`, with F_BARRIERFSYNC (the drive writes them before
-// anything issued after, so the rename never reaches the disk ahead of the line that names it), once per batch of
-// intents. Every other line can be lost without harm: a lost `held` or `out` is answered again from the items folder; a
-// lost `back?` or `back` leaves an item listed as held that is already at its place, which a put-back refuses and a
-// free skips (it is not in the items folder). F_FULLFSYNC, a full flush of the drive's cache, measured 5.1 ms a call
-// here, too slow per item; the first sync of a log is one, so the header and the folder are on the disk first.
+// kernel panic can lose written lines, so only the lines whose loss would leave an unlisted item in the holding folder,
+// or a half-deleted one listed as held, are pushed to the disk before the change they name: `intent`, `rehold` and
+// `freeing`, with F_BARRIERFSYNC (the drive writes them before anything issued after, so the rename or the delete never
+// reaches the disk ahead of the line that names it), once per batch. Every other line can be lost without harm: a lost
+// `held`, `out` or `gone` is answered again from the items folder; a lost `back?` or `back` leaves an item listed as
+// held that is already at its place, which a put-back refuses and a free skips (it is not in the items folder).
+// F_FULLFSYNC, a full flush of the drive's cache, measured 5.1 ms a call here, too slow per item; the first sync of a
+// log is one, so the header and the folder are on the disk first.
+//
+// Damaged lines. After a power loss, lines that were appended and not yet synced can read back as NUL bytes (the file
+// grew, its data did not reach the disk). The writer's JSON never holds a raw NUL (JSONEncoder writes U+0000 as an
+// escape), so a stretch between two newlines that holds a NUL byte is not a line the writer wrote: it is skipped, with
+// every line it may have covered. That is safe because a synced line is never in such a stretch (a sync writes every
+// earlier byte of the file, so all bytes before a synced line are on the disk), and every line that is not synced is
+// answered again without it:
+// - `held`, `out`, `gone`, and the `held` after a failed delete: the move or delete stays open and the items folder
+//   answers it. A swap `held` lost: the open intent's held name holds another inode, and the reader marks it swapped.
+// - `back?`, `back`: the item stays listed as held; a put-back refuses it, a free skips it (it is not there).
+// - `freed`: the clean's folder is empty and the clean lists nothing held.
+// - `intent`, `rehold`, `freeing` that were not yet synced: their move or delete never started (it waits for the sync).
+// If a synced line were lost anyway, a later line naming it makes the log unreadable, and an item in the items folder
+// that no line names makes every free refuse the clean ("unknownHeldItem"): neither frees anything. Any other stretch
+// that is not a log line, a held name that is not decimal digits, or a line longer than `maxLine` makes the receipt
+// unreadable, and then nothing is freed.
 
 import Darwin
 import Foundation
@@ -46,6 +72,10 @@ struct ReceiptLogLine: Codable, Equatable {
         case back
         /// An item just put back is about to move into the holding folder again (its pair could not follow).
         case rehold
+        /// A held item is about to be deleted for good.
+        case freeing
+        /// The held item is deleted.
+        case gone
         /// Every held item was deleted.
         case freed
     }
@@ -53,28 +83,66 @@ struct ReceiptLogLine: Codable, Equatable {
     var n: String?
     var entry: ReceiptEntry?
     var identity: ItemIdentity?
+    /// On `held`: the object in the holding folder is not the one the person chose (a swap during the move).
+    var swap: Bool?
 
-    /// True for a line that opens a move.
-    var opensMove: Bool { t == .intent || t == .backIntent || t == .rehold }
+    /// True for a line that opens a move or a delete.
+    var opensMove: Bool { t == .intent || t == .backIntent || t == .rehold || t == .freeing }
 }
 
 extension Receipt {
     public static let logFileName = "receipt.log"
+    /// The longest line a log may hold. An entry is under 8 KB even with the longest path, every byte escaped.
+    static let maxLine = 1 << 20
 
-    /// The receipt of a clean folder: `receipt.json` with `receipt.log` on top. Reads at most `maxBytes` of each, never
-    /// follows a link, and looks into the items folder only by name, for a move the log opened and did not close.
+    /// The receipt of a clean folder: `receipt.json` with `receipt.log` on top. Reads at most `maxBytes` of each, a
+    /// line at a time, never follows a link, and looks into the items folder only by name, for a move the log opened
+    /// and did not close.
     public static func read(cleanFolder dir: String, maxBytes: Int = 256 << 20) throws -> Receipt {
+        try fold(cleanFolder: dir, maxBytes: maxBytes).receipt
+    }
+
+    /// What a clean holds, by count and size, read a line at a time without keeping its paths. For a reader that
+    /// must not hold a large receipt whole (`oortclean mcp`).
+    public struct Totals: Sendable, Equatable {
+        public var held: Int
+        public var heldBytes: Int64
+        public var putBack: Int
+        public var freed: Int
+    }
+
+    public static func totals(cleanFolder dir: String, maxBytes: Int = 256 << 20) throws -> (receipt: Receipt, totals: Totals) {
+        let r = try fold(cleanFolder: dir, maxBytes: maxBytes, keepPaths: false).receipt
+        let held = r.entries.filter { !$0.putBack }
+        let t = Totals(held: held.count, heldBytes: held.reduce(0) { $0 + $1.allocated },
+                       putBack: r.entries.count - held.count, freed: r.freedEntries?.count ?? 0)
+        var lean = r
+        lean.entries = []; lean.freedEntries = nil
+        return (lean, t)
+    }
+
+    /// The header with the log on top, and the moves the log left open.
+    static func fold(cleanFolder dir: String, maxBytes: Int, keepPaths: Bool = true) throws -> (receipt: Receipt, open: [OpenMove]) {
         guard let head = readFile(dir + "/" + fileName, max: maxBytes) else {
             throw PosixError("receipt unreadable", errno == 0 ? EIO : errno)
         }
         let dec = JSONDecoder()
         dec.dateDecodingStrategy = .iso8601
         let header = try dec.decode(Receipt.self, from: head)
+        var f = try ReceiptFold(header: header, keepPaths: keepPaths)
         var lst = stat()
-        guard lstat(dir + "/" + logFileName, &lst) == 0 else { return header }
-        guard let log = readFile(dir + "/" + logFileName, max: maxBytes) else { throw PosixError("receipt log unreadable", EIO) }
+        if lstat(dir + "/" + logFileName, &lst) == 0 {
+            let fd = open(dir + "/" + logFileName, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
+            guard fd >= 0 else { throw PosixError("receipt log unreadable", errno) }
+            defer { close(fd) }
+            var st = stat()
+            guard fstat(fd, &st) == 0, st.st_mode & S_IFMT == S_IFREG, st.st_size <= off_t(maxBytes) else {
+                throw PosixError("receipt log unreadable", EIO)
+            }
+            try forEachLine(fd: fd) { try f.apply($0) }
+        }
         let items = dir + "/" + itemsFolder + "/"
-        return try folded(header: header, log: log) { lstatItem(items + $0) }.receipt
+        return f.finish { lstatItem(items + $0) }
     }
 
     static func readFile(_ path: String, max: Int) -> Data? {
@@ -97,76 +165,189 @@ extension Receipt {
         return ok ? d : nil
     }
 
-    /// The complete lines of a log. A last line without its newline was cut short by a kill or a power loss before
-    /// the move it would open started (the move waits for the whole line), so it is left out. Any other line that is
-    /// not a log line makes the log unreadable, and then nothing is freed.
-    static func lines(_ log: Data) throws -> [ReceiptLogLine] {
-        let dec = JSONDecoder()
-        var out: [ReceiptLogLine] = []
-        var start = log.startIndex
-        while let nl = log[start...].firstIndex(of: 0x0A) {
-            if nl > start { out.append(try dec.decode(ReceiptLogLine.self, from: log[start..<nl])) }
-            start = log.index(after: nl)
+    /// Splits log bytes into lines. A last stretch without its newline was cut short by a kill or a power loss before
+    /// the move it would open started (the move waits for the whole line), so it is left out. A stretch holding a NUL
+    /// byte is damage from a power loss and is skipped (see the top of this file). Any other stretch that is not a log
+    /// line throws, and then nothing is freed. Returns how many damaged stretches were skipped.
+    struct LineSplitter {
+        private var pending: [UInt8] = []
+        private var damaged = false
+        private(set) var skipped = 0
+        private let dec = JSONDecoder()
+
+        mutating func feed(_ bytes: UnsafeRawBufferPointer, _ body: (ReceiptLogLine) throws -> Void) throws {
+            guard let base = bytes.baseAddress else { return }
+            var start = 0
+            while start < bytes.count {
+                guard let p = memchr(base + start, 0x0A, bytes.count - start) else {
+                    try take(UnsafeRawBufferPointer(start: base + start, count: bytes.count - start))
+                    return
+                }
+                let nl = UnsafeRawPointer(p) - base
+                try take(UnsafeRawBufferPointer(start: base + start, count: nl - start))
+                try endLine(body)
+                start = nl + 1
+            }
         }
+
+        private mutating func take(_ part: UnsafeRawBufferPointer) throws {
+            guard let b = part.baseAddress, part.count > 0 else { return }
+            if memchr(b, 0, part.count) != nil { damaged = true; pending.removeAll(keepingCapacity: true); return }
+            if damaged { return }
+            guard pending.count + part.count <= Receipt.maxLine else {
+                throw PosixError("receipt log: a line longer than \(Receipt.maxLine) bytes", EINVAL)
+            }
+            pending.append(contentsOf: part)
+        }
+
+        private mutating func endLine(_ body: (ReceiptLogLine) throws -> Void) throws {
+            defer { pending.removeAll(keepingCapacity: true); damaged = false }
+            if damaged { skipped += 1; return }
+            if pending.isEmpty { return }
+            try body(dec.decode(ReceiptLogLine.self, from: Data(pending)))
+        }
+    }
+
+    /// Every whole line of the log open at `fd`, read from its start in chunks of 1 MB. Returns the damaged stretches
+    /// skipped.
+    @discardableResult
+    static func forEachLine(fd: Int32, _ body: (ReceiptLogLine) throws -> Void) throws -> Int {
+        var s = LineSplitter()
+        var buf = [UInt8](repeating: 0, count: 1 << 20)
+        var off: off_t = 0
+        while true {
+            let n = buf.withUnsafeMutableBytes { pread(fd, $0.baseAddress!, $0.count, off) }
+            if n < 0 && errno == EINTR { continue }
+            guard n >= 0 else { throw PosixError("read receipt log", errno) }
+            if n == 0 { break }
+            try buf.withUnsafeBytes { try s.feed(UnsafeRawBufferPointer(rebasing: $0[0..<n]), body) }
+            off += off_t(n)
+        }
+        return s.skipped
+    }
+
+    /// The complete lines of a log held in memory (see `LineSplitter`).
+    static func lines(_ log: Data) throws -> [ReceiptLogLine] {
+        var out: [ReceiptLogLine] = []
+        var s = LineSplitter()
+        try log.withUnsafeBytes { try s.feed($0) { out.append($0) } }
         return out
     }
 
     /// A move the log opened and did not close, by held name.
     struct OpenMove: Equatable { var name: String; var line: ReceiptLogLine.Kind }
 
+    /// True for a held name as the engine writes it: decimal digits. Anything else is never used as a path component.
+    static func isHeldName(_ n: String) -> Bool {
+        !n.isEmpty && n.utf8.count <= 20 && n.utf8.allSatisfy { $0 >= 0x30 && $0 <= 0x39 }
+    }
+
     /// The header with the log's lines applied. `heldNow` answers, for a move the log opened and did not close, what is
     /// in the items folder under that name.
     static func folded(header: Receipt, log: Data, heldNow: (String) -> stat?) throws -> (receipt: Receipt, open: [OpenMove]) {
-        enum State { case held, notHeld, opening(ReceiptLogLine.Kind) }
-        var r = header
-        var order: [String] = []
-        var entries: [String: ReceiptEntry] = [:]
-        var state: [String: State] = [:]
-        var everHeld = Set<String>()
+        var f = try ReceiptFold(header: header)
+        for l in try lines(log) { try f.apply(l) }
+        return f.finish(heldNow: heldNow)
+    }
+}
+
+/// Applies a receipt log's lines to its header, one at a time. The one place a log is interpreted: the app, the MCP,
+/// recovery, put-back and free all read through it, so they agree on every entry.
+struct ReceiptFold {
+    enum State { case held, notHeld, opening(ReceiptLogLine.Kind), gone }
+    private var r: Receipt
+    private var order: [String] = []
+    private var entries: [String: ReceiptEntry] = [:]
+    private var state: [String: State] = [:]
+    private var everHeld = Set<String>()
+    private let keepPaths: Bool
+
+    init(header: Receipt, keepPaths: Bool = true) throws {
+        r = header
+        self.keepPaths = keepPaths
         for e in header.entries {
-            order.append(e.heldName); entries[e.heldName] = e
+            guard Receipt.isHeldName(e.heldName), entries[e.heldName] == nil else { throw Self.bad("a held name that is not digits, or used twice") }
+            order.append(e.heldName); entries[e.heldName] = keepPaths ? e : Self.lean(e)
             state[e.heldName] = e.putBack ? .notHeld : .held
             everHeld.insert(e.heldName)
         }
-        func bad(_ why: String) -> PosixError { PosixError("receipt log: \(why)", EINVAL) }
-        for l in try lines(log) {
-            if l.t == .freed { r.freed = true; continue }
-            guard let n = l.n else { throw bad("a line without a name") }
-            if l.t == .intent {
-                guard var e = l.entry, entries[n] == nil else { throw bad("an intent without its entry, or a name used twice") }
-                e.heldName = n; e.putBack = false
-                order.append(n); entries[n] = e
-                state[n] = .opening(.intent)
-                continue
-            }
-            guard entries[n] != nil else { throw bad("a line for a name with no entry") }
-            switch l.t {
-            case .held:
-                state[n] = .held; everHeld.insert(n)
-                if let id = l.identity { entries[n]!.identity = id }
-            case .out, .back: state[n] = .notHeld
-            case .backIntent, .rehold: state[n] = .opening(l.t)
-            case .intent, .freed: break
-            }
+    }
+
+    static func bad(_ why: String) -> PosixError { PosixError("receipt log: \(why)", EINVAL) }
+
+    /// An entry without its path, for a reader that needs only counts and sizes.
+    static func lean(_ e: ReceiptEntry) -> ReceiptEntry {
+        var x = e
+        x.originalPath = ""; x.ruleId = ""
+        return x
+    }
+
+    mutating func apply(_ l: ReceiptLogLine) throws {
+        if l.t == .freed { r.freed = true; return }
+        guard let n = l.n else { throw Self.bad("a line without a name") }
+        guard Receipt.isHeldName(n) else { throw Self.bad("a held name that is not digits") }
+        if l.t == .intent {
+            guard var e = l.entry, entries[n] == nil else { throw Self.bad("an intent without its entry, or a name used twice") }
+            e.heldName = n; e.putBack = false; e.swapped = nil; e.freeing = nil
+            order.append(n); entries[n] = keepPaths ? e : Self.lean(e)
+            state[n] = .opening(.intent)
+            return
         }
-        var open: [OpenMove] = []
+        guard entries[n] != nil else { throw Self.bad("a line for a name with no entry") }
+        switch l.t {
+        case .held:
+            state[n] = .held; everHeld.insert(n)
+            // A swap: once marked, it stays marked, whatever later lines say of the entry.
+            if l.swap == true || l.identity != nil { entries[n]!.swapped = true }
+            if let id = l.identity { entries[n]!.identity = id }
+        case .out, .back: state[n] = .notHeld
+        case .backIntent, .rehold, .freeing: state[n] = .opening(l.t)
+        case .gone: state[n] = .gone
+        case .intent, .freed: break
+        }
+    }
+
+    /// The receipt, and the moves and deletes left open.
+    func finish(heldNow: (String) -> stat?) -> (receipt: Receipt, open: [Receipt.OpenMove]) {
+        var r = self.r
+        var open: [Receipt.OpenMove] = []
         var result: [ReceiptEntry] = []
+        var freed: [ReceiptEntry] = []
+        var everHeld = self.everHeld
         for n in order {
+            var e = entries[n]!
             var held: Bool
             switch state[n]! {
             case .held: held = true
             case .notHeld: held = false
+            case .gone:
+                e.putBack = false; e.freeing = nil
+                freed.append(e); continue
             case .opening(let k):
-                open.append(OpenMove(name: n, line: k))
-                held = heldNow(n) != nil
-                if held { everHeld.insert(n) }
+                open.append(Receipt.OpenMove(name: n, line: k))
+                let now = heldNow(n)
+                if k == .freeing {
+                    // Being freed: never offered for put-back. Still in the items folder, it is finished by the next
+                    // free or by recovery.
+                    e.putBack = false; e.freeing = now != nil ? true : nil
+                    freed.append(e); continue
+                }
+                held = now != nil
+                if let st = now {
+                    everHeld.insert(n)
+                    // Another object than the entry names, under its held name: swapped in during the move.
+                    if UInt64(st.st_ino) != e.identity.inode || st.st_dev != e.identity.device {
+                        e.swapped = true
+                        e.identity = ItemIdentity(st)
+                    }
+                }
             }
             guard everHeld.contains(n) else { continue }
-            var e = entries[n]!
             e.putBack = !held
             result.append(e)
         }
         r.entries = result
+        r.freedEntries = freed.isEmpty ? nil : freed
         return (r, open)
     }
 }
@@ -257,10 +438,17 @@ final class ReceiptLogWriter {
 
     /// Without `barrier`, the caller syncs (`sync`) before any of the items it named moves.
     func intent(_ e: ReceiptEntry, barrier: Bool = true) throws {
+        var e = e
+        e.swapped = nil; e.freeing = nil
         try append(ReceiptLogLine(t: .intent, n: e.heldName, entry: e), barrier: barrier)
     }
-    func mark(_ t: ReceiptLogLine.Kind, _ name: String, identity: ItemIdentity? = nil) throws {
-        try append(ReceiptLogLine(t: t, n: name, identity: identity), barrier: t == .rehold)
+    func mark(_ t: ReceiptLogLine.Kind, _ name: String, identity: ItemIdentity? = nil, swap: Bool? = nil) throws {
+        try append(ReceiptLogLine(t: t, n: name, identity: identity, swap: swap), barrier: t == .rehold)
+    }
+    /// The held object under `name` is not the one the person chose: it stays held under its own identity, and no free
+    /// deletes it.
+    func swapped(_ name: String, identity: ItemIdentity) throws {
+        try mark(.held, name, identity: identity, swap: true)
     }
     func freed() throws { try append(ReceiptLogLine(t: .freed)) }
 }

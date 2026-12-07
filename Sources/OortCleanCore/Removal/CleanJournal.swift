@@ -199,6 +199,13 @@ public final class JournalRun: @unchecked Sendable {
         }
     }
 
+    /// An item's outcome. An object that took the item's place during the move and stays held, never freed (codes
+    /// `changedHeld` and `notChosen`, SPEC section 3 rule 7), is written as held.
+    static func outcome(_ o: ItemOutcome) -> String {
+        if o.reasons.contains(where: { $0.code == "changedHeld" || $0.code == "notChosen" }) { return "held" }
+        return outcome(o.status)
+    }
+
     /// An item on the person's keep or skip list (SPEC section 3, rule 11) is written without its path or the entry
     /// that kept it: the journal never names a place the person asked the app to leave alone.
     static func kept(_ reasons: [Finding]) -> Bool { reasons.contains { $0.code == "keptByYou" } }
@@ -220,7 +227,7 @@ public final class JournalRun: @unchecked Sendable {
     }
 
     private func record(_ i: Int, _ o: ItemOutcome) {
-        let out = Self.outcome(o.status)
+        let out = Self.outcome(o)
         if let w = written[i] {
             guard w.outcome != out || w.reasons != o.reasons else { return }
             written[i] = (out, o.reasons)
@@ -277,7 +284,7 @@ public final class JournalRun: @unchecked Sendable {
         if let report {
             for (i, o) in report.items.enumerated() {
                 record(i, o)
-                add(o.ruleId, Self.outcome(o.status), o.allocated)
+                add(o.ruleId, Self.outcome(o), o.allocated)
             }
             for c in report.commands.dropFirst(commandsWritten) {
                 writeCommand(rule: c.ruleId, executable: c.executable, arguments: c.arguments, elevated: nil,

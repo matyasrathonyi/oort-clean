@@ -11,6 +11,12 @@
 //
 // OORTCLEAN_KILL_ONLY runs only the kinds whose step is that name.
 //
+// The checks read the files and each receipt's raw log, not only the receipt as a reader folds it: a reader closes an
+// open move by itself, so a check through it alone passes with recovery turned off. After recovery no raw log may hold
+// a move or delete it opened and did not close. The swap kinds put another object in an item's place after its intent
+// is written (and, for two of them, a third object in its place after the rename): that object is never freed and the
+// item the person chose stays where the swap put it.
+//
 // <dir> must be under the temporary folder. Each run gets its own folder inside it, deleted when the run passes and
 // kept when it fails. The results are in <dir>/kill-results.txt.
 
@@ -42,6 +48,11 @@ let killKinds: [KillKind] = [
     .init(step: "afterVerify", mode: "hold", phase: "between move and outcome, holding"),
     .init(step: "putBack.afterIntent", mode: "putBack", phase: "put-back, between intent and move"),
     .init(step: "putBack.afterRename", mode: "putBack", phase: "put-back, between move and outcome"),
+    .init(step: "free.afterFreeing", mode: "free", phase: "while freeing, after the deletes are named"),
+    .init(step: "free.beforeFolder", mode: "free", phase: "while freeing, inside a folder's delete"),
+    .init(step: "swap", mode: "free", phase: "swapped after the intent, killed after the rename (its place free)"),
+    .init(step: "swapTaken", mode: "free", phase: "swapped after the intent, its place taken, killed after the rename"),
+    .init(step: "swapHeld", mode: "free", phase: "swapped after the intent, its place taken, killed at the next item"),
     .init(step: "timed", mode: "free", phase: "a random instant of a clean that frees"),
     .init(step: "timed", mode: "hold", phase: "a random instant of a clean that holds"),
 ]
@@ -52,6 +63,15 @@ final class KillRun {
     let dir: String
     struct Item { var path: String; var inode: UInt64; var content: Data; var folder: Bool }
     var items: [Item] = []
+    /// What a swap kind did, as the child wrote it before it was killed: the item, where the swap put it, and the
+    /// inode of the object swapped in.
+    struct Swap { var path: String; var aside: String; var y: UInt64; var taken: Bool }
+    var swap: Swap? {
+        guard let t = try? String(contentsOfFile: dir + "/swap.txt", encoding: .utf8) else { return nil }
+        let f = t.split(separator: "\n").map(String.init)
+        guard f.count == 4, let y = UInt64(f[2]) else { return nil }
+        return Swap(path: f[0], aside: f[1], y: y, taken: f[3] == "taken")
+    }
 
     init?(dir: String) {
         self.dir = dir
@@ -110,6 +130,69 @@ final class KillRun {
         return freed
     }
 
+    /// Each clean folder's raw log, as written: no reader closes anything.
+    func rawLogs() -> [(folder: String, lines: [ReceiptLogLine])] {
+        e(home.holding).compactMap { n in
+            let f = home.holding + "/" + n
+            guard let d = FileManager.default.contents(atPath: f + "/" + Receipt.logFileName) else { return nil }
+            return (f, (try? Receipt.lines(d)) ?? [])
+        }
+    }
+
+    func e(_ p: String) -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: p)) ?? []).filter { !$0.hasPrefix(".") }.sorted() }
+
+    /// Moves and deletes a raw log opened and did not close. Empty after recovery.
+    func openInRawLogs() -> [String] {
+        var bad: [String] = []
+        for (f, lines) in rawLogs() {
+            var last: [String: ReceiptLogLine.Kind] = [:]
+            for l in lines { if let n = l.n { last[n] = l.t } }
+            let open = last.filter { [.intent, .backIntent, .rehold, .freeing].contains($0.value) }.keys.sorted()
+            if !open.isEmpty { bad.append("\((f as NSString).lastPathComponent): raw log leaves open \(open)") }
+        }
+        return bad
+    }
+
+    /// Paths whose delete a raw log names (`freeing`): the person chose to free them.
+    func rawFreeing() -> Set<String> {
+        var out = Set<String>()
+        for (_, lines) in rawLogs() {
+            var path: [String: String] = [:]
+            for l in lines {
+                if l.t == .intent, let n = l.n, let en = l.entry { path[n] = en.originalPath }
+                if l.t == .freeing, let n = l.n, let p = path[n] { out.insert(p) }
+            }
+        }
+        return out
+    }
+
+    /// The swapped-in object, after recovery: at its place (moved back, and only when nothing took the place), or held
+    /// and marked in the raw log as not chosen. Never gone.
+    func checkSwap() -> [String] {
+        guard let sw = swap else { return [] }
+        var bad: [String] = []
+        if lstatItem(sw.aside)?.st_ino == nil { bad.append("swap: the chosen item is gone from where the swap put it") }
+        let atPlace = lstatItem(sw.path)?.st_ino == sw.y
+        var heldAs: [(String, String)] = []
+        for f in e(home.holding) {
+            for n in e(home.holding + "/" + f + "/" + Receipt.itemsFolder) where lstatItem(home.holding + "/" + f + "/items/" + n)?.st_ino == sw.y {
+                heldAs.append((f, n))
+            }
+        }
+        if atPlace == !heldAs.isEmpty { bad.append("swap: the swapped-in object is at its place \(atPlace) and held \(heldAs.count) times") }
+        if atPlace && sw.taken { bad.append("swap: moved back over the object that took its place") }
+        for (f, n) in heldAs {
+            let lines = rawLogs().first { $0.folder == home.holding + "/" + f }?.lines.filter { $0.n == n } ?? []
+            guard let last = lines.last, last.t == .held, last.swap == true, last.identity?.inode == sw.y else {
+                bad.append("swap: held as \(n) without its mark in the raw log: \(lines.last.map { "\($0.t.rawValue)" } ?? "none")"); continue
+            }
+            guard let r = try? Receipt.read(cleanFolder: home.holding + "/" + f), r.entries.contains(where: { $0.heldName == n && $0.swapped == true && !$0.putBack }) else {
+                bad.append("swap: held as \(n) and not listed as swapped"); continue
+            }
+        }
+        return bad
+    }
+
     /// Paths a receipt in the holding folder lists as held (moved, not put back), read as the app reads it.
     func listedAsHeld() -> Set<String> {
         var out = Set<String>()
@@ -136,16 +219,20 @@ final class KillRun {
             let listed = Set(r.entries.filter { !$0.putBack }.map(\.heldName))
             let unlisted = present.subtracting(listed)
             if !unlisted.isEmpty { bad.append("\(n): held but not listed: \(unlisted.sorted())") }
-            for en in r.entries where !en.putBack && present.contains(en.heldName) {
+            for en in r.entries where !en.putBack && present.contains(en.heldName) && en.swapped != true {
                 heldAt[en.originalPath, default: []].append((f, en.heldName))
             }
         }
         let freedInJournal = journalFreed()
         let listed = listedAsHeld()
+        let chosenToFree = rawFreeing()
+        let sw = swap
         for it in items {
             var places = 0
-            if let st = lstatItem(it.path), st.st_ino == it.inode {
-                if content(at: it.path, folder: it.folder) == it.content { places += 1 } else { bad.append("\(it.path): changed in place") }
+            // The item a swap took away is where the swap put it, untouched.
+            let place = sw?.path == it.path ? sw!.aside : it.path
+            if let st = lstatItem(place), st.st_ino == it.inode {
+                if content(at: place, folder: it.folder) == it.content { places += 1 } else { bad.append("\(it.path): changed in place") }
             }
             for h in heldAt[it.path] ?? [] {
                 let p = h.folder + "/" + Receipt.itemsFolder + "/" + h.name
@@ -155,10 +242,12 @@ final class KillRun {
             if places > 1 { bad.append("\(it.path): in \(places) places") }
             if places == 0 {
                 if !mayFree { bad.append("\(it.path): lost") }
-                else if !listed.contains(it.path) && !freedInJournal.contains(it.path) { bad.append("\(it.path): freed without being listed") }
+                else if !listed.contains(it.path) && !freedInJournal.contains(it.path) && !chosenToFree.contains(it.path) {
+                    bad.append("\(it.path): freed without being listed")
+                }
             }
         }
-        return bad
+        return bad + checkSwap()
     }
 
     /// Puts every held clean back whole. Empty: every item not freed is at its place, the same, and nothing is held.
@@ -170,9 +259,13 @@ final class KillRun {
                 // An item already freed before the kill is listed and gone: nothing to put back.
                 if o.reasons.map(\.code) == ["heldMissing"] || Set(o.reasons.map(\.code)) == ["heldMissing", "destinationExists"] { continue }
                 if o.reasons.map(\.code) == ["alreadyFreed"] { continue }
+                // The swapped-in object cannot go back while something else has its place: it stays held and says so.
+                if let sw = swap, sw.taken, o.path == sw.path, o.reasons.contains(where: { $0.code == "destinationExists" }) { continue }
                 bad.append("put back \(o.path): \(o.status) \(o.reasons.map(\.code))")
             }
-            let left = (try? FileManager.default.contentsOfDirectory(atPath: f + "/" + Receipt.itemsFolder)) ?? []
+            let left = ((try? FileManager.default.contentsOfDirectory(atPath: f + "/" + Receipt.itemsFolder)) ?? []).filter {
+                lstatItem(f + "/items/" + $0)?.st_ino != swap?.y
+            }
             if !left.isEmpty { bad.append("\(f): still holds \(left.sorted()) after the put-back") }
         }
         return bad
@@ -183,10 +276,14 @@ final class KillRun {
         var bad: [String] = []
         for f in e.cleanFolders() {
             let rep = e.freeNow(cleanFolder: f, mode: .remove)
-            for o in rep.items where o.status != .freed { bad.append("free \(o.path): \(o.status) \(o.reasons.map(\.code))") }
-            let left = (try? FileManager.default.contentsOfDirectory(atPath: f + "/" + Receipt.itemsFolder)) ?? []
+            for o in rep.items where o.status != .freed {
+                if o.path == swap?.path, o.reasons == [RemovalEngine.notChosen] { continue }
+                bad.append("free \(o.path): \(o.status) \(o.reasons.map(\.code))")
+            }
+            let all = (try? FileManager.default.contentsOfDirectory(atPath: f + "/" + Receipt.itemsFolder)) ?? []
+            let left = all.filter { lstatItem(f + "/items/" + $0)?.st_ino != swap?.y }
             if !left.isEmpty { bad.append("\(f): still holds \(left.sorted()) after the free") }
-            if let r = try? e.receipt(cleanFolder: f), !r.freed, !r.entries.allSatisfy(\.putBack) { bad.append("\(f): not marked freed") }
+            if left.count == all.count, let r = try? e.receipt(cleanFolder: f), !r.freed, !r.entries.allSatisfy(\.putBack) { bad.append("\(f): not marked freed") }
         }
         return bad
     }
@@ -208,6 +305,43 @@ final class StepKiller: @unchecked Sendable {
     }
 }
 
+/// The swap kinds: at the `at`th intent's move, puts the item aside and another object Y in its place before the rename.
+/// `swap` kills right after the rename; `swapTaken` first puts a third object at the place, then kills; `swapHeld` puts
+/// the third object and kills at the next item's check, so the engine itself finds the swap and holds Y.
+final class SwapKiller: @unchecked Sendable {
+    let kind: String
+    let at: Int
+    let paths: [String]
+    let dir: String
+    var n = 0
+    var swapped = false
+    let lock = NSLock()
+    init(kind: String, at: Int, paths: [String], dir: String) { self.kind = kind; self.at = at; self.paths = paths; self.dir = dir }
+    func reached(_ name: String) {
+        lock.lock(); defer { lock.unlock() }
+        if name == "afterIntent" {
+            n += 1
+            guard n == at else { return }
+            let p = paths[at - 1], aside = dir + "/aside"
+            rename(p, aside)
+            mkdir(p, 0o700)
+            FileManager.default.createFile(atPath: p + "/fresh", contents: Data("swapped in".utf8))
+            let y = lstatItem(p)!.st_ino
+            try? [p, aside, String(y), kind == "swap" ? "free" : "taken"].joined(separator: "\n").write(toFile: dir + "/swap.txt", atomically: false, encoding: .utf8)
+            swapped = true
+        } else if name == "afterRename", swapped, n == at {
+            if kind != "swap" {
+                let p = paths[at - 1]
+                mkdir(p, 0o700)
+                FileManager.default.createFile(atPath: p + "/taken", contents: Data("took the place".utf8))
+            }
+            if kind != "swapHeld" { kill(getpid(), SIGKILL); while true { pause() } }
+        } else if name == "beforeCheck", swapped, kind == "swapHeld" {
+            kill(getpid(), SIGKILL); while true { pause() }
+        }
+    }
+}
+
 @Suite(.serialized) struct KillRecoveryByHand {
     static let env = ProcessInfo.processInfo.environment
 
@@ -219,9 +353,14 @@ final class StepKiller: @unchecked Sendable {
         let step = env["OORTCLEAN_KILL_STEP"] ?? "timed"
         let killer = StepKiller(step: step, at: Int(env["OORTCLEAN_KILL_AT"] ?? "") ?? 1)
         var hook: (@Sendable (String) -> Void)? = nil
-        if step != "timed" { hook = { @Sendable name in killer.reached(name) } }
-        let e = run.engine(step: hook)
         let plan = run.plan()
+        if step.hasPrefix("swap") {
+            let swapper = SwapKiller(kind: step, at: killer.at, paths: plan.items.map(\.path), dir: run.dir)
+            hook = { @Sendable name in swapper.reached(name) }
+        } else if step != "timed" {
+            hook = { @Sendable name in killer.reached(name) }
+        }
+        let e = run.engine(step: hook)
         let folders = e.cleanFolders()
         if step == "timed" {
             // Tell the parent the work starts now: it waits for this on a FIFO, then kills at its chosen instant.
@@ -276,7 +415,13 @@ final class StepKiller: @unchecked Sendable {
                     #expect(rep.items.allSatisfy { $0.status == .moved })
                 }
                 // Intents go 32 at a time, so a clean of n items writes them ceil(n / 32) times.
-                let at = kind.step == "timed" ? 0 : kind.step == "beforeIntent" ? (j % ((n + 31) / 32)) + 1 : (j % n) + 1
+                let folders = (0..<n).filter { $0 % 4 != 3 }.count
+                let at = switch kind.step {
+                case "timed": 0
+                case "beforeIntent", "free.afterFreeing": (j % ((n + 31) / 32)) + 1
+                case "free.beforeFolder": (j % folders) + 1
+                default: (j % n) + 1
+                }
                 var cenv = env
                 cenv["OORTCLEAN_KILL_TEST"] = nil
                 cenv["OORTCLEAN_KILL_CHILD"] = dir
@@ -307,17 +452,19 @@ final class StepKiller: @unchecked Sendable {
                 // Relaunch: a new engine on the same folder closes what the kill left open, then the checks.
                 let e = r.engine()
                 let found = e.recover() ?? []
-                var bad = r.check(e, mayFree: kind.mode == "free")
+                var bad = r.openInRawLogs() + r.check(e, mayFree: kind.mode == "free")
                 let then = run % 2 == 0 ? "putBack" : "free"
                 if bad.isEmpty { bad += then == "putBack" ? r.putBackAll(e) : r.freeAll(e) }
                 if bad.isEmpty, then == "putBack" {
                     // After the put-back every item not freed is at its place, the same.
                     bad += r.check(e, mayFree: kind.mode == "free")
-                    let freed = r.journalFreed().union(r.listedAsHeld())
-                    for it in r.items where lstatItem(it.path)?.st_ino != it.inode && !freed.contains(it.path) {
+                    let freed = r.journalFreed().union(r.listedAsHeld()).union(r.rawFreeing())
+                    for it in r.items where lstatItem(it.path)?.st_ino != it.inode && !freed.contains(it.path) && it.path != r.swap?.path {
                         bad.append("\(it.path): not back after the put-back")
                     }
                 }
+                // A free never takes the swapped-in object.
+                if bad.isEmpty, then == "free" { bad += r.checkSwap() }
                 let rec = found.map(\.found.rawValue)
                 var ph = byPhase[kind.phase, default: (0, 0, 0, [:])]
                 ph.runs += 1

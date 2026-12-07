@@ -277,7 +277,8 @@ import Testing
         #expect(try e.receipt(cleanFolder: dir).entries.map(\.putBack) == [true, false, true])
         #expect(e.freeNow(cleanFolder: dir, mode: .remove).items.map(\.status) == [.freed])
         let after = try e.receipt(cleanFolder: dir)
-        #expect(after.freed && after.entries.map(\.putBack) == [true, false, true])
+        // The entry freed now is in `freedEntries`; the two put back stay in `entries`.
+        #expect(after.freed && after.entries.map(\.putBack) == [true, true] && after.freedEntries?.map(\.heldName) == ["1"])
         #expect(String(decoding: contents(dir + "/" + Receipt.fileName)!, as: UTF8.self) == old)
         #expect(lstatItem(paths[2])?.st_ino == inodes[2])
     }
@@ -297,6 +298,6 @@ import Testing
         steps.names = []
         _ = e.putBack(cleanFolder: dir, only: ["0"], mode: .remove)
         _ = e.freeNow(cleanFolder: dir, mode: .remove)
-        #expect(steps.names == ["putBack.afterIntent", "putBack.afterRename", "free.afterItem"])
+        #expect(steps.names == ["putBack.afterIntent", "putBack.afterRename", "free.afterFreeing", "free.beforeFolder", "free.afterItem"])
     }
 }

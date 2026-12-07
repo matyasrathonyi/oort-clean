@@ -516,6 +516,19 @@ intents with `F_BARRIERFSYNC`, the drive's write barrier: the lines reach the di
 them, which is the order a power loss must not break; a full flush per item would add about 51 s to 10,000 items.
 The first sync of a clean's log is a full flush, once.
 
+Since a review of this change (2026-12-07), a free also writes to the log: `freeing` for up to 32 items with one
+barrier before their deletes start, and `gone` (or `held`, when a delete failed) after each. On the server iMac, with
+other jobs on it (load 3 to 13 while measured, so these are noisy), the same benchmark before (`main` at 0662233) and
+after:
+
+| Items | Before | After |
+|---:|---|---|
+| 1,000 | 1.98 s, 2.03 s, 1.88 s, 1.95 s | 1.94 s, 2.13 s, 2.05 s, 2.21 s |
+| 10,000 | 19.19 s, 20.15 s, 21.96 s, 38.31 s | 37.82 s, 20.71 s, 19.35 s, 20.41 s |
+
+The one run near 38 s on each side came while other jobs were loading the disk. Reading a receipt now goes a line at
+a time from 1 MB reads instead of the whole file at once.
+
 A kill test checks it against the files (`Tests/OortCleanCoreTests/KillRecoveryTests.swift`, by hand): a child
 process runs a clean of 40 items (folders and files) in a temporary folder and is killed (SIGKILL) at one step of one
 item, or at a random instant; then a new engine on the same folder runs recovery, the test checks every item is in
@@ -527,9 +540,20 @@ put-back; and a random instant in a clean that frees and in one that holds): 448
 came after the clean ended), 0 failed. With the intent written after the rename, as before this change, the test
 fails at once ("held but not listed").
 
+A review then found that this test passed with recovery turned into a no-op: its checks read each receipt through a
+reader that closes open moves by itself, and no kind swapped an item. Since then it also reads each raw log after
+recovery (no move or delete may be left open), and has five more kinds: killed after the deletes are named, killed
+inside a folder's delete (its contents gone, the folder not), and three swaps (after the intent, an app puts another
+object in the item's place; killed after the rename with the place free, killed after the rename with a third object
+in the place, or the engine finds the swap itself and the kill lands at the next item). The swapped-in object must be
+back at its place or held and marked in the raw log, and never freed by the free that follows. On 2026-12-07, on the
+server iMac, 24 runs for each of 19 kinds: 456 runs, 447 killed, 0 failed. With recovery turned off, 50 of 57 runs
+(3 a kind) failed; with the free of a swapped object allowed again, every swap run that frees after recovery failed;
+with no `freeing` line, all 10 runs killed inside a folder's delete failed ("held as 0 but not the same item").
+
 ```sh
 D=$(mktemp -d /tmp/oc-kill.XXXX)
-OORTCLEAN_KILL_TEST=$D OORTCLEAN_KILL_PER_KIND=32 swift test --filter KillRecoveryByHand/killAtEveryStep
+OORTCLEAN_KILL_TEST=$D OORTCLEAN_KILL_PER_KIND=24 swift test --filter KillRecoveryByHand/killAtEveryStep
 cat $D/kill-results.txt; rm -rf $D
 ```
 
