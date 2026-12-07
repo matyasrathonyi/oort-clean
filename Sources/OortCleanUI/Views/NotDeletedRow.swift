@@ -19,8 +19,7 @@ struct NotDeletedRow: View {
     var body: some View {
         let name = ReadableName.of(entry.originalPath, appURL: appURL)
         ItemRow(title: name.name, detail: Self.line, detailIsSentence: true, place: Format.path(entry.originalPath, home: home)) {
-            Icon(.attention, size: TypeStyle.bodySize).foregroundStyle(Palette.problem).frame(width: Size.icon)
-                .accessibilityHidden(true)
+            RowMark(glyph: .attention, tone: Palette.problem)
         } trailing: {
             Text(Format.bytes(entry.allocated)).font(TypeStyle.amount)
                 .frame(minWidth: amountWidth, alignment: .trailing)

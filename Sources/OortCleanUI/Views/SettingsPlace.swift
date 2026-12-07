@@ -274,8 +274,7 @@ struct CleaningSection: View {
             if model.notDeletedBytes > 0 {
                 // Never added to "Held now": it cannot be put back (SPEC section 3 rule 8).
                 ItemRow(title: "Could not finish deleting", detail: "cannot be put back") {
-                    Icon(.attention, size: TypeStyle.bodySize).foregroundStyle(Palette.problem).frame(width: Size.icon)
-                        .accessibilityHidden(true)
+                    RowMark(glyph: .attention, tone: Palette.problem)
                 } trailing: {
                     HStack(spacing: Space.xs) {
                         Text(Format.bytes(model.notDeletedBytes)).font(TypeStyle.amount)
