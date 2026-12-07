@@ -161,6 +161,9 @@ import Testing
         #expect(removed == [mapID("pictures")])
         v.menuDidClose(menu)
         #expect(v.openMenu == nil)
+        // VoiceOver and Full Keyboard Access see "show menu" on every block element.
+        let elements = (v.accessibilityChildren() ?? []).compactMap { $0 as? NSAccessibilityElement }
+        #expect(!elements.isEmpty && elements.allSatisfy { $0.accessibilityActionNames().contains(.showMenu) })
         // A group is no single place: the menu still opens, every item disabled.
         let group = try #require(v.animator.blocks.first { $0.block.level == 1 && $0.block.id != mapID("pictures") })
         let m2 = try #require(v.contextMenu(for: group))

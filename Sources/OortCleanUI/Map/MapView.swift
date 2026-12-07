@@ -755,6 +755,18 @@ final class MapElement: NSAccessibilityElement {
         view?.showMenu(for: block) ?? false
     }
 
+    /// Both actions are listed, so VoiceOver (VO-Shift-M) and Full Keyboard Access offer the block's menu: an element
+    /// that does not list "show menu" never gets it, though it implements it (seen in a guest, 2026-12-07).
+    override func accessibilityActionNames() -> [NSAccessibility.Action] { [.press, .showMenu] }
+
+    override func accessibilityPerformAction(_ action: NSAccessibility.Action) {
+        switch action {
+        case .showMenu: _ = accessibilityPerformShowMenu()
+        case .press: _ = accessibilityPerformPress()
+        default: break
+        }
+    }
+
     override func accessibilityPerformPress() -> Bool {
         view?.pressFromAccessibility(block)
         return true
