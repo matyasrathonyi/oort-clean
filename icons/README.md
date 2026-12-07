@@ -73,6 +73,10 @@ per further mark.
   round fillets), draws the SVG with Chromium's headless shell offscreen, then adds the film grain (`app/src/grain.py`),
   the lift, the macOS tile outline and the system's shadow in numpy, and writes the `.icns` files. Its numbers are at
   the top: tones, grain, lift, the mark's size and gaps, and the small sizes' drawings.
+- Bytes: film grain does not compress, so the tile's grain is one strip 128 px wide laid side by side, in steps of 3
+  of 255 (`GROUND_GRAIN`, `repeat` and `step`), and each PNG is the smallest of Pillow's and one per row filter. That
+  halved the icon. The blue mark's grain is drawn whole. Before changing the grain, look at what macOS draws for the
+  bundle beside the old icon, and count the bytes (`docs/PERFORMANCE.md`).
 - `app/layers/ground.svg`, `app/layers/discs.svg`: the two layers of the large icon as drawn, before grain.
 - `app/icon.svg`: both layers stacked in the tile, no grain. The vector source.
 - `app/small-16.svg`, `app/small-32.svg`, `app/small-64.svg`: the drawings for the small sizes, made for their pixel grid.

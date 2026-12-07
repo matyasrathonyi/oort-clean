@@ -30,6 +30,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import zlib
 
 import numpy as np
 from PIL import Image
@@ -183,7 +184,11 @@ def ground():
 
 
 # The large icon's grain per layer: radius in output px, chroma (0 one grain layer, 1 three), amount mixed in.
-GROUND_GRAIN = dict(radius=.2, chroma=0, amount=.6, seed=11)
+# The tile's grain is a strip `repeat` px wide laid side by side, in steps of `step` of 255: the PNG then stores each
+# row's grain once instead of eight times, which halves the icon's bytes. The grain itself is the same fine grain; at
+# every size macOS shows, the repeat and the steps did not show beside the grain drawn whole (checked by looking at
+# the icon macOS resolves for the bundle, 16 to 512 pt, 1x and 2x, zoomed).
+GROUND_GRAIN = dict(radius=.2, chroma=0, amount=.6, seed=11, repeat=128, step=3)
 DISCS_GRAIN = dict(radius=.13, chroma=.15, amount=.5, seed=13)
 
 
@@ -303,6 +308,18 @@ def grain_layer(im, radius, chroma, seed, amount):
     return im
 
 
+def tile_grain(im, radius, chroma, seed, amount, repeat, step):
+    """grain on the tile, which is the same along every row: a strip `repeat` px wide grained (cut from a wider run, so
+    its edges are inside grain like any other), laid side by side, and rounded to steps of `step` of 255"""
+    w = repeat + 64
+    strip = grain_layer(im[:, :w], radius, chroma, seed, amount)
+    d = (strip - im[:, :w])[:, 32:32 + repeat, :3]
+    d = np.tile(d, (1, -(-im.shape[1] // repeat), 1))[:, :im.shape[1]]
+    out = im.copy()
+    out[..., :3] += np.round(d * 255 / step) * step / 255
+    return out
+
+
 def finish(acc, px):
     acc = acc.copy()
     acc[..., 3] *= coverage(px)
@@ -323,7 +340,10 @@ def lift(d):
 
 def large():
     ground_, discs_ = (shot(doc(L["svg"], L["defs"]), 1024) for L in layers())
-    acc = grain_layer(ground_, **GROUND_GRAIN)
+    # The tile's gradient runs top to bottom only: each row is one tone. The shell dithers it by a level along the
+    # row; the mean takes that out, so every row is the same along its length and its grain can repeat.
+    ground_[..., :3] = ground_[..., :3].mean(axis=1, keepdims=True)
+    acc = tile_grain(ground_, **GROUND_GRAIN)
     acc = over(acc, lift(discs_))
     acc = over(acc, grain_layer(discs_, **DISCS_GRAIN))
     return finish(acc, 1024)
@@ -338,9 +358,32 @@ def to_image(im):
 
 
 def png_bytes(img):
+    """the smallest of Pillow's PNG and one PNG per row filter (the same pixels; zlib at level 9)"""
     b = io.BytesIO()
     img.save(b, "PNG", optimize=True)
-    return b.getvalue()
+    return min([b.getvalue()] + [png_filtered(np.asarray(img.convert("RGBA")), f) for f in range(5)], key=len)
+
+
+def png_filtered(a, f):
+    """an RGBA PNG whose every row uses filter f: 0 none, 1 sub, 2 up, 3 average, 4 Paeth"""
+    a = a.astype(np.int16)
+    left, up, ul = np.zeros_like(a), np.zeros_like(a), np.zeros_like(a)
+    left[:, 1:], up[1:], ul[1:, 1:] = a[:, :-1], a[:-1], a[:-1, :-1]
+    if f == 4:
+        p = left + up - ul
+        pa, pb, pc = abs(p - left), abs(p - up), abs(p - ul)
+        pred = np.where((pa <= pb) & (pa <= pc), left, np.where(pb <= pc, up, ul))
+    else:
+        pred = [0 * a, left, up, (left + up) // 2][f]
+    h, w, _ = a.shape
+    rows = ((a - pred) % 256).astype(np.uint8).reshape(h, w * 4)
+    raw = np.concatenate([np.full((h, 1), f, np.uint8), rows], axis=1).tobytes()
+    z = zlib.compressobj(9, zlib.DEFLATED, 15, 9)
+
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+            + chunk(b"IDAT", z.compress(raw) + z.flush()) + chunk(b"IEND", b""))
 
 
 # One image per pixel size, no size twice. The type names the size the system looks the image up by. 16 px is ic04 in
