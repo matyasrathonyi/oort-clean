@@ -44,9 +44,14 @@ public enum FilesMap {
     }
     public static let copiesAside = Aside(name: "Other files", place: "Files that are not copies of another.")
     public static let offerAside = Aside(name: "Other files", place: "Files not in this amount.")
+    /// The offer's one rule for the Map: every file its figure counts is drawn in the files colour itself, whatever
+    /// its kind, and everything else (other files, files too small to draw) is the quiet set-aside block. So what is
+    /// lit adds up to the figure, and nothing else looks lit.
+    public static let offerTint = Category.FileTint.movie
 
     public static func tree(_ idx: FilesIndex, selected: Set<Int32>, only: Category.FileTint? = nil, going: Int32? = nil,
-                            lit: Set<Int32>? = nil, aside: Aside = copiesAside, lastUsed: (Int) -> Date) -> Result {
+                            lit: Set<Int32>? = nil, aside: Aside = copiesAside, litTint: Category.FileTint? = nil,
+                            lastUsed: (Int) -> Date) -> Result {
         let totals = idx.folderTotals()
         let whole = max(1, totals.prefix(idx.roots.count).reduce(0, +))
         let floor = whole / gatherFraction
@@ -94,8 +99,11 @@ public enum FilesMap {
                 let used = lastUsed(Int(f))
                 children.append(MapNode(id: id, name: r.name, bytes: r.allocated, kind: selected.contains(f) ? .canGo : .yourFiles,
                                         place: "Last used \(used.formatted(.dateTime.month(.wide).year())). Press to select it.",
-                                        tint: selected.contains(f) ? 0 : tint(r.kind).rawValue, label: kindName(r.kind)))
+                                        tint: selected.contains(f) ? 0 : ((lit != nil ? litTint : nil) ?? tint(r.kind)).rawValue,
+                                        label: kindName(r.kind)))
             }
+            // One tint for what is lit: what is not lit, small or not, is set aside with the rest.
+            if litTint != nil && lit != nil { setAside += gathered; gathered = 0 }
             if setAside > 0 {
                 children.append(MapNode(id: mapID("aside:" + path), name: lit == nil ? "Other kinds" : aside.name, bytes: setAside, kind: .yourFiles,
                                         place: lit == nil ? "Files of the kinds the legend does not show now." : aside.place,

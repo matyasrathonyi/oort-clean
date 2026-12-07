@@ -191,14 +191,15 @@ extension View {
     }
 }
 
-/// The picture's ground where a tab has nothing to draw yet, or nothing left: the outlines of the blocks that will
-/// come, drawn straight on the box, with one mark and one plain line in the largest. No plate under the words, so
-/// there is no card on the box (docs/DESIGN.md section 8). An empty state is still a picture on the stage, never a
-/// blank page.
+/// The picture's ground where a tab has nothing to draw yet, or nothing left. While something is read, the outlines
+/// of the blocks that will come, drawn straight on the box, fill in turn, with one mark and one plain line in the
+/// largest. Empty or failed, the mark and the line alone, centred on the plain box: outlines with nothing coming read
+/// as boxes inside a box. No plate under the words, so there is no card on the box (docs/DESIGN.md section 8). The
+/// box keeps its size in every state, so nothing moves when reading ends.
 struct StageCalm: View {
     var symbol: OortIcon
     var line: String
-    /// The outlines of the blocks to come. Off: the mark and the line alone on the box.
+    /// The outlines of the blocks to come, drawn only while something is read. Off: never.
     var blocks = true
     /// Whether something is being read, so the outlines fill in turn while the person waits. Nil: a line that says
     /// it is reading or looking ("Reading the disk.", "Looking for what rebuilds by itself.") is one.
@@ -211,7 +212,7 @@ struct StageCalm: View {
             RoundedRectangle(cornerRadius: Radius.box, style: .continuous).fill(Palette.box)
             GeometryReader { geo in
                 let inner = CGRect(origin: .zero, size: geo.size).insetBy(dx: Space.m, dy: Space.m)
-                let rects = blocks ? CalmLayout.blocks(in: inner) : []
+                let rects = blocks && isReading ? CalmLayout.blocks(in: inner) : []
                 let words = rects.first ?? inner
                 ZStack(alignment: .topLeading) {
                     ForEach(Array(rects.enumerated()), id: \.offset) { i, r in

@@ -262,8 +262,8 @@ white. Folders alternate 16 % and 30 % toward white with depth (30 % and 55 % in
 - The first-launch screen changes between its choice and its waiting state as states of one pane, with the reveal
   (a glide, or a fade with Reduce Motion), and fades into the app when the choice is made. Its waiting dot breathes
   in opacity only, 0.9 s each way; it is still with Reduce Motion. The calm outlines (`StageCalm`) breathe the same
-  way while something is read, each block 0.18 s after the one before (2026-12-07); still with Reduce Motion and in
-  every other calm state. These are the only repeating motions in the app.
+  way while something is read, each block 0.18 s after the one before (2026-12-07); still with Reduce Motion. Other
+  calm states draw no outlines. These are the only repeating motions in the app.
 - Reduce Motion: nothing moves or resizes; a tab change and the stage's blocks only fade. The old picture fades out
   over the new one in 200 ms. Figures change in
   place with a fade, and still end on the exact number.
@@ -675,10 +675,12 @@ not: no gradient, glass, 3D object or glow. The stage is `Design/Stage.swift`.
   since each rule's row carries its mark, its bar and its size (one figure, no "4 GB chosen" beside it).
   Rules that are found but not ticked by default, such as the "Downloaded browsers and models" group, are blocks or
   chips in the quiet step like any other unticked rule.
-- Empty and calm states are pictures too (`StageCalm`, 2026-12-07): the outlines of the blocks to come drawn
-  straight on the box, one wide block on top and a row of smaller ones under it, with one mark and one plain line in
-  the wide block. No plate under the words, so no card on the box. While something is read the outlines fill and
-  empty in turn (section 4); an empty or failed state is still. Where the stage had nothing for the headline, it
+- Empty and calm states are pictures too (`StageCalm`, 2026-12-07): while something is read, the outlines of the
+  blocks to come drawn straight on the box, one wide block on top and a row of smaller ones under it, with one mark
+  and one plain line in the wide block; the outlines fill and empty in turn (section 4). An empty or failed state
+  has no outlines (2026-12-07, later the same day: with nothing coming they read as boxes inside a box): the mark
+  and the line alone, centred on the plain box, which keeps its size so nothing moves when reading ends. No plate
+  under the words, so no card on the box. Where the stage had nothing for the headline, it
   says what is happening: "Looking…" in Junk and on the Overview before the first read. Junk reading ("Looking for
   what rebuilds by itself."), nothing left ("Nothing left that rebuilds by itself.", with "Scan again"), the rules
   could not run; the Overview before the disk is read; Apps reading, failing (with "Look again"), with no apps ("No apps in
