@@ -587,10 +587,12 @@ choice full disk acces explained simply if they dont then its ok during the firs
   "Allow full access" and "Ask me folder by folder". It says what full access is for (the whole disk, no more
   questions), that nothing leaves the Mac and nothing is removed until the person presses a button, and that it can
   be taken back in System Settings.
-- "Allow full access" opens System Settings at Full Disk Access and turns the screen into its waiting state: two
-  steps with a picture of the list row and its switch. The screen looks for access every second and when the app is
-  active again, and moves on by itself the moment it appears. If it has not appeared after 12 s, or the person comes
-  back without it, the screen says macOS may need the app to open again and offers "Open again".
+- "Allow full access" opens System Settings at Full Disk Access and turns the screen into its waiting state: a
+  picture of the list with oort clean's row, its icon and its switch on (2026-12-07, replacing two numbered steps;
+  VoiceOver reads "In the list, find oort clean and turn its switch on."). The screen looks for access every second
+  and when the app is active again, and moves on by itself the moment it appears. If it has not appeared after 12 s,
+  or the person comes back without it, the waiting indicator becomes the sentence "macOS may need oort clean to open
+  again." and "Open again", the screen's one filled button.
 - "Ask me folder by folder" says in one line how many questions macOS will ask and for what. The questions for
   Desktop, Documents and Downloads come one after another at the start of the first scan, not scattered later;
   meanwhile the Map draws what it can, and the folders macOS allowed are read when the questions are done.

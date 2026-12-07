@@ -134,7 +134,7 @@ struct OverviewView: View {
     private var freeFigure: StageFigure {
         let o = model.overview
         let free = app.map.free ?? o?.volume.available ?? 0
-        guard o != nil else { return StageFigure(text: " ", value: 0) }
+        guard o != nil else { return StageFigure(text: "Looking…", value: 0) }
         return StageFigure(text: Format.bytes(free), value: Double(free), qualifier: "free of \(Format.bytes(o?.volume.totalCapacity ?? 0))")
     }
 
@@ -145,7 +145,7 @@ struct OverviewView: View {
         case .ready where app.junk.found > 0: return "Nothing is ticked in Junk."
         case .ready: return "Nothing left that rebuilds by itself."
         case .failed: return "The rules could not run, so nothing is marked to go."
-        default: return "Looking for what can go."
+        default: return "Finding what can go."
         }
     }
 

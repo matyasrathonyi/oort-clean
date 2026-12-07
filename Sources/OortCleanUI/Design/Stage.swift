@@ -182,51 +182,126 @@ extension View {
     }
 }
 
-/// The picture's ground where a tab has nothing to draw yet, or nothing left: a quiet block with one glyph and one
-/// line. An empty state is still a picture on the stage, never a blank page.
+/// The picture's ground where a tab has nothing to draw yet, or nothing left: the outlines of the blocks that will
+/// come, drawn straight on the box, with one mark and one plain line in the largest. No plate under the words, so
+/// there is no card on the box (docs/DESIGN.md section 8). An empty state is still a picture on the stage, never a
+/// blank page.
 struct StageCalm: View {
     var symbol: OortIcon
     var line: String
-    /// A ring of blocks around the glyph, faint, so the empty stage still reads as made of blocks.
+    /// The outlines of the blocks to come. Off: the mark and the line alone on the box.
     var blocks = true
+    /// Whether something is being read, so the outlines fill in turn while the person waits. Nil: a line that says
+    /// it is reading or looking ("Reading the disk.", "Looking for what rebuilds by itself.") is one.
+    var reading: Bool? = nil
+
+    private var isReading: Bool { reading ?? (line.hasPrefix("Reading") || line.hasPrefix("Looking")) }
 
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: Radius.box, style: .continuous).fill(Palette.box)
-            if blocks { CalmBlocks().padding(Space.l) }
-            // The glyph and the line on one plate of the window's ground, so the outlines never cross the words.
-            VStack(spacing: Space.s) {
-                Icon(symbol, size: 26) // off-scale: the calm glyph
-                    .foregroundStyle(Palette.secondaryText)
-                    .frame(height: 40) // off-scale: the glyph's line
-                Text(line).font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: 320) // off-scale: the calm line's measure
-            }
-            .padding(Space.l)
-            .background(Palette.windowGround, in: RoundedRectangle(cornerRadius: Radius.box, style: .continuous))
-            .padding(Space.l)
-        }
-        .accessibilityElement(children: .combine)
-    }
-}
-
-/// A faint, fixed pack of empty blocks: the outline of a picture that is not there.
-private struct CalmBlocks: View {
-    var body: some View {
-        GeometryReader { geo in
-            let rects = PileLayout.squarify([5, 3, 2, 2, 1, 1], in: CGRect(origin: .zero, size: geo.size), gap: Space.xs)
-            ZStack(alignment: .topLeading) {
-                ForEach(Array(rects.enumerated()), id: \.offset) { _, r in
-                    RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
-                        .strokeBorder(Palette.quietEdgeBox, lineWidth: 1)
-                        .frame(width: r.width, height: r.height)
-                        .offset(x: r.minX, y: r.minY)
+            GeometryReader { geo in
+                let inner = CGRect(origin: .zero, size: geo.size).insetBy(dx: Space.m, dy: Space.m)
+                let rects = blocks ? CalmLayout.blocks(in: inner) : []
+                let words = rects.first ?? inner
+                ZStack(alignment: .topLeading) {
+                    ForEach(Array(rects.enumerated()), id: \.offset) { i, r in
+                        CalmBlock(index: i, reading: isReading)
+                            .frame(width: r.width, height: r.height)
+                            .offset(x: r.minX, y: r.minY)
+                    }
+                    CalmWords(symbol: symbol, line: line)
+                        .frame(width: words.width, height: words.height)
+                        .offset(x: words.minX, y: words.minY)
                 }
             }
         }
-        .accessibilityHidden(true)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(line)
+    }
+}
+
+/// Where the calm outlines go: one wide block on top, which holds the words, and a row of smaller blocks under it,
+/// largest first, as a pile looks before it is read. A box too short for the row keeps the top block alone.
+enum CalmLayout {
+    /// The row's blocks, as shares of its width.
+    static let row: [CGFloat] = [4, 3, 2, 1]
+    /// Below this height the row is dropped.
+    static let leastForRow: CGFloat = 150 // off-scale: room for the words' block and a row of blocks
+
+    static func blocks(in r: CGRect) -> [CGRect] {
+        guard r.width > 0, r.height > 0 else { return [] }
+        guard r.height >= leastForRow else { return [r] }
+        let gap = Space.xs
+        let top = (r.height - gap) * 0.58
+        var out = [CGRect(x: r.minX, y: r.minY, width: r.width, height: top)]
+        let y = r.minY + top + gap, h = r.maxY - y
+        let room = r.width - gap * CGFloat(row.count - 1)
+        let total = row.reduce(0, +)
+        var x = r.minX
+        for share in row {
+            let w = (room * share / total).rounded()
+            out.append(CGRect(x: x, y: y, width: min(w, r.maxX - x), height: h))
+            x += w + gap
+        }
+        return out
+    }
+}
+
+/// One outline. While something is being read it fills a little and empties again, each block a beat after the one
+/// before: opacity only. Still with Reduce Motion and off screen, where the blocks show one fixed moment of it.
+private struct CalmBlock: View {
+    var index: Int
+    var reading: Bool
+    @State private var lit = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.live) private var live
+
+    static let beat = 0.18 // off-scale: the delay from one block to the next
+    static let breath = 0.9 // off-scale: a breath, as the waiting dot's
+
+    private var fill: Double {
+        guard reading else { return 0 }
+        if !live || reduceMotion { return [1, 0.6, 0.3, 0.15, 0][min(index, 4)] }
+        return lit ? 1 : 0
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
+        shape.fill(Palette.quietEdgeBox).opacity(0.45 * fill)
+            .overlay(shape.strokeBorder(Palette.quietEdgeBox, lineWidth: 1))
+            .onAppear { start() }
+            .onChange(of: reading) { start() }
+            .accessibilityHidden(true)
+    }
+
+    private func start() {
+        guard live, !reduceMotion else { return }
+        if reading {
+            withAnimation(.easeInOut(duration: Self.breath).repeatForever(autoreverses: true).delay(Double(index) * Self.beat)) { lit = true }
+        } else {
+            withAnimation(Motion.curve(Motion.fade)) { lit = false }
+        }
+    }
+}
+
+/// The mark and the one line, centred in the block that holds them.
+private struct CalmWords: View {
+    var symbol: OortIcon
+    var line: String
+
+    var body: some View {
+        VStack(spacing: Space.s) {
+            Icon(symbol, size: 26) // off-scale: the calm glyph
+                .foregroundStyle(Palette.secondaryText)
+                .frame(height: 40) // off-scale: the glyph's line
+            Text(line).font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 320) // off-scale: the calm line's measure
+        }
+        .padding(Space.m)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

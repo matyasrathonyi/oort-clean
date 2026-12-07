@@ -74,7 +74,7 @@ struct JunkView: View {
 
     private func figure(_ phase: JunkScenePhase) -> StageFigure? {
         switch phase {
-        case .reading: return StageFigure(text: " ", value: 0)
+        case .reading: return StageFigure(text: "Looking…", value: 0)
         case .failed: return nil
         case .rule(let id):
             guard let g = group(id) else { return nil }
@@ -90,11 +90,11 @@ struct JunkView: View {
 
     private func sentence(_ phase: JunkScenePhase) -> String? {
         switch phase {
-        case .reading: return "Reading the rules' folders."
+        case .reading: return nil
         case .failed:
             if case .failed(let why) = model.phase { return why }
             return nil
-        case .empty: return "Nothing the rules name was found."
+        case .empty: return nil
         case .rule(let id):
             // Why it comes back, then what the person waits for after a clean (`Rule.afterwards`).
             guard let g = group(id) else { return nil }

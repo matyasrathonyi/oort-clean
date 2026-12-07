@@ -2,8 +2,8 @@
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 
 // The first-launch choice (SPEC section 8, the owner's decision of 2026-12-04): full access, or folder by folder,
-// as two choices of equal weight. Its waiting state shows the two steps in System Settings and moves on by itself
-// when access appears. Also the line under the Map that returns here, and the section in Settings.
+// as two choices of equal weight. Its waiting state shows a picture of oort clean's row in System Settings and
+// moves on by itself when access appears. Also the line under the Map that returns here, and the section in Settings.
 
 import AppKit
 import OortCleanMenu
@@ -143,47 +143,40 @@ public struct AccessView: View {
                 Text("System Settings is open. This page moves on by itself.")
                     .font(TypeStyle.sentence).foregroundStyle(Palette.secondaryText)
             }
-            Box {
-                VStack(alignment: .leading, spacing: Space.m) {
-                    step(1, "Find oort clean in the list.", on: false)
-                    step(2, "Turn its switch on.", on: true)
-                }
-                .padding(.vertical, Space.xs)
-            }
-            if model.relaunchHint {
-                HStack(spacing: Space.s) {
-                    Text("Turned it on? macOS may need oort clean to open again.")
-                        .font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
-                    Spacer(minLength: Space.m)
-                    FilledButton(title: "Open again") { model.relaunch() }
-                }
-                .transition(.opacity)
-            } else {
-                HStack(spacing: Space.xs) {
-                    WaitingDot()
-                    Text("Waiting for full access").font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
-                }
-                .frame(height: Size.control)
-                .transition(.opacity)
-            }
+            // The steps are the picture: the list in System Settings, oort clean's row with its switch on.
+            FullAccessListPicture()
+                .frame(maxWidth: .infinity)
+                .accessibilityElement()
+                .accessibilityLabel("In the list, find oort clean and turn its switch on.")
+            // One button row. The waiting dot stands where the filled button comes; when macOS may need the app to
+            // open again, the dot becomes that sentence and "Open again", the one filled button, at the lower right.
             HStack(spacing: Space.xs) {
                 QuietButton(title: "Back") { model.back() }
                     .keyboardShortcut(.cancelAction)
-                Spacer()
                 QuietButton(title: "Open System Settings") { model.openFullAccessSettings() }
+                Spacer(minLength: Space.m)
+                ZStack(alignment: .trailing) {
+                    if model.relaunchHint {
+                        HStack(spacing: Space.s) {
+                            Text("macOS may need oort clean to open again.")
+                                .font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
+                                .lineLimit(1)
+                            FilledButton(title: "Open again") { model.relaunch() }
+                                .fixedSize()
+                        }
+                        .transition(.opacity)
+                    } else {
+                        HStack(spacing: Space.xs) {
+                            WaitingDot()
+                            Text("Waiting for full access").font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
+                                .lineLimit(1)
+                        }
+                        .transition(.opacity)
+                    }
+                }
             }
+            .frame(height: Size.control)
         }
-    }
-
-    private func step(_ n: Int, _ text: String, on: Bool) -> some View {
-        HStack(spacing: Space.m) {
-            Text("\(n)").font(TypeStyle.emphasis).monospacedDigit()
-                .frame(width: Size.icon, alignment: .leading)
-            Text(text).font(TypeStyle.body)
-            Spacer(minLength: Space.m)
-            SettingsRowPicture(on: on)
-        }
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -207,35 +200,70 @@ struct WaitingDot: View {
     }
 }
 
-/// A picture of the row oort clean has in System Settings' list: its icon, its name and its switch. A picture of a
-/// piece of macOS, so its shapes follow macOS's own (the corner rule's exception for a picture of macOS; the
-/// switch's track and knob are also a pill and a circle).
-struct SettingsRowPicture: View {
-    var on: Bool
-    static let width: CGFloat = 248 // off-scale: the row picture's width
+/// A picture of the list in System Settings' Full Disk Access: oort clean's row, with the app's own icon, its name and
+/// its switch on, between two rows that stand for other apps, drawn as quiet shapes so only oort clean's row reads.
+/// A picture of a piece of macOS, so its shapes follow macOS's own (the corner rule's exception for a picture of
+/// macOS; the switch's track and knob are also a pill and a circle). No lines between the rows.
+struct FullAccessListPicture: View {
+    static let width: CGFloat = 360 // off-scale: the list picture's width
     static let switchSize = CGSize(width: 26, height: 15) // off-scale: macOS's small switch
 
     var body: some View {
-        HStack(spacing: Space.xs) {
-            Image(nsImage: NSApplication.shared.applicationIconImage ?? NSImage())
-                .resizable().interpolation(.high)
-                .frame(width: Size.icon + 2, height: Size.icon + 2) // off-scale: the list's icon
-            Text("oort clean").font(TypeStyle.body).foregroundStyle(Palette.text)
-            Spacer(minLength: Space.xs)
-            ZStack(alignment: on ? .trailing : .leading) {
-                Capsule().fill(on ? AnyShapeStyle(Palette.press) : AnyShapeStyle(Palette.checkEdge.opacity(0.35)))
-                Circle().fill(Color.white).padding(1.5) // off-scale: macOS's knob inset
-                    .shadow(color: .black.opacity(0.2), radius: 0.5, y: 0.5) // off-scale: a shadow
-            }
-            .frame(width: Self.switchSize.width, height: Self.switchSize.height)
+        VStack(spacing: 0) {
+            otherApp(name: 92)
+            oortRow
+            otherApp(name: 64)
         }
-        .padding(.horizontal, Space.s)
-        .frame(width: Self.width, height: Size.row)
+        .padding(.vertical, Space.xxs)
+        .frame(width: Self.width)
         // macOS's grouped list box. Continuous, as the rule asks, and as close to macOS's own as SwiftUI draws.
         .background(Palette.lifted, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
             .strokeBorder(Palette.quietEdgeBox, lineWidth: 1))
         .accessibilityHidden(true)
+    }
+
+    private var oortRow: some View {
+        HStack(spacing: Space.xs) {
+            Image(nsImage: NSApplication.shared.applicationIconImage ?? NSImage())
+                .resizable().interpolation(.high)
+                .frame(width: Self.iconSide, height: Self.iconSide)
+            Text("oort clean").font(TypeStyle.body).foregroundStyle(Palette.text)
+            Spacer(minLength: Space.xs)
+            Self.toggle(on: true)
+        }
+        .padding(.horizontal, Space.s)
+        .frame(height: Size.row)
+        // The row to find: the selection's quiet tint, as macOS marks a row.
+        .background(Palette.selectionQuiet, in: RoundedRectangle(cornerRadius: Radius.small - Space.xxs, style: .continuous))
+        .padding(.horizontal, Space.xxs)
+    }
+
+    /// Another app's row: an icon's place, a name's place and a switch that is off, all faint.
+    private func otherApp(name: CGFloat) -> some View {
+        HStack(spacing: Space.xs) {
+            RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Palette.quietEdgeBox) // off-scale: an icon's corner at this size
+                .frame(width: Self.iconSide - 2, height: Self.iconSide - 2)
+                .frame(width: Self.iconSide, height: Self.iconSide)
+            RoundedRectangle(cornerRadius: 3, style: .continuous).fill(Palette.quietEdgeBox) // off-scale: a name's bar
+                .frame(width: name, height: 8)
+            Spacer(minLength: Space.xs)
+            Self.toggle(on: false)
+        }
+        .padding(.horizontal, Space.s)
+        .frame(height: Size.row)
+        .padding(.horizontal, Space.xxs)
+    }
+
+    static let iconSide = Size.icon + 4 // off-scale: the list's icon
+
+    static func toggle(on: Bool) -> some View {
+        ZStack(alignment: on ? .trailing : .leading) {
+            Capsule().fill(on ? AnyShapeStyle(Palette.press) : AnyShapeStyle(Palette.checkEdge.opacity(0.35)))
+            Circle().fill(Color.white).padding(1.5) // off-scale: macOS's knob inset
+                .shadow(color: .black.opacity(0.2), radius: 0.5, y: 0.5) // off-scale: a shadow
+        }
+        .frame(width: switchSize.width, height: switchSize.height)
     }
 }
 

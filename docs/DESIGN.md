@@ -156,8 +156,8 @@ white. Folders alternate 16 % and 30 % toward white with depth (30 % and 55 % in
   every layer with a corner radius. Core Graphics: `blockPath` or `addBlock` in `MapRenderer.swift`, which use the
   system's own continuous shape.
 - A picture of a piece of macOS keeps macOS's own shapes (the owner's exception, AGENTS.md). The first-launch
-  screen's picture of the Full Disk Access row (`SettingsRowPicture` in `AccessView.swift`) is the one in the app; its
-  box is still continuous, and its switch is a pill and a circle.
+  screen's picture of the Full Disk Access list (`FullAccessListPicture` in `AccessView.swift`) is the one in the app;
+  its box is still continuous, and its switches are pills and circles.
 - Nested corners are concentric: an inner radius is the outer radius minus the inset. The Map's radii are 10, 6 and
   2 pt with a 4 pt inset.
 - A corner never exceeds half the shorter side, also while a block animates between sizes.
@@ -251,7 +251,9 @@ white. Folders alternate 16 % and 30 % toward white with depth (30 % and 55 % in
   list is read again grow from or shrink to their centre. With Reduce Motion they fade.
 - The first-launch screen changes between its choice and its waiting state as states of one pane, with the reveal
   (a glide, or a fade with Reduce Motion), and fades into the app when the choice is made. Its waiting dot breathes
-  in opacity only, 0.9 s each way, the one repeating motion in the app; it is still with Reduce Motion.
+  in opacity only, 0.9 s each way; it is still with Reduce Motion. The calm outlines (`StageCalm`) breathe the same
+  way while something is read, each block 0.18 s after the one before (2026-12-07); still with Reduce Motion and in
+  every other calm state. These are the only repeating motions in the app.
 - Reduce Motion: nothing moves or resizes; a tab change and the stage's blocks only fade. The old picture fades out
   over the new one in 200 ms. Figures change in
   place with a fade, and still end on the exact number.
@@ -522,10 +524,12 @@ see your disk", one sentence (nothing leaves this Mac, nothing is removed until 
 of equal weight side by side, each with a picture, a name, one or two lines and a quiet button: "Allow full access"
 and "Ask me folder by folder". Neither is filled, because neither is the default. When it is opened again later,
 "Not now" closes it, and after a refusal the second box offers to allow that folder in System Settings
-(`access-again-dark.png`). The waiting state (34 words in `access-waiting-dark.png`, 43 with the relaunch line in
-`access-relaunch-light.png`): "Turn on full access", the two steps with the row picture, "Waiting for full access"
-with the dot, "Back" and "Open System Settings"; "Open again" is the one filled button, and only once the relaunch
-line shows. Under the Map, while part of the disk is not looked at: one line ("Documents and the hatched part are
+(`access-again-dark.png`). The waiting state (2026-12-07; 24 words in `access-waiting-dark.png`, 30 in
+`access-relaunch-light.png`): "Turn on full access", one sentence, and a picture of the list in System Settings with
+oort clean's row, its real icon and its switch on, between two faint rows that stand for other apps; no numbered
+steps. One button row: "Back" and "Open System Settings" at the left, and at the right "Waiting for full access" with
+the dot. When macOS may need the app to open again, the dot and its words become "macOS may need oort clean to open
+again." and "Open again", the one filled button, at the lower right. Under the Map, while part of the disk is not looked at: one line ("Documents and the hatched part are
 not looked at.") and a quiet "See more" that returns to the choice; while macOS asks, the line names the folder it
 asks about. In a test guest the same screens are in `docs/shots/guest-first-*.png`.
 
@@ -609,9 +613,15 @@ not: no gradient, glass, 3D object or glow. The stage is `Design/Stage.swift`.
   since each rule's row carries its mark, its bar and its size (one figure, no "4 GB chosen" beside it).
   Rules that are found but not ticked by default, such as the "Downloaded browsers and models" group, are blocks or
   chips in the quiet step like any other unticked rule.
-- Empty and calm states are pictures too (`StageCalm`): a quiet box with faint block outlines, one glyph and one line.
-  Junk reading ("Looking for what rebuilds by itself."), nothing left ("Nothing left that rebuilds by itself."), the
-  rules could not run; the Overview before the disk is read; Apps reading or failing; Files with no folder chosen.
+- Empty and calm states are pictures too (`StageCalm`, 2026-12-07): the outlines of the blocks to come drawn
+  straight on the box, one wide block on top and a row of smaller ones under it, with one mark and one plain line in
+  the wide block. No plate under the words, so no card on the box. While something is read the outlines fill and
+  empty in turn (section 4); an empty or failed state is still. Where the stage had nothing for the headline, it
+  says what is happening: "Looking…" in Junk and on the Overview before the first read. Junk reading ("Looking for
+  what rebuilds by itself."), nothing left ("Nothing left that rebuilds by itself.", with "Scan again"), the rules
+  could not run; the Overview before the disk is read; Apps reading or failing; Files with no folder chosen
+  ("Nothing is read until you choose a folder."). In Files a folder not looked at yet is a dotted outline with its
+  mark and name only; once chosen it fills and shows its size or its state.
 - Files' legend: one pill per kind present, with its tint, its glyph and its name. Pressing one is a filter: files of
   the other kinds gather in each folder into one block "Other kinds", so every folder keeps its true size and the
   chosen kind stands out; the Map re-flows on its springs. Pressing it again shows every kind. Not remembered.

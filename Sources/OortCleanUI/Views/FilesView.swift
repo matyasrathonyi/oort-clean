@@ -190,7 +190,7 @@ struct FilesView: View {
     }
 
     private var sentence: String? {
-        if !anyChosen { return "Choose which of your folders to look at. oort clean reads only those." }
+        if !anyChosen { return nil }
         let n = model.selection.count
         if n > 0 { return "\(Format.count(n, "file", "files")) chosen, \(Format.bytes(model.selectedBytes))." }
         if model.scanning && model.index == nil { return "Reading. The largest files come first." }
@@ -372,15 +372,26 @@ struct FolderTile: View {
                     .foregroundStyle(folder.status == .notLooked ? Palette.press : Palette.graphite).frame(width: Size.icon)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(folder.name).font(TypeStyle.medium).foregroundStyle(Palette.text).lineLimit(1)
-                    Text(statusText).font(TypeStyle.body).monospacedDigit().foregroundStyle(Palette.secondaryText).lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
+                    // Not looked at: the name alone; the dotted outline says the rest.
+                    if folder.status != .notLooked {
+                        Text(statusText).font(TypeStyle.body).monospacedDigit().foregroundStyle(Palette.secondaryText).lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, Space.s)
             .padding(.vertical, Space.xs)
             .frame(minHeight: Size.row + Space.s)
-            .background(Palette.box, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+            .background {
+                let shape = RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
+                if folder.status == .notLooked {
+                    // A place not looked at yet: a dotted outline, as the calm outlines of what is to come.
+                    shape.strokeBorder(Palette.checkEdge, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                } else {
+                    shape.fill(Palette.box)
+                }
+            }
             .contentShape(Rectangle())
         }
         .contextMenu {
