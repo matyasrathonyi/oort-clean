@@ -781,7 +781,7 @@ func kindText(_ k: MapKind) -> String {
     case .apps: "Apps"
     case .developer: "Developer and tools"
     case .system: "macOS and system"
-    case .notVisible: UnaddedSpace.needsAccess
+    case .notVisible: MapFolders.groupName(.notVisible)
     }
 }
 
