@@ -13,6 +13,7 @@ The app is visual where a picture says more than a list, and only there. Each ta
 | Junk | The pile (section 8): one block per rule that found something, sized by what it frees, packed like a small Map; pressing a block opens that rule's review in place | Built |
 | Files | The same Map, drawn only inside the folders the person chose, each kind of file in its own tint of the files colour with a legend that is also a filter, and "Keep in oort" beside it (SPEC section 7: the oort offer appears only next to a person's own files) | Built |
 | Apps | An icon grid, each tile sized by the app's true size (the app plus its data), largest first, in a quiet tint so the icons carry the colour; pointing at a tile outlines it and the detail line under the grid gives its name, its size and when it was last opened, when that is known; pressing a tile opens the app's page in the pane | Built |
+| Apps, what removed apps left | A state of the Apps pane, opened by "Review leftovers": one bar of everything removed apps left, split by app in the colour of what can go, the ticked share filling in; then one row per removed app, largest first, with the set's `app-missing` mark on the apps tint where its icon would be, a name made from its identifier with the identifier under it, a thin bar of its share, its size and one tick for the whole app. A row opens in place to its parts | Built 2026-12-07 |
 | Apps, what runs in the background | A state of the Apps pane, opened by the quiet "Runs in the background": blocks of even width that fill the row, in three sections (left by removed apps, in the colour of what can go; belongs to an app, in the apps tint with the app's icon in the block; tied to no app); an item oort clean leaves alone is in the grey of what no app may touch, with a lock. Pointing at a block gives the detail line (how it runs, the app, who signed it); pressing it opens its page | Built 2026-12-05 |
 
 Every tab draws its picture on the same stage (section 8).
@@ -477,10 +478,33 @@ each other copy, "Back" at the lower left and "Remove" with the true gain at the
 Apps, by default (25 words in `docs/shots/apps-simple-light.png`, with leftovers, the same words as before, each
 figure and unit counted as two): the tab's name, the figure of
 every app with what belongs to it, "in 18 apps", one sentence ("Each app is sized with what belongs to it.
-Press one to see its parts."), the filled "Review leftovers" when removed apps left something, a quiet "Details",
-over the grid. The tiles add up to the figure. Details adds search, the order (largest, name, least used), what was
+Press one to see its parts."), the filled "Review leftovers" when removed apps left something (a quiet one when it is under 1 MB, 2026-12-07),
+a quiet "Details", over the grid. The tiles add up to the figure. Details adds search, the order (largest, name, least used), what was
 not looked at with the Full Disk Access offer, Recently removed and "Look again". Pressing an app opens its page in
-the same pane: what it is, each part with its tick, its size and the evidence in a few words, "Back" and "Remove".
+the same pane: what it is, the figure, one bar of the app and what belongs to it split by part (the apps tint, what is
+ticked filling in with the colour of what can go), each part with its tick, "Back" and "Remove".
+
+The Apps lists are pictures too (the owner, 2026-12-07: "this looks bad i want every surface to be visual and
+nice"; replaces a card per removed app with its identifier as the title, the same two sentences on every entry and
+every path always shown). One shared row for a part (`PartRow`): its tick, the set's mark for its kind (container,
+folder, caches, settings, saved windows, web data, logs, scripts, starts at login), its name, how it was tied to the
+app in a few words only where the path does not show it ("Its own record names the app", "Its program is gone"), a
+caution in the text colour when there is one (who else uses it, a folder that only shares the app's name, why
+removing it frees nothing), and its path on one quiet line cut in the middle, its last part, the name the evidence
+matched, in the text colour; the whole path on hover and "Copy Path" in the menu. What removed apps left
+(`LeftoversPane`; `oortclean-shots <folder> --leftovers-only` draws it with one, eight and sixty removed apps): the total with "left by N removed
+apps", one bar split by app, largest first, parts too thin to draw joined at its end, the ticked share filling in;
+under 1 MB the total is plain bold text and the bar thin, so a few kilobytes do not read as a headline. Then one
+list: a removed app per row, largest first (`LeftoverRow`), its tick for every part at once (mixed when some are
+ticked), its plate (the set's `app-missing` mark on the apps tile's tint: the app is gone and no copy of it is left to
+take an icon from), a name made from the identifier's last parts (`LeftoverName`: `com.northwind.PhotoRestoration`
+reads "Photo Restoration"; generic words such as "client" and random tags are dropped, unless two names would then
+read the same), the identifier on a quiet second line, a thin bar of its share of everything removed apps left (every
+row's bar starts at the same place and its length follows the window), its size in tabular digits and a chevron.
+The rest of the row opens its parts in place, under it, with the reason oort clean calls the app removed said once
+("Not on this Mac. It once saved its windows."); nothing above it moves and the buttons stay at the bottom. With one
+removed app its parts show at once. Nothing is ticked for the person: the ticks are empty and "Remove" is off until
+one is set; no sentence says it.
 
 The first-launch choice (SPEC section 8; 57 words in `docs/shots/access-choice-light.png`): the title "Let oort clean
 see your disk", one sentence (nothing leaves this Mac, nothing is removed until you press a button), and two boxes
@@ -620,7 +644,8 @@ judgement call, the conventional Mac behaviour wins. `InteractionTests.swift` fa
   own choices ("Keep This Copy Instead") are in its context menu; a folder that only shares an app's name also has a
   quiet "Show in Finder" at the row's end.
 - A group's header keeps its own tick (a full control, 28 by 28 pt), which ticks the whole group and shows a mixed
-  state; the rest of the header opens the group.
+  state; the rest of the header opens the group. A removed app's row in Apps is such a header: its tick ticks every
+  part of that app, the rest of the row shows its parts.
 - The headline figure and the filled button's figure roll their digits as ticks change.
 
 ### The window

@@ -6,7 +6,7 @@
 // names before drawing. The steps of a clean are drawn from a real clean inside a temporary folder this tool makes
 // and removes; nothing outside it is moved.
 //
-// usage: oortclean-shots <output folder> [--scale N] [--menu-panel-only] [--map-only] [--press-films-only] [--clean-films-only]
+// usage: oortclean-shots <output folder> [--scale N] [--menu-panel-only] [--leftovers-only] [--map-only] [--press-films-only] [--clean-films-only]
 //        oortclean-shots --bench [sizes...]     frame times of the Map's animations, as a Markdown table
 //        oortclean-shots --hover-bench [blocks]  the hover sweep alone
 //        oortclean-shots <output folder> --hover-only   hover on every picture, light and dark, and a pointer film
@@ -575,6 +575,11 @@ final class StillControl: BackgroundControlling, @unchecked Sendable {
     return img
 }
 
+if args.contains("--leftovers-only") {
+    // Dummy Macs with sample leftovers: nothing on this Mac is read.
+    await LeftoverShots.run { v, name, size, dark in render(v, name, dark: dark, height: size.height, scale: 1, width: size.width) }
+    exit(0)
+}
 if args.contains("--apps-only") || args.contains("--background-only") {
     let backgroundOnly = args.contains("--background-only")
     // Made first, then resolved: realpath only resolves a folder that exists, and the receipts hold resolved paths.

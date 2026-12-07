@@ -125,11 +125,17 @@ struct AppsView: View {
                 QuietButton(title: "Runs in the background") {
                     withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { Task { await model.openBackground() } }
                 }
+                // Under 1 MB what removed apps left is nearly nothing: it is offered quietly, not as the page's action.
+                if !model.leftovers.isEmpty && model.leftoverBytes < LeftoversPane.small {
+                    QuietButton(title: "Review leftovers \(Format.bytes(model.leftoverBytes))") {
+                        withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.leftoversOpen = true }
+                    }
+                }
             }
         } filled: {
             if active {
                 CleanFilled(parts: parts)
-            } else if !model.leftovers.isEmpty {
+            } else if !model.leftovers.isEmpty && model.leftoverBytes >= LeftoversPane.small {
                 FilledButton(title: "Review leftovers \(Format.bytes(model.leftoverBytes))") {
                     withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.leftoversOpen = true }
                 }
@@ -487,23 +493,24 @@ struct AppPage: View {
                 }
                 Spacer(minLength: 0)
             }
-            VStack(alignment: .leading, spacing: Space.xxs) {
+            VStack(alignment: .leading, spacing: Space.s) {
                 HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
                     Text(Format.bytes(app.notRemovable == nil ? model.tickedFrees : app.trueSize)).font(TypeStyle.figure)
                     // "can go" when a local snapshot holds part of it, as Junk's total: each part's line says what comes at once.
                     Text(app.notRemovable == nil ? "\(model.tickedLater > 0 ? "can go" : "frees"), of \(Format.bytes(app.trueSize)) with what belongs to it" : "with what belongs to it")
                         .font(TypeStyle.amount).foregroundStyle(Palette.secondaryText)
                 }
+                // The app and what belongs to it, part by part, largest first; what is ticked fills in.
+                ShareBar(parts: app.parts.filter { $0.evidence != .nameHint }.map {
+                    ShareBar.Part(id: $0.id, bytes: $0.allocated, chosen: model.ticked.contains($0.id) ? $0.allocated : 0)
+                }, rest: AppTile.fill)
                 if let why = app.notRemovable {
                     Text(why).font(TypeStyle.body).foregroundStyle(Palette.text).fixedSize(horizontal: false, vertical: true)
-                } else {
-                    Text("Ticked: what its identifier or signature ties to it. A folder that only shares its name is shown, never ticked.")
-                        .font(TypeStyle.body).foregroundStyle(Palette.secondaryText).fixedSize(horizontal: false, vertical: true)
                 }
                 if let m = model.message { Text(m).font(TypeStyle.body).foregroundStyle(Palette.secondaryText) }
             }
             Box {
-                VStack(alignment: .leading, spacing: Space.xxs) {
+                VStack(alignment: .leading, spacing: 0) {
                     ForEach(app.parts) { p in
                         PartRow(part: p, ticked: model.ticked.contains(p.id), frees: model.upTo(p), home: model.home,
                                 freesNote: model.freesNote(p), reveal: { model.services.reveal($0) }, appRefusal: app.notRemovable) { model.toggle(p) }
@@ -544,7 +551,9 @@ struct AppPageButtons: View {
     }
 }
 
-/// One part of an app: its tick, what it is, why it belongs, where it is, and its size. The whole row ticks it.
+/// One part of an app, one compact row: its tick, the set's mark for its kind, its name with how it was tied to the app
+/// when the path does not show it, a caution when there is one, its path on one quiet line (whole on hover, and "Copy
+/// Path" in the menu), and its size. The whole row ticks it.
 struct PartRow: View {
     var part: AppPart
     var ticked: Bool
@@ -557,6 +566,8 @@ struct PartRow: View {
     var reveal: ((String) -> Void)? = nil
     /// Why nothing of this app can be removed, when the app itself is protected.
     var appRefusal: String? = nil
+    /// Room left after the size, so it lines up with a row's size that has a chevron after it.
+    var trailingGap: CGFloat = 0
     var toggle: () -> Void
 
     var title: String { part.evidence == .appBundle ? Format.name(part.path) : part.title }
@@ -571,69 +582,93 @@ struct PartRow: View {
         let size = Format.bytes(ticked ? frees : part.allocated)
         let place = Format.path(part.path, home: home)
         let why = part.note ?? part.because
+        let phrase = PartLook.phrase(part)
         TickRow(id: part.id, state: ticked ? .on : .off, refusal: refusal,
                 label: ([title, why] + (freesNote.map { [$0] } ?? []) + [place, size]).joined(separator: ", "), path: part.path,
                 reveal: reveal.map { r in { r(part.path) } }, revealButton: part.evidence == .nameHint,
                 alignment: .top, toggle: toggle) {
             HStack(alignment: .top, spacing: Space.xs) {
+                Icon(PartLook.mark(part), size: TypeStyle.bodySize).foregroundStyle(Palette.secondaryText)
+                    .frame(width: Size.icon, height: Self.line)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(title).font(TypeStyle.medium).foregroundStyle(Palette.text)
-                    Text(why).font(TypeStyle.body)
-                        .foregroundStyle(part.sharedWith.isEmpty && part.evidence != .nameHint ? Palette.secondaryText : Palette.text)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let freesNote {
-                        Text(freesNote).font(TypeStyle.body).foregroundStyle(Palette.text)
+                    HStack(alignment: .top, spacing: Space.xs) {
+                        // The evidence beside the name when it fits, under it when the row is narrow; never cut.
+                        ViewThatFits(in: .horizontal) {
+                            HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
+                                Text(title).font(TypeStyle.medium).foregroundStyle(Palette.text)
+                                if let phrase { Text(phrase).font(TypeStyle.body).foregroundStyle(Palette.secondaryText) }
+                            }
+                            .lineLimit(1).fixedSize()
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text(title).font(TypeStyle.medium).foregroundStyle(Palette.text)
+                                if let phrase { Text(phrase).font(TypeStyle.body).foregroundStyle(Palette.secondaryText) }
+                            }
                             .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: Space.m)
+                        Text(size).font(TypeStyle.amount).foregroundStyle(part.removable ? Palette.text : Palette.secondaryText)
+                            .frame(minWidth: GroupBar.amountWidth, minHeight: Self.line, alignment: .trailing)
                     }
-                    Text(place).font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
-                        .lineLimit(1).truncationMode(.head)
+                    // A caution stays whole and in the text colour: who else uses it, why it is not ticked, a folder
+                    // that only shares the app's name, why removing it frees nothing.
+                    if let note = part.note {
+                        Text(note).font(TypeStyle.body).foregroundStyle(Palette.text).fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let freesNote {
+                        Text(freesNote).font(TypeStyle.body).foregroundStyle(Palette.text).fixedSize(horizontal: false, vertical: true)
+                    }
+                    // The path runs under the size too: one quiet line, cut in the middle so both ends stay.
+                    PartLook.path(part.path, home: home).font(TypeStyle.body).lineLimit(1).truncationMode(.middle)
                 }
-                Spacer(minLength: Space.m)
-                Text(size).font(TypeStyle.amount).foregroundStyle(Palette.text)
+                if trailingGap > 0 { Color.clear.frame(width: trailingGap - Space.xs, height: 1) }
             }
         }
     }
+
+    /// The height of the first line, so the mark and the size sit on it.
+    static let line: CGFloat = 16 // off-scale: a 13 pt line
 }
 
 // MARK: leftovers
 
-/// Support files of apps that are no longer on this Mac, as a state of the pane. Nothing is ticked by default.
+/// Support files of apps that are no longer on this Mac, as a state of the pane: one bar of everything they left,
+/// split by app, then one row per removed app, largest first, each opening in place to its parts. Nothing is ticked
+/// by default; the empty ticks say so.
 struct LeftoversPane: View {
     var model: AppsModel
 
+    /// Under this the total is drawn as what it is, nearly nothing: no headline figure, a thin bar.
+    static let small: Int64 = 1 << 20
+
     var body: some View {
+        let list = model.leftovers.sorted { $0.allocated > $1.allocated }
+        let names = LeftoverName.names(list)
+        let total = model.leftoverBytes
+        let small = total < Self.small
         VStack(alignment: .leading, spacing: Space.l) {
-            VStack(alignment: .leading, spacing: Space.xxs) {
+            VStack(alignment: .leading, spacing: Space.s) {
                 HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
-                    Text(Format.bytes(model.leftoverTickedFrees)).font(TypeStyle.figure)
-                    Text("chosen of \(Format.bytes(model.leftoverBytes)) left by removed apps").font(TypeStyle.amount).foregroundStyle(Palette.secondaryText)
+                    Text(Format.bytes(total)).font(small ? TypeStyle.emphasis : TypeStyle.figure).foregroundStyle(Palette.text)
+                    Text("left by \(Format.count(list.count, "removed app", "removed apps"))")
+                        .font(small ? TypeStyle.body : TypeStyle.amount).foregroundStyle(Palette.secondaryText)
                 }
-                Text("Nothing is ticked for you. Each was named by an app that is no longer on this Mac. Tick what you know you do not need.")
-                    .font(TypeStyle.body).foregroundStyle(Palette.secondaryText).fixedSize(horizontal: false, vertical: true)
+                ShareBar(parts: list.map { ShareBar.Part(id: $0.id, bytes: $0.allocated, chosen: model.leftoverTickedBytes($0)) },
+                         height: small ? Size.thinBar + 2 * Radius.barInset : Size.bar)
                 if model.report?.unseen.isEmpty == false {
                     Text("Containers were not looked at: that needs Full Disk Access.").font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
                 }
             }
-            // One list, so the arrows and Command-A reach every leftover.
-            VStack(alignment: .leading, spacing: Space.l) {
-                ForEach(model.leftovers) { l in
-                    VStack(alignment: .leading, spacing: Space.xs) {
-                        SectionHeading(title: l.bundleId) { Text(Format.bytes(l.allocated)).font(TypeStyle.amount).foregroundStyle(Palette.secondaryText) }
-                        Text(l.why).font(TypeStyle.body).foregroundStyle(Palette.secondaryText).fixedSize(horizontal: false, vertical: true)
-                        Box {
-                            VStack(alignment: .leading, spacing: Space.xxs) {
-                                ForEach(l.parts) { p in
-                                    PartRow(part: p, ticked: model.leftoverTicked.contains(p.id), frees: model.upTo(p), home: model.home,
-                                            freesNote: model.freesNote(p), reveal: { model.services.reveal($0) }) { model.toggleLeftover(p) }
-                                }
-                            }
-                        }
+            // One list, so the arrows and Command-A reach every part shown.
+            Box {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(list) { l in
+                        LeftoverRow(model: model, leftover: l, name: names[l.id] ?? l.bundleId, total: total)
                     }
                 }
             }
-            .tickList(ids: { model.leftovers.flatMap(\.parts).map(\.id) }, isTicked: { model.leftoverTicked.contains($0) },
-                      canTick: { id in model.leftovers.flatMap(\.parts).first { $0.id == id }?.removable == true },
-                      toggle: { id in if let p = model.leftovers.flatMap(\.parts).first(where: { $0.id == id }) { model.toggleLeftover(p) } })
+            .tickList(ids: { list.filter(model.leftoverIsOpen).flatMap(\.parts).map(\.id) }, isTicked: { model.leftoverTicked.contains($0) },
+                      canTick: { id in list.flatMap(\.parts).first { $0.id == id }?.removable == true },
+                      toggle: { id in if let p = list.flatMap(\.parts).first(where: { $0.id == id }) { model.toggleLeftover(p) } })
         }
     }
 }

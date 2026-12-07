@@ -224,7 +224,8 @@ struct Page<Actions: View, Content: View, Footer: View>: View {
                 if live {
                     ScrollView { column }.scrollIndicators(.automatic)
                 } else {
-                    GeometryReader { _ in column }.clipped()
+                    // Off screen the column keeps its own height, as in the scroll view, and the window cuts it.
+                    GeometryReader { _ in column.fixedSize(horizontal: false, vertical: true) }.clipped()
                 }
             }
             .frame(minHeight: 0, maxHeight: .infinity)

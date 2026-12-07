@@ -295,6 +295,39 @@ public final class AppsModel: CleanFlow {
         if leftoverTicked.contains(p.id) { leftoverTicked.remove(p.id) } else { leftoverTicked.insert(p.id) }
     }
 
+    /// The removed apps whose parts are shown in the leftovers list, by identifier. Nothing is ticked by opening one.
+    public var leftoversExpanded: Set<String> = []
+
+    /// How much of a removed app's leftovers is ticked: none, some or all of what can be ticked.
+    public func leftoverTick(_ l: Leftover) -> JunkModel.GroupTick {
+        let can = l.parts.filter(\.removable)
+        let on = can.filter { leftoverTicked.contains($0.id) }.count
+        if on == 0 { return .none }
+        return on == can.count ? .all : .some
+    }
+
+    /// The person's tick for a whole removed app: ticks every part that can be ticked, or unticks them all.
+    public func toggleLeftoverApp(_ l: Leftover) {
+        let on = leftoverTick(l) != .all
+        for p in l.parts where p.removable {
+            if on { leftoverTicked.insert(p.id) } else { leftoverTicked.remove(p.id) }
+        }
+    }
+
+    /// The bytes of a removed app's ticked parts, as found.
+    public func leftoverTickedBytes(_ l: Leftover) -> Int64 {
+        l.parts.filter { leftoverTicked.contains($0.id) }.reduce(0) { $0 + $1.allocated }
+    }
+
+    /// Whether a removed app's parts are shown. A Mac with one removed app shows its parts at once.
+    public func leftoverIsOpen(_ l: Leftover) -> Bool {
+        leftoversExpanded.contains(l.id) != (leftovers.count == 1)
+    }
+
+    public func toggleLeftoverExpanded(_ l: Leftover) {
+        if leftoversExpanded.contains(l.id) { leftoversExpanded.remove(l.id) } else { leftoversExpanded.insert(l.id) }
+    }
+
     // MARK: removing
 
     var cleanVerb: String { "Remove" }
