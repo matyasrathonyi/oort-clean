@@ -74,11 +74,13 @@ Every picture (the Map, Junk's pile, the Apps grid, System Data, a view's Map) d
 - The used space the scan could not add up (the owner, 2026-12-07; SPEC section 2, "The Map"; it replaces the hatched
   block named "Not visible to this scan" or "Not explained"). With Full Disk Access it is a child of "macOS and
   system" named "Only macOS can read": the system colour at its depth's step like any other child, no hatch, and the
-  group's figure grows by it. Its hover line names no kind (its name says it) and says what it holds and that oort
-  clean never asks for an administrator password to read it; pressing it opens System Data. Without Full Disk Access,
-  while places that need it were refused, it is its own top block, hatched in the unseen grey, named "Needs Full Disk
-  Access" with its size; its hover line says these are folders macOS keeps closed until Full Disk Access is on, and a
-  part only macOS can read; pressing it opens the access choice. The hatch is drawn only on that block.
+  group's figure grows by it. Its hover line names no kind (its name says it) and says, short enough to fit at 960
+  points, what it holds and that no password is asked ("Admin-only folders and disk bookkeeping. No password
+  asked."; with a local snapshot, "Local snapshots, admin-only folders and disk bookkeeping."). System Data, pressed,
+  says it whole. Pressing it opens System Data. Without Full Disk Access, while places that need it were refused, it is
+  its own top block, hatched in the unseen grey, named "Needs Full Disk Access" with its size; its hover line is
+  "Folders macOS keeps closed until Full Disk Access is on."; pressing it opens the access choice. The hatch is drawn
+  only on that block. At 800 points the detail line drops these sentences as it drops any that does not fit.
 - A block too small for its label keeps its name and size: the pointer on it lights it and the detail line names it
   (`MapHit`: a block with no labelled block around it is its own target), and the legend names every colour of a
   top block on the Map ("Held" and "Needs access" only while their block is there).

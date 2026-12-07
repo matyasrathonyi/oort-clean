@@ -1701,7 +1701,7 @@ func resolved(_ p: String) -> String {
                     kind: "Developer and tools", sentence: "Build leftovers are in Junk.", size: "1.24 GB", chip: chip), "long name"),
         (DetailInfo(id: "c", name: "Movies", kind: "Folder", sentence: nil, size: "120.4 GB",
                     chip: Tone(Category.fill(.yourFiles, step: 1, dark: false), Category.fill(.yourFiles, step: 1, dark: true))), "no sentence"),
-        (DetailInfo(id: "d", name: UnaddedSpace.needsAccess, kind: UnaddedSpace.needsAccess, sentence: UnaddedSpace.needsAccessSentence,
+        (DetailInfo(id: "d", name: UnaddedSpace.needsAccess, kind: UnaddedSpace.needsAccess, sentence: UnaddedSpace.needsAccessHover,
                     size: "31.2 GB", chip: Tone(Category.fill(.notVisible, step: 1, dark: false), Category.fill(.notVisible, step: 1, dark: true)), hatched: true), "hatched"),
         (nil, "nothing pointed at"),
     ]

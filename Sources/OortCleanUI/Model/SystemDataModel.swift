@@ -57,9 +57,9 @@ public final class SystemDataModel {
             let snapshots = (r.causes.first { $0.id == SystemDataCatalog.snapshotsId }?.count ?? 0) > 0
             out.append(r.needsFullDiskAccess
                 ? Block(id: unexplainedID, title: UnaddedSpace.needsAccess, glyph: .privacy, bytes: r.unexplained, kind: .needsAccess,
-                        sentence: UnaddedSpace.needsAccessSentence)
+                        sentence: UnaddedSpace.needsAccessHover)
                 : Block(id: unexplainedID, title: UnaddedSpace.onlyMacOS, glyph: .system, bytes: r.unexplained, kind: .onlyMacOS,
-                        sentence: UnaddedSpace.onlyMacOSSentence(snapshots: snapshots)))
+                        sentence: UnaddedSpace.onlyMacOSHover(snapshots: snapshots)))
         }
         return out.sorted { $0.bytes != $1.bytes ? $0.bytes > $1.bytes : $0.id < $1.id }
     }

@@ -198,6 +198,17 @@ public enum UnaddedSpace {
             + " oort clean never asks for an administrator password to read them."
     }
 
+    /// The same, short enough for the one-line detail line under the Map at the default window size (960 points
+    /// wide), which drops a sentence that does not fit. With snapshots there is room for what it holds only; the
+    /// password is said in System Data.
+    public static func onlyMacOSHover(snapshots: Bool) -> String {
+        snapshots ? "Local snapshots, admin-only folders and disk bookkeeping." : "Admin-only folders and disk bookkeeping. No password asked."
+    }
+
+    /// The hover line of the part that needs Full Disk Access, in the owner's words. `needsAccessSentence` adds the
+    /// part only macOS can read, where there is room for it.
+    public static let needsAccessHover = "Folders macOS keeps closed until Full Disk Access is on."
+
     /// What the part that needs Full Disk Access holds. The scan cannot tell the sizes of what Full Disk Access would
     /// open and what stays for macOS alone (neither was read), so the sentence names both.
     public static let needsAccessSentence = "Folders macOS keeps closed until Full Disk Access is on, and a part only macOS can read."

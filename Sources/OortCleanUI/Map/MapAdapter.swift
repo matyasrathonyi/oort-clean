@@ -57,7 +57,7 @@ public struct MapFolders: Sendable {
         case .system: "macOS manages most of this. Caches and logs are in Junk."
         case .canGo: "It rebuilds by itself. Clean it in Junk."
         case .held: "Put it back or free the space in Junk."
-        case .notVisible: UnaddedSpace.needsAccessSentence
+        case .notVisible: UnaddedSpace.needsAccessHover
         }
     }
 
@@ -300,7 +300,7 @@ public enum MapAdapter {
             } else {
                 // Its name says what it is, so the detail line does not add the group's name as its kind.
                 let part = MapNode(id: remainderID, name: UnaddedSpace.onlyMacOS, bytes: o.remainder, kind: .system,
-                                   place: UnaddedSpace.onlyMacOSSentence(snapshots: !o.snapshots.names.isEmpty),
+                                   place: UnaddedSpace.onlyMacOSHover(snapshots: !o.snapshots.names.isEmpty),
                                    label: UnaddedSpace.onlyMacOS)
                 if let i = groups.firstIndex(where: { $0.kind == .system && $0.id == mapID("group:\(MapKind.system)") }) {
                     groups[i].children.append(part)
