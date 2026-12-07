@@ -3,8 +3,9 @@
 
 // What runs in the background, as a state of the Apps pane (no tab of its own, no card over the picture): one block
 // per item, grouped by the app it belongs to with the app's icon, what removed apps left first. Pressing a block opens
-// its page: what it is, who signed it, the app it belongs to, whether its program is still there, and why oort clean
-// leaves it alone when it does. Read only: nothing here changes anything.
+// its page on the same stage: the app's icon and name, three marks (how it runs, its program, who signed it), why oort
+// clean leaves it alone when it does, and its raw paths on one quiet line. Reading changes nothing; the page's one
+// action is the model's (AppsModel.act).
 
 import AppKit
 import OortCleanCore
@@ -17,11 +18,10 @@ struct BackgroundStage: View {
 
     var body: some View {
         let items = model.backgroundItems
-        let left = model.background?.leftovers.count ?? 0
         Stage(title: "Apps", figure: model.background == nil ? StageFigure(text: " ", value: 0)
                 : StageFigure(text: "\(items.count)", value: Double(items.count),
                               qualifier: items.count == 1 ? "item runs in the background" : "items run in the background"),
-              sentence: sentence(count: items.count, left: left)) {
+              sentence: nil) {
             VStack(alignment: .leading, spacing: Space.m) {
                 if model.background == nil {
                     StageCalm(symbol: .clock, line: "Reading what starts at login and runs in the background.")
@@ -32,7 +32,8 @@ struct BackgroundStage: View {
                         ForEach(model.backgroundGroups) { g in BackgroundGroupView(model: model, group: g) }
                     })
                     let hovered = model.backgroundHovered.flatMap { p in items.first { $0.path == p } }
-                    DetailLine(info: hovered.map(BackgroundBlock.detail), hint: "Point at one to see who made it")
+                    // The row stays while the blocks are there, so nothing moves; at rest it is empty.
+                    DetailLine(info: hovered.map(BackgroundBlock.detail), hint: nil)
                 }
             }
         } quiet: {
@@ -43,14 +44,6 @@ struct BackgroundStage: View {
         } filled: {
             EmptyView()
         }
-    }
-
-    private func sentence(count: Int, left: Int) -> String {
-        if model.background == nil { return "Read from the launch folders and from inside your apps. Nothing is asked." }
-        if left > 0 {
-            return "\(Format.count(left, "was", "were")) left by apps that are gone, shown first. Press one to see who made it."
-        }
-        return "By the app each belongs to. Press one to see who made it and why it runs."
     }
 }
 
@@ -153,7 +146,7 @@ struct BackgroundBlock: View {
                         .frame(width: Self.iconSide, height: Self.iconSide)
                 }
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(item.name).font(TypeStyle.medium).lineLimit(1).truncationMode(.middle)
+                    Text(item.shownName).font(TypeStyle.medium).lineLimit(1).truncationMode(.middle)
                     Text(item.programState == .missing ? "Its program is gone" : item.how).font(TypeStyle.body).lineLimit(1)
                         .opacity(0.8)
                 }
@@ -211,134 +204,39 @@ struct BackgroundBlock: View {
         let sentence = i.sameLabel ? BackgroundItem.sameLabelNote : i.leftover != nil ? "Left by an app that is gone."
             : i.leaveAlone != nil ? "oort clean leaves it alone." : i.whereFrom + "."
         let kind = i.appName.map { "\(i.how), \($0)" } ?? i.how
-        return DetailInfo(id: i.path, name: i.name, kind: kind, sentence: sentence, size: who(i), chip: chip)
+        return DetailInfo(id: i.path, name: i.shownName, kind: kind, sentence: sentence, size: who(i), chip: chip)
     }
 }
 
-/// One item's page, as a state of the pane: what it is, who signed it, the app it belongs to, its program, where it
-/// is, and why oort clean leaves it alone.
-struct BackgroundItemPage: View {
-    var model: AppsModel
-    var item: BackgroundItem
-    @Environment(\.appIcons) private var icons
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: Space.l) {
-            HStack(alignment: .center, spacing: Space.m) {
-                if let a = model.apps.first(where: { $0.bundle.path == item.appPath })?.bundle, let img = icons.icon(a) {
-                    Image(nsImage: img).resizable().frame(width: 64, height: 64) // off-scale: the app's icon at page size
-                } else {
-                    RoundedRectangle(cornerRadius: AppTile.radius, style: .continuous)
-                        .fill(BackgroundBlock.fill(BackgroundBlock.look(item)))
-                        .overlay(Icon(item.leftover != nil ? .appMissing : .system, size: 26) // off-scale: the calm glyph's size
-                            .foregroundStyle(BackgroundBlock.label(BackgroundBlock.look(item))))
-                        .frame(width: 64, height: 64)
-                }
-                VStack(alignment: .leading, spacing: Space.xxs) {
-                    Text(item.name).font(TypeStyle.heading).foregroundStyle(Palette.text).lineLimit(2).truncationMode(.middle)
-                    Text(item.how).font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
-                }
-                Spacer(minLength: 0)
-            }
-            VStack(alignment: .leading, spacing: Space.xxs) {
-                if let l = item.leftover { Text(l).font(TypeStyle.body).foregroundStyle(Palette.text).fixedSize(horizontal: false, vertical: true) }
-                if let why = item.leaveAlone {
-                    Text("oort clean leaves it alone. \(why)").font(TypeStyle.body).foregroundStyle(Palette.text).fixedSize(horizontal: false, vertical: true)
-                }
-                if item.sameLabel {
-                    Text(BackgroundItem.sameLabelNote).font(TypeStyle.body).foregroundStyle(Palette.text).fixedSize(horizontal: false, vertical: true)
-                }
-                Text(Self.whatToDo(item, offer: model.offer(item))).font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let m = model.backgroundMessage {
-                    Text(m).font(TypeStyle.body).foregroundStyle(Palette.problem).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            Box {
-                VStack(alignment: .leading, spacing: Space.xs) {
-                    ForEach(Self.facts(item, home: model.home), id: \.0) { f in FactRow(label: f.0, value: f.1) }
-                }
-            }
-        }
-    }
-
-    /// What its one button does, in one sentence.
-    static func whatToDo(_ i: BackgroundItem, offer: BackgroundOffer) -> String {
-        switch offer {
-        case .turnOff: return "Turn off stops it now and keeps it from starting at login. You can turn it on again here."
-        case .turnOn: return "It is turned off. Turn on lets it start again at your next login."
-        case .remove:
-            if i.sameLabel { return "Remove takes away only its plist and leaves the other item running. You see the exact list first." }
-            return "Remove stops it and removes its plist. You see the exact list first."
-        case .openLoginItems:
-            if i.sameLabel && i.leaveAlone == nil && i.kind == .yourAgent { return "oort clean does not turn it off, since that could turn off the other one. Login Items & Extensions in System Settings shows both." }
-            if i.insideApp { return "It runs only after the app turns it on. The app's own settings, or Login Items & Extensions in System Settings, turn it off." }
-            if i.leaveAlone == nil && (i.kind == .everyUserAgent || i.kind == .daemon) {
-                return "It is installed for every user, so changing it needs an administrator. oort clean leaves that to Login Items & Extensions in System Settings."
-            }
-            return "Login Items & Extensions in System Settings shows what is allowed to run in the background, and turns it off."
-        }
-    }
-
-    static func facts(_ i: BackgroundItem, home: String) -> [(String, String)] {
-        var f: [(String, String)] = []
-        let signed: String = {
-            if let s = i.signer {
-                var w = s.name ?? "A developer"
-                if let t = s.teamId { w += ", team \(t)" }
-                return w
-            }
-            if i.runsMacOSTool { return "It runs a macOS tool with what its plist gives it." }
-            switch i.programState {
-            case .present: return "No developer signature"
-            case .missing: return "Not known: its program is gone"
-            case .notRead: return "Not known: its program is in a place oort clean does not read"
-            case .notChecked, .none: return "Not known: the program was not read"
-            }
-        }()
-        f.append(("Signed by", signed))
-        if let n = i.appName { f.append(("Belongs to", "\(n). \(i.belongsBecause ?? "")")) }
-        else { f.append(("Belongs to", i.associated.isEmpty ? "No installed app names it." : "It names \(i.associated.joined(separator: ", ")), not installed here.")) }
-        if let p = i.program {
-            let state: String = switch i.programState {
-            case .present: "On this Mac"
-            case .missing: "No longer on this Mac"
-            case .notChecked: "Not looked at"
-            case .notRead: "In a place oort clean does not read"
-            case .none: ""
-            }
-            f.append(("Program", "\(Format.path(p, home: home)). \(state)"))
-        }
-        if let r = i.runs { f.append(("Runs", r)) }
-        f.append(("Where", "\(i.whereFrom). \(Format.path(i.path, home: home))"))
-        if let l = i.label, l != i.name { f.append(("Label", l)) }
-        return f
+extension BackgroundItem {
+    /// The name a person reads. A label or a plist's file name is tidied: `com.sample.nightly-backup` reads "Nightly
+    /// backup". The raw label stays on the item's page as its quiet line.
+    var shownName: String {
+        let file = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+        guard name == label || name == file, name.split(separator: ".").count >= 3 else { return name }
+        return LeftoverName.name(name, keepGeneric: true)
     }
 }
 
-/// A fact on an item's page: its name at the left, the words at the right.
-struct FactRow: View {
-    var label: String
-    var value: String
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Space.m) {
-            Text(label).font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
-                .frame(width: 96, alignment: .leading) // off-scale: the facts' name column
-            Text(value).font(TypeStyle.body).foregroundStyle(Palette.text)
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-        }
-        .accessibilityElement(children: .combine)
-    }
-}
-
-/// An item page's buttons, anchored at the bottom of the page: Back, Show in Finder, and its one action.
-struct BackgroundItemButtons: View {
+/// One item's page, on the Apps stage: who it is (the app's icon and name, or its tidied name), a strip of three marks
+/// (how it runs, its program, who signed it), the states that keep it from oort clean's action as a mark and a few
+/// words, and one quiet line with its raw paths, label and command. Back and its one action in the button row.
+struct BackgroundItemStage: View {
     var model: AppsModel
     var item: BackgroundItem
 
+    var body: some View {
+        Stage(title: "Apps", figure: nil, sentence: nil) {
+            BackgroundItemPage(model: model, item: item)
+        } quiet: {
+            QuietButton(title: "Back") { model.backgroundItemOpen = nil }
+        } filled: {
+            FilledButton(title: Self.title(model.offer(item)), enabled: !model.backgroundActing) { Task { await model.act(item) } }
+        }
+    }
+
+    /// The one action's name: it says what the press does, and Turn on after Turn off shows it can be undone.
     static func title(_ o: BackgroundOffer) -> String {
         switch o {
         case .turnOff: "Turn off"
@@ -347,11 +245,235 @@ struct BackgroundItemButtons: View {
         case .openLoginItems: "Open Login Items"
         }
     }
+}
+
+/// The middle of an item's page.
+struct BackgroundItemPage: View {
+    var model: AppsModel
+    var item: BackgroundItem
+    @Environment(\.appIcons) private var icons
+    @Environment(\.stillHover) private var stillHover
+    @State private var pointed: BackgroundMark.Part?
+
+    static let iconSide: CGFloat = 56 // off-scale: the app's icon beside the page's title
 
     var body: some View {
-        QuietButton(title: "Back") { model.backgroundItemOpen = nil }
-        QuietButton(title: "Show in Finder") { model.services.reveal(item.path) }
-        Spacer()
-        FilledButton(title: Self.title(model.offer(item)), enabled: !model.backgroundActing) { Task { await model.act(item) } }
+        let marks = BackgroundMark.marks(item)
+        let shown = pointed ?? stillHover.flatMap { h in marks.first { "background-mark-\($0.part)" == h }?.part }
+        VStack(alignment: .leading, spacing: Space.l) {
+            identity
+                .onHover { pointed = $0 ? .label : nil }
+            HStack(spacing: Space.xs) {
+                ForEach(marks) { m in
+                    BackgroundMarkTile(mark: m)
+                        .onHover { inside in pointed = inside ? m.part : (pointed == m.part ? nil : pointed) }
+                }
+            }
+            .contextMenu { menu }
+            states
+            Spacer(minLength: 0)
+            rawLine(shown)
+        }
+    }
+
+    /// The app's icon and name; without an app, the item's own block and its tidied name. The quiet line under it is
+    /// the item's own name when the title is its app's, else its raw label.
+    private var identity: some View {
+        let app = model.backgroundApp(item)
+        let title = item.appName ?? item.shownName
+        let quiet: String = {
+            if item.appName != nil, item.shownName != title { return item.shownName }
+            if let l = item.label, l != title { return l }
+            return Format.path(item.path, home: model.home)
+        }()
+        return HStack(alignment: .center, spacing: Space.m) {
+            if let app, let img = icons.icon(app) {
+                Image(nsImage: img).resizable().interpolation(.high).frame(width: Self.iconSide, height: Self.iconSide)
+            } else {
+                RoundedRectangle(cornerRadius: AppTile.radius, style: .continuous)
+                    .fill(BackgroundBlock.fill(BackgroundBlock.look(item)))
+                    .overlay(Icon(item.leftover != nil ? .appMissing : .system, size: TypeStyle.titleSize - 6)
+                        .foregroundStyle(BackgroundBlock.label(BackgroundBlock.look(item))))
+                    .frame(width: Self.iconSide, height: Self.iconSide)
+            }
+            VStack(alignment: .leading, spacing: Space.xxs) {
+                Text(title).font(TypeStyle.title).foregroundStyle(Palette.text).lineLimit(1).truncationMode(.middle)
+                Text(quiet).font(TypeStyle.body).foregroundStyle(Palette.secondaryText).lineLimit(1).truncationMode(.middle)
+                    .textSelection(.enabled)
+            }
+            Spacer(minLength: 0)
+        }
+        .contentShape(Rectangle())
+        .contextMenu { menu }
+        .accessibilityElement(children: .combine)
+    }
+
+    /// What keeps it from oort clean's action, each as a mark and a few words, only when true: left alone and why,
+    /// left by a removed app, a label another item uses, and what went wrong with the last action.
+    @ViewBuilder private var states: some View {
+        let lines = Self.states(item, offer: model.offer(item))
+        if !lines.isEmpty || model.backgroundMessage != nil {
+            VStack(alignment: .leading, spacing: Space.xs) {
+                ForEach(lines, id: \.words) { l in
+                    HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
+                        Icon(l.mark, size: TypeStyle.bodySize).foregroundStyle(l.tone).accessibilityHidden(true)
+                        (Text(l.words).font(TypeStyle.medium).foregroundStyle(Palette.text)
+                            + Text(l.why.map { " \($0)" } ?? "").font(TypeStyle.body).foregroundStyle(Palette.secondaryText))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                if let m = model.backgroundMessage {
+                    HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
+                        Icon(.attention, size: TypeStyle.bodySize).foregroundStyle(Palette.problem).accessibilityHidden(true)
+                        Text(m).font(TypeStyle.body).foregroundStyle(Palette.problem).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+        }
+    }
+
+    struct StateLine { var mark: OortIcon; var tone: Tone; var words: String; var why: String? }
+
+    static let canGoTone = Tone(Category.fill(.canGo, step: 0, dark: false), Category.fill(.canGo, step: 0, dark: true))
+
+    /// The page's state lines. Each answers what the old sentences said, in as few words as hold the caution.
+    static func states(_ i: BackgroundItem, offer: BackgroundOffer) -> [StateLine] {
+        var out: [StateLine] = []
+        if let why = i.leaveAlone { out.append(StateLine(mark: .encrypted, tone: Palette.graphite, words: "oort clean leaves it alone.", why: why)) }
+        if i.leftover != nil {
+            let names = i.associated.isEmpty ? "No installed app names it." : "It names \(i.associated.joined(separator: ", ")), not installed here."
+            out.append(StateLine(mark: .appMissing, tone: canGoTone, words: "Left by a removed app.", why: names))
+        }
+        if i.sameLabel {
+            let why: String? = offer == .remove ? "Remove takes only its plist." : i.leaveAlone == nil && i.kind == .yourAgent ? "Turning it off could turn off the other." : nil
+            out.append(StateLine(mark: .attention, tone: Palette.secondaryText, words: BackgroundItem.sameLabelNote, why: why))
+        }
+        return out
+    }
+
+    /// The raw strings: the pointed mark's, else the plist's place. Selectable, and the context menu copies them.
+    private func rawLine(_ part: BackgroundMark.Part?) -> some View {
+        Text(Self.raw(item, part: part, home: model.home))
+            .font(TypeStyle.body).monospacedDigit().foregroundStyle(Palette.secondaryText)
+            .lineLimit(1).truncationMode(.middle)
+            .textSelection(.enabled)
+            .frame(maxWidth: .infinity, minHeight: Size.control, maxHeight: Size.control, alignment: .leading)
+            .contentShape(Rectangle())
+            .contextMenu { menu }
+    }
+
+    static func raw(_ i: BackgroundItem, part: BackgroundMark.Part?, home: String) -> String {
+        switch part {
+        case .program:
+            if let r = i.runs { return r }
+            return i.program.map { Format.path($0, home: home) } ?? Format.path(i.path, home: home)
+        case .signed:
+            if let t = i.signer?.teamId { return "Team \(t)" }
+            return i.runs ?? i.program.map { Format.path($0, home: home) } ?? Format.path(i.path, home: home)
+        case .label:
+            return i.label ?? Format.path(i.path, home: home)
+        case .runs, .none:
+            return Format.path(i.path, home: home)
+        }
+    }
+
+    @ViewBuilder private var menu: some View {
+        Button("Show in Finder") { model.services.reveal(item.path) }
+        Button("Copy Path") { copy(item.path) }
+        if let p = item.program { Button("Copy Program Path") { copy(p) } }
+        if let l = item.label { Button("Copy Label") { copy(l) } }
+    }
+
+    private func copy(_ s: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(s, forType: .string)
+    }
+}
+
+/// One of the three marks on an item's page: how it runs, its program, who signed it.
+struct BackgroundMark: Identifiable, Equatable {
+    enum Part: String { case runs, program, signed, label }
+    var part: Part
+    var mark: OortIcon
+    /// The mark's own colour, when its state has one (a program that is gone).
+    var tone: Tone? = nil
+    var title: String
+    var value: String
+    var second: String?
+    var id: String { part.rawValue }
+
+    static func marks(_ i: BackgroundItem) -> [BackgroundMark] { [runs(i), program(i), signed(i)] }
+
+    static func runs(_ i: BackgroundItem) -> BackgroundMark {
+        let off = i.turnedOff == true || i.disabledInPlist
+        let mark: OortIcon = off ? .sleep : i.insideApp ? .apps : i.startsByItself ? .clock : .reload
+        let place: String = switch i.kind {
+        case .yourAgent: "Yours"
+        case .everyUserAgent: "For every user"
+        case .daemon: "For the whole Mac"
+        case .appLoginItem, .appAgent, .appDaemon: "Inside the app"
+        }
+        return BackgroundMark(part: .runs, mark: mark, title: "Runs", value: i.how, second: place)
+    }
+
+    static func program(_ i: BackgroundItem) -> BackgroundMark {
+        // A macOS tool is described by what it runs (`sh -c ...`), else the program's file name.
+        let name = i.runsMacOSTool ? i.runs ?? i.program.map { ($0 as NSString).lastPathComponent } : i.program.map { ($0 as NSString).lastPathComponent }
+        switch i.programState {
+        case .present: return BackgroundMark(part: .program, mark: .file, title: "Program", value: "On this Mac", second: name)
+        case .missing: return BackgroundMark(part: .program, mark: .appMissing, tone: BackgroundItemPage.canGoTone, title: "Program", value: "Gone", second: name)
+        case .notChecked: return BackgroundMark(part: .program, mark: .unknown, title: "Program", value: "Not looked at", second: name)
+        case .notRead: return BackgroundMark(part: .program, mark: .unknown, title: "Program", value: "Not read", second: "In a place oort clean does not read")
+        case .none: return BackgroundMark(part: .program, mark: .minus, title: "Program", value: "None named", second: nil)
+        }
+    }
+
+    static func signed(_ i: BackgroundItem) -> BackgroundMark {
+        if let s = i.signer { return BackgroundMark(part: .signed, mark: .privacy, title: "Signed", value: s.name ?? "A developer", second: s.teamId.map { "Team \($0)" }) }
+        if i.runsMacOSTool { return BackgroundMark(part: .signed, mark: .terminal, title: "Signed", value: "A macOS tool", second: "Runs what its plist gives it") }
+        switch i.programState {
+        case .present: return BackgroundMark(part: .signed, mark: .attention, title: "Signed", value: "Not signed", second: nil)
+        case .missing: return BackgroundMark(part: .signed, mark: .unknown, title: "Signed", value: "Not known", second: "Its program is gone")
+        case .notRead: return BackgroundMark(part: .signed, mark: .unknown, title: "Signed", value: "Not known", second: "Its program was not read")
+        case .notChecked, .none: return BackgroundMark(part: .signed, mark: .unknown, title: "Signed", value: "Not known", second: nil)
+        }
+    }
+}
+
+/// A mark's tile: the mark and what it answers, its state in a few words, and one quiet line. Even width, one height.
+struct BackgroundMarkTile: View {
+    var mark: BackgroundMark
+
+    /// One height at every window size: the mark, a gap and the words. A taller tile was only an empty band.
+    static let height: CGFloat = 168 // off-scale: the tile
+    static let words: CGFloat = 96 // off-scale: the title, two lines of state and two quiet lines
+    static let markSize: CGFloat = 24 // off-scale: the mark as the tile's picture (drawn 1.4 times this)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.xxs) {
+            // The mark is the tile's picture, at its top; the words sit at its foot.
+            Icon(mark.mark, size: Self.markSize).foregroundStyle(mark.tone ?? Palette.text)
+                .accessibilityHidden(true)
+            Spacer(minLength: Space.s)
+            // One band of words at the foot, the same height in every tile, so the three states share a line even
+            // when one of them takes two.
+            VStack(alignment: .leading, spacing: Space.xxs) {
+                Text(mark.title).font(TypeStyle.body).foregroundStyle(Palette.secondaryText).lineLimit(1)
+                Text(mark.value).font(TypeStyle.heading).foregroundStyle(Palette.text).lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let second = mark.second {
+                    Text(second).font(TypeStyle.body).foregroundStyle(Palette.secondaryText).lineLimit(2).truncationMode(.middle)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(height: Self.words, alignment: .topLeading)
+        }
+        .padding(Space.s)
+        .frame(maxWidth: .infinity, minHeight: Self.height, maxHeight: Self.height, alignment: .topLeading)
+        .background(Palette.box, in: RoundedRectangle(cornerRadius: Radius.box, style: .continuous))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(mark.title): \(mark.value)")
+        .accessibilityValue(mark.second ?? "")
     }
 }
