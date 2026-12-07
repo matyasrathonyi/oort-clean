@@ -13,7 +13,8 @@ let package = Package(
         // The Dev build's dummy mode and dev window (docs/DEV.md). Only the Dev app target links it.
         .library(name: "OortCleanDev", targets: ["OortCleanDev"]),
         // The menu bar part's readings and what it shares with the app (docs/MENU-BAR.md). Foundation and IOKit only.
-        .library(name: "OortCleanMenu", targets: ["OortCleanMenu"]),
+        // With its panel (AppKit), which only the menu bar part and the renders link: the app links the readings alone.
+        .library(name: "OortCleanMenu", targets: ["OortCleanMenu", "OortCleanMenuPanel"]),
         .executable(name: "oortclean", targets: ["oortclean"]),
     ],
     targets: [
@@ -31,9 +32,16 @@ let package = Package(
             path: "Sources/OortCleanMenu",
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
+        // The menu bar part's panel: drawn with AppKit and Core Graphics, no view framework (docs/MENU-BAR.md).
+        .target(
+            name: "OortCleanMenuPanel",
+            dependencies: ["OortCleanMenu"],
+            path: "Sources/OortCleanMenuPanel",
+            swiftSettings: [.swiftLanguageMode(.v6)]
+        ),
         .testTarget(
             name: "OortCleanMenuTests",
-            dependencies: ["OortCleanMenu", "OortCleanCore"],
+            dependencies: ["OortCleanMenu", "OortCleanMenuPanel", "OortCleanCore"],
             path: "Tests/OortCleanMenuTests",
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
@@ -79,13 +87,13 @@ let package = Package(
         // Draws each screen off screen to PNG, for review. Reads this Mac; removes nothing.
         .executableTarget(
             name: "oortclean-shots",
-            dependencies: ["OortCleanUI", "OortCleanCore", "OortCleanDev"],
+            dependencies: ["OortCleanUI", "OortCleanCore", "OortCleanDev", "OortCleanMenuPanel"],
             path: "Sources/oortclean-shots",
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         .testTarget(
             name: "OortCleanUITests",
-            dependencies: ["OortCleanUI", "OortCleanCore", "OortCleanMenu"],
+            dependencies: ["OortCleanUI", "OortCleanCore", "OortCleanMenu", "OortCleanMenuPanel"],
             path: "Tests/OortCleanUITests",
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),

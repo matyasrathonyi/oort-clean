@@ -648,6 +648,24 @@ judgement call, the conventional Mac behaviour wins. `InteractionTests.swift` fa
   Window: Minimize, Zoom, Close (Command-W), Bring All to Front; Help last. An item that does not apply is off. No key
   removes anything by itself: Delete in the Map goes up a level.
 
+### The menu bar part's panel
+
+- Written 2026-12-07 (the owner: "we should use a custom not native illustrated menu similar to oort drive"). The
+  menu bar part's `NSMenu` is replaced by a panel oort clean draws in a popover, in the look of oort's own menu bar
+  popover: tonal boxes 8 pt from the edge and from each other, 12 pt continuous corners (the popover's 20 less 8),
+  12 pt inside a box. AppKit and Core Graphics only; the menu bar part has no view framework (`docs/MENU-BAR.md`,
+  "The panel").
+- The readings are drawn: the disk leads as the pie of the glyph and the icon (categorySystem, the free slice in the
+  track colour), memory, CPU and battery are rings in the bars' blue round their marks, the network is its mark.
+  The figures are text beside the drawings, in tabular digits. The marks are the set's: `memory`, `battery` and
+  `network` were drawn for it, with `chip`, `clean` and `arrow-right`.
+- The Junk line is the panel's one filled button when something can go, a quiet band otherwise. The foot holds three
+  quiet buttons. Readings take no pointer and draw no hover. Hover, press and focus follow this section's rules.
+- Keyboard: Tab, Shift-Tab and the arrows move between the actions, Return or Space presses, Escape closes,
+  Command-comma opens Settings, Command-Q quits. `MenuPanelTests` checks the rows for each reading, the keyboard,
+  VoiceOver's names and that a figure never moves a piece; `MenuPanelLookTests` that its colours and marks are the
+  app's.
+
 ### Hover
 
 - Nothing floats over the thing it describes. A picture's block pointed at is outlined inside its edge and the detail

@@ -15,7 +15,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from geo import Arc, Line, add, circle, diff, inter_, mul, polygon, positive, reverse, rrect, stroke, svg, union, unit  # noqa: E402
 from build import (CUT, G, KB, RI, RO, RT, T, TIP_R, W, bar, bent, holes, rounded_poly, soft, tabbed,  # noqa: E402
                    restore)
-from glyphs import C, R, coin, exclamation, rotate  # noqa: E402
+from glyphs import ARROW_RB, C, R, coin, exclamation, rotate  # noqa: E402
+from geo import path_fillet  # noqa: E402
 
 OUT = os.environ.get('OUTDIR') or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'svg')
 
@@ -223,6 +224,41 @@ def app_missing(x0=3.0, x1=21.0, r=5.0, cut=2.75):
     cuts = [bar((12, -2), (12, 26), cut), bar((-2, 12), (26, 12), cut),
             bar((-2, -2), (26, 26), cut), bar((26, -2), (-2, 26), cut)]
     return [(soft(diff(ring, *cuts), 0.9, RI), 1)]
+
+
+# ---------------------------------------------------------------- the menu bar part's readings
+
+@icon('memory')
+def memory(x0=2.0, x1=22.0, y0=5.0, y1=15.5, r=2.5, pins=(16.75, 20.0)):
+    # memory: a module seen flat, its body with two chips cut out, and its row of contacts under it, split by the
+    # notch that keys it
+    body = holes(rrect(x0, y0, x1, y1, r), rrect(5.0, 8.0, 10.75, 12.5, RT), rrect(13.25, 8.0, 19.0, 12.5, RT))
+    left = rrect(x0 + 1.0, pins[0], 13.25, pins[1], 1.0)
+    right = rrect(13.25 + G + 1.0, pins[0], x1 - 1.0, pins[1], 1.0)
+    return [(body + left + right, 1)]
+
+
+@icon('battery')
+def battery(x0=2.0, x1=19.0, y0=6.5, y1=17.5, r=3.0, level=11.5):
+    # a battery on its side: the case in the one weight, a charge inside it a gap from the case, the cap at the right
+    case = holes(rrect(x0, y0, x1, y1, r), rrect(x0 + W, y0 + W, x1 - W, y1 - W, r - W))
+    charge = rrect(x0 + W + G, y0 + W + G, level, y1 - W - G, 1.0)
+    cap = rrect(x1 + 1.0, 10.0, 22.0, 14.0, 1.0)
+    return [(case + charge + cap, 1)]
+
+
+def line_arrow(x, up, top=3.5, bottom=20.5, arm=4.5):
+    # a shaft and a two-stroke head of the one weight, as arrow-right, pointing up or down
+    tip, tail = (top, bottom) if up else (bottom, top)
+    s = -1 if up else 1
+    head = path_fillet([(x - arm, tip - s * arm), (x, tip), (x + arm, tip - s * arm)], ARROW_RB)
+    return union(stroke(head, W), bar((x, tail), (x, tip - s * 1.25)))
+
+
+@icon('network')
+def network():
+    # the network, in and out: an arrow down and an arrow up side by side
+    return [(soft(union(line_arrow(7.0, False), line_arrow(17.0, True))), 1)]
 
 
 def render(name):

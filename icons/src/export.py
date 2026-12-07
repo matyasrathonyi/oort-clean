@@ -25,6 +25,7 @@ from geo import Line, svg  # noqa: E402
 # name: (generator, meaning). Shared marks keep the set's names and drawings unchanged.
 SHARED = {
     'apps': (build, 'Apps'),
+    'arrow-right': (glyphs, 'Go on, open: an arrow'),
     'attention': (glyphs, 'Needs you, failed: the state coin with an exclamation mark'),
     'check': (glyphs, 'Yes, chosen'),
     'chevron': (glyphs, 'Disclose, go in (points right)'),
@@ -54,6 +55,7 @@ SHARED = {
 }
 NEW = {
     'app-missing': 'An app that is gone: a dashed app outline',
+    'battery': 'The battery: its case, a charge and the cap',
     'box': 'A box: archives, packages, stored things',
     'caches': 'Caches and logs: plates stacked',
     'chip': 'A chip: machine learning models',
@@ -61,17 +63,22 @@ NEW = {
     'code': 'Source code, developer tools',
     'cube': 'A cube: virtual machines',
     'folder-add': 'Add a folder',
+    'memory': 'Memory: a module with its contacts',
     'globe': 'The web, browsers',
     'info': 'About: the state coin with an i',
     'menu-bar': 'The menu bar',
     'message': 'Messages: a speech bubble',
     'more': 'More, the rest',
+    'network': 'The network, in and out: an arrow down and an arrow up',
     'reload': 'Read again: an arrow round, clockwise',
     'sleep': 'Sleep: the moon',
     'terminal': 'A terminal, hidden folders',
     'tools': 'Tune up: a wrench',
     'unknown': 'Not explained: the state coin with a question mark',
 }
+# The marks the menu bar part's panel draws (docs/MENU-BAR.md), copied into its own module, which links nothing of
+# the app's. Only these: every mark there is bytes in a small login item.
+MENU_MARKS = ['arrow-right', 'battery', 'chip', 'clean', 'memory', 'network']
 MENUBAR = {'menubar-clean': "oort clean in the menu bar: the oort mark, its near disc a pie with the free slice out"}
 
 
@@ -154,12 +161,28 @@ def main():
         fh.write('\n'.join(lines) + '\n')
 
     lines = [HEADER, 'import CoreGraphics', '',
-             "/// The menu bar part's glyph, on the 16 grid: the only mark it carries (`icons/svg/menubar/`).",
+             "/// The menu bar part's glyph, on the 16 grid (`icons/svg/menubar/`).",
              'public enum MenuGlyph {']
     for name in MENUBAR:
         lines.append('    /// %s' % MENUBAR[name])
         lines.append('    public static let %s: [IconLayer] = IconPath.layers(%s, grid: 16)'
                      % (case_name(name), swift_layers(menubar.ICONS[name]())))
+    lines.append('}')
+    lines.append('')
+    lines.append("/// The marks the menu bar part's panel draws, on the 24 grid: the same path data as the app's `OortIcon` of the")
+    lines.append('/// same name, and only these.')
+    lines.append('public enum MenuMark: String, CaseIterable, Sendable {')
+    for name in MENU_MARKS:
+        lines.append('    /// %s' % marks[name][1])
+        lines.append('    case %s = "%s"' % (case_name(name), name))
+    lines.append('')
+    lines.append('    /// The layers, back to front: opacity and path data on the 24 grid (`IconPath`).')
+    lines.append('    public var data: [(opacity: Double, path: String)] {')
+    lines.append('        switch self {')
+    for name in MENU_MARKS:
+        lines.append('        case .%s: %s' % (case_name(name), swift_layers(marks[name][0])))
+    lines.append('        }')
+    lines.append('    }')
     lines.append('}')
     with open(os.path.join(ROOT, 'Sources', 'OortCleanMenu', 'MenuGlyph.swift'), 'w') as fh:
         fh.write('\n'.join(lines) + '\n')

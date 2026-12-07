@@ -135,7 +135,7 @@ targets:
         CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
         SWIFT_STRICT_CONCURRENCY: complete
 
-  # The menu bar part (docs/MENU-BAR.md): an accessory app with one status item and a plain menu, AppKit and
+  # The menu bar part (docs/MENU-BAR.md): an accessory app with one status item and its drawn panel, AppKit and
   # Foundation only. It sits in the app's Contents/Library/LoginItems and is registered as a login item only when the
   # person turns on "Show in the menu bar" in Settings. It reads; it never cleans. Its bundle id is the app's with
   # .menu, which MenuAgentControl.swift registers.
