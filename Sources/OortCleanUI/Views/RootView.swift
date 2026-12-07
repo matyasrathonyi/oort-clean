@@ -69,6 +69,17 @@ public final class AppModel {
     /// The switch as last read or set, so views that show it follow a change.
     private var keepsRemovedShown = false
 
+    /// True once a scan was asked for in this run: the person pressed Scan, Scan again or Settings' Scan again, or
+    /// Settings' "Scan when oort clean opens" is on. Until then nothing of the disk is read (the owner, 2026-12-07);
+    /// the volume's free space and size, facts of the file system, are read at any time.
+    public private(set) var scanAsked = false
+
+    /// Goes up once a minute while the window shows, so an age said in words ("Scanned 2 hours ago.") follows the clock.
+    public internal(set) var minute = 0
+
+    /// Settings' "Scan when oort clean opens", off by default.
+    var scansAtOpen: Bool { overview.services.prefs.get(Prefs.scanAtOpen) }
+
     public init(services: Services) {
         access = AccessModel(services: services)
         overview = OverviewModel(services: services)
@@ -84,8 +95,10 @@ public final class AppModel {
         overview.onSavedTree = { t in if map.tree == nil { map.set(t, arrival: .instant) } }
         let files = files
         overview.onFirstEverScan = { files.firstLaunch = true }
-        access.onGained = { [weak self] in await self?.readAgain() }
+        // More access is a reason to read again only when a scan was asked for: it starts none by itself.
+        access.onGained = { [weak self] in if self?.scanAsked == true { await self?.readAgain() } }
         settings = SettingsModel(app: self)
+        apps.readsWhenShown = scansAtOpen
         wireFiles()
     }
 
@@ -100,6 +113,9 @@ public final class AppModel {
         wireSystemData()
         keepsRemovedShown = overview.services.keepsRemoved
         settings = SettingsModel(app: self)
+        // A model made with a result already read (tests, renders): its scan was asked for.
+        scanAsked = overview.overview != nil || junk.phase != .idle
+        apps.readsWhenShown = scansAtOpen || scanAsked
         wireFiles()
     }
 
@@ -139,10 +155,9 @@ public final class AppModel {
         settingsOpen = false
         topLayer(t)
         tab = t
-        // The reminder's ready state is for the Junk page it opened; another tab ends it.
+        // The reminder's ready state is for the Junk page it opened; another tab ends it. Showing a tab reads nothing:
+        // a tab not read yet shows its state before a scan, with Scan (the owner, 2026-12-07).
         if t != .junk { junk.readyFromReminder = false }
-        // Junk not read yet (Settings' "Scan when the app opens" off): it reads when its tab is shown.
-        if t == .junk, junk.phase == .idle { let j = junk; Task { await j.scan() } }
     }
 
     /// Settings, from its row in the sidebar, Command-comma or the app menu's "Settings…". Opening it changes nothing
@@ -266,24 +281,68 @@ public final class AppModel {
         await map.readFree()
     }
 
-    /// Before the window: starts reading the saved Map, unless the first-launch choice comes first.
+    /// Before the window: starts reading the saved Map, unless the first-launch choice comes first. Without
+    /// "Scan when oort clean opens" it reads only what the last scan saved, nothing of the disk.
     public func begin() {
-        if access.screen == .none { overview.begin() }
+        if access.screen == .none { overview.begin(savedOnly: !scansAtOpen) }
     }
 
-    /// At launch: the first-launch choice when there is one, then free what the receipts say is past its 7 days and
-    /// read the disk. With the folder-by-folder choice, macOS's questions for Desktop, Documents and Downloads come
-    /// now, one after another, while the Map draws what it can; an allowed folder is read when they are done.
+    /// At launch: the first-launch choice when there is one, then free what the receipts say is past its 7 days.
+    /// By default nothing is read (the owner, 2026-12-07): the result of the last scan shows with its age, or the
+    /// state before a scan, until the person presses Scan (`scan()`). With Settings' "Scan when oort clean opens" on,
+    /// the disk is read as before that day.
     public func start() async {
+        // The free space is a fact of the file system, read at once, so the headline has its figure from the first
+        // moment and nothing moves when it arrives.
+        await map.readFree()
         await access.waitUntilChosen()
         await access.refresh()
+        guard scansAtOpen else {
+            junk.showSaved()
+            async let b: Void = overview.start(savedOnly: true)
+            async let a: Void = junk.freeExpired()
+            _ = await (a, b)
+            return
+        }
+        scanAsked = true
         // The Overview first and at once: the saved Map does not wait for expired cleans or Junk's rules.
         async let b: Void = overview.start()
-        // Settings' "Scan when the app opens" off: Junk reads when its tab is first shown, or on "Scan again".
-        let readJunk = junk.services.prefs.get(Prefs.scanAtOpen)
-        async let a: Void = { await self.junk.freeExpired(); if readJunk { await self.junk.scan() } }()
+        async let a: Void = { await self.junk.freeExpired(); await self.junk.scan() }()
         async let c: Void = { if await self.access.askRemaining() { await self.readAgain() } }()
         _ = await (a, b, c)
+    }
+
+    /// True while the Overview, Junk or Apps read the disk.
+    public var isScanning: Bool { overview.isScanning || junk.phase == .scanning || apps.phase == .scanning }
+
+    /// The person's Scan, from the state before a scan or from an earlier run's result on any tab: one scan feeds the
+    /// Overview, Junk and Apps, as one press. The Overview brings its saved scan up to date when it can (as a launch did
+    /// before 2026-12-07); its changes are then followed while the app runs. With the folder-by-folder choice,
+    /// macOS's questions for Desktop, Documents and Downloads come now, one after another, while the Map draws what
+    /// it can; an allowed folder is read when they are done. Returns when Junk and Apps are read; the Overview goes on.
+    public func scan() async {
+        guard !isScanning else { return }
+        scanAsked = true
+        apps.readsWhenShown = true
+        let overview = overview
+        Task { await overview.start() }
+        async let a: Void = junk.scan()
+        async let b: Void = apps.scan()
+        async let c: Void = { if await self.access.askRemaining() { await self.readAgain() } }()
+        _ = await (a, b, c)
+    }
+
+    /// The Overview's "Scan again" and Command-R there: the Overview walks the whole disk afresh, and Junk and Apps
+    /// read again, as one scan.
+    public func scanAgain() async {
+        guard !isScanning else { return }
+        scanAsked = true
+        apps.readsWhenShown = true
+        let overview = overview
+        Task { await overview.scan() }
+        async let a: Void = junk.scan()
+        async let b: Void = apps.scan()
+        _ = await (a, b)
     }
 
     /// The keep or skip list changed in Settings (SPEC section 3, rule 11). The lists of the person's own files hide
@@ -291,16 +350,21 @@ public final class AppModel {
     /// skip folder is no longer read by the Overview's live session, which starts again with the new list; Junk reads
     /// again when it shows its list. The Apps tab follows at its next read; its engine refuses kept items anyway.
     public func personalListsChanged(skipChanged: Bool) async {
-        if skipChanged {
+        // Only a read the person asked for in this run is read again; a result from an earlier run stays as it is
+        // until they press Scan, and a Clean reads the rules again anyway (`JunkModel.clean`).
+        if skipChanged && scanAsked {
             let overview = overview
             Task { await overview.start(forceFullScan: true) }
         }
         await files.listsChanged()
-        if junk.phase == .ready && junk.step == .none { await junk.scan() }
+        if scanAsked && junk.phase == .ready && junk.step == .none && junk.savedAt == nil { await junk.scan() }
+        // An earlier run's read leaves out what the lists keep now, without a read.
+        if junk.savedAt != nil { junk.showSaved(again: true) }
     }
 
-    /// The app may see more than before: the Map and Junk read again.
+    /// The app may see more than before, or Settings' "Scan again" was pressed: the Map and Junk read again.
     public func readAgain() async {
+        scanAsked = true
         let overview = overview
         Task { await overview.start(forceFullScan: true) }
         // A Junk read still running started before the change; the next one reads with the new access.
@@ -348,6 +412,14 @@ public struct RootView: View {
         // "Never Touch This" in every row's menu that has a path: the path joins Settings' keep list.
         .environment(\.neverTouch, { [model] p in model.neverTouch(p) })
         .task(id: model.mapInputs) { await model.refreshMap() }
+        // The age of an earlier run's result, said in words, follows the clock. Nothing is read.
+        .task {
+            guard live else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(60))
+                model.minute &+= 1
+            }
+        }
     }
 
     @ViewBuilder private func page(_ place: Place) -> some View {
@@ -361,9 +433,11 @@ public struct RootView: View {
         switch tab {
         case .overview: OverviewView(app: model)
         case .junk:
-            JunkView(model: model.junk, capacity: model.overview.overview?.volume.totalCapacity,
-                     free: model.map.free ?? model.overview.overview?.volume.available, bands: DiskBand.from(model.map.tree))
-        case .apps: AppsView(model: model.apps, capacity: model.overview.overview?.volume.totalCapacity, bands: DiskBand.from(model.map.tree))
+            JunkView(model: model.junk, capacity: CanGo.capacity(model), free: CanGo.free(model), bands: DiskBand.from(model.map.tree),
+                     age: CanGo.age(model, of: model.junk.savedAt), scan: { [model] in Task { await model.scan() } })
+        case .apps:
+            AppsView(model: model.apps, capacity: CanGo.capacity(model), bands: DiskBand.from(model.map.tree),
+                     scan: { [model] in Task { await model.scan() } })
         }
     }
 }

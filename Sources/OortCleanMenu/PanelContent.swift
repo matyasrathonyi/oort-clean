@@ -95,7 +95,8 @@ public struct PanelContent: Equatable, Sendable {
     public static let reading = MenuLines.reading
     public static let notReadable = "Not readable"
 
-    public static func make(_ r: PanelReadings, canGo: Int64?, offer: String?) -> PanelContent {
+    /// `scannedAgo`: seconds since the read behind `canGo`, said on the Junk line when known.
+    public static func make(_ r: PanelReadings, canGo: Int64?, scannedAgo: TimeInterval? = nil, offer: String?) -> PanelContent {
         let lines = r.lines
         let disk: Disk
         if let d = r.disk, d.total > 0 {
@@ -118,7 +119,7 @@ public struct PanelContent: Equatable, Sendable {
         rows.append(Row(kind: .network, figure: r.network.map { "In \(MenuFormat.rate($0.inPerSecond))" } ?? reading,
                         detail: r.network.map { "Out \(MenuFormat.rate($0.outPerSecond))" }, detailIsFigure: true,
                         share: nil, hasRing: false, spoken: lines.network))
-        return PanelContent(disk: disk, rows: rows, junk: plain(MenuText.junk(canGo)), junkFilled: (canGo ?? 0) > 0,
+        return PanelContent(disk: disk, rows: rows, junk: plain(MenuText.junk(canGo, scannedAgo: scannedAgo)), junkFilled: (canGo ?? 0) > 0,
                             offer: offer.map(plain))
     }
 

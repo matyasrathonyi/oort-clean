@@ -19,11 +19,20 @@ public struct Services: Sendable {
     /// Reads the Overview and, while the scan index is in memory, the folders the Map shows. Read-only. When nil,
     /// the Map is drawn from the Overview alone, one level deep.
     public var overviewWithFolders: (@Sendable () throws -> (Overview, MapFolders?))?
-    /// The volume's free space now. Read-only.
+    /// The volume's free space now. Read-only: a fact of the file system, not a scan, so it is read at any time.
     public var freeSpace: @Sendable () -> Int64?
+    /// The volume's size, a fact of the file system like the free space. Nil: not known.
+    public var capacity: @Sendable () -> Int64? = { nil }
     /// A session that shows the saved Overview and Map at once, then a fresh one, then changes while the app runs.
     /// Read-only on the disk; it writes only its own cache. Nil: the Overview is read with `overviewWithFolders`.
-    public var session: (@Sendable () -> any OverviewSource)?
+    /// `savedOnly`: the session shows what was saved and reads nothing of the disk (a launch with Settings' "Scan when
+    /// oort clean opens" off, the default; the owner, 2026-12-07).
+    public var session: (@Sendable (_ savedOnly: Bool) -> any OverviewSource)?
+    /// Junk's last read as the app saved it, shown with its age at launch, never cleaned from (`SavedJunkRead`). Nil:
+    /// none saved, or Settings' "Keep the Map for an instant launch" is off.
+    public var savedJunk: @Sendable () -> SavedJunkRead? = { nil }
+    /// Saves Junk's read for the next launch, unless Settings' "Keep the Map for an instant launch" is off.
+    public var saveJunk: @Sendable (SavedJunkRead) -> Void = { _ in }
     /// Matches the rules against the disk. Read-only.
     public var junkReport: @Sendable () throws -> JunkReport
     /// The private size of each path: what removing it gives back. Read-only.
@@ -149,7 +158,7 @@ public struct Services: Sendable {
                 openSettings: @escaping @Sendable (URL) -> Void,
                 overviewWithFolders: (@Sendable () throws -> (Overview, MapFolders?))? = nil,
                 freeSpace: @escaping @Sendable () -> Int64? = { nil },
-                session: (@Sendable () -> any OverviewSource)? = nil) {
+                session: (@Sendable (_ savedOnly: Bool) -> any OverviewSource)? = nil) {
         self.home = home; self.rules = rules; self.overview = overview; self.junkReport = junkReport; self.privateSizes = privateSizes
         self.freesReadings = freesReadings ?? { paths in privateSizes(paths).mapValues { $0.map { PrivateSize.Reading(frees: $0) } } }
         self.engine = engine; self.now = now; self.openSettings = openSettings
@@ -252,11 +261,13 @@ public struct Services: Sendable {
             openSettings: openSettings,
             overviewWithFolders: read,
             freeSpace: { try? VolumeFacts.read(path: home).available },
-            session: { () -> any OverviewSource in
+            session: { savedOnly -> any OverviewSource in
                 let s = OverviewSession(home: home, store: IndexStore.standard(home: supportHome))
                 // Settings' "Keep the saved Map" off: nothing is saved or read back, from the moment it is turned off.
                 s.keepsSaved = { prefStore.get(Prefs.keepSavedMap) }
-                s.savedOnly = !prefStore.get(Prefs.scanAtOpen)
+                s.savedOnly = savedOnly
+                // No live follow of file changes, in either mode: the session ends with its result (2026-12-07).
+                s.watchChanges = false
                 s.allowedPlaces = access.load().allowed
                 // The skip list is not entered. If it cannot be read, nothing of the home folder is.
                 s.extraAvoid = (try? personal.load())?.skip ?? [home]
@@ -266,6 +277,14 @@ public struct Services: Sendable {
                 return s
             })
         s.fullDiskAccess = { ProtectedPlaces.fullDiskAccessGranted() }
+        s.capacity = { try? VolumeFacts.read(path: home).totalCapacity }
+        // Junk's last read, beside the saved Map in the index folder, under the same switch.
+        let indexStore = IndexStore.standard(home: supportHome)
+        s.savedJunk = { prefStore.get(Prefs.keepSavedMap) ? SavedJunkRead.load(indexFolder: indexStore.directory) : nil }
+        s.saveJunk = { r in
+            guard prefStore.get(Prefs.keepSavedMap) else { return }
+            try? indexStore.saveJSON(r, name: SavedJunkRead.name)
+        }
         s.snapshots = { PrivateSize.snapshots(forPath: $0, maxAge: 1) }
         s.access = access
         s.filesStorePath = FilesIndex.storePath(home: supportHome)

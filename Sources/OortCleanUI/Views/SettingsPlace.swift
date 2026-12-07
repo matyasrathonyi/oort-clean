@@ -592,9 +592,7 @@ struct ScanningSection: View {
 
     var body: some View {
         SettingsGroup(section: .scanning, reset: (model.scanningChanged, model.resetScanning)) {
-            SettingsSwitch(id: "scan-open", title: "Scan when the app opens",
-                           help: "Off: the last Map shows until you scan again.",
-                           on: model.scanAtOpen, set: model.setScanAtOpen)
+            SettingsSwitch(id: "scan-open", title: "Scan when oort clean opens", on: model.scanAtOpen, set: model.setScanAtOpen)
             SettingsSwitch(id: "saved-map", title: "Keep the Map for an instant launch",
                            help: "Off deletes the saved Map.",
                            on: model.keepSavedMap, set: model.setKeepSavedMap)

@@ -49,6 +49,8 @@ final class MenuController: NSObject, NSPopoverDelegate {
     private var lastNetwork: NetworkReader.Rate?
     /// The app's last look, read at each open.
     private var canGo: Int64?
+    /// When the app's read behind `canGo` was made (`MenuSummary.readAt`), so the panel says its age.
+    private var canGoReadAt: Double?
     private var offer: String?
 
     init(owner: MenuOwner, build: OwnBuild, measuring: Bool, iconOnly: Bool) {
@@ -227,7 +229,7 @@ final class MenuController: NSObject, NSPopoverDelegate {
     private func madePanel() -> (NSPopover, PanelView) {
         if let popover, let panel { return (popover, panel) }
         PanelType.registerDisplay(appURL: owner.appURL)
-        let content = PanelContent.make(PanelReadings(disk: DiskReader.read(home)), canGo: canGo, offer: offer)
+        let content = PanelContent.make(PanelReadings(disk: DiskReader.read(home)), canGo: canGo, scannedAgo: scannedAgo, offer: offer)
         let v = PanelView(content: content)
         v.onAction = { [weak self] a in self?.perform(a) }
         v.onClose = { [weak self] in self?.popover?.performClose(nil) }
@@ -254,14 +256,18 @@ final class MenuController: NSObject, NSPopoverDelegate {
     }
 
     private func fill(_ r: PanelReadings) {
-        panel?.update(PanelContent.make(r, canGo: canGo, offer: offer))
+        panel?.update(PanelContent.make(r, canGo: canGo, scannedAgo: scannedAgo, offer: offer))
     }
+
+    /// Seconds since the app's read behind the Junk line, now.
+    private var scannedAgo: TimeInterval? { canGoReadAt.map { Date().timeIntervalSince1970 - $0 } }
 
     /// The app's last look: what Junk would free, and whether the offer of oort shows (SPEC section 7).
     private func fillFromApp() {
         let disk = DiskReader.read(home)
         let s = MenuSummary.read(owner.summaryPath(home: home))?.checked(now: Date(), disk: disk)
         canGo = s?.canGo
+        canGoReadAt = s?.readAt
         offer = MenuText.offer(s, disk: disk, nearlyFullGB: thresholdGB, offerSwitch: owner.flag(MenuKeys.showOortOffer, default: true))
     }
 

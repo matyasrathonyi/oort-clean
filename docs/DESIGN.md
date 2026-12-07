@@ -101,10 +101,16 @@ Every picture (the Map, Junk's pile, the Apps grid, System Data, a view's Map) d
   label keeps its true size, and the header and the Clean button give the true figure of what can go. Zooming in
   turns the mark into the orange block it stands for. `MapLayoutEngine` sets it (`PlacedBlock.mark`), and
   `InstantMapTests` checks that what can go is always either drawn or marked.
-- At launch the Map saved by the last scan is drawn at once, in the first frame, with no motion, and the header says
-  quietly "From the scan of 14:02. Updating." When the fresh scan arrives, blocks ease to their new sizes in place;
+- At launch the Map saved by the last scan is drawn at once, in the first frame, with no motion, and the line under
+  the figure says its age after the free space: "9.4 GB free of 245.11 GB. Scanned 2 hours ago." (2026-12-07; before,
+  "From the scan of 14:02. Updating.", when every launch read the disk). Nothing is read until the person presses Scan
+  (SPEC section 2, Overview); then the clause gains "Updating." until the reads are done. When the fresh scan arrives,
+  blocks ease to their new sizes in place;
   sibling order holds, so nothing re-sorts. A first-ever scan shows the top folders as they are found, biggest first.
-  Changes on disk while the app runs reflow the Map. Nothing is ever cleaned from the saved Map: Junk plans only from
+  Before any scan the Map's place is the quiet box with the drive mark and "Press Scan to see where your space went.",
+  the size the Map takes, so nothing moves when it arrives.
+  Since 2026-12-07 changes on disk while the app runs are not followed: the Map changes at a Scan, and a clean marks
+  what it removed. Nothing is ever cleaned from the saved Map: Junk plans only from
   its own fresh read.
 - Every block one or two levels under the focus is a VoiceOver element with its name and size; pressing it goes in.
 - Every block has a context menu (2026-12-07): a right click, a Control-click or a two-finger click on a block, at
@@ -461,9 +467,22 @@ Rule (the owner, 2026-12-04): a page opens simple, and control is one deliberate
   total of the "Old" list, and the list says its total (`FilesModelTests.theHeadlineEqualsTheOldListsTotal`).
 - The reveal follows section 4: springs under 300 ms, a fade with Reduce Motion.
 
-Overview, by default (18 words in `docs/shots/overview-light.png`): the tab's name, the free space and the disk's
-size, one sentence ("2.54 GB can go without losing anything." in that render), the filled Clean button and a quiet
-"Details", around the Map. When the person's own files are the largest part of the disk and little can be cleaned, one quiet line under the Map
+Overview, by default (the owner, 2026-12-07, swapped the weight; before, the figure was the free space and what can
+go the sentence): the tab's name, what can go as the figure with "can go" beside it, as Junk says it, the free space and
+the disk's size as the one quiet line under it ("9.4 GB free of 245.11 GB."), with the age of an earlier run's result
+after it ("Scanned 2 hours ago."), the filled Clean button and a quiet "Details", around the Map. The figure is the
+Clean button's and the sidebar's (`CanGo`). With nothing found the figure is Junk's words, "Nothing left" with "that
+rebuilds by itself" beside it; with something found and nothing ticked, "Nothing ticked"; never a large "Zero KB". A
+second quiet line only for what a snapshot holds or what a clean holds. Before any scan (the first thing a new person
+sees after the access choice): the free space as the figure ("9.4 GB" "free of 245.11 GB", the one true number then),
+"Nothing is scanned until you ask.", which keeps the line the free space takes later, the quiet box with "Press Scan
+to see where your space went." where the Map will be, and Scan as the filled button where Clean sits, so the main button never moves;
+no Details, which has nothing to show yet. While the first scan runs, the figure is "Looking…" and the free space is
+the line under it. Junk and Apps before a scan are the same family (2026-12-07): the headline "Not scanned yet" in words, set as
+"Looking…" is, never the free space, which is about the disk; the same sentence; the box in the same place and size,
+the detail line's room kept under it, with the page's mark and "Press Scan to find what can go." or "Press Scan to
+list your apps."; their Scan reads all three tabs. On Apps the box moves up one line when the tiles arrive, since
+Apps has no sentence after a read. The sidebar shows Junk's figure from an earlier run's read too; the page says its age. When the person's own files are the largest part of the disk and little can be cleaned, one quiet line under the Map
 offers oort (SPEC section 7; 17 more words, the figure and its unit counted as two, in `docs/shots/overview-offer-light.png`, moved out of Details on
 2026-12-05 because it never showed there).
 The trail shows only once the Map is inside a block. Details adds "Scan again", the trail, the "Tune up" chip in the row under the Map, the
@@ -692,7 +711,8 @@ not: no gradient, glass, 3D object or glow. The stage is `Design/Stage.swift`.
   has no outlines (2026-12-07, later the same day: with nothing coming they read as boxes inside a box): the mark
   and the line alone, centred on the plain box, which keeps its size so nothing moves when reading ends. No plate
   under the words, so no card on the box. Where the stage had nothing for the headline, it
-  says what is happening: "Looking…" in Junk and on the Overview before the first read. Junk reading ("Looking for
+  says what is happening: "Looking…" in Junk and on the Overview while the first read runs. Before any scan (2026-12-07)
+the box says "Press Scan to …" with the tab's mark and no outlines, since nothing is coming until Scan is pressed. Junk reading ("Looking for
   what rebuilds by itself."), nothing left ("Nothing left that rebuilds by itself.", with "Scan again"), the rules
   could not run; the Overview before the disk is read; Apps reading, failing (with "Look again"), with no apps ("No apps in
   Applications.") or no match for a search, the calm block filling the room the tiles would.

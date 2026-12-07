@@ -19,8 +19,8 @@ import Testing
         let d = DummyDisk(DummyScenario.make(k), clock: DummyClock(.instant))
         let m = AppModel(services: d.services())
         m.keepsRemoved = keep
-        // Before the read: the calm picture, no blocks.
-        #expect(JunkScenePhase(m.junk) == .reading)
+        // Before the read: the calm picture, no blocks (nothing scans until the person asks, 2026-12-07).
+        #expect(JunkScenePhase(m.junk) == .notScanned)
         await m.junk.scan()
         m.junk.tickedCommands = []
         #expect(JunkScenePhase(m.junk) == .pile)

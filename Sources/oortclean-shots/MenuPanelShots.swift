@@ -48,10 +48,14 @@ func renderMenuPanel(_ outDir: String) {
     let offer = MenuText.offer(MenuSummary(savedAt: 0, canGo: 1_200_000_000, ownFilesOffer: 412_000_000_000),
                                disk: DiskSpace(free: 6 * gb, total: 994 * gb), nearlyFullGB: 10, offerSwitch: true)
 
-    struct Case { let name: String; let readings: PanelReadings; let canGo: Int64?; var offer: String? = nil
-                  var contrast = false; var hover: PanelAction? = nil; var focus = 0 }
+    struct Case { let name: String; let readings: PanelReadings; let canGo: Int64?; var scannedAgo: TimeInterval? = nil
+                  var offer: String? = nil; var contrast = false; var hover: PanelAction? = nil; var focus = 0 }
     let cases: [Case] = [
         Case(name: "mac-junk", readings: mac, canGo: 3_214_000_000),
+        // The app's read from an earlier run: the Junk line says how long ago it was.
+        Case(name: "mac-junk-old", readings: mac, canGo: 3_214_000_000, scannedAgo: 2 * 3600 + 300),
+        Case(name: "laptop-junk-old", readings: laptop, canGo: 998_700_000_000, scannedAgo: 3 * 86_400),
+        Case(name: "mac-nothing-old", readings: mac, canGo: 0, scannedAgo: 26 * 3600),
         Case(name: "laptop-junk", readings: laptop, canGo: 3_214_000_000),
         Case(name: "mac-nothing", readings: mac, canGo: 0),
         Case(name: "laptop-unread", readings: laptop, canGo: nil),
@@ -70,7 +74,7 @@ func renderMenuPanel(_ outDir: String) {
     }
     for c in cases {
         for dark in [false, true] {
-            let v = PanelView(content: PanelContent.make(c.readings, canGo: c.canGo, offer: c.offer))
+            let v = PanelView(content: PanelContent.make(c.readings, canGo: c.canGo, scannedAgo: c.scannedAgo, offer: c.offer))
             v.standInGround = true
             v.forcedLook = PanelLook(dark: dark, increaseContrast: c.contrast)
             v.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)

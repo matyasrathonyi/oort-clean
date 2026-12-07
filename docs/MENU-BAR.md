@@ -32,7 +32,9 @@ itself is unchanged: it still quits with its window.
 | Battery: percent, and charging, on power or on battery | `IOPSCopyPowerSourcesInfo`; the row is hidden on a Mac with no battery | panel open: every second |
 | Network: bytes in and out per second | `getifaddrs` counters of every interface but loopback; it opens no connection | panel open: every second, from the second reading |
 
-Then, from the app's last look (`menu-summary.json`, below): "Junk: 3.2 GB can go", which opens the app at Junk,
+Then, from the app's last look (`menu-summary.json`, below): "Junk: 3.2 GB can go, 2 hours ago", with the
+age of the app's read in the words the app uses for it (`ScanAge.ago`; 2026-12-07, since the app scans only when the person
+asks, so its last read may be old), which opens the app at Junk,
 and "Open oort clean". At the foot, "Settings" opens the app's Settings and "Quit" quits until the next login.
 
 The readings are drawn, not items to press. Every action uses the app's link (`AppLink`:
@@ -67,7 +69,7 @@ their corners 12 pt (the popover's 20 less the 8), 12 pt inside a box, figures i
   no whole and no ring. Each figure is text beside its drawing; the pressure, the heat words and the battery's state
   are at the row's end, the network's out figure too. Then the Junk line, a band with the `clean` mark and an arrow:
   the panel's one filled button (`Palette.press`) when the app's last look found something to free, a quiet box
-  otherwise ("Look for junk", "Junk: nothing to clean"). The offer of oort, when it shows, is a quiet band under it.
+  otherwise ("Look for junk", "Junk: nothing to clean, 2 hours ago"). The offer of oort, when it shows, is a quiet band under it.
   At the foot three quiet buttons: "Open oort clean", "Settings", "Quit". The arrow says that a band opens
   something, so no words end in an ellipsis.
 - No text explains the panel, no divider line, no gradient. Readings take no pointer and draw no hover; actions show
@@ -144,18 +146,19 @@ off.
 ## What the app saves for it
 
 While "Show in the menu bar" is on, the app saves `menu-summary.json` in its own folder under Application Support:
-when it saved, what Junk's ticks would free at its last finished read, and the bytes of the person's own files when
-the app shows the offer of oort. It is written when those figures change after a finished Junk read with no clean
+when it saved, what Junk's ticks would free at its last finished read and when that read was made (`scannedAt`, since
+2026-12-07; a read shown from an earlier run keeps its own time), and the bytes of the person's own files when the app
+shows the offer of oort. It is written when those figures change after a finished Junk read with no clean
 running, and once when the switch is turned on, readable by this user only. It is deleted when the switch is turned
 off and by "Forget what was scanned". The menu bar part reads it when the panel opens, from the opened file itself:
 not through a link, a regular file of this user, at most 4 KB (`MenuFile`).
 
 Any process of this user can write that file, and nothing can keep a same-user process out. So the menu bar part
 bounds what a written file can show, with its own reading of the disk (decided 2026-12-05 after a hostile review):
-the summary is not shown when its time is in the future or more than 7 days old (suggested), or when a figure is
+the summary is not shown when its time is in the future or its read more than 7 days old (suggested), or when a figure is
 below zero or above the space in use. What stays possible: a forged figure that passes those checks, for example a
 Junk total the app never read, shown until the app writes the file again. Junk's figure only opens the app, which
-reads Junk itself.
+reads Junk again before any clean.
 
 ## The offer of oort
 

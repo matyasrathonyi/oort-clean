@@ -238,8 +238,28 @@ func sentence(_ r: [String: Any]) -> String { ((r["content"] as! [[String: Any]]
         #expect(r["isError"] as? Bool == false)
         let out = result(r)
         #expect(out["saved"] as? Bool == false)
-        #expect(out["junkCanGo"] is NSNumber)
+        // It scans nothing (the owner, 2026-12-07): with no saved Junk read there is no Junk figure, though the cache is
+        // there for the rules to find.
+        #expect(out["junkCanGo"] == nil && out["junkScannedAt"] == nil)
         #expect((out["handOff"] as? String)?.contains("hand_to_person") == true)
+    }
+
+    @Test func whyIsDiskFullSaysJunkFromTheAppsSavedReadWithItsTime() throws {
+        let h = MCPHome()
+        let cache = h.write("Library/Caches/com.example.tool/blob", bytes: 3 * MCPHome.mb, seed: 5)
+        let tools = MCPTools(config: { var c = MCPConfig(home: h.home); c.personal = h.lists; return c }())
+        let (report, _, _) = try tools.freshJunk()
+        let item = try #require(report.groups.flatMap(\.items).first { $0.path.hasPrefix(h.home + "/Library/Caches/com.example.tool") })
+        // As the app saves it: the read, with what each item frees, and when it was made.
+        let at = Date(timeIntervalSince1970: 1_800_000_000)
+        let saved = SavedJunkRead(scannedAt: at.timeIntervalSince1970, report: report, frees: [item.path: 5 * Int64(MCPHome.mb)])
+        try FileManager.default.createDirectory(atPath: h.share.index, withIntermediateDirectories: true)
+        try JSONEncoder().encode(saved).write(to: URL(fileURLWithPath: h.share.index + "/" + SavedJunkRead.name + ".json"))
+        // The disk changed since; the answer is the saved read's, not a new one.
+        unlink(cache)
+        let out = result(call(h.server(), "why_is_disk_full"))
+        #expect((out["junkCanGo"] as? NSNumber)?.int64Value == 5 * Int64(MCPHome.mb))
+        #expect(out["junkScannedAt"] as? String == ISO8601DateFormatter().string(from: at))
     }
 
     @Test func recentlyRemovedIsListedOnlyWhileSomethingIsHeld() throws {

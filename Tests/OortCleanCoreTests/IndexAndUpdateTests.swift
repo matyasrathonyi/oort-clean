@@ -254,6 +254,50 @@ import Testing
         #expect(Scanner().scan(root, prior: loaded).totals == fresh.totals)
     }
 
+    /// The app's session (the owner, 2026-12-07): it ends with its result and follows no change, so an idle app
+    /// after a finished scan reads, sorts and writes nothing while other programs write files.
+    @Test func aSessionEndsWithItsResultAndFollowsNoChange() async throws {
+        let t = TempDir()
+        let home = t.path + "/vol/Users/me"
+        t.write("vol/Users/me/Notes/a.bin", bytes: 40_000)
+        let volume = VolumeFacts(mountPoint: t.path + "/vol", fileSystem: "apfs", device: 1, totalCapacity: 1 << 30,
+                                 available: 1 << 29, availableForImportantUsage: nil, availableForOpportunisticUsage: nil,
+                                 volumeUsed: 1 << 20)
+        let s = OverviewSession(home: home, store: IndexStore(directory: t.path + "/store"))
+        s.volumeOverride = volume
+        #expect(!s.watchChanges)
+        // Cancelled only if the stream did not end by itself in 20 s.
+        let timeout = Task { () -> Bool in
+            try? await Task.sleep(nanoseconds: 20_000_000_000)
+            if Task.isCancelled { return false }
+            s.cancel(); return true
+        }
+        var ready = 0
+        for await u in s.updates(forceFullScan: true) {
+            if case .ready = u {
+                ready += 1
+                // Another program writes while the result is handed over.
+                t.write("vol/Users/me/Notes/b.bin", bytes: 200_000)
+            }
+        }
+        timeout.cancel()
+        let timedOut = await timeout.value
+        #expect(ready == 1 && !timedOut)
+        // Nothing follows: more writes, and the saved index is not written again.
+        let store = t.path + "/store"
+        func stamps() -> [String: Date] {
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: store)) ?? []
+            return Dictionary(uniqueKeysWithValues: names.map { n in
+                (n, ((try? FileManager.default.attributesOfItem(atPath: store + "/" + n))?[.modificationDate] as? Date) ?? .distantPast)
+            })
+        }
+        let before = stamps()
+        #expect(!before.isEmpty)
+        t.write("vol/Users/me/Notes/c.bin", bytes: 300_000)
+        try await Task.sleep(nanoseconds: 1_500_000_000)
+        #expect(stamps() == before)
+    }
+
     @Test func sessionSeesAChangeWhileItRuns() async throws {
         let t = TempDir()
         let home = t.path + "/vol/Users/me"
@@ -263,6 +307,7 @@ import Testing
                                  volumeUsed: 1 << 20)
         let s = OverviewSession(home: home, store: IndexStore(directory: t.path + "/store"))
         s.volumeOverride = volume
+        s.watchChanges = true // the follow still works when asked for; the app never asks (2026-12-07)
         // Ends the test if no change arrives in 20 s.
         let timeout = Task { try await Task.sleep(nanoseconds: 20_000_000_000); s.cancel() }
         defer { timeout.cancel() }

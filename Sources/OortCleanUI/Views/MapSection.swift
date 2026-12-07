@@ -21,8 +21,9 @@ struct MapSection: View {
             if showTrail { trail.transition(.opacity) }
             ZStack(alignment: .topLeading) {
                 if map.tree == nil {
-                    StageCalm(symbol: .drive, line: app.overview.isScanning || app.overview.overview == nil
-                              ? "Reading the disk." : "Nothing to draw.")
+                    // Before a scan, the quiet box the Map will fill, its size kept so nothing moves when the Map arrives.
+                    StageCalm(symbol: .drive, line: app.overview.isScanning ? "Reading the disk."
+                              : app.overview.overview == nil ? CanGo.Press.overview : "Nothing to draw.")
                 }
                 MapCanvas(model: map)
             }
@@ -231,11 +232,16 @@ struct OverviewDetailLine: View {
     var tuneUp = false
 
     /// True when the row at rest holds nothing of its own: no access line, no offer.
-    static func isFree(_ app: AppModel) -> Bool { !AccessLine.shows(app.access) && app.ownFilesOffer == nil }
+    static func isFree(_ app: AppModel) -> Bool { !showsAccess(app) && app.ownFilesOffer == nil }
+
+    /// The access line names what a scan did not look at, so it waits for a scan: before one there is no hatched part.
+    static func showsAccess(_ app: AppModel) -> Bool {
+        AccessLine.shows(app.access) && (app.scanAsked || app.overview.overview != nil)
+    }
 
     var body: some View {
         MapDetailLine(map: app.map, detail: app.overviewDetail) {
-            if AccessLine.shows(app.access) {
+            if Self.showsAccess(app) {
                 // Part of the disk not looked at: one sentence and the way back to the choice (SPEC section 8).
                 AccessLine(access: app.access)
                     // The line keeps its own side padding from the earlier layout; the stage's edge is the column's.

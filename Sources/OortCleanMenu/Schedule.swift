@@ -99,12 +99,31 @@ public struct MenuLines: Equatable, Sendable {
     }
 }
 
+/// How long ago a scan was, in plain words: "just now", "5 minutes ago", "2 hours ago", "3 days ago". The app and the
+/// menu bar part say a figure's age the same way wherever a figure from an earlier scan is shown (the owner,
+/// 2026-12-07: nothing scans until the person asks, so a figure may be old).
+public enum ScanAge {
+    public static func ago(_ seconds: TimeInterval) -> String {
+        let s = max(0, seconds.isFinite ? seconds : 0)
+        func n(_ v: Int, _ unit: String) -> String { "\(v) \(unit)\(v == 1 ? "" : "s") ago" }
+        if s < 60 { return "just now" }
+        if s < 3600 { return n(Int(s / 60), "minute") }
+        if s < 86_400 { return n(Int(s / 3600), "hour") }
+        return n(Int(s / 86_400), "day")
+    }
+
+    /// "Scanned 2 hours ago."
+    public static func sentence(_ seconds: TimeInterval) -> String { "Scanned \(ago(seconds))." }
+}
+
 /// The menu's lines from the app's last look.
 public enum MenuText {
-    /// The Junk line: what the app's last read of Junk would free. It opens the app at Junk; the person cleans there.
-    public static func junk(_ canGo: Int64?) -> String {
+    /// The Junk line: what the app's last read of Junk would free, and how long ago that read was when it is known.
+    /// It opens the app at Junk; the person cleans there.
+    public static func junk(_ canGo: Int64?, scannedAgo: TimeInterval? = nil) -> String {
         guard let canGo else { return "Look for junk…" }
-        return canGo > 0 ? "Junk: \(MenuFormat.bytes(canGo)) can go…" : "Junk: nothing to clean"
+        let age = scannedAgo.map { ", " + ScanAge.ago($0) } ?? ""
+        return canGo > 0 ? "Junk: \(MenuFormat.bytes(canGo)) can go\(age)…" : "Junk: nothing to clean\(age)"
     }
 
     /// The one quiet line of the offer of oort, only when the app shows it beside the person's own files (SPEC

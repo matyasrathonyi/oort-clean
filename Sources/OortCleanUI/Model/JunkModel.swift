@@ -243,6 +243,12 @@ public final class JunkModel {
 
     public private(set) var phase: Phase = .idle
     public private(set) var report: JunkReport?
+    /// When the read shown was made. Nil before any read.
+    public private(set) var readAt: Date?
+    /// Set while the read shown is the one saved by an earlier run of the app (`SavedJunkRead`): its figures are
+    /// shown with their age, and a Clean reads the rules again before anything is removed. Nil once Junk read the disk
+    /// in this run.
+    public private(set) var savedAt: Date?
     /// What removing each item gives back, by path, read for the items a person may remove.
     public private(set) var privateBytes: [String: Int64] = [:]
     /// Items with hard-linked files whose other names stay outside them (`PrivateSize.Reading`), by path.
@@ -326,9 +332,39 @@ public final class JunkModel {
                   heldBySnapshots: sizes.compactMapValues { $0?.heldBySnapshots },
                   heldByOtherSnapshots: sizes.compactMapValues { $0?.heldByOtherSnapshots },
                   snapshotsSeen: sizes.compactMapValues { $0?.snapshots })
+            readAt = services.now()
+            savedAt = nil
+            save()
             OverviewModel.returnFreedMemory()
-        case .failure(let e): phase = .failed("\(e)")
+        case .failure(let e):
+            // A failed read shows no figure from an earlier one.
+            savedAt = nil
+            phase = .failed("\(e)")
         }
+    }
+
+    /// At launch, when the app does not scan: the read saved by an earlier run, shown with its age and never cleaned
+    /// from (`clean`). Reads nothing of the disk. Nothing when none was saved, or when the person's keep and skip
+    /// lists cannot be read; what the lists now keep is not shown.
+    /// `again`: a read from an earlier run is shown again, after a change to the keep or skip list.
+    public func showSaved(again: Bool = false) {
+        guard (phase == .idle && report == nil) || (again && savedAt != nil && step == .none), let saved = services.savedJunk(),
+              let lists = try? services.personalLists.load() else { return }
+        var r = saved.report
+        for gi in r.groups.indices { r.groups[gi].items.removeAll { lists.protecting($0.path) != nil || lists.isSkipped($0.path) } }
+        apply(r, privateSizes: saved.frees.mapValues { Optional($0) }, heldByOtherNames: saved.heldByOtherNames,
+              heldBySnapshots: saved.heldBySnapshots, heldByOtherSnapshots: saved.heldByOtherSnapshots)
+        readAt = Date(timeIntervalSince1970: saved.scannedAt)
+        savedAt = readAt
+    }
+
+    /// Saves the read shown for the next launch, with the time it was made (`Services.saveJunk`). Off the main thread.
+    func save() {
+        guard let base = baseReport, let at = readAt else { return }
+        let r = SavedJunkRead(scannedAt: at.timeIntervalSince1970, report: base, frees: privateBytes, heldByOtherNames: heldByOtherNames,
+                              heldBySnapshots: heldBySnapshots, heldByOtherSnapshots: heldByOtherSnapshots)
+        let write = services.saveJunk
+        Task.detached(priority: .utility) { write(r) }
     }
 
     /// Sets a report directly, with what is ticked by default. Used by `scan`, tests and the offscreen renderer.
@@ -510,6 +546,14 @@ public final class JunkModel {
 
     public var found: Int64 { report?.groups.reduce(0) { $0 + foundBytes($1) } ?? 0 }
 
+    /// Something was found and nothing is ticked, not even a tool's own cleanup.
+    public var nothingTicked: Bool { found > 0 && ticked.isEmpty && tickedCommands.isEmpty }
+
+    /// The folders' size of the tools whose own cleanup is ticked.
+    public var toolBytes: Int64 {
+        report?.groups.filter { tickedCommands.contains($0.ruleId) }.compactMap { $0.command?.folderBytes }.reduce(0, +) ?? 0
+    }
+
     public var tickedCount: Int { ticked.count }
 
     // MARK: ticking
@@ -673,6 +717,18 @@ public final class JunkModel {
     /// The Clean button: one press cleans what is ticked, the list the page and its Review show (the owner,
     /// 2026-12-05: Junk holds only what rebuilds by itself, so its press goes straight to work). Nothing else.
     public func clean(from tab: Tab = .junk) async {
+        // A read saved by an earlier run is never cleaned from (the owner, 2026-12-07; SPEC section 2, Overview): the
+        // press reads the rules again first, and the clean takes only what that fresh read finds of what was ticked.
+        if savedAt != nil {
+            guard canClean else { return }
+            let keys = ticked, commands = tickedCommands
+            await scan()
+            guard phase == .ready, savedAt == nil, let r = report else { return }
+            ticked = Set(r.groups.flatMap { $0.items.filter { canTick($0) && keys.contains(Self.key($0)) }.map(Self.key) })
+            tickedCommands = Set(r.groups.compactMap { g in g.command.flatMap { $0.blockers.isEmpty && commands.contains(g.ruleId) ? g.ruleId : nil } })
+            // Nothing of what was ticked is there now: the page shows the fresh read, and nothing is removed.
+            guard canClean else { return }
+        }
         // "Ask before every clean" in Settings: the press shows the exact list first, as a state of the same page.
         if services.prefs.get(Prefs.askBeforeClean) { askToClean(from: tab); return }
         guard canClean, let p = plan() else { return }
@@ -749,6 +805,12 @@ public final class JunkModel {
             privateBytes.removeValue(forKey: p); heldBySnapshots.removeValue(forKey: p)
             heldByOtherSnapshots.removeValue(forKey: p); snapshotsSeen.removeValue(forKey: p)
         }
+        if var b = baseReport {
+            for gi in b.groups.indices { b.groups[gi].items.removeAll { paths.contains($0.path) } }
+            baseReport = b
+        }
+        // The next launch shows the read as it is after the clean.
+        save()
     }
 
     // MARK: held cleans

@@ -360,6 +360,8 @@ struct PileChip: View {
 
 /// Which moment of Junk's stage the picture shows.
 enum JunkScenePhase: Equatable {
+    /// Nothing read yet in this run and no earlier read to show: the state before a scan (the owner, 2026-12-07).
+    case notScanned
     case reading
     case pile
     /// The exact list is open below; only what goes stays on the pile.
@@ -386,7 +388,8 @@ enum JunkScenePhase: Equatable {
         case .failed: self = .pile
         case .none:
             switch m.phase {
-            case .idle, .scanning: self = m.report == nil ? .reading : .pile
+            case .idle: self = m.report == nil ? .notScanned : .pile
+            case .scanning: self = m.report == nil ? .reading : .pile
             case .failed: self = .failed
             case .ready:
                 if m.found == 0 { self = .empty }
@@ -450,7 +453,10 @@ struct JunkScene: View {
                         .offset(x: strip.minX, y: strip.minY)
                         .transition(.opacity)
                 }
-                if phase == .reading {
+                if phase == .notScanned {
+                    // The same quiet box as when nothing is left, its size kept so nothing moves when the pile arrives.
+                    StageCalm(symbol: .clean, line: CanGo.Press.junk, blocks: false).transition(.opacity)
+                } else if phase == .reading {
                     StageCalm(symbol: .search, line: "Looking for what rebuilds by itself.").transition(.opacity)
                 } else if phase == .empty {
                     StageCalm(symbol: .check, line: "Nothing left that rebuilds by itself.").transition(.opacity)
@@ -561,7 +567,7 @@ struct JunkScene: View {
             }, pile: a)
         }
         switch phase {
-        case .reading, .empty, .failed:
+        case .notScanned, .reading, .empty, .failed:
             return Layout(blocks: [])
         case .pile, .detail:
             return pile(items)

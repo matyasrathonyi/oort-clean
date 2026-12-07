@@ -13,10 +13,12 @@ Answer "where did my disk go" from what oort clean measured. Every tool here onl
 
 1. Call `why_is_disk_full` (MCP). It returns, in one answer: capacity, free and used space, the largest causes
    (your files, apps, each measured part of System Data, other app and system files, the part no app can see),
-   what Junk can free now (`junkCanGo`) and what a press on Clean frees by default (`junkTickedByDefault`), and the
-   places it could not look at without more access (`notLookedAt`).
+   what Junk could free (`junkCanGo`) and what a press on Clean frees by default (`junkTickedByDefault`), and the
+   places it could not look at without more access (`notLookedAt`). It reads only what the app saved at its last
+   scan and scans nothing; `scannedAt` and `junkScannedAt` say when that was. Say how old the figures are.
    Without MCP, run `oortclean overview --json`, `oortclean system-data --json` and `oortclean junk --json`.
-2. If `saved` is false, oort clean has not scanned yet. Say so and ask the person to open the app once.
+2. If `saved` is false, oort clean has not scanned yet. Say so and ask the person to press Scan in the app once.
+   If the Junk figures are null or old and the person wants them now, call `junk`: it scans for junk now.
 3. For a cause the person asks about, call `system_data`: each cause says what it is, whether macOS frees it by
    itself, the one safe action, where Storage settings may show it, and which access was missing.
 4. Report in a few lines: free space, the three largest causes with their sizes, and what can go. Lead with the

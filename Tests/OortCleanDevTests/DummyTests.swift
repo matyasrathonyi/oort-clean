@@ -44,7 +44,7 @@ func code(_ text: String) -> String {
 
     @Test func theServicesAreTheFakes() throws {
         let s = DummyDisk(DummyScenario.make(.typical256), clock: DummyClock(.instant)).services()
-        let engine = try s.engine(true), files = try s.filesEngine(["/"], true), session = s.session?()
+        let engine = try s.engine(true), files = try s.filesEngine(["/"], true), session = s.session?(false)
         #expect(engine is DummyEngine && !(engine is RemovalEngine))
         #expect(files is DummyEngine && !(files is RemovalEngine))
         #expect(session is DummySession && !(session is OverviewSession))
@@ -387,6 +387,7 @@ final class Opened: @unchecked Sendable {
     @Test func aChangeOnTheDiskSendsAFreshOverview() async throws {
         let d = DummyDisk(DummyScenario.make(.typical256), clock: DummyClock(.instant))
         let s = DummySession(d)
+        s.watchChanges = true
         var sawLive = false
         var n = 0
         for await u in s.updates(forceFullScan: false) {
