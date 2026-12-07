@@ -259,6 +259,44 @@ func sentence(_ r: [String: Any]) -> String { ((r["content"] as! [[String: Any]]
         #expect((result(call(h.server(), "recently_removed"))["cleans"] as? [Any])?.count == 1)
     }
 
+    /// A clean of 20,000 items has a log over the 8 MB the server lists item by item. It is still reported,
+    /// with its totals, read a line at a time; one whose receipt cannot be read is reported as unreadable. None is
+    /// left out.
+    @Test func recentlyRemovedReportsALargeCleanByItsTotals() throws {
+        let h = MCPHome()
+        let header = #"{"cleanId":"big","createdAt":"2026-12-07T00:00:00Z","entries":[],"freed":false,"keepUntil":"2026-12-14T00:00:00Z","planId":"p","schemaVersion":2}"#
+        let big = h.share.held + "/2026-12-07T000000Z-0000big0"
+        try FileManager.default.createDirectory(atPath: big + "/" + Receipt.itemsFolder, withIntermediateDirectories: true)
+        try header.write(toFile: big + "/" + Receipt.fileName, atomically: false, encoding: .utf8)
+        let n = 20_000
+        let deep = "/Library/Caches/com.example.averyverylongbundleidentifier.helper.WebKitCache.Version16.Records.0123456789ABCDEF"
+        var log = ""
+        log.reserveCapacity(n * 600)
+        for i in 0..<n {
+            log += #"{"entry":{"allocated":4096,"heldName":"\#(i)","identity":{"device":1,"inode":\#(1000 + i),"mtimeNanos":0,"size":64,"type":"directory"},"originalPath":"\#(h.home + deep)\#(i)","parentDevice":1,"parentInode":2,"putBack":false,"ruleId":"user-caches"},"n":"\#(i)","t":"intent"}"# + "\n"
+            log += #"{"n":"\#(i)","t":"held"}"# + "\n"
+        }
+        // 10 of them were put back.
+        for i in 0..<10 { log += #"{"n":"\#(i)","t":"back?"}"# + "\n" + #"{"n":"\#(i)","t":"back"}"# + "\n" }
+        try log.write(toFile: big + "/" + Receipt.logFileName, atomically: false, encoding: .utf8)
+        #expect(try FileManager.default.attributesOfItem(atPath: big + "/" + Receipt.logFileName)[.size] as! Int > 8 << 20)
+        let broken = h.share.held + "/2026-12-07T000001Z-0000bad0"
+        try FileManager.default.createDirectory(atPath: broken, withIntermediateDirectories: true)
+        try "not json".write(toFile: broken + "/" + Receipt.fileName, atomically: false, encoding: .utf8)
+
+        let t = MCPTools(config: MCPConfig(home: h.home))
+        #expect(t.names.contains("recently_removed"))
+        let cleans = try #require(result(call(h.server(), "recently_removed"))["cleans"] as? [[String: Any]])
+        #expect(cleans.count == 2)
+        let c = cleans[0]
+        #expect(c["cleanId"] as? String == "big" && c["readable"] as? Bool == true && c["itemsListed"] as? Bool == false)
+        #expect((c["items"] as? [Any])?.isEmpty == true)
+        let totals = try #require(c["totals"] as? [String: Any])
+        #expect(totals["held"] as? Int == n - 10 && totals["putBack"] as? Int == 10 && totals["freed"] as? Int == 0)
+        #expect((totals["heldBytes"] as? NSNumber)?.int64Value == Int64(n - 10) * 4096)
+        #expect(cleans[1]["readable"] as? Bool == false && cleans[1]["cleanId"] as? String == "2026-12-07T000001Z-0000bad0")
+    }
+
     @Test func keepListShowsBothListsAsData() throws {
         let h = MCPHome()
         h.lists = .memory(try PersonalLists(keep: [h.home + "/.ssh"], skip: [h.home + "/VMs"]))

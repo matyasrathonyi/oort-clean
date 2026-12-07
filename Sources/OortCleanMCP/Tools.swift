@@ -457,27 +457,60 @@ public final class MCPTools {
     // MARK: recently removed
 
     struct HeldOut: Encodable {
-        struct Item: Encodable { let path: String; let allocated: Int64; let putBack: Bool }
-        struct Clean: Encodable { let cleanId: String; let createdAt: Date; let keepUntil: Date; let freed: Bool; let items: [Item] }
+        struct Item: Encodable { let path: String; let allocated: Int64; let putBack: Bool; let freed: Bool }
+        struct Totals: Encodable { let held: Int; let heldBytes: Int64; let putBack: Int; let freed: Int }
+        struct Clean: Encodable {
+            let cleanId: String
+            let createdAt: Date?
+            let keepUntil: Date?
+            let freed: Bool?
+            /// False when the receipt cannot be read: nothing of it can be put back or freed until it can.
+            let readable: Bool
+            let totals: Totals?
+            /// False when the receipt is larger than `listBound`: its totals are given, its items are not listed.
+            let itemsListed: Bool
+            let items: [Item]
+        }
         let cleans: [Clean]
     }
 
-    /// The receipts of the holding folder, oldest first. Reads only receipts and their logs, each at most 8 MB, and
-    /// never a held item: one is looked up by name only for a move a receipt opened and did not close (`Receipt.read`).
-    func receipts() -> [Receipt] {
+    /// The largest receipt whose items are listed one by one. A larger one is read a line at a time for its totals.
+    static let listBound = 8 << 20
+
+    /// The cleans of the holding folder, oldest first, at most 200. Every clean with a receipt is reported, never left
+    /// out: one whose receipt or log is larger than `listBound` with its totals and no item list, one whose receipt
+    /// cannot be read as unreadable. Reads only receipts and their logs, a line at a time, and never a held item: one is
+    /// looked up by name only for a move a receipt opened and did not close (`Receipt.read`).
+    func cleans() -> [HeldOut.Clean] {
         let held = config.share.held
         let names = ((try? FileManager.default.contentsOfDirectory(atPath: held)) ?? []).sorted()
-        return names.prefix(200).compactMap { n in try? Receipt.read(cleanFolder: held + "/" + n, maxBytes: 8 << 20) }
+        return names.filter { var st = stat(); return lstat(held + "/" + $0 + "/" + Receipt.fileName, &st) == 0 }.prefix(200).map { n in
+            let dir = held + "/" + n
+            func totals(_ r: Receipt) -> HeldOut.Totals {
+                let h = r.entries.filter { !$0.putBack }
+                return .init(held: h.count, heldBytes: h.reduce(0) { $0 + $1.allocated }, putBack: r.entries.count - h.count,
+                             freed: r.freedEntries?.count ?? 0)
+            }
+            if let r = try? Receipt.read(cleanFolder: dir, maxBytes: Self.listBound) {
+                let items = r.entries.map { HeldOut.Item(path: $0.originalPath, allocated: $0.allocated, putBack: $0.putBack, freed: false) }
+                    + (r.freedEntries ?? []).map { HeldOut.Item(path: $0.originalPath, allocated: $0.allocated, putBack: false, freed: true) }
+                return .init(cleanId: r.cleanId, createdAt: r.createdAt, keepUntil: r.keepUntil, freed: r.freed, readable: true,
+                             totals: totals(r), itemsListed: true, items: items)
+            }
+            if let (r, t) = try? Receipt.totals(cleanFolder: dir) {
+                return .init(cleanId: r.cleanId, createdAt: r.createdAt, keepUntil: r.keepUntil, freed: r.freed, readable: true,
+                             totals: .init(held: t.held, heldBytes: t.heldBytes, putBack: t.putBack, freed: t.freed),
+                             itemsListed: false, items: [])
+            }
+            return .init(cleanId: n, createdAt: nil, keepUntil: nil, freed: nil, readable: false, totals: nil, itemsListed: false, items: [])
+        }
     }
 
-    /// True while a clean still holds an item: not freed, not put back.
-    func anythingHeld() -> Bool { receipts().contains { !$0.freed && $0.entries.contains { !$0.putBack } } }
+    /// True while a clean still holds an item: not freed, not put back. A receipt that cannot be read counts as holding.
+    func anythingHeld() -> Bool { cleans().contains { !($0.freed ?? false) && ($0.totals.map { $0.held > 0 } ?? true) } }
 
     func recentlyRemoved() -> [String: Any] {
-        let cleans = receipts().map { r in
-            HeldOut.Clean(cleanId: r.cleanId, createdAt: r.createdAt, keepUntil: r.keepUntil, freed: r.freed,
-                          items: r.entries.map { .init(path: $0.originalPath, allocated: $0.allocated, putBack: $0.putBack) })
-        }
+        let cleans = cleans()
         return Self.success("\(cleans.count) cleans are recorded. Only a person can put back or free them, in the app.", tool: "recently_removed",
                             HeldOut(cleans: cleans))
     }

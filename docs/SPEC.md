@@ -382,6 +382,19 @@ leaves its profile. Close by: before testers (suggested).
 6. Check live state before removal: the owning app is not running, and no process has the item open.
 7. Remove only the plan the person saw. At removal, re-check each item's identity (device, inode, type, size,
    modification time). An item that changed is skipped and reported.
+   An object that takes an item's place between that check and the move (an app replaced the item) is moved back to
+   the item's place. When something else has taken that place too, the object stays held under its own identity, and
+   no free ever deletes it: not "Free now", not the free at the end of a clean, not the free after 7 days (2026-12-07,
+   after a review found that a later free deleted it). The receipt marks it on its own line (`swap`), and every free
+   deletes only an object whose device and inode are the ones its receipt entry records. What a person sees: the
+   entry is in Recently removed under its clean like any held item, with its place, its size and "Put back". "Free
+   now" frees the rest of that clean and leaves it; in Junk the result then says "1 item could not be deleted or put
+   back. It stays in Recently removed." (the sentence any item that stays held gets). Its reason, in the journal and through
+   `oortclean mcp`, is "Not what you chose: it took the item's place during the move. It is never freed. It can be put
+   back.", and the journal writes it as held. "Put back" moves it to its place when the place is free; while the place
+   is taken it stays held and the result says so ("1 item was not put back. A put-back never overwrites, and the item
+   stays held."; Files says "file"). No new sentence is shown in the window. It has no expiry: it stays held until it is put back, and its clean shows its "Kept until" date
+   after that date has passed (suggested: the owner has not decided this).
 8. Free, and recoverable midway. A clean frees the space without asking (the owner, 2026-12-05: "i think freeing
    space should be the main and only action ... so the keep for 7 days makes little to no sense"; it replaces his
    earlier "Ask each time": keep these for 7 days, or free the space now). The engine still moves each item into a
@@ -401,8 +414,14 @@ leaves its profile. Close by: before testers (suggested).
    receipt names each item on the disk before it moves into the holding folder and says where it ended after (a
    write-ahead log, `ReceiptLog.swift`, 2026-12-07), so after a kill or a crash at any instant every item is either in
    its place or held and listed; the next clean, put-back or free closes what the killed one left open by looking up
-   that one held name in the items folder, and opens no held item. Checked with SIGKILL at every step of a move in
-   temporary folders (`docs/PERFORMANCE.md`, "The receipt's log"); not yet with the app in a guest. At
+   that one held name in the items folder, and opens no held item. A free names each delete on the disk before it
+   starts and closes it after (2026-12-07): an item whose delete a kill cut short is never offered for put-back, and
+   the next clean, put-back or free finishes deleting it; what cannot be deleted then stays held. After a power loss,
+   lines not yet on the disk can read back as NUL bytes; such a stretch is skipped and the items folder answers for
+   the lines it covered, while any other damage makes the receipt unreadable and frees nothing
+   (`ReceiptLog.swift` says which lines may be skipped and why). Checked with SIGKILL at every step of a move and of a
+   delete, and with an object swapped in during a move, in temporary folders (`docs/PERFORMANCE.md`, "The receipt's
+   log"); not yet with the app in a guest. At
    launch, cleans whose 7 days are over are freed, and only the items their receipt lists; if anything else is in
    the items folder, nothing is freed. A held item under a keep entry (rule 11) is never freed, by hand or after 7
    days: it stays held, can be put back, and the person is told; if the lists cannot be read, nothing is freed.

@@ -49,7 +49,7 @@ Every tool is marked `readOnlyHint: true`, `destructiveHint: false`. None takes 
 | `background_items` | What starts at login or runs in the background: how each runs, whether its program is still there, who signed it, the app it belongs to and why, what removed apps left (first), and why oort clean leaves an item alone. Read from files only, with no prompt; changes nothing. |
 | `large_files` | The largest files of the folders the person chose in Files, from the app's saved read. |
 | `duplicates` | Groups of copies in those folders: the copy that stays, and what removing each other copy frees. |
-| `recently_removed` | Listed only while a clean still holds something: what is held, and until when. Answers either way. |
+| `recently_removed` | Listed only while a clean still holds something (or has a receipt it cannot read): what is held, and until when. Answers either way. Every clean with a receipt is reported, at most 200: `totals` (items held and their bytes, put back, freed one by one), and each item with `putBack` and `freed`. A receipt or log larger than 8 MB is read a line at a time for its totals and its items are not listed (`itemsListed` false); one that cannot be read is reported with `readable` false. |
 | `journal` | The last runs of the journal of cleans (SPEC section 10), newest first: cleans, frees, put-backs and Tune up tasks, each with when, what started it, how many items were freed, held, put back, skipped or failed and their bytes, the same per rule, each command with its exit status, the free space before and after, and up to 20 skipped or failed items with their reasons. `finished` false: the run stopped midway. `limit` (1 to 50, default 5) and `items` (true lists each run's items, at most 500). For "did my last clean go well". Reads only the journal's files, at most 32 MB each. |
 | `keep_list` | The person's keep list and skip list, as set in Settings. |
 | `hand_to_person` | What to tell the person who asks to clean: the words, `oortclean://junk` (or another tab), the command `open oortclean://junk`, and `open -a "oort clean"` as the fallback. The server runs none of it. |
@@ -95,7 +95,7 @@ Documents or Downloads (macOS would ask the person about the agent's app); `dupl
   settings could name programs git runs (the file system monitor ran during `git check-ignore` before 2026-12-05).
   The check switches every such setting off, reads no system or global configuration, passes no environment, has a
   10 second limit and fails closed (`GitCheckTests`, with a temporary repository for each hostile setting).
-- **Flooding.** 60 calls a minute, 1 MB a message, 200 receipts read at most, 8 MB a receipt file (`receipt.json` and its log, `receipt.log`). Each message is
+- **Flooding.** 60 calls a minute, 1 MB a message, 200 receipts read at most, 8 MB a receipt file (`receipt.json` and its log, `receipt.log`) for the list of its items; a larger one is read a line at a time, up to 256 MB, for its totals. Each message is
   handled in its own autorelease pool: measured on the release build with `scripts/mcp-memory.py`, 50,000 requests
   left the server at 10,480 KB resident on 2026-12-05 (the check fails above 40 MB); before the pools, the same run
   ended at 292,704 KB.
