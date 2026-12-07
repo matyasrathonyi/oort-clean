@@ -480,12 +480,21 @@ Files, by default (25 words in the sample render `docs/shots/files-simple-light.
 figure and its line, the legend of kinds, the Map, "Details" and "Keep these in oort instead" (quiet) and "Review"
 (filled). A chosen folder has a chip only while it needs attention (being read, refused, or waiting for a press);
 a folder read in full is named by the Map's own label (2026-12-04, replaces a chip for every chosen folder). Details
-holds the largest and old list, the folders with "Choose a folder", Full Disk
-Access and Recently removed. With a selection the filled button becomes "Remove", which shows the exact list first. In a
-window too narrow for every quiet control, the offer steps aside until the window is wider (round 3, 2026-12-05).
+(2026-12-07) shares the middle as Junk's review does: the Map above, segments (Largest, Old, Folders, and Recently
+removed when something is held), and below them the list, which keeps its header and two rows at the smallest window.
+The headline is the list's own total ("not opened in a year" for Old, "in 9 files of 1 MB or more" for Largest), so
+the page states one figure and the list row carries none; "Details" opens on Old when there are old files, as
+"Review" does. What "old" means is the Old segments' tooltip. In Details the filled button is "Remove", disabled
+until something is selected; "Review" with an amount shows only on the simple page. Folders holds the folders with
+"Choose a folder" and Full Disk Access. With a selection the filled button becomes "Remove", which shows the exact
+list first. In a window too narrow for every quiet control, the offer steps aside until the window is wider (round 3,
+2026-12-05).
 A quiet "Duplicates" at the lower left (added 2026-12-04, one more word than that count) turns the pane into the
-duplicates state: the figure copies take, one sentence, the groups with "Keeps" on the copy that stays and a tick on
-each other copy, "Back" at the lower left and "Remove" with the true gain at the lower right
+duplicates state (2026-12-07): the figure copies take; the Map with every copy lit, the ticked ones in the colour of
+what goes, and the rest of each folder set aside as "Other files" (a copy's block ticks it, as its row does); one
+group per file, headed by its kind's mark, its name and its size; one row per copy named by its folder with the
+folder's mark, its own name only when it differs; the copy that stays has a lock in the tick's place and no figure.
+No sentence while there are groups. "Back" at the lower left and "Remove" with the true gain at the lower right
 (`docs/shots/files-duplicates-ticked-light.png`, `files-duplicates-review-dark.png`).
 
 Apps, by default (25 words in `docs/shots/apps-simple-light.png`, with leftovers, the same words as before, each

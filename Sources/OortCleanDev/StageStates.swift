@@ -91,6 +91,7 @@ public struct StageState: Sendable, CustomStringConvertible {
         StageState(name: "files chooser", kind: .firstLaunch) { m in m.tab = .files; await m.files.appear() },
         StageState(name: "files map") { m in m.tab = .files; await m.files.appear() },
         StageState(name: "files details") { m in m.tab = .files; await m.files.appear(); m.files.detail = true },
+        StageState(name: "files details old") { m in m.tab = .files; await m.files.appear(); m.files.show = .old; m.files.detail = true },
         StageState(name: "files selection") { m in
             m.tab = .files; await m.files.appear(); m.files.detail = true; m.files.selection = Set(m.files.rows.prefix(3))
         },
@@ -102,6 +103,12 @@ public struct StageState: Sendable, CustomStringConvertible {
             await m.files.confirmClean(); await m.files.freeNowAfterClean()
         },
         StageState(name: "duplicates") { m in m.tab = .files; await m.files.appear(); await m.files.showDuplicates() },
+        StageState(name: "duplicates ticked") { m in
+            m.tab = .files; await m.files.appear(); await m.files.showDuplicates()
+            if let g = m.files.dupes?.report?.groups.first, let d = m.files.dupes, let c = g.copies.first(where: { $0.path != d.keeps(g) }) {
+                m.files.toggleDuplicate(c.path)
+            }
+        },
         StageState(name: "offer") { m in m.tab = .files; await m.files.appear(); m.files.showOffer(10_000_000_000) },
         StageState(name: "apps") { m in m.tab = .apps; await m.apps.appear() },
         StageState(name: "apps details") { m in m.tab = .apps; await m.apps.appear(); m.apps.detail = true },

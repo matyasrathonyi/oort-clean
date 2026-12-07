@@ -13,8 +13,9 @@ struct FilesView: View {
     @Environment(\.live) private var live
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     static let mapHeight: CGFloat = 320 // off-scale: the Files Map's height in the simple state, so the page fits the window
-    static let detailMapHeight: CGFloat = 300 // off-scale: its height above the list
-    static let listHeight: CGFloat = 330 // off-scale: the list's height; it scrolls inside
+    /// The least the list keeps under the Map in Details: its header and two rows, in its box.
+    static let listLeast: CGFloat = Size.textRow + 2 * FilesCell.height + 2 * Space.s
+    static let detailMapLeast: CGFloat = 96 // off-scale: the Map above Details' list at the smallest window
 
     private var anyChosen: Bool { model.folders.contains { $0.status != .notLooked } }
     private var paneActive: Bool { model.step != .none || model.offer != nil || model.dupes != nil }
@@ -22,6 +23,9 @@ struct FilesView: View {
     @Environment(\.stillProgress) private var still
     @State private var progress = 1.0
     @State private var showList = false
+    /// What Details shows under the Map: the list (Largest or Old), the folders, or what was recently removed.
+    @State private var page: DetailPage = .list
+    enum DetailPage: Hashable { case largest, old, folders, removed, list }
     /// The volume's size, for the meter once space was freed.
     var capacity: Int64? = nil
     /// The Map's categories, for the disk's used part.
@@ -53,7 +57,8 @@ struct FilesView: View {
                     mapBlock
                         .stageBand(paneActive ? (model.offer != nil || model.dupes != nil || parts.plan != nil ? MapSection.reviewHeight
                                                  : parts.listBelow(showList: showList, capacity: capacity) ? MapSection.compactHeight : nil)
-                                   : model.detail ? Self.detailMapHeight : nil, least: MapSection.leastHeight)
+                                   : model.detail ? MapSection.reviewHeight : nil,
+                                   least: !paneActive && model.detail ? Self.detailMapLeast : MapSection.leastHeight)
                     // The detail line under the Map, always there while the Map is the whole picture. With Details
                     // open the list shares the middle and the line gives it the room.
                     if !paneActive && !model.detail { MapDetailLine(map: model.map) }
@@ -75,11 +80,14 @@ struct FilesView: View {
                 if (showList || (parts.isFreed && parts.meter(capacity: capacityForMeter) == nil)) && !parts.rows.isEmpty { CleanList(rows: parts.rows) }
                         }
                     } else if model.detail {
-                        scroll {
-                            VStack(alignment: .leading, spacing: Space.xl) {
-                                list
-                                foldersBox
-                                if !model.held.isEmpty { heldBox }
+                        // Details: the Map above and the list below share the middle, as Junk's review does. The
+                        // segments choose what the list shows; the folders and what was removed are two more.
+                        detailBar
+                        Group {
+                            switch page {
+                            case .folders: scroll { foldersBox }
+                            case .removed where !model.held.isEmpty: scroll { heldBox }
+                            default: list
                             }
                         }
                         .transition(.opacity)
@@ -182,6 +190,12 @@ struct FilesView: View {
 
     /// One headline figure, true and measured: what the files not opened in a year take, or all the folders hold.
     private var figure: StageFigure {
+        // Details: the headline is the list's own total, so the page states one figure.
+        if model.detail, model.index != nil {
+            return StageFigure(text: Format.bytes(model.rowsBytes), value: Double(model.rowsBytes),
+                               qualifier: model.show == .old ? "not opened in \(model.oldAfter.title)"
+                                   : "in \(Format.count(model.rows.count, "file", "files")) of \(Self.largeTitle(model.largeMin)) or more")
+        }
         let old = model.oldBytes
         let total = model.index.map { idx in idx.folderTotals().prefix(idx.roots.count).reduce(0, +) } ?? model.map.tree?.bytes ?? 0
         let f = old > 0 ? old : total
@@ -189,10 +203,17 @@ struct FilesView: View {
                            qualifier: old > 0 ? "not opened in \(model.oldAfter.title)" : model.index == nil && model.scanning ? "found so far" : "in the folders you chose")
     }
 
+    /// Settings' "Large means" as it names it.
+    static func largeTitle(_ bytes: Int64) -> String {
+        let mb = Int(bytes >> 20)
+        return mb >= 1000 ? "\(mb / 1000) GB" : "\(mb) MB"
+    }
+
     private var sentence: String? {
         if !anyChosen { return nil }
         let n = model.selection.count
-        if n > 0 { return "\(Format.count(n, "file", "files")) chosen, \(Format.bytes(model.selectedBytes))." }
+        // In Details the chosen rows show in the list and "Remove" says the amount: no sentence repeats them.
+        if n > 0 { return model.detail ? nil : "\(Format.count(n, "file", "files")) chosen, \(Format.bytes(model.selectedBytes))." }
         if model.scanning && model.index == nil { return "Reading. The largest files come first." }
         return nil
     }
@@ -227,7 +248,13 @@ struct FilesView: View {
             let focus = model.map.focusNode
             let zoomed = focus.map { $0.id != FilesMap.rootID && !$0.children.isEmpty } ?? false
             let offerBytes = zoomed ? focus!.bytes : (model.oldBytes > 0 ? model.oldBytes : model.map.tree?.bytes ?? 0)
-            QuietButton(title: model.detail ? "Hide details" : "Details") { withAnimation(Motion.curve(Motion.glide)) { model.detail.toggle() } }
+            QuietButton(title: model.detail ? "Hide details" : "Details") {
+                withAnimation(Motion.curve(Motion.glide)) {
+                    // Details opens on the old files when there are some, as Review does: the headline stays the same.
+                    if !model.detail && model.oldBytes > 0 { model.show = .old; page = .list }
+                    model.detail.toggle()
+                }
+            }
             // Duplicates: a quiet control, a state of the pane (FilesModel+Duplicates.swift).
             if model.index != nil {
                 QuietButton(title: "Duplicates") { Task { await model.showDuplicates() } }
@@ -254,10 +281,14 @@ struct FilesView: View {
     /// The one filled button: with nothing selected it opens the review of the old files; with a selection it
     /// removes them, through the exact list first.
     @ViewBuilder private var filledAction: some View {
-        if model.selection.isEmpty {
-            FilledButton(title: model.oldBytes > 0 ? "Review \(Format.bytes(model.oldBytes))" : "Review files", enabled: !model.detail) {
+        if model.selection.isEmpty && model.detail {
+            // Details is the review: the button removes what is selected, so it waits for a selection.
+            FilledButton(title: "Remove", enabled: false) {}
+        } else if model.selection.isEmpty {
+            FilledButton(title: model.oldBytes > 0 ? "Review \(Format.bytes(model.oldBytes))" : "Review files") {
                 withAnimation(Motion.curve(Motion.glide)) {
                     model.show = model.oldBytes > 0 ? .old : .largest
+                    page = .list
                     model.detail = true
                 }
             }
@@ -268,47 +299,52 @@ struct FilesView: View {
 
     // MARK: the list
 
-    private var list: some View {
-        VStack(alignment: .leading, spacing: Space.s) {
-            HStack(spacing: Space.s) {
-                // The choices never truncate; the count beside them wraps instead.
-                Segments(options: [(FilesModel.Show.largest, "Largest"), (.old, "Old")], selected: model.show) { model.show = $0 }
+    /// The row above Details' list: what it shows (Largest, Old, the folders, what was recently removed) and, for
+    /// Old, since when. The list's total is the headline, so the row carries no figure.
+    private var detailBar: some View {
+        let current: DetailPage = page == .list ? (model.show == .old ? .old : .largest) : page
+        var options: [(DetailPage, String)] = [(.largest, "Largest"), (.old, "Old"), (.folders, "Folders")]
+        if !model.held.isEmpty { options.append((.removed, "Recently removed")) }
+        return HStack(spacing: Space.s) {
+            Segments(options: options, selected: current) { p in
+                switch p {
+                case .largest: model.show = .largest; page = .list
+                case .old: model.show = .old; page = .list
+                default: page = p
+                }
+            }
+            .fixedSize()
+            if current == .old {
+                Segments(options: FilesModel.OldAfter.allCases.map { ($0, $0.title) }, selected: model.oldAfter) { model.oldAfter = $0 }
                     .fixedSize()
-                if model.show == .old {
-                    Text("Not used for").font(TypeStyle.body).foregroundStyle(Palette.secondaryText).fixedSize()
-                    Segments(options: FilesModel.OldAfter.allCases.map { ($0, $0.title) }, selected: model.oldAfter) { model.oldAfter = $0 }
-                        .fixedSize()
-                }
-                Spacer(minLength: Space.m)
-                // The list's own total: with "Old" it is the page's headline figure.
-                Text(model.index == nil && model.scanning ? "Largest first, while reading" : "\(Format.count(model.rows.count, "file", "files")) of 1 MB or more, \(Format.bytes(model.rowsBytes))")
-                    .font(TypeStyle.body).monospacedDigit().foregroundStyle(Palette.secondaryText)
-                    .multilineTextAlignment(.trailing).lineLimit(2)
+                    // What "old" means, whole, on hover: the headline says "not opened in a year".
+                    .help("Old means not changed, and not opened in an app as far as Spotlight knows, for \(model.oldAfter.title). Reading a file does not count: macOS does not record it.")
             }
-            if model.show == .old {
-                Text("Old means not changed, and not opened in an app as far as Spotlight knows, for \(model.oldAfter.title). Reading a file does not count: macOS does not record it.")
-                    .font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Box(tone: Palette.box) {
-                if let streamed = model.streamed, model.index == nil {
-                    // A first read: the largest files found so far, as they come in.
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(Array(streamed.prefix(8).enumerated()), id: \.offset) { _, e in
-                            ItemRow(title: e.record.name, detail: Format.folder(e.path, home: model.home)) {
-                                Icon(FilesMap.symbol(e.record.kind), size: TypeStyle.bodySize).foregroundStyle(Palette.secondaryText).frame(width: Size.icon)
-                            } trailing: { Text(Format.bytes(e.record.allocated)).font(TypeStyle.amount) }
-                            .transition(.opacity)
-                        }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var list: some View {
+        Box(tone: Palette.box) {
+            if let streamed = model.streamed, model.index == nil {
+                // A first read: the largest files found so far, as they come in.
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(streamed.prefix(8).enumerated()), id: \.offset) { _, e in
+                        ItemRow(title: e.record.name, detail: Format.folder(e.path, home: model.home)) {
+                            Icon(FilesMap.symbol(e.record.kind), size: TypeStyle.bodySize).foregroundStyle(Palette.secondaryText).frame(width: Size.icon)
+                        } trailing: { Text(Format.bytes(e.record.allocated)).font(TypeStyle.amount) }
+                        .transition(.opacity)
                     }
-                    .animation(Motion.curve(Motion.glide), value: streamed.count)
-                } else if live {
-                    FilesTable(model: model).frame(height: Self.listHeight)
-                } else {
-                    StillRows(model: model)
                 }
+                .animation(Motion.curve(Motion.glide), value: streamed.count)
+            } else if live {
+                FilesTable(model: model).frame(minHeight: 0, maxHeight: .infinity)
+            } else {
+                StillRows(model: model).frame(minHeight: 0, maxHeight: .infinity, alignment: .top).clipped()
             }
         }
+        // The list takes what the Map leaves, never less than its header and two rows; it scrolls inside.
+        .frame(minHeight: Self.listLeast, maxHeight: .infinity, alignment: .top)
     }
 
     // MARK: folders and held files
@@ -400,8 +436,11 @@ struct FolderTile: View {
         .accessibilityLabel("\(folder.name), \(statusText)")
     }
 
-    private var symbol: OortIcon {
-        switch folder.name {
+    private var symbol: OortIcon { Self.symbol(folder.name) }
+
+    /// The mark of a usual folder by its name, else the folder mark.
+    static func symbol(_ name: String) -> OortIcon {
+        switch name {
         case "Desktop": .desktop
         case "Documents": .documents
         case "Downloads": .download
@@ -491,8 +530,6 @@ struct FilesTrail: View {
                 }
             }
             Spacer(minLength: Space.m)
-            Text(t.count > 1 ? "Press a file to select it." : "Press a folder to go inside, a file to select it")
-                .font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
             // The way back, one level per press (Escape too); the trail's first step goes home.
             if t.count > 1 { TrailButton(title: "Back") { model.map.zoomOut() } }
         }

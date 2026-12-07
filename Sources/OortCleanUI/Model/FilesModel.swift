@@ -194,7 +194,14 @@ public final class FilesModel: CleanFlow {
     public private(set) var held: [HeldClean] = []
     public private(set) var message: String?
     /// Duplicates in the chosen folders, as a state of the pane. Nil when not shown (FilesModel+Duplicates.swift).
-    public internal(set) var dupes: DupesState?
+    public internal(set) var dupes: DupesState? {
+        didSet { if dupes?.report != oldValue?.report || dupes?.ticked != oldValue?.ticked || dupes?.keeper != oldValue?.keeper { dupesChanged() } }
+    }
+    /// The copies Duplicates shows, as indexes into `index.files`, lit on the Map while the state is open. Nil when
+    /// Duplicates is closed or still comparing.
+    var dupesLit: Set<Int32>?
+    /// The ticked copies, as indexes, drawn in the colour of what goes.
+    var dupesTicked: Set<Int32> = []
     @ObservationIgnored var dupesCancel: ScanCancellation?
     public let map: MapModel
     public let services: Services
@@ -529,9 +536,10 @@ public final class FilesModel: CleanFlow {
 
     func rebuildMap(arrival: MapArrival) {
         guard let idx = index else { return }
-        let sel = selection
+        // Duplicates open: its copies are lit and the ticked ones go; the selection is not drawn behind them.
+        let sel = dupesLit != nil ? dupesTicked : selection
         let opened = lastOpened
-        let r = FilesMap.tree(idx, selected: sel, only: kindFilter, going: goingFolder) { i in
+        let r = FilesMap.tree(idx, selected: sel, only: kindFilter, going: goingFolder, lit: dupesLit) { i in
             let m = idx.files[i].modifiedDate
             if let o = opened[idx.path(file: i)], o > m { return o }
             return m
@@ -566,6 +574,11 @@ public final class FilesModel: CleanFlow {
     }
 
     private func pick(_ id: MapID) {
+        // Duplicates open: a lit copy's block ticks it, as its row does; the copy that stays does nothing.
+        if step == .none, dupesLit != nil {
+            if let i = mapFiles[id], dupesLit?.contains(i) == true { toggleDuplicate(path(row: i)) }
+            return
+        }
         guard step == .none, offer == nil, let i = mapFiles[id], !isKept(path(row: i)) else { return }
         if selection.contains(i) { selection.remove(i) } else { selection.insert(i) }
     }

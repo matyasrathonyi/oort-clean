@@ -135,7 +135,8 @@ sources: `docs/SYSTEM-DATA.md`.
   folder through the system's open panel. The home folder, a folder that holds it, a cloud folder, another volume
   and the libraries of Photos, Music and TV are refused with the reason.
 - The page opens simple (`docs/DESIGN.md` section 7): what the files not opened in a year take, the Map of the
-  chosen folders, "Review" and the offer. The list of the largest and old files is in Details.
+  chosen folders, "Review" and the offer. The list of the largest and old files is in Details, whose headline is the
+  list's own total (2026-12-07).
 - A person selects files on the Map or in the list. "Remove" always shows the exact list first, with the sentence
   that this cannot be undone, then removes the files through the same engine as Junk (rule 8), under the rule
   `own-files`. With "Keep removed things for 7 days" on, the sentence says they can be put back instead.
@@ -174,7 +175,8 @@ Built 2026-12-04.
 - One file is one file: a hard-linked file is not listed by Files at all, and a file reached through two chosen
   folders is counted once. Symlinks are never followed. Nothing inside a package (an app, a photo library, an Xcode
   project) is compared, nor anything on the deny list, in a cloud folder or in a library of Photos, Music or TV.
-- In each group one copy is kept and marked "Keeps": a copy outside Downloads before one in it, then the oldest.
+- In each group one copy is kept and marked as the copy that stays (a lock in the tick's place since 2026-12-07;
+  VoiceOver says "keeps"): a copy outside Downloads before one in it, then the oldest.
   The person may keep another copy instead. Nothing is ticked by default. A copy under a keep entry (section 3, rule
   11) is always the copy that stays and cannot be ticked; a second kept copy in the group is not shown.
 - The figure each copy shows, and the button, is what removing it frees (section 4). A copy that is a clone of another says
