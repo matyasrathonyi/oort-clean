@@ -29,7 +29,7 @@ func code(_ text: String) -> String {
         "URLSession", "Process(", "Services.live", "UserDefaults", "Bundle.", "fopen", "open(", "unlink", "rename(", "rmdir",
         "contentsOf", "write(to", "EngineConfiguration", "ProtectedPlaces", "OortOffer.installedURL", "RuleLoader", "DenyList.load",
         "AppsReader", "LaunchServicesLookup", "AppRuleLoader", "AppBundleReader", "AppsRemoval", "DuplicateFinder(", "sameEdges",
-        "FilesScanner",
+        "FilesScanner", "CleanJournal", "JournalRun",
     ]
 
     @Test func theDummyCodeNamesNothingReal() throws {

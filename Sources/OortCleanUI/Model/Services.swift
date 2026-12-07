@@ -195,8 +195,12 @@ public struct Services: Sendable {
         let prefStore: PreferenceStore = inMemory ? .memory() : .app
         let access: AccessStore = inMemory ? .memory() : .preferences
         let personal: PersonalListsStore = inMemory ? .memory() : .preferences()
-        // Every engine reads the same lists as the screens.
-        @Sendable func withLists(_ e: RemovalEnvironment) -> RemovalEnvironment { var e = e; e.personal = personal; return e }
+        // The journal of cleans (SPEC section 10), in the app's own folder, beside the holding folder.
+        let journal = CleanJournal(folder: CleanJournal.folder(home: supportHome))
+        // Every engine reads the same lists as the screens, and writes the same journal.
+        @Sendable func withLists(_ e: RemovalEnvironment) -> RemovalEnvironment {
+            var e = e; e.personal = personal; e.journal = journal; return e
+        }
         let read: @Sendable () throws -> (Overview, MapFolders?) = {
             let volume = try VolumeFacts.read(path: home)
             // The home folder as the scan sees it: on the data volume it sits under the volume's mount point.
@@ -350,7 +354,7 @@ public struct Services: Sendable {
         }
         // Tune up's tools act on the whole Mac, not on a folder: only for the real home folder, never from a test, a
         // render or the Dev build's dummy mode.
-        s.tuneUp = RealHomeGuard.isTestProcess || RealHomeGuard.mode != .off || home != userHome ? nil : TuneUpRunner()
+        s.tuneUp = RealHomeGuard.isTestProcess || RealHomeGuard.mode != .off || home != userHome ? nil : TuneUpRunner(journal: journal)
         s.appURL = { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
         s.reveal = { p in
             DispatchQueue.main.async { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: p)]) }

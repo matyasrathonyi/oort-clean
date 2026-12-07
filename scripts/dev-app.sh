@@ -43,6 +43,7 @@ done
 if [ "$build" = 1 ]; then
   lockf -k -t 900 /tmp/xcodebuild.lock xcodegen generate --quiet
   lockf -k -t 900 /tmp/xcodebuild.lock xcodebuild -project OortClean.xcodeproj -scheme OortCleanDevApp \
+    OORTCLEAN_COMMIT="$(git rev-parse --short=12 HEAD 2>/dev/null)" \
     -configuration Release -derivedDataPath "$dd" -quiet build
 fi
 

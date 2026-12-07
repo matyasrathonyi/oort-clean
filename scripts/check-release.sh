@@ -11,6 +11,7 @@ dd="build/DD"
 
 lockf -k -t 900 /tmp/xcodebuild.lock xcodegen generate --quiet
 lockf -k -t 900 /tmp/xcodebuild.lock xcodebuild -project OortClean.xcodeproj -scheme OortClean \
+  OORTCLEAN_COMMIT="$(git rev-parse --short=12 HEAD 2>/dev/null)" \
   -configuration Release -derivedDataPath "$dd" -quiet build
 
 bin="$dd/Build/Products/Release/oort clean.app/Contents/MacOS/oort clean"

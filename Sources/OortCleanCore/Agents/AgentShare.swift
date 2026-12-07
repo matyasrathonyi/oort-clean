@@ -25,6 +25,8 @@ public struct AgentShare: Sendable, Equatable {
     public var filesIndex: String { support + "/Index/files.ocfiles" }
     public var index: String { support + "/Index" }
     public var held: String { support + "/Held" }
+    /// The journal of cleans (`CleanJournal`), written by the app's removal engine and Tune up.
+    public var journal: String { support + "/" + CleanJournal.folderName }
 
     /// The folders the person chose in Files, as the app last wrote them. Empty when none, or unreadable.
     public func chosenFolders() -> [String] {

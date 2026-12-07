@@ -25,6 +25,9 @@ Read what oort clean's rules match, explain it, and hand the person to the app. 
 5. Call `system_data` when the space is mostly System Data. Junk does not cover it all; each cause names its one
    safe action, often a System Settings pane or "nothing, this is normal".
 6. Call `keep_list` if the person says something must never be touched: entries there are never offered.
+7. After the person cleaned, or when they ask whether a clean went well, call `journal` (MCP only). The last run says
+   how much was freed, what was skipped or failed and why (`problems`), per rule, and the free space before and
+   after. `finished` false means the app stopped midway: say what its items show was done, and never guess the rest.
 
 ## What to say
 

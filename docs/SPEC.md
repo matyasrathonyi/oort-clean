@@ -413,7 +413,9 @@ leaves its profile. Close by: before testers (suggested).
    names, all inside `~/Library`; it accepts only the app rules and Junk's engine refuses them; `/Applications`,
    `Library/Containers` and `Library/Group Containers` stay on the deny list for every other engine (`apps` in
    `deny-list.json`). One of its places, `Library/Application Support`, holds the holding folder, so every engine
-   refuses the holding folder and the folders above it as an item. Its cleans use the same holding folder, receipt,
+   refuses the holding folder and the folders above it as an item. The journal's folder (section 10) is refused the
+   same way, with everything inside it and every folder above it (code `journal`), so a clean can never remove its
+   own record (2026-12-07). Its cleans use the same holding folder, receipt,
    freeing, and with the switch on, 7 days and put-back. Owner commands act on the whole Mac, so they run only when the engine's home is
    this user's real home folder.
 9. The app never runs as root, and nothing privileged stays: no helper daemon, no `SMAppService.daemon`, no privileged
@@ -733,3 +735,57 @@ section 10).
 
 Decided by the builder on 2026-12-05, revertible: the defaults keep the app as it was (1 MB, a year, 1 MB, hidden
 files listed, scan at launch, saved Map kept). Parked for the owner: whether hidden files should be off by default.
+
+## 10. What the app keeps on this Mac
+
+Written 2026-12-07. Everything is in the app's own folder, `~/Library/Application Support/oort clean` (the Dev build:
+`oort clean Dev`, `docs/DEV.md`), readable by this user only, or in its preferences. Nothing of it is sent anywhere.
+
+| What | Where | Holds |
+|---|---|---|
+| Preferences | the app's preferences, `com.oortdrive.clean` | the choices of section 9, the keep and skip lists, the folders chosen in Files, the offer's counts |
+| The saved Map and reads | `Index/` | the last scan of the disk, with the names of its folders; the Files tab's read of the chosen folders, with the names of their files (`files.ocfiles`) |
+| The holding folder | `Held/` | what a clean holds, with each clean's receipt (rule 8); empty when nothing is held |
+| The agents' share | `Agents/chosen-folders.json` | the folders chosen in Files, for `oortclean mcp` |
+| The menu bar part's summary | `menu-summary.json` | what Junk's ticks would free and the own files' bytes for the offer, only while the menu bar part is on (`docs/MENU-BAR.md`) |
+| The journal of cleans | `Journal/` | one record per clean, free, put-back and Tune up task, below |
+
+### The journal of cleans
+
+Added 2026-12-07, after a real clean that nobody could later say had gone well: the engine wrote nothing about it,
+and its receipt is deleted when nothing stays held. The removal engine and Tune up write the journal while they work
+(`CleanJournal.swift`), one line at a time, so a process that is killed or crashes midway still leaves what it did.
+
+- What it holds, per run: the start and end time, the app, its version and the commit it was built from
+  (`OortCleanCommit` in the Info.plist, set by the build scripts), the operation (`clean`, `putBack`, `free`,
+  `tune-up`), what started it (`junk` for Junk and the Overview's Clean, `files`, `apps`, `tune-up` with the task),
+  the free space before and after, and every item: its rule, **its path**, its size, its outcome (freed, held, put
+  back, skipped, failed) with the reasons for a skip or a failure; every command with its arguments and exit status;
+  the totals per rule. A run with no end line stopped midway; the last line of each item says what was done.
+- It holds the paths of removed files and folders, and of the person's own files removed in Files. They stay on this
+  Mac. An item on the keep or skip list (rule 11) is written without its path and without the entry that kept it.
+  A path the app never read cannot reach it: the journal writes only what a clean's plan named.
+- Dry runs are not written. The Dev build's dummy mode writes nothing: it never uses the removal engine, and a test
+  fails if its code names the journal.
+- Bounds (decided by the builder 2026-12-07, revertible): JSON lines in `Journal/journal.jsonl`. When a run starts
+  and the file holds 1 MB or more, it is set aside as `journal-<time>.jsonl`. Set-aside files are deleted oldest
+  first while all the files hold more than 10 MB, and when they were last changed more than 180 days ago. The
+  current file is never deleted, so the last run is always there. One run lists at most 20,000 items; past that its
+  items are counted in the totals and not listed.
+- One line in the unified log per run, with counts and bytes per outcome and per rule and no path: subsystem
+  `com.oortdrive.clean`, category `clean`
+  (`log show --last 1d --predicate 'subsystem == "com.oortdrive.clean" AND category == "clean"'`).
+- Reading it: open the file, or ask an agent through `oortclean mcp`'s `journal` tool (`docs/MCP.md`). The app's
+  window shows nothing new; what it shows after a clean is unchanged.
+- If the journal cannot be written (its folder is a link, or the disk is full), the clean still runs, without a
+  record.
+
+An example run, with made-up paths:
+
+```json
+{"app":"com.oortdrive.clean","at":"2026-12-07T10:00:00.120Z","build":"cc3f027a1b2c","freeBefore":9123456000,"mode":"real","operation":"clean","origin":"junk","plannedCommands":0,"plannedItems":2,"run":"20261207T100000Z-1a2b3c4d","type":"start","v":1,"version":"0.1.0 (30)"}
+{"at":"2026-12-07T10:00:00.410Z","bytes":524288000,"i":0,"outcome":"held","path":"/Users/you/Library/Caches/com.example.editor","rule":"user-caches","run":"20261207T100000Z-1a2b3c4d","type":"item","v":1}
+{"at":"2026-12-07T10:00:00.415Z","bytes":2048,"i":1,"outcome":"skipped","path":"/Users/you/Library/Caches/com.example.player","reasons":[{"code":"ownerRunning","data":["com.example.player"],"text":"Must be closed first."}],"rule":"user-caches","run":"20261207T100000Z-1a2b3c4d","type":"item","v":1}
+{"at":"2026-12-07T10:00:00.900Z","i":0,"outcome":"freed","run":"20261207T100000Z-1a2b3c4d","type":"item","v":1}
+{"at":"2026-12-07T10:00:00.910Z","freeAfter":9647744000,"run":"20261207T100000Z-1a2b3c4d","totals":{"user-caches":{"freed":{"bytes":524288000,"items":1},"skipped":{"bytes":2048,"items":1}}},"type":"end","v":1}
+```

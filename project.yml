@@ -48,6 +48,8 @@ targets:
         CFBundleIconFile: AppIcon
         CFBundleShortVersionString: "0.1.0"
         CFBundleVersion: "1"
+        # The commit the build scripts built (OORTCLEAN_COMMIT), for the journal of cleans (CleanJournal.swift).
+        OortCleanCommit: "$(OORTCLEAN_COMMIT)"
         LSMinimumSystemVersion: "14.0"
         LSApplicationCategoryType: public.app-category.utilities
         NSHumanReadableCopyright: "Copyright (C) 2026 the oort clean authors. GPL-3.0."
@@ -112,6 +114,8 @@ targets:
         CFBundleIconFile: AppIcon
         CFBundleShortVersionString: "0.1.0"
         CFBundleVersion: "1"
+        # The commit the build scripts built (OORTCLEAN_COMMIT), for the journal of cleans (CleanJournal.swift).
+        OortCleanCommit: "$(OORTCLEAN_COMMIT)"
         LSMinimumSystemVersion: "14.0"
         LSApplicationCategoryType: public.app-category.developer-tools
         NSHumanReadableCopyright: "Copyright (C) 2026 the oort clean authors. GPL-3.0."
