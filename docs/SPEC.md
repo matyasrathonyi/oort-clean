@@ -196,8 +196,9 @@ Built 2026-12-04.
 - It opens simple (`docs/DESIGN.md` section 7): app tiles that fill the stage, each sized by its true size, one
   headline, "Review leftovers" when removed apps left something, and a quiet "Details". Sorting, search, what was not
   looked at and Recently removed are in Details. An app's page and what removed apps left are states of the stage.
-  Changed 2026-12-07 (no sentence under the headline, the tiles fill the stage, the pages on the stage); what is
-  listed, ticked and removed did not change.
+  Changed 2026-12-07 (no sentence under the headline, the tiles fill the stage, the pages on the stage; later that
+  day the parts as one calm bar, a tile's words by its size, "Runs in the background" at the end of the detail line);
+  what is listed, ticked and removed did not change.
 - True size: the app's allocated size plus what belongs to it, hard links and clones inside each part counted once.
   The page of an app shows what removing the ticked parts frees, read as each part's private size.
 - What belongs to an app is decided by evidence (`docs/RULES.md`, `app-rules.json`): the identifier in its

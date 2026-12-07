@@ -182,14 +182,15 @@ struct ShareBar: View {
     }
 }
 
-// MARK: blocks as a picture
+// MARK: blocks as a bar
 
-/// A whole as one row of blocks, largest first, each as wide as its share, what is chosen filling in with the colour
-/// of what can go, the rest in the apps tint, with the same seams as the bar (`ShareBar.blocks`: blocks too thin to
-/// draw join at the end). As high as the room the list under it leaves: a bar in a short window, a picture in a tall
-/// one, each wide block with its mark, name and size, the same row of blocks as the disk in a result (`DiskPicture`).
-/// An app's page draws its parts with it, the leftovers page each removed app. Nothing to press: the rows below are
-/// the controls.
+/// A whole as one calm bar of blocks, largest first, each as wide as its share, what is chosen filling in with the
+/// colour of what can go, the rest in the apps tint, with the same seams as the bar of a list (`ShareBar.blocks`:
+/// blocks too thin to draw join at the end). One fixed height at every window size (2026-12-07; before, the blocks
+/// took the room the list left and filled most of a tall window), so the list under it, the control, keeps the room.
+/// A block says its mark, name and size on one line where they fit whole, else its mark and size, else its mark, else
+/// nothing. An app's page draws its parts with it, the leftovers page each removed app. Nothing to press: the rows
+/// below are the controls.
 struct BlockRow: View {
     struct Item: Identifiable, Equatable {
         var id: String
@@ -200,34 +201,38 @@ struct BlockRow: View {
     }
     var items: [Item]
 
-    static let labelHeight: CGFloat = 52 // off-scale: room for a name over a mark and a size
+    /// The bar's one height: a row's, so one line of words sits in it.
+    static let height: CGFloat = Size.row
+    /// Under this height (the thin bar of nearly nothing) a block has no words.
+    static let wordsLeast: CGFloat = Size.textRow
 
     var body: some View {
         GeometryReader { g in
             let shares = items.map { ShareBar.Part(id: $0.id, bytes: $0.bytes, chosen: $0.chosen) }
             let blocks = ShareBar.blocks(shares, width: g.size.width)
             let h = g.size.height
-            let radius = min(DiskPicture.radius, h / 2)
+            let radius = min(Radius.small, h / 2)
             HStack(spacing: ShareBar.gap) {
                 ForEach(blocks, id: \.id) { b in
                     let item = items.first { $0.id == b.id }
-                    ZStack(alignment: .bottomLeading) {
+                    ZStack(alignment: .leading) {
                         Rectangle().fill(AppTile.fill)
                         Rectangle().fill(MapTones.swatch(.canGo)).frame(width: b.width * b.chosen).frame(maxWidth: .infinity, alignment: .leading)
-                        if let item, h >= Self.labelHeight {
-                            // The words only where they fit whole: the name over the mark and the size, or the mark and
-                            // the size, or nothing.
+                        if let item, h >= Self.wordsLeast {
+                            // The words only where they fit whole, on one line.
                             ViewThatFits(in: .horizontal) {
-                                VStack(alignment: .leading, spacing: 0) {
+                                HStack(spacing: Space.xs) {
+                                    Icon(item.mark, size: TypeStyle.bodySize)
                                     Text(item.name).font(TypeStyle.medium)
-                                    amount(item)
+                                    Text(Format.bytes(item.bytes)).font(TypeStyle.amount)
                                 }
                                 .fixedSize()
                                 amount(item).fixedSize()
+                                Icon(item.mark, size: TypeStyle.bodySize).fixedSize()
                                 Color.clear.frame(width: 0, height: 0)
                             }
                             .foregroundStyle(b.chosen >= 0.5 ? Self.labelOnCanGo : AppTile.label)
-                            .padding(Space.s)
+                            .padding(.horizontal, Space.s)
                             .frame(width: b.width, alignment: .leading)
                         }
                     }
@@ -251,11 +256,6 @@ struct BlockRow: View {
     /// Words on a block of what can go: the label colour the category gives that fill.
     static let labelOnCanGo = Tone(Category.label(on: Category.fill(.canGo, step: 0, dark: false)),
                                    Category.label(on: Category.fill(.canGo, step: 0, dark: true)))
-
-    /// How high the picture is above a list of `list` points: what the room leaves, never under a bar.
-    static func height(room: CGFloat, list: CGFloat, above: CGFloat = 0) -> CGFloat {
-        max(Size.bar, room - list - above - Space.m)
-    }
 }
 
 // MARK: a removed app's row

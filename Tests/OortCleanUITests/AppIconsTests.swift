@@ -82,4 +82,22 @@ import Testing
         let starts = named.rects.map { ($0.minY, $0.minX) }
         #expect(zip(starts, starts.dropFirst()).allSatisfy { $0.0 < $1.0 || ($0.0 == $1.0 && $0.1 < $1.1) })
     }
+
+    /// What a tile says follows from its size alone: a tile larger in both directions never says less, and the size
+    /// is only shown where its longest form fits on one line.
+    @Test func aTileSaysMoreAsItGrows() {
+        func rank(_ w: AppTile.Words) -> Int { switch w { case .none: 0; case .size: 1; case .beside, .nameAndSize: 2 } }
+        let steps = stride(from: CGFloat(64), through: 320, by: 4).map { $0 }
+        for w in steps {
+            for h in steps {
+                let here = rank(AppTile.words(width: w, height: h))
+                #expect(rank(AppTile.words(width: w + 4, height: h)) >= here, "\(w)x\(h) wider")
+                #expect(rank(AppTile.words(width: w, height: h + 4)) >= here, "\(w)x\(h) taller")
+            }
+        }
+        // The size under the icon has the tile's width less its padding; beside the icon, what the icon leaves.
+        let longest = ("999.9 MB" as NSString).size(withAttributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: TypeStyle.bodySize, weight: .regular)]).width
+        #expect(84 - 2 * Space.xs >= longest)
+        #expect(AppTile.wordsLeast >= longest)
+    }
 }
