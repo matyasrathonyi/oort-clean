@@ -654,11 +654,11 @@ public final class FilesModel: CleanFlow {
     }
 
     public func loadHeld() async {
-        let make = services.filesEngine, roots = engineRoots
+        let make = services.filesEngine, roots = engineRoots, store = services.personalLists
         guard !roots.isEmpty else { held = []; return }
         held = await Task.detached { () -> [HeldClean] in
             guard let e = try? make(roots, false) else { return [] }
-            return HeldClean.read(e, ownFiles: true)
+            return HeldClean.read(e, ownFiles: true, lists: try? store.load())
         }.value
     }
 

@@ -13,6 +13,9 @@ public struct HeldClean: Identifiable, Equatable, Sendable {
         /// Where it was, as data.
         public var originalPath: String
         public var allocated: Int64
+        /// A delete that may have begun under its held name, on the keep or skip list now: the engine never frees it
+        /// while it is listed (`keptMayBeHollow`), and it is never put back.
+        public var kept = false
         public var id: String { heldName }
     }
     public var folder: String
@@ -28,6 +31,9 @@ public struct HeldClean: Identifiable, Equatable, Sendable {
     public var bytes: Int64 { entries.reduce(0) { $0 + $1.allocated } }
     /// What could not finish deleting.
     public var notDeletedBytes: Int64 { notDeleted.reduce(0) { $0 + $1.allocated } }
+    /// The one row of what could not finish deleting that carries "Free now": none when the clean holds items (its own
+    /// "Free now" tries those deletes too), else the first one not kept by the keep list. One button per clean.
+    public var freeRow: Entry.ID? { entries.isEmpty ? notDeleted.first { !$0.kept }?.id : nil }
 }
 
 extension HeldClean {
@@ -47,27 +53,54 @@ extension HeldClean {
     }
 
     /// The cleans held in an engine's holding folder: Junk's, or those of the person's own files.
-    static func read(_ e: any CleanEngine, ownFiles: Bool) -> [HeldClean] { read(e, kind: ownFiles ? .files : .junk) }
+    static func read(_ e: any CleanEngine, ownFiles: Bool, lists: PersonalLists?) -> [HeldClean] {
+        read(e, kind: ownFiles ? .files : .junk, lists: lists)
+    }
 
-    /// The allocated bytes of what is at `path` in the holding folder, never following a link: an item whose delete
-    /// could not finish. Nil when it cannot be read or holds more than 100,000 entries (then the receipt's figure).
-    static func allocatedLeft(_ path: String) -> Int64? {
+    /// The allocated bytes of what is at `path` in the holding folder: an item whose delete could not finish, which
+    /// was at `original` before the clean. Never follows a link. Never crosses onto another volume: what is on another
+    /// device than `device` (the items folder's, as read now, when nil) is neither counted nor entered, so a mount
+    /// point inside it is not read, and an item that is one is not read at all. Never enters a cloud-only folder.
+    /// "Don't look inside" (`skipped`, asked with the place each folder had before the clean): a listed folder inside
+    /// it is not entered, and an item that is or lies inside one is not read at all. Nil when it is not read, cannot
+    /// be read or holds more than 100,000 entries (then the receipt's figure).
+    static func allocatedLeft(_ path: String, original: String, skipped: (String) -> Bool, device: dev_t? = nil) -> Int64? {
+        guard !skipped(original) else { return nil }
         var st = stat()
-        guard lstat(path, &st) == 0 else { return nil }
+        let dev: dev_t
+        if let device { dev = device } else {
+            guard lstat((path as NSString).deletingLastPathComponent, &st) == 0 else { return nil }
+            dev = st.st_dev
+        }
+        guard lstat(path, &st) == 0, st.st_dev == dev else { return nil }
         var total = Int64(st.st_blocks) * 512
-        guard st.st_mode & S_IFMT == S_IFDIR else { return total }
-        guard let en = FileManager.default.enumerator(atPath: path) else { return nil }
+        guard st.st_mode & S_IFMT == S_IFDIR, st.st_flags & UInt32(SF_DATALESS) == 0 else { return total }
+        // Folders still to read, relative to `path`.
+        var folders = [""]
         var n = 0
-        while let rel = en.nextObject() as? String {
-            n += 1
-            if n > 100_000 { return nil }
-            if lstat(path + "/" + rel, &st) == 0 { total += Int64(st.st_blocks) * 512 }
+        while let rel = folders.popLast() {
+            guard let d = opendir(rel.isEmpty ? path : path + "/" + rel) else { return nil }
+            defer { closedir(d) }
+            while let ent = readdir(d) {
+                let name = withUnsafeBytes(of: ent.pointee.d_name) { String(decoding: $0.prefix(while: { $0 != 0 }), as: UTF8.self) }
+                if name == "." || name == ".." { continue }
+                n += 1
+                if n > 100_000 { return nil }
+                let r = rel.isEmpty ? name : rel + "/" + name
+                guard lstat(path + "/" + r, &st) == 0, st.st_dev == dev else { continue }
+                if st.st_mode & S_IFMT == S_IFDIR {
+                    if st.st_flags & UInt32(SF_DATALESS) != 0 || skipped(original + "/" + r) { continue }
+                    folders.append(r)
+                }
+                total += Int64(st.st_blocks) * 512
+            }
         }
         return total
     }
 
-    /// The cleans of one tab held in an engine's holding folder.
-    static func read(_ e: any CleanEngine, kind: Kind) -> [HeldClean] {
+    /// The cleans of one tab held in an engine's holding folder. `lists`: the person's keep and skip lists as read now;
+    /// nil when they cannot be read, and then nothing left of a stuck item is read (the receipt's figure).
+    static func read(_ e: any CleanEngine, kind: Kind, lists: PersonalLists?) -> [HeldClean] {
         e.cleanFolders().compactMap { f -> HeldClean? in
             guard let r = try? e.receipt(cleanFolder: f), !r.freed else { return nil }
             guard Self.kind(r) == kind else { return nil }
@@ -79,7 +112,11 @@ extension HeldClean {
             let notDeleted = (r.freedEntries ?? []).filter { $0.freeing == true }.map { x -> Entry in
                 var n = entry(x)
                 let name = x.mayBeHollow == true ? x.heldName : Receipt.deletingName(x.heldName)
-                n.allocated = Self.allocatedLeft(f + "/" + Receipt.itemsFolder + "/" + name) ?? x.allocated
+                n.allocated = lists.flatMap { l in
+                    Self.allocatedLeft(f + "/" + Receipt.itemsFolder + "/" + name, original: x.originalPath, skipped: l.isSkipped)
+                } ?? x.allocated
+                // The same question the engine asks before it frees one (`RemovalEngine.keptCheck`).
+                n.kept = x.mayBeHollow == true && lists?.protecting(x.originalPath) != nil
                 return n
             }
             return entries.isEmpty && notDeleted.isEmpty ? nil
@@ -717,12 +754,12 @@ public final class JunkModel {
     // MARK: held cleans
 
     public func loadHeld() async {
-        let make = services.engine
+        let make = services.engine, store = services.personalLists
         let result = await Task.detached { () -> Result<[HeldClean], Error> in
             Result {
                 guard let e = try make(false) else { return [] }
                 // A clean of the person's own files is listed and put back by their own engine.
-                return HeldClean.read(e, ownFiles: false)
+                return HeldClean.read(e, ownFiles: false, lists: try? store.load())
             }
         }.value
         switch result {

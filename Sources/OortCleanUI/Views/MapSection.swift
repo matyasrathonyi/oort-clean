@@ -79,21 +79,17 @@ struct MapDetails: View {
     // MARK: legend
 
     private var legend: some View {
-        VStack(alignment: .leading, spacing: Space.xxs) {
-        HStack(spacing: Space.m) {
-            ForEach([MapKind.yourFiles, .apps, .developer, .system, .canGo, .notVisible], id: \.self) { k in
-                HStack(spacing: Space.xs) {
-                    Swatch(kind: k)
-                    Text(legendText(k)).font(TypeStyle.body).foregroundStyle(Palette.secondaryText).lineLimit(1).fixedSize()
-                }
+        let kinds: [MapKind] = [.yourFiles, .apps, .developer, .system, .canGo, .notVisible]
+            + ((map.tree?.bytes(of: .held) ?? 0) > 0 ? [.held] : [])
+        let half = (kinds.count + 1) / 2
+        return VStack(alignment: .leading, spacing: Space.xxs) {
+        // One row when it fits, else two, so a narrow window never cuts a name or widens the page.
+        ViewThatFits(in: .horizontal) {
+            legendRow(kinds)
+            VStack(alignment: .leading, spacing: Space.xxs) {
+                legendRow(Array(kinds.prefix(half)))
+                legendRow(Array(kinds.dropFirst(half)))
             }
-            if (map.tree?.bytes(of: .held) ?? 0) > 0 {
-                HStack(spacing: Space.xs) {
-                    Swatch(kind: .held)
-                    Text(legendText(.held)).font(TypeStyle.body).foregroundStyle(Palette.secondaryText).lineLimit(1).fixedSize()
-                }
-            }
-            Spacer(minLength: 0)
         }
         .accessibilityElement(children: .combine)
         if app.junk.total > 0 {
@@ -101,6 +97,18 @@ struct MapDetails: View {
                 .font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
         }
         }
+    }
+
+    private func legendRow(_ kinds: [MapKind]) -> some View {
+        HStack(spacing: Space.m) {
+            ForEach(kinds, id: \.self) { k in
+                HStack(spacing: Space.xs) {
+                    Swatch(kind: k)
+                    Text(legendText(k)).font(TypeStyle.body).foregroundStyle(Palette.secondaryText).lineLimit(1).fixedSize()
+                }
+            }
+        }
+        .fixedSize()
     }
 }
 
@@ -215,10 +223,15 @@ extension MapDetailLine where Rest == EmptyView {
 }
 
 /// The row under the Overview's Map, in the place of the access line and the offer of oort: while a block is pointed
-/// at it tells about the block; otherwise it shows the access line or the offer when one applies, else nothing.
-/// One height whichever shows, so nothing on the stage moves.
+/// at it tells about the block; otherwise it shows the access line or the offer when one applies, else, in Details,
+/// the way into Tune up (`tuneUp`), else nothing. One height whichever shows, so nothing on the stage moves.
 struct OverviewDetailLine: View {
     var app: AppModel
+    /// Details is open on Everything: the row at rest holds the Tune up chip when nothing else takes it.
+    var tuneUp = false
+
+    /// True when the row at rest holds nothing of its own: no access line, no offer.
+    static func isFree(_ app: AppModel) -> Bool { !AccessLine.shows(app.access) && app.ownFilesOffer == nil }
 
     var body: some View {
         MapDetailLine(map: app.map, detail: app.overviewDetail) {
@@ -231,6 +244,9 @@ struct OverviewDetailLine: View {
                 // The person's own files fill the disk: one quiet line offering oort (SPEC section 7).
                 OwnFilesLine(app: app, bytes: own)
                     .transition(.opacity)
+            } else if tuneUp {
+                // Details' first control, in the row the Map leaves under it, so the room below is the lists'.
+                TuneUpEntryRow(app: app)
             }
         }
     }

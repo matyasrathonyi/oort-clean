@@ -5,7 +5,9 @@
 // (`oortclean-shots <folder> --not-deleted-only`): real cleans in a temporary home folder, one cache folder holding a
 // locked file. The result of a clean that frees at once, Recently removed with that item alone, Settings' Cleaning,
 // and, with the Settings switch on and one item on the keep list, the result of "Free now" and Recently removed with
-// a held item beside it. Light and dark. Only the temporary folder is touched; its lock is lifted and it is removed.
+// a held item beside it. Then an item whose delete may have begun (a log of an earlier build, as NotDeletedTests.swift
+// writes it) that is on the keep list: Recently removed, and the result of "Free now". Light and dark. Only the
+// temporary folder is touched; its lock is lifted and it is removed.
 
 import AppKit
 import Darwin
@@ -17,7 +19,8 @@ import SwiftUI
     static func run(make: (String) throws -> Services, render: (AnyView, String, Bool) -> Void) async {
         for dark in [false, true] {
             let sfx = dark ? "dark" : "light"
-            for keep in [false, true] {
+            for variant in [0, 1, 2] {
+                let keep = variant > 0
                 let base = (NSTemporaryDirectory() as NSString).appendingPathComponent("oortclean-notdeleted-shots-" + UUID().uuidString)
                 try? FileManager.default.createDirectory(atPath: base + "/home", withIntermediateDirectories: true)
                 var buf = [CChar](repeating: 0, count: Int(PATH_MAX))
@@ -46,7 +49,26 @@ import SwiftUI
                 await m.junk.scan()
                 m.junk.tickedCommands = []
                 await m.junk.clean(from: .junk)
-                if keep {
+                if variant == 2 {
+                    // Kept and possibly hollow: the log as a build before the format line left it, a delete named over
+                    // the item still under its held name, part of it gone, and the item on the keep list.
+                    await m.junk.done()
+                    guard let h = m.junk.held.first, let e = h.entries.first(where: { $0.originalPath == (music as NSString).deletingLastPathComponent }) else {
+                        print("no held music item"); return
+                    }
+                    let log = h.folder + "/" + Receipt.logFileName
+                    let lines = ((try? String(contentsOfFile: log, encoding: .utf8)) ?? "").split(separator: "\n").filter { !$0.contains(#""t":"format""#) }
+                    try? (lines.joined(separator: "\n") + "\n" + #"{"n":"\#(e.heldName)","t":"freeing"}"# + "\n").write(toFile: log, atomically: false, encoding: .utf8)
+                    unlink(h.folder + "/" + Receipt.itemsFolder + "/" + e.heldName + "/artwork.bin")
+                    m.settings.lists.addKeep(e.originalPath)
+                    // A change to the keep list reads Junk again; the page is drawn once that read is done.
+                    await m.junk.scan()
+                    await m.junk.loadHeld()
+                    m.junk.detail = true
+                    render(AnyView(RootView(model: m).drawnOffscreen()), "recently-removed-kept-hollow-\(sfx)", dark)
+                    await m.junk.freeNow(h.folder)
+                    render(AnyView(RootView(model: m).drawnOffscreen()), "free-kept-hollow-\(sfx)", dark)
+                } else if keep {
                     await m.junk.done()
                     m.settings.lists.addKeep((music as NSString).deletingLastPathComponent)
                     if let h = m.junk.held.first { await m.junk.freeNow(h.folder) }

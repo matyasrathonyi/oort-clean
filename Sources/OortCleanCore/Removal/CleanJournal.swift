@@ -82,8 +82,10 @@ public struct CleanJournal: Sendable {
     }
 
     /// Starts a run. Nil when the journal cannot be written (its folder cannot be made, is a link, or a test or a
-    /// render would write this Mac's real `~/Library`): the work goes on without a record.
-    public func begin(operation: String, origin: String, task: String? = nil, plannedItems: Int?, plannedCommands: Int) -> JournalRun? {
+    /// render would write this Mac's real `~/Library`): the work goes on without a record. `freeBefore`: the free space
+    /// read before the work began, for a run started once the work changed something (`LateJournalRun`).
+    public func begin(operation: String, origin: String, task: String? = nil, plannedItems: Int?, plannedCommands: Int,
+                      freeBefore: Int64? = nil) -> JournalRun? {
         guard RealHomeGuard.allows(folder) else { return nil }
         guard (try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true,
                                                         attributes: [.posixPermissions: 0o700])) != nil else { return nil }
@@ -106,7 +108,7 @@ public struct CleanJournal: Sendable {
                                 "version": info.version, "build": info.build, "plannedCommands": plannedCommands]
         l["task"] = task
         l["plannedItems"] = plannedItems
-        l["freeBefore"] = run.freeBytes()
+        l["freeBefore"] = freeBefore ?? run.freeBytes()
         run.write("start", l)
         return run
     }
@@ -317,6 +319,29 @@ public final class JournalRun: @unchecked Sendable {
         let text = "\(operation): " + (all.isEmpty ? "nothing" : say(all)) + (rules.isEmpty ? "" : " | " + rules)
         logger.notice("\(text, privacy: .public)")
     }
+}
+
+/// A run started only once the work changed something on the disk: until then its item lines wait, and when
+/// nothing changed no run is written at all (`RemovalEngine.finishDeletes`). One thread at a time uses it.
+final class LateJournalRun: @unchecked Sendable {
+    private var started = false
+    private var run: JournalRun?
+    private var waiting: [(Int, ItemOutcome)] = []
+
+    func item(_ i: Int, _ o: ItemOutcome) {
+        if started { run?.item(i, o) } else { waiting.append((i, o)) }
+    }
+
+    /// Starts the run with `make`, once, and writes the item lines that waited.
+    func begin(_ make: () -> JournalRun?) {
+        guard !started else { return }
+        started = true
+        run = make()
+        for (i, o) in waiting { run?.item(i, o) }
+        waiting = []
+    }
+
+    func finish(_ report: RemovalReport) { if started { run?.finish(report) } }
 }
 
 /// The journal's files. Reading their lines is `oortclean mcp`'s (`JournalReading.swift` there): the app itself

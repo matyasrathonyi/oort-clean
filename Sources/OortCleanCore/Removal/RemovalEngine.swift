@@ -574,8 +574,8 @@ public final class RemovalEngine: @unchecked Sendable {
         }
     }
 
-    func beginJournal(_ operation: String, items: Int?, commands: Int) -> JournalRun? {
-        env.journal?.begin(operation: operation, origin: origin, plannedItems: items, plannedCommands: commands)
+    func beginJournal(_ operation: String, items: Int?, commands: Int, freeBefore: Int64? = nil) -> JournalRun? {
+        env.journal?.begin(operation: operation, origin: origin, plannedItems: items, plannedCommands: commands, freeBefore: freeBefore)
     }
 
     /// Runs a plan and frees its space in one go, under one hold of the lock (the owner's decision of 2026-12-05: a
@@ -789,8 +789,9 @@ public final class RemovalEngine: @unchecked Sendable {
     /// How a delete that began ended (`finishBegun`).
     enum Finish {
         case gone
-        /// Its delete could not finish: it stays under its second name, never put back. The errors, at most 20.
-        case notDeleted([String])
+        /// Its delete could not finish: it stays under its second name, never put back. The errors, at most 20, and
+        /// how many of its files and folders this attempt deleted.
+        case notDeleted([String], deleted: Int = 0)
         /// Another object than the entry records was under its second name. It is never deleted: it went back to the
         /// held name, marked swapped, or, when that name is taken, stays where it is.
         case notChosen
@@ -843,7 +844,7 @@ public final class RemovalEngine: @unchecked Sendable {
         removeTree(parentFd: hfd, name: second, dev: dev, errors: &errors, top: true, expectInode: e.identity.inode, deleted: &deleted)
         if errors.isEmpty { try? w?.mark(.gone, e.heldName); return .gone }
         try? w?.mark(.notDeleted, e.heldName)
-        return .notDeleted(Array(errors.prefix(20)))
+        return .notDeleted(Array(errors.prefix(20)), deleted: deleted)
     }
 
     /// True when a receipt log's last lines open a move they do not close. Reads at most its last megabyte: a clean
@@ -1494,13 +1495,47 @@ public final class RemovalEngine: @unchecked Sendable {
     /// Tries again every delete of a clean that began and could not finish, and nothing else: no held item is freed.
     /// What the expiry pass runs at launch for a clean whose 7 days are not over, and what "Free now" on a row that
     /// could not finish deleting runs. One attempt; a delete that fails again stays as it was, and says so.
+    /// When nothing is left to try (only items on the keep list whose delete may have begun) it takes no lock, writes
+    /// no receipt line and no journal run (`keptOnly`). The journal gets a run only once something on the disk changed:
+    /// an item freed, part of one deleted, a rename, a swap found. A run that changed nothing is not written, so the
+    /// pass at every launch leaves no trace while a delete keeps failing the same way.
     public func finishDeletes(cleanFolder: String) -> RemovalReport {
-        let rec = beginJournal("free", items: nil, commands: 0)
+        if let quiet = keptOnly(cleanFolder) { return quiet }
+        let before = availableBytes(holding)
+        let run = LateJournalRun()
         let rep = lockedReport(cleanFolder, .remove) {
-            freeHeld(cleanFolder: cleanFolder, mode: .remove, only: [], finishBegun: true) { rec?.item($0, $1) }
+            freeHeld(cleanFolder: cleanFolder, mode: .remove, only: [], finishBegun: true, onItem: { run.item($0, $1) },
+                     touched: { run.begin { self.beginJournal("free", items: nil, commands: 0, freeBefore: before) } })
         }
-        rec?.finish(rep)
+        run.finish(rep)
         return rep
+    }
+
+    /// The report of a clean whose only unfinished deletes are items on the keep list whose delete may have begun under
+    /// their held name: they stay, so nothing is to be tried. Nil when anything is: a delete under its second name, a
+    /// possibly hollow item off the lists, lists that cannot be read, an open move, or something the receipt does not
+    /// list. Reads only.
+    func keptOnly(_ cleanFolder: String) -> RemovalReport? {
+        guard let dir = try? ownCleanFolder(cleanFolder), let r = try? receipt(cleanFolder: dir),
+              !Self.tailHasOpenMove(dir + "/" + Receipt.logFileName) else { return nil }
+        let begun = (r.freedEntries ?? []).filter { $0.freeing == true }
+        let known = Set(r.entries.filter { !$0.putBack }.map(\.heldName) + begun.map { Receipt.deletingName($0.heldName) }
+                        + begun.filter { $0.mayBeHollow == true }.map(\.heldName))
+        guard let present = try? Set(FileManager.default.contentsOfDirectory(atPath: dir + "/" + Receipt.itemsFolder)),
+              present.isSubset(of: known) else { return nil }
+        let lists = Result { try env.personal.load() }
+        guard case .success = lists else { return nil }
+        var items: [ItemOutcome] = []
+        for e in begun {
+            if present.contains(Receipt.deletingName(e.heldName)) { return nil }
+            guard e.mayBeHollow == true, present.contains(e.heldName) else { continue }
+            guard let f = keptCheck(e.originalPath, canonical: nil, lists: lists) else { return nil }
+            items.append(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .skipped,
+                                     reasons: [Finding(Self.keptMayBeHollow.code, Self.keptMayBeHollow.message, data: f.data)],
+                                     allocated: e.allocated))
+        }
+        return RemovalReport(mode: .remove, planId: r.planId, items: items, commands: [], holdingFolder: cleanFolder,
+                             receiptPath: dir + "/" + Receipt.fileName, availableBefore: nil, availableAfter: nil)
     }
 
     /// True when a clean's receipt lists a delete that began and could not finish (or may have begun, under its held
@@ -1521,8 +1556,9 @@ public final class RemovalEngine: @unchecked Sendable {
     /// name, and is closed after (`gone`; `notDeleted` when it could not finish; `held` when it did not begin or nothing
     /// of the item was deleted), so a kill inside a delete leaves an entry that is never offered for put-back and is
     /// finished later, and a kill before it leaves a held item (`ReceiptLog.swift`).
+    /// `touched` is called before the outcome of a begun delete whose attempt changed something on the disk is added.
     func freeHeld(cleanFolder: String, mode: RemovalMode, only: Set<String>? = nil, finishBegun finishing: Bool? = nil,
-                  onItem: ((Int, ItemOutcome) -> Void)? = nil) -> RemovalReport {
+                  onItem: ((Int, ItemOutcome) -> Void)? = nil, touched: (() -> Void)? = nil) -> RemovalReport {
         var report = RemovalReport(mode: mode, planId: "", items: [], commands: [], holdingFolder: cleanFolder,
                                    receiptPath: nil, availableBefore: availableBytes(holding), availableAfter: nil)
         func add(_ o: ItemOutcome) {
@@ -1613,10 +1649,11 @@ public final class RemovalEngine: @unchecked Sendable {
                 }
                 let f = finishBegun(e, hfd: hfd, dev: hst.st_dev, log: w)
                 close(hfd)
+                if case .notDeleted(_, deleted: 0) = f {} else { touched?() }
                 switch f {
                 case .gone:
                     add(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .freed, reasons: [], allocated: e.allocated))
-                case .notDeleted(let errors):
+                case .notDeleted(let errors, _):
                     add(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .failed,
                                     reasons: [Finding("freeFailed", "Some parts could not be deleted.", data: errors), Self.notDeleted],
                                     allocated: e.allocated))
@@ -1644,6 +1681,7 @@ public final class RemovalEngine: @unchecked Sendable {
                 // Another object than the entry records is not what may be hollow: it is whole, held and never freed.
                 if fstatat(hfd, e.heldName, &st, AT_SYMLINK_NOFOLLOW) == 0, !ReceiptFold.isRecorded(st, e, itemsDevice: hst.st_dev) {
                     try? w.swapped(e.heldName, identity: ItemIdentity(st))
+                    touched?()
                     add(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .skipped, reasons: [Self.notChosen], allocated: e.allocated))
                     continue
                 }
@@ -1659,10 +1697,12 @@ public final class RemovalEngine: @unchecked Sendable {
                                     reasons: [Finding("freeFailed", "Some parts could not be deleted.", data: [err]), Self.notDeleted], allocated: e.allocated))
                     continue
                 }
+                // Renamed to its second name: the disk changed, whatever the delete does next.
+                touched?()
                 switch finishBegun(e, hfd: hfd, dev: hst.st_dev, log: w) {
                 case .gone:
                     add(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .freed, reasons: [], allocated: e.allocated))
-                case .notDeleted(let errors):
+                case .notDeleted(let errors, _):
                     add(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .failed,
                                     reasons: [Finding("freeFailed", "Some parts could not be deleted.", data: errors), Self.notDeleted],
                                     allocated: e.allocated))

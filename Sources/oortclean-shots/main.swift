@@ -621,7 +621,7 @@ if args.contains("--not-deleted-only") {
         let live = try Services.live(home: h, preferences: .memory, openSettings: noop)
         var s = sealed(live); s.personalLists = live.personalLists; return s
     },
-                              render: { v, name, dark in render(v, name, dark: dark, height: 660) })
+                              render: { v, name, dark in render(v, name, dark: dark, height: Size.window.height, width: Size.window.width) })
     exit(0)
 }
 if args.contains("--leftovers-only") {
@@ -1410,7 +1410,8 @@ func resolved(_ p: String) -> String {
                 let view = AppRoot(model: m).drawnOffscreen().environment(\.appIcons, SampleAppIcons.source)
                     .environment(\.colorScheme, dark ? .dark : .light).frame(width: w, height: h)
                 let r = ImageRenderer(content: view)
-                r.scale = 1
+                // `--scale N` draws the pass at that scale (2: as a retina screen shows it); 1 otherwise.
+                r.scale = args.contains("--scale") ? scale : 1
                 r.proposedSize = ProposedViewSize(width: w, height: h)
                 guard let cg = r.cgImage else { print("could not draw \(slug) \(tag)"); continue }
                 writePNG(cg, "\(slug)-\(tag)-\(dark ? "dark" : "light")")
