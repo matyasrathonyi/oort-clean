@@ -126,8 +126,15 @@ public struct StageState: Sendable, CustomStringConvertible {
         // files on the one Map and lists them beside it.
         StageState(name: "overview largest") { m in await lens(m, .largest) },
         StageState(name: "overview largest reading") { m in await junkReady(m); m.openLens(.largest) },
+        StageState(name: "overview largest nothing", kind: .nothingLeft) { m in await lens(m, .largest) },
+        // Long file names: a list row keeps one line and its size.
+        StageState(name: "overview largest long names", kind: .ownFiles) { m in await lens(m, .largest) },
         StageState(name: "overview old") { m in await lens(m, .old) },
+        StageState(name: "overview old reading") { m in await junkReady(m); m.openLens(.old) },
         StageState(name: "overview old nothing", kind: .nothingLeft) { m in await lens(m, .old) },
+        StageState(name: "overview old selection") { m in
+            await lens(m, .old); m.files.selection = Set(m.files.rows.prefix(2))
+        },
         // Folder by folder with Documents refused: Documents is named as not looked at, with the way back to the choice.
         StageState(name: "overview largest without full access", kind: .accessOneRefused) { m in
             m.access.chooseFolders(); _ = await m.access.askRemaining(); await lens(m, .largest)
@@ -142,7 +149,17 @@ public struct StageState: Sendable, CustomStringConvertible {
             await lens(m, .largest); m.files.selection = Set(m.files.rows.prefix(3)); m.files.askToRemove()
             await m.files.confirmClean(); await m.files.freeNowAfterClean()
         },
+        // Recently removed: a removal of the person's own files held for 7 days, at the end of Everything.
+        StageState(name: "overview details recently removed") { m in
+            m.keepsRemoved = true
+            await lens(m, .largest); m.files.selection = Set(m.files.rows.prefix(2)); m.files.askToRemove()
+            await m.files.confirmClean(); await m.files.done()
+            m.closeLens(); m.overview.detail = true
+            await m.files.loadHeld()
+        },
         StageState(name: "overview duplicates") { m in await lens(m, .duplicates) },
+        StageState(name: "overview duplicates reading") { m in await junkReady(m); m.openLens(.duplicates) },
+        StageState(name: "overview duplicates nothing", kind: .nothingLeft) { m in await lens(m, .duplicates) },
         StageState(name: "overview duplicates ticked") { m in
             await lens(m, .duplicates)
             if let g = m.files.dupes?.report?.groups.first, let d = m.files.dupes, let c = g.copies.first(where: { $0.path != d.keeps(g) }) {
@@ -156,10 +173,21 @@ public struct StageState: Sendable, CustomStringConvertible {
             }
             m.files.askToRemoveDuplicates()
         },
+        StageState(name: "overview duplicates freed") { m in
+            await lens(m, .duplicates)
+            if let g = m.files.dupes?.report?.groups.first, let d = m.files.dupes, let c = g.copies.first(where: { $0.path != d.keeps(g) }) {
+                m.files.toggleDuplicate(c.path)
+            }
+            m.files.askToRemoveDuplicates(); await m.files.confirmClean()
+        },
         // A block's "Remove" on the Overview's Map (its context menu): the exact list in place.
         StageState(name: "overview block remove") { m in
             await junkReady(m)
             if let (id, path) = removableBlock(m) { await m.files.askToRemove(diskFolder: path, id: id) }
+        },
+        StageState(name: "overview block remove freed") { m in
+            await junkReady(m)
+            if let (id, path) = removableBlock(m) { await m.files.askToRemove(diskFolder: path, id: id); await m.files.confirmClean() }
         },
         // The offer of oort (SPEC section 7) from each of its entries: beside Old's and Largest's lists, for a
         // selection, for one small file, and from the Overview's line on a Mac full of its own files.

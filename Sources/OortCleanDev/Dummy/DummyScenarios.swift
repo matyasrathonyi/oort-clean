@@ -404,7 +404,7 @@ public struct DummyScenario: Sendable {
             file("~/Movies/Family/First steps.mov", 4.2, daysAgo: 610)
             file("~/Movies/Concert recording.mov", 6.7, daysAgo: 380)
             top(.yourFiles, "~/Documents", filler: 9.4, subs: [("Scans", 3.1)])
-            file("~/Documents/Old phone backup.zip", 11.3, daysAgo: 820)
+            file("~/Documents/Old phone backup from the summer holiday before the move, keep until sorted.zip", 11.3, daysAgo: 820)
             top(.yourFiles, "~/Downloads", filler: 2.2)
             file("~/Downloads/Wedding photos.zip", 7.6, daysAgo: 300)
             top(.yourFiles, "~/Desktop", filler: 1.1)
