@@ -340,3 +340,72 @@ import Testing
         }
     }
 }
+
+/// The menu bar part's own build (OwnBuild.swift): replaced when the file at its executable's path is another file or
+/// the same file rewritten, never on a start it could not read. Only in a temporary folder.
+@Suite struct OwnBuildTests {
+    func folder() throws -> String {
+        let d = NSTemporaryDirectory() + "ownbuild-" + UUID().uuidString
+        try FileManager.default.createDirectory(atPath: d, withIntermediateDirectories: true)
+        return d
+    }
+
+    @Test func aReplacedExecutableIsSeenAndAnUnchangedOneIsNot() throws {
+        let d = try folder()
+        defer { try? FileManager.default.removeItem(atPath: d) }
+        let exe = d + "/part"
+        try Data("one".utf8).write(to: URL(fileURLWithPath: exe))
+        let b = OwnBuild(executable: exe)
+        #expect(b.identity != nil && !b.replaced)
+        // A new copy put in its place, as an update or a rebuild does: another file at the same path.
+        try Data("two".utf8).write(to: URL(fileURLWithPath: exe), options: .atomic)
+        #expect(b.replaced)
+        // Gone.
+        try FileManager.default.removeItem(atPath: exe)
+        #expect(b.replaced)
+    }
+
+    @Test func theSameFileRewrittenInPlaceIsSeen() throws {
+        let d = try folder()
+        defer { try? FileManager.default.removeItem(atPath: d) }
+        let exe = d + "/part"
+        try Data("one".utf8).write(to: URL(fileURLWithPath: exe))
+        let b = OwnBuild(executable: exe)
+        let h = try #require(FileHandle(forWritingAtPath: exe))
+        h.seekToEndOfFile(); h.write(Data("more".utf8)); try h.close()
+        #expect(b.replaced)
+    }
+
+    @Test func aStartThatCouldNotBeReadNeverQuits() throws {
+        let d = try folder()
+        defer { try? FileManager.default.removeItem(atPath: d) }
+        let b = OwnBuild(executable: d + "/none")
+        #expect(b.identity == nil && !b.replaced)
+    }
+
+    /// This test process's own executable is not replaced while it runs.
+    @Test func theRunningProcessIsItsOwnBuild() {
+        #expect(!OwnBuild.current().replaced)
+    }
+}
+
+/// The app's side of the check (OwnBuild.swift): a process that started before its executable file was created or
+/// changed is another build.
+@Suite struct ProcessStartTests {
+    @Test func thisProcessStartedInThePastAndAFileMadeNowIsNewer() throws {
+        let started = try #require(processStart(pid: getpid()))
+        #expect(started <= Date() && started > Date(timeIntervalSinceNow: -24 * 3600))
+        let d = NSTemporaryDirectory() + "ownbuild-" + UUID().uuidString
+        try FileManager.default.createDirectory(atPath: d, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(atPath: d) }
+        let exe = d + "/part"
+        try Data("one".utf8).write(to: URL(fileURLWithPath: exe))
+        #expect(fileChanged(exe, after: started), "a new copy after the start")
+        #expect(!fileChanged(exe, after: Date(timeIntervalSinceNow: 60)), "unchanged since a later start")
+        // A copy that keeps the old modification time still has a new status change time.
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 0)], ofItemAtPath: exe)
+        #expect(fileChanged(exe, after: started))
+        #expect(fileChanged(d + "/none", after: started), "gone")
+        #expect(processStart(pid: -1) == nil)
+    }
+}

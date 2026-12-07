@@ -17,6 +17,10 @@ import Testing
         var told = 0
         var state: MenuAgentControl.State = .off
         var refuse = false
+        /// The running menu bar part's executable was replaced since it started: told, it quits.
+        var stale = false
+        /// The running part is another copy's, or started before its executable was last changed.
+        var otherBuild = false
     }
 
     func make(_ t: TempHome, _ f: Fake) throws -> (AppModel, String) {
@@ -27,7 +31,8 @@ import Testing
                 if f.refuse { throw CocoaError(.featureUnsupported) }
                 f.calls.append(v); f.state = v ? .on : .off
             },
-            openLoginItems: {}, tell: { f.told += 1 })
+            openLoginItems: {}, tell: { f.told += 1; if f.stale && f.state == .on { f.state = .stopped } },
+            runsOtherBuild: { f.otherBuild })
         let path = t.root + "/support/" + MenuSummary.fileName
         s.menuSummaryPath = path
         return (AppModel(services: s), path)
@@ -92,6 +97,82 @@ import Testing
         f.calls = []
         m.settings.fixMenuAgent()
         #expect(f.calls == [false, true] && m.settings.menuBarProblem == nil)
+    }
+
+    // MARK: at launch (docs/MENU-BAR.md, "After an update")
+
+    /// A model whose switch was turned on in an earlier launch: the preference is on, nothing called yet.
+    func launched(_ t: TempHome, _ f: Fake, state: MenuAgentControl.State) throws -> AppModel {
+        let (m, _) = try make(t, f)
+        m.settings.setMenuBar(true)
+        f.calls = []; f.told = 0; f.state = state
+        return m
+    }
+
+    /// The running part is this build: it is told (it checks itself and stays), nothing is registered.
+    @Test func atLaunchTheSameBuildIsLeftAlone() async throws {
+        let f = Fake()
+        let m = try launched(TempHome(), f, state: .on)
+        await m.settings.menuAgentAtLaunch(wait: { _ in })
+        #expect(f.told == 1 && f.calls.isEmpty)
+        #expect(m.settings.menuAgentState == .on && m.settings.menuBarProblem == nil)
+    }
+
+    /// The running part is an older build: told, it quits, and it is registered afresh once, which starts this
+    /// build. A second call in the same launch does nothing.
+    @Test func atLaunchAnOlderBuildIsRestartedOnce() async throws {
+        let f = Fake()
+        f.stale = true
+        let m = try launched(TempHome(), f, state: .on)
+        await m.settings.menuAgentAtLaunch(wait: { _ in })
+        #expect(f.told == 1 && f.calls == [false, true])
+        #expect(m.settings.menuAgentState == .on && m.settings.menuBarProblem == nil)
+        await m.settings.menuAgentAtLaunch(wait: { _ in })
+        #expect(f.told == 1 && f.calls == [false, true], "one attempt per launch")
+    }
+
+    /// Registered but not running (macOS refused it after a new signature, or it quit), not registered, or another
+    /// build (a part from before its own check existed, or another copy's): registered afresh once.
+    @Test func atLaunchANotRunningPartIsRegisteredAfreshOnce() async throws {
+        for state in [MenuAgentControl.State.stopped, .off] {
+            let f = Fake()
+            let m = try launched(TempHome(), f, state: state)
+            await m.settings.menuAgentAtLaunch(wait: { _ in })
+            #expect(f.calls == [false, true] && f.told == 0, "\(state)")
+            #expect(m.settings.menuAgentState == .on)
+        }
+        let f = Fake()
+        f.otherBuild = true
+        let m = try launched(TempHome(), f, state: .on)
+        await m.settings.menuAgentAtLaunch(wait: { _ in })
+        #expect(f.calls == [false, true] && f.told == 0)
+    }
+
+    /// macOS refuses the registration: one try, then the refusal line; the next call in the launch tries nothing.
+    @Test func atLaunchARefusalIsShownNotHidden() async throws {
+        let f = Fake()
+        let m = try launched(TempHome(), f, state: .stopped)
+        f.refuse = true
+        await m.settings.menuAgentAtLaunch(wait: { _ in })
+        #expect(m.settings.menuBarProblem?.text.hasPrefix("macOS did not add it") == true)
+        #expect(m.settings.menuBar, "the switch stays the person's")
+        f.refuse = false
+        await m.settings.menuAgentAtLaunch(wait: { _ in })
+        #expect(f.calls.isEmpty, "no second try in the same launch")
+    }
+
+    /// Turned off in Login Items: nothing is tried, the line offers Login Items. Both switches off: nothing at all.
+    @Test func atLaunchNothingIsTriedWithoutTheSwitchOrAgainstLoginItems() async throws {
+        let f = Fake()
+        let m = try launched(TempHome(), f, state: .needsApproval)
+        await m.settings.menuAgentAtLaunch(wait: { _ in })
+        #expect(f.calls.isEmpty && f.told == 0 && m.settings.menuBarProblem?.fix == "Open Login Items")
+
+        let g = Fake()
+        g.state = .stopped
+        let (off, _) = try make(TempHome(), g)
+        await off.settings.menuAgentAtLaunch(wait: { _ in })
+        #expect(g.calls.isEmpty && g.told == 0 && off.settings.menuAgentState == nil)
     }
 
     /// The login item API is named in one file, and only Settings' switch calls it.

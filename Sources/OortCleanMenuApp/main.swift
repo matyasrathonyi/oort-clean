@@ -11,13 +11,15 @@
 import AppKit
 import OortCleanMenu
 
+// The executable as it is now, before anything else: the build this process runs (OwnBuild.swift).
+let build = OwnBuild.current()
 let args = CommandLine.arguments
 let measureSeconds = args.firstIndex(of: "--measure-usage").flatMap { i in args.indices.contains(i + 1) ? Double(args[i + 1]) : nil }
 
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 let controller = MainActor.assumeIsolated {
-    MenuController(owner: MenuOwner.from(agentBundle: Bundle.main.bundleURL), measuring: measureSeconds != nil,
+    MenuController(owner: MenuOwner.from(agentBundle: Bundle.main.bundleURL), build: build, measuring: measureSeconds != nil,
                    iconOnly: args.contains("--icon-only"))
 }
 MainActor.assumeIsolated { controller.start() }

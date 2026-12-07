@@ -28,7 +28,8 @@ public final class SettingsModel {
     public private(set) var menuBarFreeSpace: Bool
     public private(set) var lowDiskReminder: Bool
     public private(set) var lowDiskGB: Int
-    /// The login item's state as macOS reports it, read when Settings shows (never at launch). Nil until read.
+    /// The login item's state as macOS reports it, read when Settings shows and, with a switch on, at launch
+    /// (`menuAgentAtLaunch`). Nil until read.
     public private(set) var menuAgentState: MenuAgentControl.State?
     /// What macOS answered when it refused to register the menu bar part, until the next change.
     public private(set) var menuBarRefusal: String?
@@ -380,7 +381,7 @@ public final class SettingsModel {
         if menuBar != Prefs.menuBar.defaultValue { setMenuBar(Prefs.menuBar.defaultValue) }
     }
 
-    /// Reads the login item's state from macOS. Called when Settings shows, so nothing new runs at launch.
+    /// Reads the login item's state from macOS. Called when Settings shows.
     public func readMenuAgent() {
         let agent = services.menuAgent
         menuAgentState = needsAgent ? agent.state() : nil
@@ -415,6 +416,23 @@ public final class SettingsModel {
             menuBarRefusal = "macOS did not add it: \(error.localizedDescription)"
         }
     }
+
+    /// At the app's launch, once (docs/MENU-BAR.md, "After an update"): with a menu bar switch on, gets this build's
+    /// menu bar part running (`MenuAgentControl.atLaunch`). A refusal shows on the line under the switch. Nothing
+    /// happens while both switches are off. `wait` is the pause before the state is read again; tests give none.
+    public func menuAgentAtLaunch(wait: (Double) async -> Void = { try? await Task.sleep(for: .seconds($0)) }) async {
+        guard needsAgent, !menuAgentLaunchDone else { return }
+        menuAgentLaunchDone = true
+        let out = await services.menuAgent.atLaunch(wait: wait)
+        guard needsAgent else { return }
+        switch out {
+        case .refused(let why): menuBarRefusal = "macOS did not add it: \(why)"; readMenuAgent()
+        case .restarted: menuAgentState = .on; lookAgain(after: 3)
+        case .current, .left: readMenuAgent()
+        }
+    }
+
+    @ObservationIgnored private var menuAgentLaunchDone = false
 
     private func lookAgain(after seconds: Double) {
         Task { [weak self] in

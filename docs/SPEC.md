@@ -527,8 +527,10 @@ leaves its profile. Close by: before testers (suggested).
    uses, the menu bar part none of it. This gate is a tripwire for mistakes and a forcing function for review, not
    proof against deliberate evasion. Changed 2026-12-05 from "no elevation at all", for a Tune up module; the pin
    and the in-app ask the same day, after two hostile reviews. The menu bar part (`docs/MENU-BAR.md`) is
-   registered as a login item only when the person turns on "Show in the menu bar", from Settings only, and
-   unregistered when it is turned off; it never cleans.
+   registered as a login item only when the person turns on "Show in the menu bar", from Settings, and
+   unregistered when it is turned off; it never cleans. Changed 2026-12-07: at the app's launch, only while a menu
+   bar switch is already on, the app registers it afresh once when the running one is not this build or is not
+   running, so an update reaches it (`docs/MENU-BAR.md`, "After an update").
 10. Dry run is the default everywhere outside the app's own Clean button.
 11. A person's own lists (decided 2026-12-05 by the builder, from research that people want to name what a cleaner
     must never touch, for example `~/.ssh`). In Settings a person adds files and folders to a keep list and folders
@@ -770,9 +772,11 @@ Observed in a test guest on macOS 27.2, 2026-12-04, with the released build (`do
   "Show in the menu bar" on, a new copy of the app over the old one leaves the menu bar part not starting. macOS keeps
   the login item's record from the old copy and refuses the new one ("Launch Constraint Violation"). Settings then
   says "Not running now." and "Start again" registers it afresh, once more by itself about 12 s later, which starts
-  it. Not checked with a Developer ID signed update, where macOS may match the record by team and start it as before
-  (not confirmed). Who it affects: a person who updates the app with the switch on. Close by: before testers
-  (suggested), with a Developer ID signed update in a guest (`docs/MENU-BAR.md`).
+  it. Since 2026-12-07 the app's launch registers it afresh once by itself (`docs/MENU-BAR.md`, "After an update");
+  when macOS refuses that one try, Settings shows the refusal. Not checked in a guest yet, and not checked with a
+  Developer ID signed update, where macOS may match the record by team and start it as before (not confirmed). Who
+  it affects: a person who updates the app with the switch on. Close by: before testers (suggested), with an update
+  in a guest, ad-hoc and Developer ID signed (`docs/MENU-BAR.md`).
 - macOS keeps a disabled record of the menu bar part after the switch is turned off: Login Items lists "oort clean,
   Not running in background" until the app is removed. Nothing runs. Close by: after release (suggested).
 - The waiting screen's relaunch offer comes after 12 s or when the app is active again. In a test guest on macOS 27.2

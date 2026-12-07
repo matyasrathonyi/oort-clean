@@ -209,8 +209,9 @@ public final class JournalRun: @unchecked Sendable {
     }
 
     /// An item on the person's keep or skip list (SPEC section 3, rule 11) is written without its path or the entry
-    /// that kept it: the journal never names a place the person asked the app to leave alone.
-    static func kept(_ reasons: [Finding]) -> Bool { reasons.contains { $0.code == "keptByYou" } }
+    /// that kept it: the journal never names a place the person asked the app to leave alone. That includes a kept item
+    /// whose delete may have begun (`keptMayBeHollow`).
+    static func kept(_ reasons: [Finding]) -> Bool { reasons.contains { $0.code == "keptByYou" || $0.code == "keptMayBeHollow" } }
 
     static func reasons(_ f: [Finding]) -> [[String: Any]]? {
         guard !f.isEmpty else { return nil }

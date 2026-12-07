@@ -175,6 +175,29 @@ import OortCleanMCP
         #expect(e.finishDeletes(cleanFolder: dir).items.map { $0.reasons.map(\.code) } == [["keptMayBeHollow"]])
     }
 
+    /// SPEC section 10: nothing on the keep list is written to the journal with its path. A kept possibly hollow item
+    /// in a run that frees something beside it is written without its path and without the keep entry.
+    @Test func aKeptPossiblyHollowItemLeavesNoPathInTheJournal() throws {
+        let s = Sandbox()
+        let p = folders(s, 2)
+        s.tmp.write("home/Library/Caches/com.example.q0/second", bytes: 9, byte: 9)
+        let dir = try #require(s.engine().run(s.plan(p.map { s.item($0) }), mode: .remove).holdingFolder)
+        try asWrittenBeforeTheFormatLine(dir)
+        try append(dir, #"{"n":"0","t":"freeing"}"#)
+        #expect(unlink(dir + "/items/0/second") == 0)
+        let e = s.engine(journal: s.journal(), lists: .memory(try PersonalLists(keep: [p[0]])))
+        let free = e.freeNow(cleanFolder: dir, mode: .remove)
+        let kept = try #require(free.items.first { $0.path == p[0] })
+        #expect(kept.reasons.map(\.code) == ["keptMayBeHollow"])
+        #expect(free.items.contains { $0.path == p[1] && $0.status == .freed })
+        let text = s.journalText()
+        #expect(text.contains("com.example.q1"), "the run is written")
+        #expect(!text.contains("com.example.q0"), "neither the kept item's path nor its keep entry")
+        let run = try #require(JournalReader.runs(folder: s.journalFolder, limit: 1, items: true).first)
+        let line = try #require(run.items?.first { $0.reasons?.first?.code == "keptMayBeHollow" })
+        #expect(line.path == nil && line.reasons?.first?.data == nil)
+    }
+
     /// Finding (b) of PR 87: the launch pass ran `finishDeletes` on such a clean at every launch, forever, and each run
     /// wrote a journal run and receipt log lines though it changed nothing. With only kept possibly hollow items left it
     /// takes no lock and writes nothing, and still says why the item stays.
