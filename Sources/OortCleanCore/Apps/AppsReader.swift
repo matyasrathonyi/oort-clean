@@ -478,7 +478,7 @@ struct Sizer {
     /// A folder's walk: its size, and whether that size may be kept for the next read (`AppSizeCache`).
     func walk(_ path: String) -> (allocated: Int64, keepable: Bool) {
         let t = scanner.scan(path).totals
-        let keepable = t.hardLinkEntries == 0 && t.sharedLargeFiles == 0 && t.refused == 0 && t.errors == 0 && t.avoidedFolders == 0
+        let keepable = t.hardLinkInodesNamedOutside == 0 && t.sharedLargeFiles == 0 && t.refused == 0 && t.errors == 0 && t.avoidedFolders == 0
             && t.cloudOnlyFiles == 0 && t.cloudOnlyFoldersSkipped == 0 && t.mountPointsSkipped == 0 && t.firmlinksSkipped == 0
         return (t.allocated, keepable)
     }

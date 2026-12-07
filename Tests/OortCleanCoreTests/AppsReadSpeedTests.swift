@@ -196,8 +196,10 @@ import Testing
         let second = r.read()
         #expect(canonical(second) == canonical(first))
         #expect(r.sizeCache!.lastKept > 20)
-        // App0, App5, ... hold a hard link and App1's executable has a name in the home folder: always walked.
-        #expect(r.sizeCache!.lastWalked >= 5)
+        // App1's executable has a name in the home folder: always walked. App0, App5, ... hold hard links whose
+        // names are all inside: kept.
+        #expect(r.sizeCache!.lastWalked >= 1)
+        #expect(r.sizeCache!.lastWalked < 5)
         #expect(r.sizeCache!.lastKept + r.sizeCache!.lastWalked == walkedFirst)
 
         // A file added deep in App4: the history names its folder, so App4 is walked again and is right.
@@ -267,7 +269,7 @@ import Testing
         #expect(r.sizeCache!.lastKept == 0)
     }
 
-    @Test func aFolderWithAHardLinkIsNeverKept() {
+    @Test func aFolderWithAHardLinkNamedOutsideIsNeverKept() {
         let s = sandbox()
         let h = FakeHistory()
         var r = s.reader()
@@ -283,6 +285,28 @@ import Testing
         allSizesTrue(rep)
         let app1 = s.home + "/Applications/App1.app"
         #expect(rep.apps.first { $0.bundle.path == app1 }!.parts[0].allocated >= 800_000)
+        // A hard link with both names inside App5: a write through either is a change inside App5.
+        let app5 = s.home + "/Applications/App5.app"
+        let before = rep.apps.first { $0.bundle.path == app5 }!.parts[0].allocated
+        let g = FileHandle(forWritingAtPath: app5 + "/Contents/Resources/shared-link.bin")!
+        g.seekToEndOfFile(); g.write(Data(repeating: 4, count: 600_000)); try? g.close()
+        h.events = EventReplay(changed: [app5 + "/Contents/Resources"])
+        let after = r.read()
+        allSizesTrue(after)
+        #expect(after.apps.first { $0.bundle.path == app5 }!.parts[0].allocated >= before + 600_000)
+    }
+
+    @Test func theScannerCountsHardLinksNamedOutside() {
+        let t = TempDir()
+        t.write("in/a", bytes: 5_000)
+        link(t.path + "/in/a", t.path + "/in/b")
+        t.write("in/c", bytes: 5_000)
+        link(t.path + "/in/c", t.path + "/out-c")
+        var o = ScanOptions(); o.keepIndex = false
+        let r = Scanner(options: o).scan(t.path + "/in").totals
+        #expect(r.hardLinkInodes == 2)
+        #expect(r.hardLinkInodesNamedOutside == 1)
+        #expect(Scanner(options: o).scan(t.path).totals.hardLinkInodesNamedOutside == 0)
     }
 
     @Test func keptSizesSurviveInTheirFileAndOnlyThere() {

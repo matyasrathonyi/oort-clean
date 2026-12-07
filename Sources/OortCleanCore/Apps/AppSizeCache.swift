@@ -12,8 +12,9 @@ import Foundation
 ///   above it that it lost track below;
 /// - the path is the same folder: same device and inode;
 /// - the places not entered are the same (Full Disk Access, the skip list);
-/// - the walk found no hard-linked file and no large file sharing blocks: a write through a name outside the folder,
-///   or the removal of a copy outside it, changes such a folder's figure without an event inside it.
+/// - the walk found no hard-linked file with a name outside the folder and no large file sharing blocks: a write
+///   through a name outside the folder, or the removal of a copy outside it, changes such a folder's figure without
+///   an event inside it. A hard link whose every name is inside is written through a name inside.
 /// Files are never kept: their size is one `lstat`. The moment saved is taken before the walks start, so a change
 /// made during a walk is replayed next time.
 public final class AppSizeCache: @unchecked Sendable {
