@@ -256,7 +256,7 @@ import Testing
         #expect(r.sizeCache!.lastKept == 0)
     }
 
-    @Test func otherPlacesNotEnteredMeanNothingIsKept() {
+    @Test func otherPlacesNotEnteredMeanNothingIsKept() throws {
         let s = sandbox()
         let h = FakeHistory()
         var r = s.reader()
@@ -264,7 +264,7 @@ import Testing
         _ = r.read()
         _ = r.read()
         #expect(r.sizeCache!.lastKept > 0)
-        r.personal.skip = [s.home + "/Library/Caches"]
+        try r.personal.addSkip(s.home + "/Library/Caches")
         allSizesTrue(r.read())
         #expect(r.sizeCache!.lastKept == 0)
     }
