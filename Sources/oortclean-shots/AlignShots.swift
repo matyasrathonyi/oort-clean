@@ -2,7 +2,7 @@
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 
 // `--align-only`: every state of the dummy Mac at 2x, light and dark, at the window sizes, with every mark beside
-// text measured on the pixels (docs/DESIGN.md section 12). Writes the renders, what the probe saw (JSON) and one
+// text measured on the pixels (docs/DESIGN.md section 11). Writes the renders, what the probe saw (JSON) and one
 // table. `--align-compare <before> <after>`: the same marks measured on an earlier set of renders, and every render
 // whose pixels changed.
 
@@ -139,7 +139,7 @@ enum AlignShots {
 }
 
 /// `--align-panel`: the menu bar panel at 2x, light and dark, with every row's mark and every button's words measured
-/// against the words' capitals (docs/DESIGN.md section 12). The panel is AppKit and Core Graphics; its marks and lines
+/// against the words' capitals (docs/DESIGN.md section 11). The panel is AppKit and Core Graphics; its marks and lines
 /// are placed by the same numbers as the app's.
 enum AlignPanel {
     @MainActor static func run(_ outDir: String) {
@@ -188,6 +188,47 @@ enum AlignPanel {
                     let end = (a == .junk || a == .offer) ? r.maxX - m.padding - m.bandMark - 4 : r.maxX - 4
                     row("\(a)", mark: mark, words: CGRect(x: start, y: r.minY + 1, width: end - start, height: r.height - 2), shape: r)
                 }
+            }
+        }
+        try? table.joined(separator: "\n").write(toFile: dir + "/measure.tsv", atomically: true, encoding: .utf8)
+        print(table.joined(separator: "\n"))
+    }
+}
+
+/// `--align-files-table`: the Files list (AppKit) at 2x, light and dark: each row's kind mark against the capitals of
+/// the name beside it, found by scanning the mark's column.
+enum AlignFilesTable {
+    @MainActor static func run(_ outDir: String) async {
+        let dir = outDir + "/align-files-table"
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        let d = DummyDisk(DummyScenario.make(.typical256), clock: DummyClock(.instant))
+        let m = AppModel(services: d.services())
+        await m.files.appear()
+        var table = ["scheme\trow\tmark off the two lines' middle"]
+        let capMiddle = MarkBesideText.capMiddle(systemSize: TypeStyle.bodySize)
+        for dark in [false, true] {
+            guard let cg = FilesBench.selectionShot(m.files, selected: IndexSet(), focused: false, dark: dark),
+                  let b = InkBitmap(cg, scale: 2) else { continue }
+            AlignShots.write(cg, dir + "/files-table-\(dark ? "dark" : "light").png")
+            let h = CGFloat(cg.height) / 2
+            // The mark's column: the box's padding, the cell's inset, the icon's width.
+            let column = CGRect(x: Space.m + Space.xs - 1, y: 0, width: Size.icon + 2, height: h)
+            let ground = b.ground(CGRect(x: 0, y: 0, width: CGFloat(cg.width) / 2, height: h))
+            // Each mark: a run of rows with ink in the column.
+            var y: CGFloat = 0, i = 0
+            while y < h {
+                guard let ink = b.inkBounds(CGRect(x: column.minX, y: y, width: column.width, height: min(24, h - y)), ground: ground, threshold: 0.25),
+                      ink.maxY < y + 23 else { y += 2; continue }
+                // The name above the mark's middle, its folder below: the mark stands for both lines, so it is
+                // measured against their ink, the name's capitals to the folder's baseline.
+                let name = CGRect(x: column.maxX + 4, y: ink.midY - 16, width: 220, height: 16)
+                let folder = CGRect(x: column.maxX + 4, y: ink.midY, width: 220, height: 16)
+                if let top = b.baseline(name, ground: ground), let bottom = b.baseline(folder, ground: ground) {
+                    let middle = (top - 2 * capMiddle + bottom) / 2
+                    table.append("\(dark ? "dark" : "light")\t\(i)\t\(String(format: "%+.2f", ink.midY - middle))")
+                }
+                i += 1
+                y = ink.maxY + 4
             }
         }
         try? table.joined(separator: "\n").write(toFile: dir + "/measure.tsv", atomically: true, encoding: .utf8)

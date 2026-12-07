@@ -896,3 +896,74 @@ with circular corners; the corner rule here has no such exception), the stage's 
   refused. `docs/shots/settings-light.png`, `settings-dark.png`,
   `settings-rules-dark.png`, `settings-files-800-light.png`, `settings-never-light.png`, `settings-access-dark.png`.
 
+
+## 11. Marks beside text
+
+A rule of the oort suite. Anything that sits in a row with text (a mark of the icon set, a state coin, a tick box, a
+swatch, a chevron, a switch, an app's icon, a bar beside its figure) is centred on the middle of the capitals of the
+text's first line: its ink centre is half the font's cap height above the baseline, within half a point, measured on
+the render at 2x. Not on the line box, not on the x-height, not by eye, never with an offset at the call site.
+
+### Why it goes wrong
+
+The numbers are the system font's at 13 pt, read from `NSFont` on macOS 27.2: ascender 12.57, descender 2.74, cap
+height 9.16, so the capitals' middle is 4.58 above the baseline. SwiftUI lays a 13 pt line out 16 high.
+
+- `HStack(alignment: .firstTextBaseline)` puts a view that holds no text with its bottom on the baseline (Apple's
+  documentation of `VerticalAlignment.firstTextBaseline`: "The guide aligns with the bottom of a view that contains no
+  text"). A system symbol carries its own baseline, so it sat right; a mark of the set does not. `Icon` lays out the
+  text's size high (13), so its centre was 6.5 above the baseline: 1.92 pt above the capitals' middle. That is the
+  attention coin beside "Made by Apple. oort clean leaves Apple's apps alone.", measured at -1.92 pt.
+- `HStack(alignment: .center)` centres the mark on the line box. The box is taller below the capitals than above
+  them, so the capitals sit 0.33 pt above the box's middle at 13 pt and 0.72 pt at 28 pt; with the pixel grid it read
+  as 0.42 pt in the sidebar. Centring a label in a button or a chip by its box has the same error.
+- A mark whose ink is not centred on its grid is not centred by its frame. 19 of the 49 marks are off down or up, up to
+  1.25 grid units (`clean`, `sleep`): 0.94 pt beside 13 pt text.
+- A centred box of two lines put the mark between the lines, and a size at a row's end between them too.
+- AppKit's string drawing put the menu panel's words 0.42 pt under the middle of their pieces: the box was centred,
+  and the baseline then snapped to the next half point down.
+
+### The one mechanism
+
+`MarkBesideText` (`Sources/OortCleanMenu/MarkBesideText.swift`, Core Graphics and Core Text only) holds the numbers:
+the cap middle from the font (`CTFontGetCapHeight / 2`), the gap by text size, the mark's square and the square that
+centres a mark's ink on a line. The app's SwiftUI views (`Sources/OortCleanUI/Design/MarkText.swift`) and the menu
+bar panel and the Files table (AppKit) all place marks with it.
+
+- `MarkText(mark, face) { words }`: the mark and its words. The row is an `HStack` on the first baseline; the mark's
+  guide for that baseline is its centre plus the face's cap middle, so its centre lands on the capitals' middle
+  whatever the line box. The mark is laid out the text's size high, so a line with a mark and a line without one have
+  the same height and baseline: a mark appearing moves nothing. When the words wrap, the mark stays with the first
+  line.
+- `TextLine(face) { ... }`: a line that mixes texts and marks (a size at the end, a chevron, a switch); texts of two
+  sizes on it (a figure and its caption) share the baseline. `.markBeside(face)` places a mark inside it.
+- `MarkBlock(face) { picture } words: { two lines }`: a picture that stands for a block of lines (a tile's app icon
+  beside a name and what it is, a file's kind beside its name and folder) is centred on the block's ink, from the
+  first line's capitals to the last line's baseline.
+- `.capsCentred(face, height:)`: a label in a button, a chip or a sidebar row has its capitals, not its box, on the
+  shape's middle.
+- `Icon` centres its ink in its frame, down as well as across; `OortIcon.image` does the same for AppKit.
+- `TextFace` names the face: its size, weight and whether it is the display face. The font, the cap middle and the gap
+  all come from it. The gap from a mark's ink to its words is 4 pt under 13 pt text, 8 pt from 13 to under 20, 12
+  from 20. A chevron is drawn for text two points smaller than its line.
+- The menu panel (`PanelDrawing.line`, `lines`) sets a line's baseline at the centre plus the cap middle, on the
+  half point, and draws each mark in `MarkBesideText.markRect`, its ink on the same centre.
+
+### How it is held
+
+- `Tests/OortCleanUITests/AlignmentRuleTests.swift` reads the source: an `Icon(` outside the component says
+  `// alone:` and why (a glyph in a tick box, a tile's picture above its words, a glyph on its plate); every
+  `MarkGlyph` is placed by `.markBeside`, `MarkText`, `MarkBlock` or `RowMark`; no `.offset(y:` or baseline offset
+  outside three named uses; no `HStack(alignment: .center)` or `.top` outside four named stacks with no mark beside
+  text; no one-sided vertical padding on a mark; every panel mark through `markRect`.
+- `Tests/OortCleanDevTests/MarkTextTests.swift` measures ink: every mark of the set at every face the app uses, drawn
+  through `MarkText` beside "Hxg" at 2x, within 0.5 pt of the H's middle, and the gap the token plus the H's side
+  bearing within 0.75 pt (two edges, each read to the half point); a line with and without a mark at the same height and baseline; a figure and its caption on one baseline;
+  and the real rows of twelve dummy states, light and dark.
+- `oortclean-shots <folder> --align-only` measures every mark the probe sees in every state, light and dark, at the
+  four window sizes, and writes `align/measure.tsv`; `--align-compare <before> <after>` measures the same marks on an
+  older set of renders and lists every render whose pixels changed; `--align-panel` and `--align-files-table` measure
+  the AppKit panel and table.
+
+Known limits of the measurement: the baseline is read as the row most columns of ink end on, so a line of only round
+glyphs ("8%") reads up to 1.7 pt off and is checked by eye; rows cut by a scroll edge are not read.

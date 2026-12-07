@@ -1,7 +1,7 @@
 // oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 
-// Measures marks beside text on a render (docs/DESIGN.md section 12): where a mark's ink is and where the text's
+// Measures marks beside text on a render (docs/DESIGN.md section 11): where a mark's ink is and where the text's
 // baseline is, read from the pixels, not from the layout. MarkTextTests.swift and `oortclean-shots --align-only` use it.
 
 import CoreGraphics

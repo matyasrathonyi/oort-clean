@@ -1,7 +1,7 @@
 // oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 
-// Marks beside text (docs/DESIGN.md section 12). Anything that sits in a row with text (a mark of the set, a state
+// Marks beside text (docs/DESIGN.md section 11). Anything that sits in a row with text (a mark of the set, a state
 // coin, a tick box, a swatch, a chevron, an app's icon) is centred on the middle of the capitals of the text's first
 // line. These views are the only way to put a mark in a row with words: `MarkText` for a mark and its words,
 // `TextLine` for a line that mixes several texts and marks (a size at the end, a chevron), and `.markBeside(_:)` for

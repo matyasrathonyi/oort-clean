@@ -7,6 +7,7 @@
 
 import AppKit
 import OortCleanCore
+import OortCleanMenu
 import Quartz
 import SwiftUI
 
@@ -356,18 +357,29 @@ final class FilesCell: NSTableCellView {
             titleField.leadingAnchor.constraint(equalTo: lead, constant: Space.xs),
             titleField.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Space.xs),
         ]
+        // Marks beside text (docs/DESIGN.md section 11): one line has its capitals on the cell's middle and the
+        // mark's ink there too; two lines have the mark on their ink, from the name's capitals to the folder's
+        // baseline. The image centres the mark's ink (`OortIcon.image`).
+        let capMiddle = MarkBesideText.capMiddle(systemSize: TypeStyle.bodySize)
         if symbol != nil {
             c += [symbolView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Space.xs),
-                  symbolView.centerYAnchor.constraint(equalTo: centerYAnchor),
                   symbolView.widthAnchor.constraint(equalToConstant: Size.icon)]
         }
         if detail == nil {
-            c.append(titleField.centerYAnchor.constraint(equalTo: centerYAnchor))
+            c.append(titleField.firstBaselineAnchor.constraint(equalTo: centerYAnchor, constant: capMiddle))
+            if symbol != nil { c.append(symbolView.centerYAnchor.constraint(equalTo: centerYAnchor)) }
         } else {
             c += [titleField.topAnchor.constraint(equalTo: topAnchor, constant: 2),
                   detailField.leadingAnchor.constraint(equalTo: titleField.leadingAnchor),
                   detailField.trailingAnchor.constraint(equalTo: titleField.trailingAnchor),
                   detailField.topAnchor.constraint(equalTo: titleField.bottomAnchor)]
+            if symbol != nil {
+                let block = NSLayoutGuide()
+                addLayoutGuide(block)
+                c += [block.topAnchor.constraint(equalTo: titleField.firstBaselineAnchor, constant: -2 * capMiddle),
+                      block.bottomAnchor.constraint(equalTo: detailField.lastBaselineAnchor),
+                      symbolView.centerYAnchor.constraint(equalTo: block.centerYAnchor)]
+            }
         }
         NSLayoutConstraint.activate(c)
         installed = c

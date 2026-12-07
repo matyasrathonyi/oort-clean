@@ -519,20 +519,20 @@ public enum PanelDrawing {
         ceil((s as NSString).size(withAttributes: [.font: font]).width)
     }
 
-    /// Where a line's box starts so its capitals are centred on `centerY` (docs/DESIGN.md section 12): the
+    /// Where a line's box starts so its capitals are centred on `centerY` (docs/DESIGN.md section 11): the
     /// baseline goes half the cap height under the centre, and the box starts the typesetter's baseline offset above
     /// it. A mark beside it is centred on `centerY` by its ink.
     public static func lineTop(capsCenteredOn centerY: CGFloat, font: NSFont) -> CGFloat {
         // On the half point, where text drawing would snap it anyway on a 2x screen: rounded here, it lands on the
         // nearest one instead of the next one down.
-        (MarkBesideText.baseline(capsCenteredOn: centerY, font: font) * 2).rounded() / 2 - baselineOffset(font)
+        (MarkBesideText.baseline(capsCenteredOn: centerY, font: font) * 2).rounded() / 2 - drawnBaselineDepth(font)
     }
 
     /// How far under the top of its box string drawing puts a line's baseline: read from a line laid out the way
     /// `draw(with:options:)` lays it out, once per font.
-    static func baselineOffset(_ font: NSFont) -> CGFloat {
+    static func drawnBaselineDepth(_ font: NSFont) -> CGFloat {
         let key = "\(font.fontName)@\(font.pointSize)"
-        if let v = baselineOffsets[key] { return v }
+        if let v = drawnBaselineDepths[key] { return v }
         let storage = NSTextStorage(string: "H", attributes: [.font: font])
         let manager = NSLayoutManager()
         let container = NSTextContainer(size: CGSize(width: 1000, height: 1000))
@@ -541,10 +541,10 @@ public enum PanelDrawing {
         storage.addLayoutManager(manager)
         manager.ensureLayout(for: container)
         let v = manager.lineFragmentRect(forGlyphAt: 0, effectiveRange: nil).minY + manager.location(forGlyphAt: 0).y
-        baselineOffsets[key] = v
+        drawnBaselineDepths[key] = v
         return v
     }
-    nonisolated(unsafe) static var baselineOffsets: [String: CGFloat] = [:]
+    nonisolated(unsafe) static var drawnBaselineDepths: [String: CGFloat] = [:]
 
     /// One line with its capitals centred on `centerY`, cut short with an ellipsis when wider than `width`.
     public static func line(_ s: String, font: NSFont, color: NSColor, x: CGFloat, width: CGFloat, centerY: CGFloat,

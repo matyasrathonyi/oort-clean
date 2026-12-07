@@ -181,12 +181,16 @@ if args.contains("--align-compare"), let i = args.firstIndex(of: "--align-compar
     await MainActor.run { AlignShots.compare(before: args[i + 1], after: args[i + 2]) }
     exit(0)
 }
+if args.contains("--align-files-table") {
+    await AlignFilesTable.run(outDir)
+    exit(0)
+}
 if args.contains("--align-panel") {
     await MainActor.run { AlignPanel.run(outDir) }
     exit(0)
 }
 if args.contains("--align-only") {
-    // Dummy Macs only. Every state at 2x with every mark beside text measured (docs/DESIGN.md section 12).
+    // Dummy Macs only. Every state at 2x with every mark beside text measured (docs/DESIGN.md section 11).
     // `--only <word>` keeps the states whose name starts with it; `--sizes min,default` keeps those window sizes.
     let only = args.firstIndex(of: "--only").flatMap { args.indices.contains($0 + 1) ? args[$0 + 1] : nil }
     let sizes = args.firstIndex(of: "--sizes").flatMap { args.indices.contains($0 + 1) ? Set(args[$0 + 1].split(separator: ",").map(String.init)) : nil }

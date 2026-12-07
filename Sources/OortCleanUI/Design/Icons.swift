@@ -19,10 +19,12 @@ extension OortIcon {
     /// The mark as a template image, `size` points square: AppKit colours it like a symbol, and the back layer keeps
     /// the set's second tone as alpha.
     @MainActor public func image(size: CGFloat, accessibilityDescription: String? = nil) -> NSImage {
-        let layers = layers
+        let layers = layers, ink = ink
         let img = NSImage(size: NSSize(width: size, height: size), flipped: true) { rect in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
-            IconPath.draw(layers, in: ctx, rect: rect, color: CGColor(gray: 0, alpha: 1))
+            // The ink centred in the image, as `Icon` centres it in its frame, so an image view centres the ink.
+            let r = rect.offsetBy(dx: (0.5 - ink.midX) * rect.width, dy: (0.5 - ink.midY) * rect.height)
+            IconPath.draw(layers, in: ctx, rect: r, color: CGColor(gray: 0, alpha: 1))
             return true
         }
         img.isTemplate = true
@@ -86,7 +88,7 @@ public struct Icon: View {
         // The ink's centre on the frame's centre, across and down: a mark whose ink is not centred on its grid is
         // still centred by its frame, so it sits on the capitals' middle beside text (MarkText.swift).
         .offset(x: (0.5 - ink.midX) * box, y: (0.5 - ink.midY) * box)
-        .frame(width: (ink.width * box).rounded(), height: size)
+        .frame(width: ink.width * box, height: size)
     }
 }
 

@@ -1,7 +1,7 @@
 // oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 
-// Marks beside text (docs/DESIGN.md section 12): the one place that says where a mark sits beside a line of text.
+// Marks beside text (docs/DESIGN.md section 11): the one place that says where a mark sits beside a line of text.
 // A mark's ink centre is on the cap-height midpoint of the text's first line, half the font's cap height above its
 // baseline; the gap from the mark's ink to the text is one token per text size. The app's SwiftUI component
 // (`MarkText`) and the menu bar panel (AppKit and Core Graphics) both place marks with these numbers, from the font's
