@@ -162,8 +162,19 @@ func benchTargets(names: [String], tree: String?, home: String, threads: Int) ->
                          f.unit as NSString, f.min, f.max))
         }
     }
+    var feelAll = feel
+    if only.contains("apps") {
+        let t = runAppsBench(runs: runs, tree: tree, home: home)
+        if !json {
+            for f in t {
+                print(String(format: "%@ %@: median %.3f %@ (range %.3f to %.3f)", f.target as NSString, f.metric as NSString, f.median,
+                             f.unit as NSString, f.min, f.max))
+            }
+        }
+        feelAll += t
+    }
     var stats: [BenchStats] = []
-    for target in benchTargets(names: only.filter { !["feel", "first-scan", "launch"].contains($0) }, tree: tree, home: home, threads: threads) {
+    for target in benchTargets(names: only.filter { !["feel", "first-scan", "launch", "apps"].contains($0) }, tree: tree, home: home, threads: threads) {
         _ = target.run()  // warm-up, not counted
         var secs: [Double] = [], users: [Double] = [], syss: [Double] = [], loads: [Double] = []
         var last: ScanResult?
@@ -194,12 +205,50 @@ func benchTargets(names: [String], tree: String?, home: String, threads: Int) ->
     let out = BenchOutput(machine: sysctlString("hw.model"),
                           cores: "\(sysctlInt("hw.perflevel0.physicalcpu")) \(sysctlString("hw.perflevel0.name")) + \(sysctlInt("hw.perflevel1.physicalcpu")) \(sysctlString("hw.perflevel1.name"))",
                           os: "macOS \(os.majorVersion).\(os.minorVersion).\(os.patchVersion)", threads: threads,
-                          peakFootprintMB: Double(peakFootprintBytes()) / 1_048_576, targets: stats, feel: feel)
+                          peakFootprintMB: Double(peakFootprintBytes()) / 1_048_576, targets: stats, feel: feelAll)
     if !json {
         print(String(format: "%@, %@, %@, %d threads, peak memory %.1f MB", out.machine as NSString, out.cores as NSString,
                      out.os as NSString, threads, out.peakFootprintMB))
     }
     return out
+}
+
+// MARK: the Apps tab
+
+/// The Apps tab's whole read (`AppsReader.read`): the first in this process, then `runs` more. With `tree`, the apps in
+/// `tree/Applications` with `tree/home` as the home folder, no app counted as running and Launch Services not asked;
+/// else this Mac's app folders as the app reads them. Prints the app count and total so a change shows.
+func runAppsBench(runs: Int, tree: String?, home: String) -> [TimingStats] {
+    guard let rules = try? AppRuleLoader.loadBundled() else { return [] }
+    var reader: AppsReader
+    if let tree {
+        reader = AppsReader(rules: rules, home: tree + "/home", fullDiskAccess: false, running: (ids: [], executables: []))
+        reader.appFoldersOverride = [tree + "/Applications"]
+    } else {
+        reader = LaunchServicesLookup.reader(rules: rules, home: home, fullDiskAccess: ProtectedPlaces.fullDiskAccessGranted())
+    }
+    var first = 0.0, again: [Double] = []
+    var counts = Set<String>()
+    var last: AppsReport?
+    for i in 0...max(1, runs) {
+        let t0 = monotonicSeconds()
+        let r = reader.read()
+        last = r
+        let dt = monotonicSeconds() - t0
+        if i == 0 { first = dt } else { again.append(dt) }
+        counts.insert("\(r.apps.count) apps, \(r.apps.reduce(0) { $0 + $1.trueSize }) bytes, \(r.leftovers.count) leftovers")
+    }
+    // `--dump FILE`: the last report in a fixed order, timing taken out, to compare two builds' reads.
+    if let i = CommandLine.arguments.firstIndex(of: "--dump"), i + 1 < CommandLine.arguments.count, var r = last {
+        r.seconds = 0
+        r.apps.sort { $0.bundle.path < $1.bundle.path }
+        r.leftovers.sort { $0.bundleId < $1.bundleId }
+        for k in r.leftovers.indices { r.leftovers[k].parts.sort { $0.path < $1.path } }
+        let e = JSONEncoder(); e.outputFormatting = [.sortedKeys, .prettyPrinted]
+        try? e.encode(r).write(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]))
+    }
+    FileHandle.standardError.write(Data(("apps: " + counts.sorted().joined(separator: " | ") + (counts.count == 1 ? ", stable" : ", changed during runs") + "\n").utf8))
+    return [timing("apps", "first read in this process", "s", [first]), timing("apps", "read again", "s", again)]
 }
 
 // MARK: how fast it feels
