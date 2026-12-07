@@ -424,10 +424,29 @@ leaves its profile. Close by: before testers (suggested).
    the next free again, the keep list included; an item under its second name is never offered for put-back, and the
    next clean, put-back or free finishes deleting it, only when it is still the object its receipt entry records. A
    delete that began and cannot finish (a locked file inside) is never put back and never counted as held: the
-   receipt and `oortclean mcp` list it as not deleted, a later free tries again, and its reason, in the result, the
-   journal and through `oortclean mcp`, is "Its delete began and could not finish, so it cannot be put back. A later
-   free tries again." When a free's own delete fails before anything of the item was deleted, the item is whole: it
-   is held again, and a clean that frees puts it back. After a power loss,
+   receipt and `oortclean mcp` list it as not deleted, a later free tries again, and its reason, in the journal and
+   through `oortclean mcp`, is "Its delete began and could not finish, so it cannot be put back. A later free tries
+   again." A later free is "Free now" on its clean, "Free now" on its own row (it tries that clean's unfinished deletes
+   and frees nothing held), "Free now" in Settings, and the pass at every launch, whatever its clean's "Kept until"
+   says (2026-12-07, after a third review found such an item hidden for 7 days: Recently removed did not list it, no
+   figure counted it, and only the free after 7 days tried again). One attempt per launch and per press; a delete that
+   fails again stays as it is and says nothing at launch. What a person sees: Recently removed lists it under its clean
+   on the one-line row of every list, with the attention mark, its size, "Could not finish deleting. It cannot be put
+   back." and "Free now". The result of the clean or the free says "1 item could not finish deleting, so it cannot be
+   put back. Free now in Recently removed tries again." Its size is what is left of it in the holding folder. No
+   figure of what can be put back counts it: "Held now" in Settings leaves it out, and it has its own row there,
+   "Could not finish deleting", "cannot be put back"; Recently removed's figure counts every row the section lists.
+   When a free's own delete fails before anything of the item was deleted, the item is
+   whole: it is held again, and a clean that frees puts it back.
+   Logs of earlier builds (2026-12-07). Since then the writer puts a `format` line into a clean's log each time it
+   opens it. A build of PR 82 deleted under the held name and closed a delete that failed with `held`, and the build of
+   PR 83 closed an open `freeing` over an item still under its held name with `held` too. So a `freeing` that comes
+   before the log's first `format` line, over an item still under its held name, open or closed with `held`, may be
+   hollow: it is never offered for put-back and never counted as held; a free deletes it unless it is on the keep list;
+   on the keep list it stays, shown with the same row as a delete that could not finish, and is never put back. The
+   build of PR 83 wrote no `format` line either, and in its logs that shape means a delete that never began; the two
+   cannot be told apart, so both are treated this conservative way. No build of PR 82 or PR 83 was ever released.
+   After a power loss,
    lines not yet on the disk can read back as NUL bytes; such a stretch is skipped and the items folder answers for
    the lines it covered, while any other damage makes the receipt unreadable and frees nothing
    (`ReceiptLog.swift` says which lines may be skipped and why). Checked with SIGKILL at every step of a move and of a

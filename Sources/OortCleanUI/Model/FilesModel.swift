@@ -763,14 +763,14 @@ public final class FilesModel: CleanFlow {
 
     public func putBackFromResult(_ clean: HeldClean) async { step = .none; await putBack(clean) }
 
-    public func freeNow(_ folder: String) async {
+    public func freeNow(_ folder: String, onlyNotDeleted: Bool = false) async {
         step = .freeing
         let wasHeld = held.first { $0.folder == folder }
         let make = services.filesEngine, roots = chosenPaths
         let result = await Task.detached { () -> Result<RemovalReport, Error> in
             Result {
                 guard let e = try make(roots, false) else { throw CocoaError(.fileNoSuchFile) }
-                return e.freeNow(cleanFolder: folder, mode: .remove)
+                return onlyNotDeleted ? e.finishDeletes(cleanFolder: folder) : e.freeNow(cleanFolder: folder, mode: .remove)
             }
         }.value
         switch result {
@@ -778,8 +778,8 @@ public final class FilesModel: CleanFlow {
         case .success(let rep):
             let done = rep.items.filter { $0.status == .freed }
             let failed = rep.items.filter { $0.status != .freed }
-            let removed: [RemovedItem] = failed.isEmpty
-                ? (wasHeld?.entries.map { RemovedItem(path: $0.originalPath, bytes: $0.allocated) } ?? [])
+            let removed: [RemovedItem] = failed.isEmpty && !onlyNotDeleted
+                ? (wasHeld.map { $0.entries + $0.notDeleted }?.map { RemovedItem(path: $0.originalPath, bytes: $0.allocated) } ?? [])
                 : done.map { RemovedItem(path: $0.path, bytes: $0.allocated) }
             step = .freed(FreeOutcome(freedItems: done.count, failed: failed, expected: done.reduce(0) { $0 + $1.allocated },
                                       gained: zip2(rep.availableBefore, rep.availableAfter).map { $1 - $0 },

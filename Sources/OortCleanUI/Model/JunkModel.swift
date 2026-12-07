@@ -18,9 +18,16 @@ public struct HeldClean: Identifiable, Equatable, Sendable {
     public var folder: String
     public var createdAt: Date
     public var keepUntil: Date
+    /// Held: each can be put back.
     public var entries: [Entry]
+    /// Whose delete began and could not finish: never put back, tried again by "Free now" and at every launch
+    /// (SPEC section 3 rule 8). Never counted in `bytes`.
+    public var notDeleted: [Entry] = []
     public var id: String { folder }
+    /// What can be put back.
     public var bytes: Int64 { entries.reduce(0) { $0 + $1.allocated } }
+    /// What could not finish deleting.
+    public var notDeletedBytes: Int64 { notDeleted.reduce(0) { $0 + $1.allocated } }
 }
 
 extension HeldClean {
@@ -32,23 +39,51 @@ extension HeldClean {
     enum Kind { case junk, files, apps }
 
     static func kind(_ r: Receipt) -> Kind {
-        if r.entries.contains(where: { $0.ruleId == ownFilesRule }) { return .files }
-        if r.entries.contains(where: { $0.ruleId.hasPrefix("app-") }) { return .apps }
+        // Also by the entries that are no longer held: a clean whose only items could not finish deleting stays in its tab.
+        let all = r.entries + (r.freedEntries ?? [])
+        if all.contains(where: { $0.ruleId == ownFilesRule }) { return .files }
+        if all.contains(where: { $0.ruleId.hasPrefix("app-") }) { return .apps }
         return .junk
     }
 
     /// The cleans held in an engine's holding folder: Junk's, or the Files tab's.
     static func read(_ e: any CleanEngine, ownFiles: Bool) -> [HeldClean] { read(e, kind: ownFiles ? .files : .junk) }
 
+    /// The allocated bytes of what is at `path` in the holding folder, never following a link: an item whose delete
+    /// could not finish. Nil when it cannot be read or holds more than 100,000 entries (then the receipt's figure).
+    static func allocatedLeft(_ path: String) -> Int64? {
+        var st = stat()
+        guard lstat(path, &st) == 0 else { return nil }
+        var total = Int64(st.st_blocks) * 512
+        guard st.st_mode & S_IFMT == S_IFDIR else { return total }
+        guard let en = FileManager.default.enumerator(atPath: path) else { return nil }
+        var n = 0
+        while let rel = en.nextObject() as? String {
+            n += 1
+            if n > 100_000 { return nil }
+            if lstat(path + "/" + rel, &st) == 0 { total += Int64(st.st_blocks) * 512 }
+        }
+        return total
+    }
+
     /// The cleans of one tab held in an engine's holding folder.
     static func read(_ e: any CleanEngine, kind: Kind) -> [HeldClean] {
         e.cleanFolders().compactMap { f -> HeldClean? in
             guard let r = try? e.receipt(cleanFolder: f), !r.freed else { return nil }
             guard Self.kind(r) == kind else { return nil }
-            let entries = r.entries.filter { !$0.putBack }.map {
-                HeldClean.Entry(heldName: $0.heldName, ruleId: $0.ruleId, originalPath: $0.originalPath, allocated: $0.allocated)
+            func entry(_ x: ReceiptEntry) -> Entry {
+                Entry(heldName: x.heldName, ruleId: x.ruleId, originalPath: x.originalPath, allocated: x.allocated)
             }
-            return entries.isEmpty ? nil : HeldClean(folder: f, createdAt: r.createdAt, keepUntil: r.keepUntil, entries: entries)
+            let entries = r.entries.filter { !$0.putBack }.map(entry)
+            // What is left of it, read from the holding folder: part of it was deleted already.
+            let notDeleted = (r.freedEntries ?? []).filter { $0.freeing == true }.map { x -> Entry in
+                var n = entry(x)
+                let name = x.mayBeHollow == true ? x.heldName : Receipt.deletingName(x.heldName)
+                n.allocated = Self.allocatedLeft(f + "/" + Receipt.itemsFolder + "/" + name) ?? x.allocated
+                return n
+            }
+            return entries.isEmpty && notDeleted.isEmpty ? nil
+                : HeldClean(folder: f, createdAt: r.createdAt, keepUntil: r.keepUntil, entries: entries, notDeleted: notDeleted)
         }.sorted { $0.createdAt > $1.createdAt }
     }
 }
@@ -129,7 +164,10 @@ public struct FreeOutcome: Equatable, Sendable {
         let freed = rep.items.filter { $0.status == .freed }
         let gained = zip2(rep.availableBefore, rep.availableAfter).map { $1 - $0 }
         let expected = freed.reduce(0) { $0 + (shown[$1.path] ?? $1.allocated) }
-        self.init(freedItems: freed.count, failed: rep.items.filter { $0.status == .moved }, expected: expected, gained: gained,
+        // A delete that began and could not finish is in `failed` too: it was removed from its place, is not held and
+        // is never put back (SPEC section 3 rule 8). It is never "not removed".
+        let begun = { (o: ItemOutcome) in o.status == .failed && o.reasons.contains { $0.code == "notDeleted" } }
+        self.init(freedItems: freed.count, failed: rep.items.filter { $0.status == .moved || begun($0) }, expected: expected, gained: gained,
                   freeBefore: rep.availableBefore, freeAfter: rep.availableAfter,
                   removed: freed.map { RemovedItem(path: $0.path, bytes: shown[$0.path] ?? $0.allocated, later: max(0, later[$0.path] ?? 0),
                                                    heldByOtherSnapshots: max(0, heldByOther[$0.path] ?? 0), ruleId: $0.ruleId) })
@@ -139,14 +177,16 @@ public struct FreeOutcome: Equatable, Sendable {
         let room = max(0, took - max(gained ?? expected, expected))
         self.later = min(freed.reduce(0) { $0 + max(0, later[$1.path] ?? 0) }, room)
         putBack = rep.items.filter { $0.status == .putBack }
-        notRemoved = rep.items.filter { $0.status == .skipped || $0.status == .failed }
+        notRemoved = rep.items.filter { ($0.status == .skipped || $0.status == .failed) && !begun($0) }
         commands = rep.commands
     }
 }
 
 extension RemovalReport {
-    /// Items that left their place: freed, or held.
-    var gone: [ItemOutcome] { items.filter { $0.status == .moved || $0.status == .freed } }
+    /// Items that left their place: freed, held, or whose delete began and could not finish.
+    var gone: [ItemOutcome] {
+        items.filter { $0.status == .moved || $0.status == .freed || ($0.status == .failed && $0.reasons.contains { $0.code == "notDeleted" }) }
+    }
 }
 
 @MainActor @Observable
@@ -714,16 +754,17 @@ public final class JunkModel {
         return rep
     }
 
-    /// Frees the space of one held clean now. Only what its receipt lists.
-    public func freeNow(_ folder: String) async {
+    /// Frees the space of one held clean now. Only what its receipt lists. `onlyNotDeleted`: tries again only the
+    /// deletes that could not finish, and leaves what is held.
+    public func freeNow(_ folder: String, onlyNotDeleted: Bool = false) async {
         let wasHeld = held.first { $0.folder == folder }
-        freeingBytes = wasHeld?.bytes ?? 0
+        freeingBytes = (onlyNotDeleted ? 0 : wasHeld?.bytes ?? 0) + (wasHeld?.notDeletedBytes ?? 0)
         step = .freeing
         let make = services.engine
         let result = await Task.detached { () -> Result<RemovalReport, Error> in
             Result {
                 guard let e = try make(false) else { throw CocoaError(.fileNoSuchFile) }
-                return e.freeNow(cleanFolder: folder, mode: .remove)
+                return onlyNotDeleted ? e.finishDeletes(cleanFolder: folder) : e.freeNow(cleanFolder: folder, mode: .remove)
             }
         }.value
         switch result {
@@ -734,8 +775,8 @@ public final class JunkModel {
             if let h = wasHeld, !done.isEmpty { freedThisSession.append(h) }
             let failed = rep.items.filter { $0.status != .freed }
             // Where each freed item was before the clean moved it. When some failed, their held paths are left out.
-            let removed: [RemovedItem] = failed.isEmpty
-                ? (wasHeld?.entries.map { RemovedItem(path: $0.originalPath, bytes: $0.allocated) } ?? [])
+            let removed: [RemovedItem] = failed.isEmpty && !onlyNotDeleted
+                ? (wasHeld.map { $0.entries + $0.notDeleted }?.map { RemovedItem(path: $0.originalPath, bytes: $0.allocated) } ?? [])
                 : done.map { RemovedItem(path: $0.path, bytes: $0.allocated) }
             step = .freed(FreeOutcome(freedItems: done.count, failed: failed,
                                       expected: done.reduce(0) { $0 + $1.allocated },
@@ -762,7 +803,8 @@ public final class JunkModel {
         await scan()
     }
 
-    /// At launch: frees the cleans whose receipt says their 7 days are over. Nothing else.
+    /// At launch: frees the cleans whose receipt says their 7 days are over, and tries once more every delete that could
+    /// not finish, whatever its clean's date. Nothing else. A delete that fails again stays quiet until the next launch.
     public func freeExpired() async {
         let make = services.engine, now = services.now()
         let (freed, kept) = await Task.detached { () -> ([String], Int) in
@@ -770,7 +812,11 @@ public final class JunkModel {
             var out: [String] = []
             var kept = 0
             for f in e.cleanFolders() {
-                guard let r = try? e.receipt(cleanFolder: f), !r.freed, r.keepUntil <= now else { continue }
+                guard let r = try? e.receipt(cleanFolder: f), !r.freed else { continue }
+                guard r.keepUntil <= now else {
+                    if RemovalEngine.hasUnfinishedDeletes(r) { _ = e.finishDeletes(cleanFolder: f) }
+                    continue
+                }
                 let rep = e.freeNow(cleanFolder: f, mode: .remove)
                 if rep.items.contains(where: { $0.status == .freed }) { out.append(f) }
                 kept += rep.items.filter { $0.reasons.contains { $0.code == "keptByYou" } }.count

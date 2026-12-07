@@ -202,9 +202,12 @@ enum CleanPaneState: Equatable {
                 s = "The list said \(Format.bytes(o.expected)). The disk reports its free space with a delay, and shares blocks between files."
             }
             let kept = o.failed.filter { $0.reasons.contains { $0.code == "keptByYou" } }.count
-            let other = o.failed.count - kept
+            // A delete that began and could not finish: never put back, so never "stays in Recently removed" as held.
+            let begun = o.failed.filter { $0.reasons.contains { $0.code == "notDeleted" || $0.code == "keptMayBeHollow" } }.count
+            let other = o.failed.count - kept - begun
             if kept > 0 { s += (s.isEmpty ? "" : " ") + "\(Format.count(kept, "item is", "items are")) on your keep list, so \(kept == 1 ? "it was" : "they were") not freed and \(kept == 1 ? "stays" : "stay") held. You can put \(kept == 1 ? "it" : "them") back." }
             if other > 0 { s += (s.isEmpty ? "" : " ") + "\(Format.count(other, "item", "items")) could not be deleted or put back. \(other == 1 ? "It stays" : "They stay") in Recently removed." }
+            if begun > 0 { s += (s.isEmpty ? "" : " ") + Self.notDeletedLine(begun) }
             if !o.putBack.isEmpty {
                 s += (s.isEmpty ? "" : " ") + "\(Format.count(o.putBack.count, "item", "items")) could not be deleted, so \(o.putBack.count == 1 ? "it was" : "they were") put back where \(o.putBack.count == 1 ? "it was" : "they were")."
             }
@@ -215,6 +218,11 @@ enum CleanPaneState: Equatable {
             return s.isEmpty ? nil : s
         default: return nil
         }
+    }
+
+    /// Items whose delete began and could not finish (SPEC section 3 rule 8).
+    static func notDeletedLine(_ n: Int) -> String {
+        "\(Format.count(n, "item", "items")) could not finish deleting, so \(n == 1 ? "it" : "they") cannot be put back. Free now in Recently removed tries again."
     }
 
     /// More than 1 percent apart, or more than 1 MB.

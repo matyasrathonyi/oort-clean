@@ -570,6 +570,26 @@ the second name must be held and marked, never freed. On 2026-12-07, on the serv
 killed (9 random instants came after the clean ended), 0 failed. With a failed delete closed as `held` again, all 4
 runs of the locked kind failed; with recovery's identity check removed, all 4 `deletingSwap` runs failed.
 
+A third review found that this test still passed with a failed delete always renamed back to its held name: the
+locked kind was killed right after the failed delete, before the engine put the hollow folder back, and the check
+compared one file of each folder. Since then every item is compared whole (every file of a folder, by name and bytes),
+and two kinds were added: killed after an item is closed while freeing with a locked item, and a clean with a locked
+item that is not killed. A locked item is allowed to be held only while its delete has not begun. On 2026-12-07, on
+the server iMac, 17 runs for each of 25 kinds: 425 runs, 391 killed (17 runs of the kind not killed, and 17 random
+instants came after the clean ended), 0 failed. With a failed delete always renamed back, all 20 runs of the kind not
+killed and 17 of 20 runs killed after an item is closed failed ("changed in place"), and the kind killed right after
+the failed delete still passed, as before.
+
+That change writes one `format` line each time a log is opened. Same benchmark on the server iMac, before (`main` at
+16ebc95) and after, four runs each (journal off, on, off, on):
+
+| Items | Before | After |
+|---:|---|---|
+| 1,000 | 1.79 s, 1.82 s, 1.77 s, 1.91 s (load 9 to 10) | 1.83 s, 1.84 s, 1.75 s, 1.83 s (load 9) |
+| 10,000 | 18.74 s, 18.65 s, 18.23 s, 19.72 s (load 5 to 9) | 18.57 s, 18.27 s, 17.57 s, 19.40 s (load 4 to 5) |
+
+Within the spread on both sides.
+
 ```sh
 D=$(mktemp -d /tmp/oc-kill.XXXX)
 OORTCLEAN_KILL_TEST=$D OORTCLEAN_KILL_PER_KIND=20 swift test --filter KillRecoveryByHand/killAtEveryStep

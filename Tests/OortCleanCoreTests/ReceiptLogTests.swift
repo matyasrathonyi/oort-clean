@@ -36,7 +36,7 @@ import Testing
         let head = try JSONSerialization.jsonObject(with: contents(dir + "/" + Receipt.fileName)!) as! [String: Any]
         #expect(head["schemaVersion"] as? Int == 2)
         #expect((head["entries"] as? [Any])?.isEmpty == true)
-        let lines = try Receipt.lines(contents(dir + "/" + Receipt.logFileName)!)
+        let lines = try Receipt.lines(contents(dir + "/" + Receipt.logFileName)!).filter { $0.t != .format }
         // 32 named ahead with one sync, each closed as it moves; then the other 8.
         let i = ReceiptLogLine.Kind.intent, h = ReceiptLogLine.Kind.held
         #expect(lines.map(\.t) == Array(repeating: i, count: 32) + Array(repeating: h, count: 32)
@@ -177,7 +177,7 @@ import Testing
         #expect(rep.items.map(\.status) == [.moved, .skipped, .moved, .skipped])
         let dir = try #require(rep.holdingFolder)
         let log = String(decoding: contents(dir + "/" + Receipt.logFileName)!, as: UTF8.self)
-        let lines = try Receipt.lines(Data(log.utf8))
+        let lines = try Receipt.lines(Data(log.utf8)).filter { $0.t != .format }
         #expect(lines.map { "\($0.t.rawValue) \($0.n ?? "")" } == ["intent 0", "intent 1", "intent 2", "held 0", "out 1", "held 2"])
         #expect(!log.contains("com.example.f3"))
         #expect(try e.receipt(cleanFolder: dir).entries.map(\.originalPath) == [paths[0], paths[2]])

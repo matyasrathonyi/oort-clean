@@ -265,7 +265,7 @@ struct AppsView: View {
     private var heldBox: some View {
         VStack(alignment: .leading, spacing: Space.s) {
             SectionHeading(title: "Recently removed") {
-                Text(Format.bytes(model.held.reduce(0) { $0 + $1.bytes })).font(TypeStyle.amount)
+                Text(Format.bytes(model.held.reduce(0) { $0 + $1.bytes + $1.notDeletedBytes })).font(TypeStyle.amount)
                     .foregroundStyle(Palette.secondaryText)
             }
             if let m = model.message {
@@ -276,9 +276,11 @@ struct AppsView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(model.held) { h in
                         // When a removal is deleted for good, said once for its items; then each item where it was.
-                        HStack(spacing: Space.xs) {
-                            ListGroupHeader(mark: .clock, title: "Kept until \(Format.day(h.keepUntil)), then deleted")
-                            QuietButton(title: "Free \(Format.bytes(h.bytes)) now") { Task { await model.freeNow(h.folder) } }
+                        if !h.entries.isEmpty {
+                            HStack(spacing: Space.xs) {
+                                ListGroupHeader(mark: .clock, title: "Kept until \(Format.day(h.keepUntil)), then deleted")
+                                QuietButton(title: "Free \(Format.bytes(h.bytes)) now") { Task { await model.freeNow(h.folder) } }
+                            }
                         }
                         ForEach(h.entries) { e in
                             let name = ReadableName.of(e.originalPath, appURL: model.services.appURL)
@@ -289,6 +291,11 @@ struct AppsView: View {
                                 Text(Format.bytes(e.allocated)).font(TypeStyle.amount)
                                     .frame(minWidth: GroupBar.amountWidth, alignment: .trailing)
                                 QuietButton(title: "Put back") { Task { await model.putBack(h, only: e) } }
+                            }
+                        }
+                        ForEach(h.notDeleted) { e in
+                            NotDeletedRow(entry: e, home: model.home, appURL: model.services.appURL, amountWidth: GroupBar.amountWidth) {
+                                Task { await model.freeNow(h.folder, onlyNotDeleted: true) }
                             }
                         }
                     }

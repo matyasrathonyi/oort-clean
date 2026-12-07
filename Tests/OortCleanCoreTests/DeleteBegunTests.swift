@@ -273,8 +273,10 @@ import Testing
     // MARK: receipts of PR 82
 
     /// A receipt exactly as PR 82's build wrote it: a plain held item; one freed (`gone`); an open `freeing` over an
-    /// item still under its held name (not begun); one PR 82 marked swapped when only its device number differed; a
-    /// real swap; and a delete that failed, closed with `held`. Read, recovered, put back and freed safely.
+    /// item still under its held name; one PR 82 marked swapped when only its device number differed; a real swap; and
+    /// a delete that failed, closed with `held`. PR 82 deleted under the held name, so the open `freeing` and the failed
+    /// delete may be hollow: never put back, freed by the next free (since 2026-12-07, `ReceiptLog.swift`). The others
+    /// are read, recovered, put back and freed as before.
     @Test func aReceiptWrittenByPR82IsReadRecoveredAndFreed() throws {
         let s = Sandbox()
         let p = folders(s, 6)
@@ -322,13 +324,15 @@ import Testing
 
         let e = s.engine()
         let r = try e.receipt(cleanFolder: dir)
-        #expect(r.entries.map(\.heldName) == ["0", "2", "3", "4", "5"] && r.entries.allSatisfy { !$0.putBack })
-        #expect(r.entries.map(\.swapped) == [nil, nil, nil, true, nil] && r.freedEntries?.map(\.heldName) == ["1"])
-        #expect(try #require(e.recover()) == [RemovalEngine.Recovery(cleanFolder: dir, heldName: "2", found: .held)])
-        #expect(e.putBack(cleanFolder: dir, only: ["2"], mode: .remove).items.map(\.status) == [.putBack])
-        #expect(lstatItem(p[2])?.st_ino == ids[2].inode)
+        #expect(r.entries.map(\.heldName) == ["0", "3", "4"] && r.entries.allSatisfy { !$0.putBack })
+        #expect(r.entries.map(\.swapped) == [nil, nil, true] && r.freedEntries?.map(\.heldName) == ["1", "2", "5"])
+        #expect(r.freedEntries?.map(\.freeing) == [nil, true, true] && r.freedEntries?.map(\.mayBeHollow) == [nil, true, true])
+        #expect(try #require(e.recover()) == [RemovalEngine.Recovery(cleanFolder: dir, heldName: "2", found: .notDeleted)])
+        #expect(try rawLines(dir).last?.t == .hollow)
+        #expect(!e.putBack(cleanFolder: dir, only: ["2", "5"], mode: .remove).items.contains { $0.status == .putBack })
+        #expect(!exists(p[2]) && !exists(p[5]))
         let free = e.freeNow(cleanFolder: dir, mode: .remove)
-        #expect(free.items.map(\.path) == [p[0], p[3], p[4], p[5]] && free.items.map(\.status) == [.freed, .freed, .skipped, .freed])
+        #expect(free.items.map(\.path) == [p[2], p[5], p[0], p[3], p[4]] && free.items.map(\.status) == [.freed, .freed, .freed, .freed, .skipped])
         #expect(lstatItem(dir + "/items/4")?.st_ino == y.inode)
         #expect(try FileManager.default.contentsOfDirectory(atPath: dir + "/items") == ["4"])
     }

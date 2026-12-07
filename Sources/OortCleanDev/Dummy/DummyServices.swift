@@ -75,6 +75,10 @@ public final class DummyEngine: CleanEngine, @unchecked Sendable {
         disk.clock.wait(disk.seconds(freeing: disk.heldBytes(cleanFolder)))
         return disk.freeNow(cleanFolder)
     }
+    /// The made-up disk's deletes always finish: nothing to try again.
+    public func finishDeletes(cleanFolder: String) -> RemovalReport {
+        Make.report(planId: cleanFolder, items: [], holding: cleanFolder, before: disk.available, after: disk.available)
+    }
     /// As the real engine: moved, then deleted, and the clean leaves nothing held.
     public func runAndFree(_ plan: CleanPlan) -> RemovalReport {
         disk.clock.wait(disk.seconds(cleaning: plan.items.count + plan.commands.count * 8))

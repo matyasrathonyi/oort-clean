@@ -20,8 +20,8 @@
 // second name. A held item is in one of three states, and every reader (recovery, `Receipt.read`, put-back, free, the
 // free after 7 days, the journal, `oortclean mcp`) tells them apart the same way:
 // - held: under its held name. Listed, can be put back, freed only by a free that checks it again (keep list, swap).
-//   An open `freeing` whose item is still under its held name never began: it is closed with `held`. Builds of PR 82
-//   deleted under the held name; their open `freeing` over an item still under it is read the same way (not begun).
+//   An open `freeing` whose item is still under its held name never began: it is closed with `held`, unless it comes
+//   before the log's first `format` line (below).
 // - being freed: under its second name. Never offered for put-back, never counted as held space. Recovery and the next
 //   free of the whole clean finish it whatever the keep list says now, because part of it may be gone, but only when
 //   the object there is still the one its entry records (inode, and the device of the items folder). Another object
@@ -30,6 +30,22 @@
 //   as "could not be deleted", and a later free tries again. One exception: when a free's own delete fails before
 //   anything of the item was deleted, the item is whole, and it is renamed back to its held name and closed with `held`.
 // - gone: under neither name. A `gone` line closes it; without one (lost or not written), the items folder answers.
+// A delete that could not finish is tried again by every free of its whole clean, by `RemovalEngine.finishDeletes`
+// (which frees nothing held), and by the app's pass at every launch whatever the clean's date (2026-12-07).
+//
+// Logs without a format line (2026-12-07, after a third review). The writer puts a `format` line into the log each
+// time it opens it (`ReceiptLogWriter.init`); every line after the first one follows the rules above. A build of PR 82
+// deleted under the held name and closed a delete that failed with `held`; the build of PR 83 closed an open `freeing`
+// over an item still under its held name with `held` too. Neither wrote a `format` line. So a `freeing` before the
+// first `format` line, over an item still under its held name, open or closed by a `held` without `swap`, may be
+// hollow: it is read as a delete that may have begun (`freeing` and `mayBeHollow` on its entry), never offered for
+// put-back, never counted as held. Recovery closes an open one with a `hollow` line, which keeps it so for good. A free
+// of its whole clean (or `finishDeletes`) checks it against the keep list: kept, it stays, and says so
+// (`keptMayBeHollow`); otherwise it is named (`freeing`), renamed to its second name and deleted as any delete. An
+// object under its held name that is not the one its entry records is not what may be hollow: it is marked swapped,
+// held, and never freed. In a log of PR 83 the same shape means a delete that never began; the two cannot be told
+// apart, so both are treated this way. No build of PR 82 or PR 83 was released. The `format` line is not synced by
+// itself: the first synced line after it pushes it to the disk first, and only `freeing` depends on it.
 // A line that opens a move and has no closing line is closed by looking at the items folder: the held name is there,
 // so the item is held; it is not, so the item is where it was before that move (after `freeing`: under its second
 // name, being freed; under neither, gone). A rename is atomic, so there is no other answer. `recover` writes that
@@ -41,8 +57,9 @@
 // Lines: `t` is the kind, `n` the held name, always decimal digits (the engine counts from 0); the second name is
 // never written, it is made from `n`. intent: `entry`, the whole receipt entry. held: `swap` true and `identity` for
 // another object than the intent names, moved in a swap and unable to go back (builds of PR 78 wrote `identity` without
-// `swap`; it means the same). notDeleted: a delete began and could not finish. freed: no name, every held item is
-// deleted.
+// `swap`; it means the same). notDeleted: a delete began and could not finish. hollow: a delete may have begun under
+// the held name (above). freed: no name, every held item is deleted. format: no name, `v` the version of these rules
+// (2).
 //
 // A swapped object is never freed, by any free (SPEC section 3 rule 7): the receipt lists it with `swapped`, every free
 // skips it, and a free deletes only an object whose inode is the one its entry records, on the device of the items
@@ -107,6 +124,13 @@ struct ReceiptLogLine: Codable, Equatable {
         case notDeleted
         /// Every held item was deleted.
         case freed
+        /// The writer's format (`v`), written each time a writer opens the log. Lines after the first one follow the
+        /// semantics of this file: a delete begins with the rename to the second name. Builds of PR 82 and PR 83
+        /// wrote none (see "Logs without a format line" at the top of this file).
+        case format
+        /// A delete may have begun while the item kept its held name (a log without a format line): never put back,
+        /// never counted as held, freed by a later free unless it is on the keep list.
+        case hollow
     }
     var t: Kind
     var n: String?
@@ -114,6 +138,11 @@ struct ReceiptLogLine: Codable, Equatable {
     var identity: ItemIdentity?
     /// On `held`: the object in the holding folder is not the one the person chose (a swap during the move).
     var swap: Bool?
+    /// On `format`: the version of the log's semantics.
+    var v: Int?
+
+    /// The format this build writes.
+    static let formatVersion = 2
 
     /// True for a line that opens a move or a delete.
     var opensMove: Bool { t == .intent || t == .backIntent || t == .rehold || t == .freeing }
@@ -181,7 +210,7 @@ extension Receipt {
     /// The second name of a held item whose delete has begun (see the top of this file). Never written in the log,
     /// never a held name (those are digits only), and used for nothing else.
     static let deletingSuffix = "-deleting"
-    static func deletingName(_ n: String) -> String { n + deletingSuffix }
+    public static func deletingName(_ n: String) -> String { n + deletingSuffix }
 
     static func readFile(_ path: String, max: Int) -> Data? {
         let fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
@@ -292,13 +321,18 @@ extension Receipt {
 /// Applies a receipt log's lines to its header, one at a time. The one place a log is interpreted: the app, the MCP,
 /// recovery, put-back and free all read through it, so they agree on every entry.
 struct ReceiptFold {
-    enum State { case held, notHeld, opening(ReceiptLogLine.Kind), gone, notDeleted }
+    enum State { case held, notHeld, opening(ReceiptLogLine.Kind), gone, notDeleted, hollow }
     private var r: Receipt
     private var order: [String] = []
     private var entries: [String: ReceiptEntry] = [:]
     private var state: [String: State] = [:]
     private var everHeld = Set<String>()
     private let keepPaths: Bool
+    /// True after the log's first `format` line.
+    private var formatted = false
+    /// Names a `freeing` before the first `format` line named: a build of PR 82 may have deleted part of them under
+    /// their held name, so they are never put back again (see the top of this file).
+    private var mayBeHollow = Set<String>()
 
     init(header: Receipt, keepPaths: Bool = true) throws {
         r = header
@@ -322,11 +356,12 @@ struct ReceiptFold {
 
     mutating func apply(_ l: ReceiptLogLine) throws {
         if l.t == .freed { r.freed = true; return }
+        if l.t == .format { formatted = true; return }
         guard let n = l.n else { throw Self.bad("a line without a name") }
         guard Receipt.isHeldName(n) else { throw Self.bad("a held name that is not digits") }
         if l.t == .intent {
             guard var e = l.entry, entries[n] == nil else { throw Self.bad("an intent without its entry, or a name used twice") }
-            e.heldName = n; e.putBack = false; e.swapped = nil; e.freeing = nil
+            e.heldName = n; e.putBack = false; e.swapped = nil; e.freeing = nil; e.mayBeHollow = nil
             order.append(n); entries[n] = keepPaths ? e : Self.lean(e)
             state[n] = .opening(.intent)
             return
@@ -334,17 +369,28 @@ struct ReceiptFold {
         guard entries[n] != nil else { throw Self.bad("a line for a name with no entry") }
         switch l.t {
         case .held:
-            state[n] = .held; everHeld.insert(n)
+            everHeld.insert(n)
             // A swap: once marked, it stays marked, whatever later lines say of the entry. A mark that differs from
             // the entry only in the device is not a swap (a build of PR 82 compared a renumbered device).
-            if let id = l.identity, Self.onlyDeviceDiffers(id, entries[n]!.identity) { break }
-            if l.swap == true || l.identity != nil { entries[n]!.swapped = true }
-            if let id = l.identity { entries[n]!.identity = id }
-        case .out, .back: state[n] = .notHeld
-        case .backIntent, .rehold, .freeing: state[n] = .opening(l.t)
+            let swap = (l.swap == true || l.identity != nil) && !(l.identity.map { Self.onlyDeviceDiffers($0, entries[n]!.identity) } ?? false)
+            if swap {
+                entries[n]!.swapped = true
+                if let id = l.identity { entries[n]!.identity = id }
+                // Another object than the one whose delete may have begun: it is whole, held, never freed.
+                mayBeHollow.remove(n)
+            }
+            // A build of PR 82 closed a delete that could not finish with `held`, and PR 83's recovery closed an
+            // open `freeing` with `held`: neither says the item is whole.
+            state[n] = mayBeHollow.contains(n) ? .hollow : .held
+        case .out, .back: state[n] = .notHeld; mayBeHollow.remove(n)
+        case .backIntent, .rehold: state[n] = .opening(l.t)
+        case .freeing:
+            state[n] = .opening(l.t)
+            if !formatted { mayBeHollow.insert(n) }
         case .gone: state[n] = .gone
         case .notDeleted: state[n] = .notDeleted
-        case .intent, .freed: break
+        case .hollow: state[n] = .hollow; mayBeHollow.insert(n)
+        case .intent, .freed, .format: break
         }
     }
 
@@ -379,6 +425,11 @@ struct ReceiptFold {
                 // A delete that could not finish: under its second name it is still being freed; under neither, gone.
                 e.putBack = false; e.freeing = heldNow(Receipt.deletingName(n)) != nil ? true : nil
                 freed.append(e); continue
+            case .hollow:
+                // Its delete may have begun under its held name: never put back. Under either name it waits for a free.
+                e.putBack = false
+                if heldNow(Receipt.deletingName(n)) != nil { e.freeing = true } else if heldNow(n) != nil { e.freeing = true; e.mayBeHollow = true } else { e.freeing = nil }
+                freed.append(e); continue
             case .opening(let k):
                 open.append(Receipt.OpenMove(name: n, line: k))
                 if k == .freeing, heldNow(Receipt.deletingName(n)) != nil || heldNow(n) == nil {
@@ -386,6 +437,12 @@ struct ReceiptFold {
                     // or by recovery. Under neither name: gone. Still under its held name, it never began: held, below.
                     e.putBack = false
                     e.freeing = heldNow(Receipt.deletingName(n)) != nil ? true : nil
+                    freed.append(e); continue
+                }
+                if k == .freeing, mayBeHollow.contains(n) {
+                    // Under its held name, named by a log without a format line: a build of PR 82 may have deleted
+                    // part of it there. Never put back (see the top of this file).
+                    e.putBack = false; e.freeing = true; e.mayBeHollow = true
                     freed.append(e); continue
                 }
                 let now = heldNow(n)
@@ -425,6 +482,9 @@ final class ReceiptLogWriter {
         fd = f
         enc.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         if st.st_size > 0 { try dropCutLine(size: st.st_size) }
+        // Every line after this one follows this file's semantics. Not synced by itself: the first line that is synced
+        // (`intent`, `rehold`, `freeing`) pushes it to the disk first, and only those lines depend on it.
+        try append(ReceiptLogLine(t: .format, v: ReceiptLogLine.formatVersion))
     }
 
     convenience init(cleanFolder: String) throws {
@@ -496,7 +556,7 @@ final class ReceiptLogWriter {
     /// Without `barrier`, the caller syncs (`sync`) before any of the items it named moves.
     func intent(_ e: ReceiptEntry, barrier: Bool = true) throws {
         var e = e
-        e.swapped = nil; e.freeing = nil
+        e.swapped = nil; e.freeing = nil; e.mayBeHollow = nil
         try append(ReceiptLogLine(t: .intent, n: e.heldName, entry: e), barrier: barrier)
     }
     func mark(_ t: ReceiptLogLine.Kind, _ name: String, identity: ItemIdentity? = nil, swap: Bool? = nil) throws {

@@ -169,7 +169,7 @@ import Testing
         let dir = try #require(e.run(s.plan(p.map { s.item($0) }), mode: .remove).holdingFolder)
         let before = try rawLines(dir).count
         #expect(e.freeNow(cleanFolder: dir, mode: .remove).items.map(\.status) == [.freed, .freed, .freed])
-        let kinds = try rawLines(dir).dropFirst(before).map { "\($0.t.rawValue) \($0.n ?? "")" }
+        let kinds = try rawLines(dir).dropFirst(before).filter { $0.t != .format }.map { "\($0.t.rawValue) \($0.n ?? "")" }
         #expect(kinds == ["freeing 0", "freeing 1", "freeing 2", "gone 0", "gone 1", "gone 2", "freed "])
         let r = try e.receipt(cleanFolder: dir)
         #expect(r.freed && r.entries.isEmpty && r.freedEntries?.map(\.heldName) == ["0", "1", "2"])
@@ -245,8 +245,9 @@ import Testing
         let log = dir + "/" + Receipt.logFileName
         var d = contents(log)!
         let nls = d.indices.filter { d[$0] == 0x0A }
-        // Lines 3 and 4 are `held 0` and `held 1`: zero from inside the first to inside the second.
-        d.replaceSubrange((nls[2] + 5)..<(nls[4] - 5), with: Data(repeating: 0, count: nls[4] - nls[2] - 10))
+        // After the format line and three intents, lines 5 and 6 are `held 0` and `held 1`: zero from inside the first
+        // to inside the second.
+        d.replaceSubrange((nls[3] + 5)..<(nls[5] - 5), with: Data(repeating: 0, count: nls[5] - nls[3] - 10))
         try d.write(to: URL(fileURLWithPath: log))
         #expect(try e.receipt(cleanFolder: dir).entries.map(\.putBack) == [false, false, false])
         #expect(e.freeNow(cleanFolder: dir, mode: .remove).items.map(\.status) == [.freed, .freed, .freed])
@@ -279,8 +280,9 @@ import Testing
         let dir = try #require(e.run(s.plan(p.map { s.item($0) }), mode: .remove).holdingFolder)
         let log = dir + "/" + Receipt.logFileName
         var d = contents(log)!
-        let nl = d.firstIndex(of: 0x0A)!
-        d.replaceSubrange(0..<nl, with: Data(repeating: 0, count: nl))
+        // The first intent, after the format line.
+        let nls = d.indices.filter { d[$0] == 0x0A }
+        d.replaceSubrange((nls[0] + 1)..<nls[1], with: Data(repeating: 0, count: nls[1] - nls[0] - 1))
         try d.write(to: URL(fileURLWithPath: log))
         #expect(throws: (any Error).self) { try e.receipt(cleanFolder: dir) }
         #expect(e.freeNow(cleanFolder: dir, mode: .remove).items.map { $0.reasons.map(\.code) } == [["noReceipt"]])
@@ -304,7 +306,7 @@ import Testing
         let log = dir + "/" + Receipt.logFileName
         let original = contents(log)!
         let lines = try Receipt.lines(original)
-        #expect(lines.map(\.t) == [.intent, .intent, .intent, .intent, .held, .held, .held, .held, .backIntent, .back])
+        #expect(lines.map(\.t) == [.format, .intent, .intent, .intent, .intent, .held, .held, .held, .held, .format, .backIntent, .back])
         var starts = [0]
         for (i, b) in original.enumerated() where b == 0x0A { starts.append(i + 1) }
         var readable = 0, unreadable = 0, failClosed = 0
@@ -362,7 +364,7 @@ import Testing
         }
         // In an intent too, and in a header of an earlier build.
         var d = original
-        d.append(Data(String(decoding: original, as: UTF8.self).split(separator: "\n")[0].replacingOccurrences(of: #""n":"0""#, with: #""n":"../x""#).utf8))
+        d.append(Data(String(decoding: original, as: UTF8.self).split(separator: "\n").first { $0.contains(#""t":"intent""#) }!.replacingOccurrences(of: #""n":"0""#, with: #""n":"../x""#).utf8))
         d.append(0x0A)
         try d.write(to: URL(fileURLWithPath: log))
         #expect(throws: (any Error).self) { try e.receipt(cleanFolder: dir) }

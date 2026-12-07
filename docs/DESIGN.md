@@ -415,6 +415,12 @@ CleanMyMac's (the content area itself becomes the result, the sidebar stays, a q
 - It settles with one finishing touch, a check that settles in beside the title when the figure has rolled, and on
   a trackpad that supports it one haptic tap (`NSHapticFeedbackManager`, `.levelChange`). No sound by default.
 - Put back from the pane or from Recently removed: the Map unfolds the held block, the reverse of the clean.
+- An item whose delete began and could not finish (SPEC section 3 rule 8; 2026-12-07) is in Recently removed under
+  its clean, in Junk, Files and Apps alike, on the one-line `ItemRow` (`NotDeletedRow`): the attention mark in the
+  problem colour, its name, "Could not finish deleting. It cannot be put back.", its size and "Free now". No "Put
+  back". A clean that holds nothing else shows only these rows, without its "Kept until" line. The result line after
+  the clean or the free: "1 item could not finish deleting, so it cannot be put back. Free now in Recently removed
+  tries again." Recently removed's figure counts every row it lists.
 - Compared on 2026-12-04, offscreen: the Map above the figure (chosen: it keeps the Map as the reward and fits the
   660 pt window without scrolling), the figure alone after the Map makes way (a jump when the Map leaves, an empty
   pane), and the result in place of the Map's header over the full Map (it does not fit the window). The other two
@@ -876,7 +882,9 @@ with circular corners; the corner rule here has no such exception), the stage's 
   choice differs from the rules' (always laid out, so nothing moves). A rule that is never ticked by default draws no
   plate and says why in its line and on hover.
 - Held now (Cleaning, while something is held): one `ItemRow` with the clock mark, how many cleans, the amount and
-  "Free now".
+  "Free now". It counts only what can be put back. What could not finish deleting has its own `ItemRow` under it
+  (2026-12-07): the attention mark, "Could not finish deleting", "cannot be put back", the amount and "Free now", which
+  tries those deletes again and frees nothing held.
 - Never touch: each list is its name and the one clause it promises, its entries as one-line `ItemRow`s (the folder
   or file mark, the entry's name, its folder in the secondary colour, the whole path on hover, "Remove" at the end),
   and last a drop well: a row with a dashed 1 pt outline, continuous 8 pt corners, the folder-add mark and "Add a file
