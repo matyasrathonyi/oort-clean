@@ -235,7 +235,7 @@ public final class DevSettings {
             }
             m.files.closeOffer()
             m.files.selection = Set(m.files.rows.prefix(2))
-            m.files.showOffer(m.files.selectedBytes)
+            if let o = m.files.selectionOffer { m.files.showOffer(o) }
         }
     }
 

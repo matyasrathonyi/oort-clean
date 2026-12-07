@@ -117,7 +117,35 @@ public struct StageState: Sendable, CustomStringConvertible {
                 m.files.toggleDuplicate(c.path)
             }
         },
-        StageState(name: "offer") { m in m.tab = .files; await m.files.appear(); m.files.showOffer(10_000_000_000) },
+        // The offer of oort (SPEC section 7) from each of its entries: beside "Review", in Details with Largest, for a
+        // selection, for one small file, and from the Overview's line on a Mac full of its own files.
+        StageState(name: "offer") { m in
+            m.tab = .files; await m.files.appear(); if let o = m.files.offerSubject { m.files.showOffer(o) }
+        },
+        StageState(name: "offer details largest") { m in
+            m.tab = .files; await m.files.appear(); m.files.show = .largest; m.files.detail = true
+            if let o = m.files.offerSubject { m.files.showOffer(o) }
+        },
+        StageState(name: "offer selection") { m in
+            m.tab = .files; await m.files.appear(); m.files.selection = Set(m.files.rows.prefix(3))
+            if let o = m.files.selectionOffer { m.files.showOffer(o) }
+        },
+        StageState(name: "offer small") { m in
+            m.tab = .files; await m.files.appear()
+            if let idx = m.files.index, let f = m.files.rows.min(by: { idx.files[Int($0)].allocated < idx.files[Int($1)].allocated }) {
+                m.files.selection = [f]
+            }
+            if let o = m.files.selectionOffer { m.files.showOffer(o) }
+        },
+        StageState(name: "offer from the overview", kind: .ownFiles) { m in
+            await m.junk.scan(); await m.refreshMap(); m.tab = .files
+            if let b = m.ownFilesOffer { m.files.showOffer(b) }
+        },
+        // A long figure: every own file of a 2 TB Mac, as the Overview's line would offer it on a fuller disk.
+        StageState(name: "offer large", kind: .big2TB) { m in
+            await m.junk.scan(); await m.refreshMap(); m.tab = .files
+            if let t = m.map.tree { m.files.showOffer(t.children.reduce(0) { $0 + $1.bytes(of: .yourFiles) }) }
+        },
         StageState(name: "apps") { m in m.tab = .apps; await m.apps.appear() },
         StageState(name: "apps details") { m in m.tab = .apps; await m.apps.appear(); m.apps.detail = true },
         StageState(name: "app page") { m in

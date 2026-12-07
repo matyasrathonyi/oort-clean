@@ -37,11 +37,25 @@ public enum FilesMap {
     /// so every folder keeps its true size and the chosen kind stands out. `going`: a folder in the exact list before
     /// a removal, drawn as one block in the colour of what goes. `lit`: the files a state of the page is about (the
     /// copies of Duplicates); they stand out at any size, and the rest of each folder is set aside, as with `only`.
+    /// The name and sentence of the block that holds what a lit state is not about.
+    public struct Aside: Sendable {
+        public var name: String
+        public var place: String
+    }
+    public static let copiesAside = Aside(name: "Other files", place: "Files that are not copies of another.")
+    public static let offerAside = Aside(name: "Other files", place: "Files not in this amount.")
+
     public static func tree(_ idx: FilesIndex, selected: Set<Int32>, only: Category.FileTint? = nil, going: Int32? = nil,
-                            lit: Set<Int32>? = nil, lastUsed: (Int) -> Date) -> Result {
+                            lit: Set<Int32>? = nil, aside: Aside = copiesAside, lastUsed: (Int) -> Date) -> Result {
         let totals = idx.folderTotals()
         let whole = max(1, totals.prefix(idx.roots.count).reduce(0, +))
         let floor = whole / gatherFraction
+        // A small folder that holds a lit file is drawn, not gathered, so the Map lights every lit byte.
+        var holdsLit = [Bool](repeating: false, count: lit == nil ? 0 : idx.folders.count)
+        for f in lit ?? [] where Int(f) < idx.files.count {
+            var d = idx.files[Int(f)].folder
+            while d >= 0 && !holdsLit[Int(d)] { holdsLit[Int(d)] = true; d = idx.folders[Int(d)].parent }
+        }
         var kidsFolders = [[Int32]](repeating: [], count: idx.folders.count)
         for i in idx.folders.indices where idx.folders[i].parent >= 0 { kidsFolders[Int(idx.folders[i].parent)].append(Int32(i)) }
         var kidsFiles = [[Int32]](repeating: [], count: idx.folders.count)
@@ -63,7 +77,7 @@ public enum FilesMap {
                 let b = totals[Int(c)]
                 guard b > 0 else { continue }
                 let p = path + "/" + idx.folders[Int(c)].name
-                if b < floor { gathered += b; continue }
+                if b < floor && !(lit != nil && holdsLit[Int(c)]) { gathered += b; continue }
                 children.append(folderNode(Int(c), path: p))
             }
             for f in kidsFiles[i] {
@@ -83,8 +97,8 @@ public enum FilesMap {
                                         tint: selected.contains(f) ? 0 : tint(r.kind).rawValue, label: kindName(r.kind)))
             }
             if setAside > 0 {
-                children.append(MapNode(id: mapID("aside:" + path), name: lit == nil ? "Other kinds" : "Other files", bytes: setAside, kind: .yourFiles,
-                                        place: lit == nil ? "Files of the kinds the legend does not show now." : "Files that are not copies of another.",
+                children.append(MapNode(id: mapID("aside:" + path), name: lit == nil ? "Other kinds" : aside.name, bytes: setAside, kind: .yourFiles,
+                                        place: lit == nil ? "Files of the kinds the legend does not show now." : aside.place,
                                         tint: Category.FileTint.setAside.rawValue,
                                         label: "Files"))
             }

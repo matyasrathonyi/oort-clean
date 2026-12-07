@@ -517,6 +517,15 @@ group per file, headed by its kind's mark, its name and its size; one row per co
 folder's mark, its own name only when it differs; the copy that stays has a lock in the tick's place and no figure.
 No sentence while there are groups. "Back" at the lower left and "Remove" with the true gain at the lower right
 (`docs/shots/files-duplicates-ticked-light.png`, `files-duplicates-review-dark.png`).
+The offer of oort is a state of the pane too (the owner chose this design, option B, on 2026-12-07; it replaces the
+title over three sentences and a footnote): the stage's title "Keep in oort", one figure with its words beside it
+("not opened in a year"), the Map lighting exactly the files of that amount in their own tints with the rest of each
+folder as quiet "Other files" and "Smaller files" blocks, then three marks of the oort set with short labels
+(`encrypted` "Encrypted on this Mac", `cloud` "Still in Finder", `done` "oort clean stays free"; one line, stacked in
+a narrow window), "Back" at the lower left and the one filled button "Learn about oort in your browser" ("Open oort"
+when oort is on this Mac). No second headline, no paragraphs, no footnote. From the Overview's line the Map is the
+disk's, with the own files lit and the rest as one quiet "Everything else" block per folder. `oortclean-shots
+<folder> --window-pass --only offer` draws every entry at the four sizes.
 
 Apps, by default (25 words in `docs/shots/apps-simple-light.png`, with leftovers, the same words as before, each
 figure and unit counted as two): the tab's name, the figure of

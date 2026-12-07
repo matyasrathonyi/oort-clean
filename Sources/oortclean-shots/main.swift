@@ -886,7 +886,7 @@ if args.contains("--files-only") {
         try? await Task.sleep(for: .milliseconds(200))
         render(window(m), "files-selection-\(sfx)", dark: dark, height: 1500, top: 900)
         let before = m.files.map.tree!
-        m.files.showOffer(m.files.selectedBytes)
+        if let o = m.files.selectionOffer { m.files.showOffer(o) }
         render(window(m), "files-offer-\(sfx)", dark: dark, height: 660)
         m.files.closeOffer()
         m.files.askToRemove()
