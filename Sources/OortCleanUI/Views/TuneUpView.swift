@@ -84,22 +84,25 @@ struct TuneUpTile: View {
         let enabled = model.canPress(entry.id)
         let lit = enabled && (hover || focused)
         let line = Self.line(entry, state)
+        // A tile that is running or has run keeps its mark and title at full strength while the other tiles wait:
+        // only a tile at rest dims.
+        let strong = enabled || state != .rest
         PressButton(target: .none, action: { Task { await model.press(entry.id) } }) {
             VStack(alignment: .leading, spacing: Space.xs) {
                 HStack(alignment: .center, spacing: 0) {
                     Icon(Self.mark(entry.id), size: Self.markText)
-                        .foregroundStyle(enabled ? Palette.graphite : Palette.disabledText)
+                        .foregroundStyle(strong ? Palette.graphite : Palette.disabledText)
                     Spacer(minLength: Space.xs)
                     TuneUpCorner(kind: entry.kind, state: state, enabled: enabled)
                 }
                 .frame(height: Icon.box(Self.markText))
                 VStack(alignment: .leading, spacing: Space.xxs) {
                     Text(entry.title).font(TypeStyle.medium)
-                        .foregroundStyle(enabled ? Palette.text : Palette.disabledText)
+                        .foregroundStyle(strong ? Palette.text : Palette.disabledText)
                         .lineLimit(1).truncationMode(.tail)
                     Text(line.text).font(TypeStyle.body)
                         // How a run ended keeps its colour while another task runs; only the resting words dim.
-                        .foregroundStyle(enabled || state != .rest ? line.tone : Palette.disabledText)
+                        .foregroundStyle(strong ? line.tone : Palette.disabledText)
                         .lineLimit(Self.lines, reservesSpace: true).truncationMode(.tail)
                         .contentTransition(.opacity)
                 }

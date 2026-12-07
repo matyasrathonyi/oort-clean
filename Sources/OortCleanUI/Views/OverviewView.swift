@@ -138,11 +138,17 @@ struct OverviewView: View {
         return StageFigure(text: Format.bytes(free), value: Double(free), qualifier: "free of \(Format.bytes(o?.volume.totalCapacity ?? 0))")
     }
 
-    private var canGoLine: String {
+    private var canGoLine: String? {
         let b = app.junk.total
         switch app.junk.phase {
         case .ready where b > 0: return "\(Format.bytes(b)) can go without losing anything." + (app.junk.totalSplitLine.map { " " + $0 } ?? "")
-        case .ready where app.junk.found > 0: return "Nothing is ticked in Junk."
+        // Found, and nothing ticked to clean: a calm line beside the quiet Clean, not a task. A tool's own cleanup ticked
+        // alone has no bytes to say here; the review says it.
+        case .ready where app.junk.found > 0:
+            if app.junk.canClean { return nil }
+            // What a clean holds is a small pale block of the Map, often too small to carry its name: the line names it.
+            let held = app.map.tree?.bytes(of: .held) ?? 0
+            return held > 0 ? "\(Format.bytes(held)) is held for undo. Nothing is ticked to clean." : "Nothing is ticked to clean."
         case .ready: return "Nothing left that rebuilds by itself."
         case .failed: return "The rules could not run, so nothing is marked to go."
         default: return "Finding what can go."

@@ -286,6 +286,8 @@ struct DiskPicture: View, Animatable {
         static let smallHeight: CGFloat = 48
         static let figureHeight: CGFloat = 32
         static let nameHeight: CGFloat = 28
+        /// One line of a label turned upright in a narrow block.
+        static let turnedLine: CGFloat = 16
     }
 
     private func name(_ role: Role) -> String {
@@ -317,9 +319,11 @@ struct DiskPicture: View, Animatable {
         let title = name(b.role)
         let figure = Format.bytes(b.bytes)
         let nameW = Self.textWidth(title)
+        // The parts of the disk that stay carry one label size, whatever their width; only what was given back is loud.
+        let stays: Bool = { if case .band = b.role { return true }; return false }()
         if b.role == .given {
             givenLabel(r, title: title, nameW: nameW)
-        } else if r.height >= LabelTier.bigHeight, r.width >= max(nameW, Self.displayWidth(figure, size: Self.figureSize)) + 2 * Space.s {
+        } else if !stays, r.height >= LabelTier.bigHeight, r.width >= max(nameW, Self.displayWidth(figure, size: Self.figureSize)) + 2 * Space.s {
             let need = max(nameW, Self.displayWidth(figure, size: Self.figureSize)) + 2 * Space.s
             VStack(alignment: .leading, spacing: Space.xxs) {
                 Text(title).font(TypeStyle.medium).lineLimit(1)
@@ -342,6 +346,28 @@ struct DiskPicture: View, Animatable {
                 .foregroundStyle(ink(b.role))
                 .padding(Space.xs)
                 .opacity(fade(r.width, nameW + 2 * Space.xs))
+        } else if b.role != .free {
+            // A tall, narrow block (a small part of a large disk): its name, and its figure where there is room, turned
+            // to read upward along its left edge, so every coloured block of the result is named.
+            let figureW = Self.textWidth(figure, weight: .semibold)
+            let both = r.width >= 2 * LabelTier.turnedLine + 2 * Space.xxs
+                && r.height >= max(nameW, figureW) + 2 * Space.s
+            if both || (r.width >= LabelTier.turnedLine + 2 * Space.xxs && r.height >= nameW + 2 * Space.s) {
+                let long = both ? max(nameW, figureW) : nameW
+                let thick = (both ? 2 : 1) * LabelTier.turnedLine
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(title).font(TypeStyle.medium).lineLimit(1).frame(height: LabelTier.turnedLine)
+                    if both { figureText(b, figure, font: TypeStyle.emphasis.monospacedDigit(), lineHeight: LabelTier.turnedLine) }
+                }
+                .fixedSize()
+                .frame(width: long, height: thick, alignment: .leading)
+                .rotationEffect(.degrees(-90))
+                .frame(width: thick, height: long)
+                .foregroundStyle(ink(b.role))
+                .padding(.horizontal, Space.xxs)
+                .padding(.vertical, Space.s)
+                .accessibilityHidden(true)
+            }
         }
     }
 

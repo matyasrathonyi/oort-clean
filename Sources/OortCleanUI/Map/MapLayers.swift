@@ -42,18 +42,16 @@ public enum MapLabels {
         let size = line(b.sizeText, sizeFont, c)
         let sizeW = CGFloat(CTLineGetTypographicBounds(size, nil, nil, nil))
         guard sizeW <= available else { return nil }
-        let both = r.height >= MapRenderer.minLabelHeight
+        let tall = r.height >= MapRenderer.minLabelHeight
         var name: CTLine?
         var nameW: CGFloat = 0
-        if both {
+        if tall {
             let full = line(b.name, nameFont, MapTones.color(labelHex, 1))
-            let w = CGFloat(CTLineGetTypographicBounds(full, nil, nil, nil))
-            if w <= available { name = full; nameW = w } else {
-                let ell = line("\u{2026}", nameFont, MapTones.color(labelHex, 1))
-                name = CTLineCreateTruncatedLine(full, Double(available), .end, ell)
-                nameW = name.map { CGFloat(CTLineGetTypographicBounds($0, nil, nil, nil)) } ?? 0
-            }
+            name = fitted(full, available: available, ellipsis: line("\u{2026}", nameFont, MapTones.color(labelHex, 1)))
+            nameW = name.map { CGFloat(CTLineGetTypographicBounds($0, nil, nil, nil)) } ?? 0
         }
+        // A name that does not fit even cut in the middle leaves the size alone, placed as a size-only label.
+        let both = tall && name != nil
         let w = ceil(max(sizeW, nameW)) + 2
         let h: CGFloat = both ? 36 : 20
         guard let ctx = CGContext(data: nil, width: Int(w * scale), height: Int(h * scale), bitsPerComponent: 8, bytesPerRow: 0,
@@ -72,6 +70,17 @@ public enum MapLabels {
         guard let img = ctx.makeImage() else { return nil }
         return MapLabelImage(image: img, size: CGSize(width: w, height: h), sizeOnly: !both,
                              key: "\(both ? b.name : "")\u{0}\(b.sizeText)\u{0}\(labelHex)\u{0}\(Int(available))")
+    }
+
+    /// The least a name keeps when it is cut, counted in characters around the ellipsis.
+    static let leastKept = 10
+
+    /// The name as it fits `available`: whole, else cut in the middle, else nil when the cut would leave fewer than
+    /// `leastKept` characters. A name never ends in a stump; the detail line and the menu give it whole.
+    static func fitted(_ full: CTLine, available: CGFloat, ellipsis: CTLine) -> CTLine? {
+        if CGFloat(CTLineGetTypographicBounds(full, nil, nil, nil)) <= available { return full }
+        guard available > 0, let cut = CTLineCreateTruncatedLine(full, Double(available), .middle, ellipsis) else { return nil }
+        return CTLineGetGlyphCount(cut) - 1 >= leastKept ? cut : nil
     }
 
     /// Labels for every block of a layout that has one at rest.

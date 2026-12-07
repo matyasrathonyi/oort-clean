@@ -23,7 +23,7 @@ extension MapFolders {
         self.homeLooseFiles = homeLooseFiles
         func add(_ t: MapFolderTree, kind: MapKind, top: Bool) -> Int32 {
             let id = Int32(folders.count)
-            folders.append(Folder(path: t.path, name: top ? Format.path(t.path, home: home) : (t.path as NSString).lastPathComponent,
+            folders.append(Folder(path: t.path, name: top ? MapPlaceNames.name(t.path, home: home) : (t.path as NSString).lastPathComponent,
                                   bytes: t.bytes, children: [], kind: kind))
             let kids = t.children.filter { $0.bytes > 0 }.sorted { $0.bytes > $1.bytes }.map { add($0, kind: kind, top: false) }
             folders[Int(id)].children = kids

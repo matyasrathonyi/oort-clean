@@ -58,8 +58,6 @@ struct MapSection: View {
             // The way back, one level per press (Escape and a swipe right too); the trail's first step goes home.
             if t.count > 1 {
                 TrailButton(title: "Back") { map.zoomOut() }
-            } else {
-                Text("Press a block to go inside it").font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
             }
         }
         .frame(height: Size.textRow)
@@ -115,17 +113,29 @@ struct OwnFilesLine: View {
     var bytes: Int64
 
     var body: some View {
-        HStack(spacing: Space.s) {
-            Text("Your own files take the most room on this disk.")
-                .font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
-            Spacer(minLength: Space.m)
-            QuietButton(title: OortOffer.title(bytes)) {
-                app.tab = .files
-                app.files.showOffer(bytes)
+        // In a narrow window the sentence goes and the button stays whole: neither ends in a stump.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Space.s) {
+                Text("Your own files take the most room on this disk.")
+                    .font(TypeStyle.body).foregroundStyle(Palette.secondaryText).lineLimit(1).fixedSize()
+                Spacer(minLength: Space.m)
+                button
             }
-            .onAppear { app.files.offerAppeared() }
+            HStack(spacing: Space.s) {
+                Spacer(minLength: 0)
+                button
+            }
         }
         .frame(height: Size.control)
+        .onAppear { app.files.offerAppeared() }
+    }
+
+    private var button: some View {
+        QuietButton(title: OortOffer.title(bytes)) {
+            app.tab = .files
+            app.files.showOffer(bytes)
+        }
+        .fixedSize()
     }
 }
 
@@ -187,35 +197,33 @@ struct TrailButton: View {
     }
 }
 
-/// The detail line under a Map: the block under the pointer, or the hint. It reads the Map's hover itself, so a new
-/// block draws this row again and nothing else of the page.
+/// The detail line under a Map: the block under the pointer, and nothing at rest (its height stays). It reads the
+/// Map's hover itself, so a new block draws this row again and nothing else of the page.
 struct MapDetailLine<Rest: View>: View {
     var map: MapModel
+    /// The detail for the block pointed at; nil: the block's own words.
+    var detail: ((MapHover) -> DetailInfo)? = nil
     @ViewBuilder var rest: Rest
 
     var body: some View {
-        DetailLine(info: map.hover?.detail) { rest }
+        DetailLine(info: map.hover.map { detail?($0) ?? $0.detail }) { rest }
     }
 }
 
-extension MapDetailLine where Rest == DetailHint {
+extension MapDetailLine where Rest == EmptyView {
     init(map: MapModel) {
-        self.init(map: map) { DetailHint(text: map.tree == nil ? nil : MapDetailLine.hint) }
+        self.init(map: map) { EmptyView() }
     }
-}
-
-extension MapDetailLine {
-    static var hint: String { "Point at a block to see what it is" }
 }
 
 /// The row under the Overview's Map, in the place of the access line and the offer of oort: while a block is pointed
-/// at it tells about the block; otherwise it shows the access line or the offer when one applies, else the hint.
+/// at it tells about the block; otherwise it shows the access line or the offer when one applies, else nothing.
 /// One height whichever shows, so nothing on the stage moves.
 struct OverviewDetailLine: View {
     var app: AppModel
 
     var body: some View {
-        MapDetailLine(map: app.map) {
+        MapDetailLine(map: app.map, detail: app.overviewDetail) {
             if AccessLine.shows(app.access) {
                 // Part of the disk not looked at: one sentence and the way back to the choice (SPEC section 8).
                 AccessLine(access: app.access)
@@ -225,8 +233,6 @@ struct OverviewDetailLine: View {
                 // The person's own files fill the disk: one quiet line offering oort (SPEC section 7).
                 OwnFilesLine(app: app, bytes: own)
                     .transition(.opacity)
-            } else {
-                DetailHint(text: app.map.tree == nil ? nil : MapDetailLine<DetailHint>.hint)
             }
         }
     }

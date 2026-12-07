@@ -77,9 +77,10 @@ public final class SystemDataModel {
     /// The headline's qualifier.
     public static let qualifier = "not your files or apps"
 
-    /// The one sentence under the figure: what the pressed block is, or how to read the picture.
-    public func sentence(_ r: SystemDataReport) -> String {
-        guard let s = selected else { return "Press a block to see what it is and what to do." }
+    /// The one sentence under the figure: what the pressed block is, or nil while none is pressed (the blocks say
+    /// they can be pressed by their hover and press, so no sentence explains the picture).
+    public func sentence(_ r: SystemDataReport) -> String? {
+        guard let s = selected else { return nil }
         switch s {
         case Self.otherID: return "Files of apps and macOS that oort clean names but that fit no cause above."
         case Self.unexplainedID:

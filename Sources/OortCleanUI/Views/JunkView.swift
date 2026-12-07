@@ -83,6 +83,13 @@ struct JunkView: View {
             return StageFigure(text: Format.bytes(chosen), value: Double(chosen), qualifier: chosen == found ? "chosen" : "chosen of \(Format.bytes(found))")
         case .detail:
             return StageFigure(text: Format.bytes(model.total), value: Double(model.total), qualifier: "chosen of \(Format.bytes(model.found)) found")
+        case .pile where nothingTicked:
+            // Found, and nothing of it ticked (after a clean, or the person's own choice): a calm headline, not "Zero
+            // KB can go" over a pile of what stays.
+            return StageFigure(text: "Nothing ticked", value: 0)
+        case .pile where model.total == 0 && toolBytes > 0:
+            // Only tools' own cleanups ticked: their folders' size as the scan measured it, as the review says it.
+            return StageFigure(text: Format.bytes(toolBytes), value: Double(toolBytes), qualifier: "for its own tool to clean")
         default:
             return StageFigure(text: Format.bytes(model.total), value: Double(model.total), qualifier: "can go")
         }
@@ -171,8 +178,18 @@ struct JunkView: View {
     /// The largest group's size, so each group's bar is to the same scale.
     private var largestGroup: Int64 { model.report?.groups.map(model.foundBytes).max() ?? 0 }
 
-    private var simpleLine: String {
+    /// The folders' size of the tools whose own cleanup is ticked.
+    private var toolBytes: Int64 {
+        model.report?.groups.filter { model.tickedCommands.contains($0.ruleId) }.compactMap { $0.command?.folderBytes }.reduce(0, +) ?? 0
+    }
+
+    /// Something was found and nothing is ticked, not even a tool's own cleanup.
+    private var nothingTicked: Bool { model.found > 0 && model.ticked.isEmpty && model.tickedCommands.isEmpty }
+
+    private var simpleLine: String? {
         if model.found == 0 { return "Nothing the rules name was found." }
+        // The pale blocks say it: what was found stays. No sentence about what is ticked when nothing is.
+        if nothingTicked { return model.readyFromReminder ? "Your disk is nearly full." : nil }
         // Brought here by the low-disk reminder's "Clean junk": the page says why, and the press is the person's.
         let split = model.totalSplitLine.map { " " + $0 } ?? ""
         if model.readyFromReminder { return "Your disk is nearly full. Only what rebuilds by itself is ticked. Press Clean to free it." + split }

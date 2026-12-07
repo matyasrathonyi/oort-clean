@@ -180,7 +180,7 @@ import Testing
         let t = TempHome()
         t.write("Developer/proj/other/data.bin", bytes: 4 * Self.mb)
         let m = try await overviewApp(t)
-        let block = try #require(id(m.map, "~/Developer/proj/other"))
+        let block = try #require(id(m.map, "Developer/proj/other"))
         let menu = m.overviewMenu(block)
         #expect(menu.path == t.home + "/Developer/proj/other" && menu.canRemove)
     }

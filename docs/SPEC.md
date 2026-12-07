@@ -305,6 +305,9 @@ Built 2026-12-04.
   person ticked browser history in Review, the press shows the exact list first (rule 8).
 - Lists show a readable name on one line, not a raw folder name (2026-12-07, `docs/DESIGN.md` section 8, "One row for
   every list"): an app's cache is named for its app, a build folder for its project. The raw path is one hover away.
+  The Map does the same for the places of the disk (2026-12-07, `docs/DESIGN.md` section 1, "The Map"): a place macOS
+  or apps keep has a plain name from one table, a person's own folder keeps its real name, and the path is in the
+  detail line and the block's Copy Path.
   The exact list groups items under their rule, and a tool's own cleanup says once, on its group, that it cannot be
   put back. Rule 8's sentence that the person's own data cannot be undone stays the review's sentence.
 - Browser history (added 2026-12-05, `docs/RULES.md`, "Browser history"): its own group, "Browser history", never

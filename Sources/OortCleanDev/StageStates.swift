@@ -68,6 +68,10 @@ public struct StageState: Sendable, CustomStringConvertible {
             await junkReady(m); m.junk.askToClean(); await m.junk.confirmClean()
             if let inner = m.map.tree?.children.first(where: { !$0.children.isEmpty }) { m.map.zoom(to: inner.id) }
         },
+        // After a clean's Done: Junk reads again and nothing is ticked, the calm state of the Overview and of the pile.
+        StageState(name: "overview after done") { m in
+            await junkReady(m); m.junk.askToClean(); await m.junk.confirmClean(); await m.junk.freeNowAfterClean(); await m.junk.done()
+        },
         StageState(name: "junk reading") { m in m.tab = .junk },
         StageState(name: "junk nothing left", kind: .nothingLeft) { m in m.tab = .junk; await m.junk.scan() },
         StageState(name: "junk pile") { m in m.tab = .junk; await junkReady(m) },
@@ -87,6 +91,10 @@ public struct StageState: Sendable, CustomStringConvertible {
         StageState(name: "junk freeing") { m in m.tab = .junk; await junkReady(m); m.junk.step = .freeing },
         StageState(name: "junk freed") { m in
             m.tab = .junk; await junkReady(m); m.junk.askToClean(); await m.junk.confirmClean(); await m.junk.freeNowAfterClean()
+        },
+        StageState(name: "junk after done") { m in
+            m.tab = .junk; await junkReady(m); m.junk.askToClean(); await m.junk.confirmClean(); await m.junk.freeNowAfterClean()
+            await m.junk.done()
         },
         StageState(name: "files chooser", kind: .firstLaunch) { m in m.tab = .files; await m.files.appear() },
         StageState(name: "files map") { m in m.tab = .files; await m.files.appear() },
