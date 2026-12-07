@@ -58,8 +58,8 @@ memory with its pressure, CPU, battery and network, reads only, and hands every 
   "macOS reports this and no app can see inside".
 - Each named part says where it can be dealt with, or that it cannot.
 
-- Tune up (built 2026-12-05; the owner chose to add the tasks that need an administrator too). A quiet chip at the top
-  of Details opens it as a state of the Overview's pane: a grid of tiles (2026-12-07; before, a list of rows with a
+- Tune up (built 2026-12-05; the owner chose to add the tasks that need an administrator too). A quiet chip in Details, in the row under
+  the Map when no other line takes that row (2026-12-07), else first in Details, opens it as a state of the Overview's pane: a grid of tiles (2026-12-07; before, a list of rows with a
   button each), each task its mark, its title and one true sentence, the whole tile its button, in three bands: what runs as the person (restart the Finder, restart the Dock, reset Quick Look,
   clear the person's font caches, verify the startup disk, read only), what asks for an administrator's password
   (flush the DNS cache, empty the disk cache with `purge`, rebuild the Spotlight index of the data volume with `mdutil -E /System/Volumes/Data`), and what
