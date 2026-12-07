@@ -200,6 +200,13 @@ Built 2026-12-04.
   why, whether its program is still on the Mac, and why oort clean leaves it alone when it does. An app's page says
   "Starts at login" or "Runs in the background" when that is true, and "Can run in the background when you turn it
   on in the app" when the app only carries a login item or a background part.
+- The page answers each of those with a mark and a few words, not sentences (changed 2026-12-07 from a card of
+  facts and two sentences about the button): the app's icon and name as its title, three tiles (Runs, Program,
+  Signed), and under them "oort clean leaves it alone." with the reason, "Left by a removed app." with what it
+  names, and "Another background item uses the same name." when true. Its paths, label and command are one quiet
+  line, selectable, with Show in Finder in its context menu. A label or file name is never a title: it is tidied
+  for reading and kept as the quiet line. What each button does and which item is offered which action did not
+  change.
 - It is read only from files any app may read without a prompt: `~/Library/LaunchAgents`, `/Library/LaunchAgents`,
   `/Library/LaunchDaemons`, and `Contents/Library/LoginItems`, `LaunchAgents` and `LaunchDaemons` inside the apps in
   the app folders. Never macOS's Background Task Management store or the tool that prints it (both ask for an

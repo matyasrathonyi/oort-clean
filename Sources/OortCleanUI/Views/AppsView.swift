@@ -54,7 +54,7 @@ struct AppsView: View {
                 Page(title: "Apps") { EmptyView() } content: { LeftoversPane(model: model) } footer: { LeftoversButtons(model: model, back: back) }
             } else if !paneState.isActive && model.backgroundOpen {
                 if let i = model.openBackgroundItem {
-                    Page(title: "Apps") { EmptyView() } content: { BackgroundItemPage(model: model, item: i) } footer: { BackgroundItemButtons(model: model, item: i) }
+                    BackgroundItemStage(model: model, item: i)
                 } else {
                     BackgroundStage(model: model)
                 }

@@ -728,6 +728,8 @@ if args.contains("--apps-only") || args.contains("--background-only") {
             if let mine = bm.apps.backgroundItems.first(where: { $0.label == "com.sample.nightly-backup" }) {
                 bm.apps.backgroundItemOpen = mine.path
                 render(appsWindow(bm), "apps-background-turnoff-\(tag)", dark: dark, height: size.height, width: size.width)
+                // The program's mark pointed at: its command on the page's quiet line.
+                render(appsWindow(bm).environment(\.stillHover, "background-mark-program"), "apps-background-item-hover-\(tag)", dark: dark, height: size.height, width: size.width)
                 await bm.apps.act(mine)
                 render(appsWindow(bm), "apps-background-turnon-\(tag)", dark: dark, height: size.height, width: size.width)
                 if let now = bm.apps.backgroundItems.first(where: { $0.label == "com.sample.nightly-backup" }) { await bm.apps.act(now) }
