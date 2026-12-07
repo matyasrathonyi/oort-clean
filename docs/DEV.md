@@ -33,6 +33,7 @@ read from these lines.
 |---|---|---|
 | Name | oort clean | oort clean Dev, a DEV badge on its Dock icon, "Dummy data" or "Real files" beside the traffic lights |
 | Bundle id and preferences | `com.oortdrive.clean` | `com.oortdrive.clean.dev` |
+| Icon | `icons/app/AppIcon.icns` | the same file; the DEV badge is the Dock tile's label, drawn at run time |
 | Application Support (index, holding folder) | `oort clean` | `oort clean Dev` (Info.plist key `OortCleanSupportFolder`) |
 | Xcode target | `OortClean` | `OortCleanDevApp`, flag `OORTCLEAN_DEV`, links `OortCleanDev` |
 

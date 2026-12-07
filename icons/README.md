@@ -63,3 +63,39 @@ Measured on an M1 Max (2026-12-06): the path data of all 45 marks is about 20 KB
 for an asset catalog of the same SVGs. The first mark drawn in a fresh process took about 5 ms either way (Core
 Graphics starting up); the asset catalog added about 17 ms more for its first image, and the path data under 0.1 ms
 per further mark.
+
+## The app's icon
+
+`app/` holds the app's icon and the script that draws it.
+
+- `app/src/appicon.py`: the generator. It draws the mark with the set's geometry kit (`src/geo.py`: exact arcs and
+  round fillets), draws the SVG with Chromium's headless shell offscreen, then adds the film grain (`app/src/grain.py`),
+  the lift, the macOS tile outline and the system's shadow in numpy, and writes the `.icns` files. Its numbers are at
+  the top: tones, grain, lift, the mark's size and gaps, and the small sizes' drawings.
+- `app/layers/ground.svg`, `app/layers/discs.svg`: the two layers of the large icon as drawn, before grain.
+- `app/icon.svg`: both layers stacked in the tile, no grain. The vector source.
+- `app/small-16.svg`, `app/small-32.svg`, `app/small-64.svg`: the drawings for the small sizes, made for their pixel grid.
+- `app/icon-1024.png`: the large render.
+- `app/AppIcon.icns`: the icon of the app and of the Dev build (`project.yml`, `CFBundleIconFile`). One image per pixel
+  size: 16, 32, 64, 128, 256 and 1024. macOS scales the 1024 for 512.
+- `app/MenuIcon.icns`: the menu bar part's icon, 16 to 128 px. macOS shows the posting app's icon on a notification, and
+  a login item inside the app does not take the app's icon, so the reminder's notifications need this copy.
+
+The rules of the drawing: the near disc is the menu bar glyph's sign, the pie, but whole. Its lower right quarter
+stays in place in the lightest tone, set off by the same gap as the discs. Every tip and inner corner is rounded at
+one radius; the notch's inner corner is concentric with the slice's, so the gap stays even. The 16, 32 and 64 px
+images have no grain and no lift, a larger mark, gaps of a pixel or more and the slice's gap in whole pixels on
+pixel lines. At 16 px the slice has no gap: under a pixel it turned the disc to mush. Only the default tile exists:
+no dark, tinted or clear variant (`docs/SPEC.md`, known limits).
+
+Re-render from the repository root (needs `uv`, and Chromium's headless shell from
+`npx playwright install chromium-headless-shell`, or `CHROME_HEADLESS_SHELL` set to its path):
+
+```sh
+uv run -q --with numpy --with pillow python icons/app/src/appicon.py
+```
+
+The output is the same file for the same script. `OUTDIR=<folder>` writes elsewhere; `ALL_SIZES=1` also writes every
+size as a PNG to look at. Then build the app and look at what macOS draws for the bundle at every size, light and
+dark. `swift test --filter AppIconFileTests` checks the wiring and the files; `scripts/budgets.sh` checks the built
+bundle and its bytes.
