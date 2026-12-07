@@ -81,6 +81,27 @@ final class ReadCount: @unchecked Sendable {
         m.overview.stop()
     }
 
+    /// After the scan the person asked for, the app is idle: files changing under it start no read, no totals and no
+    /// save (the lead's measurement of 2026-12-07: the old live follow redid the whole disk's totals on every batch).
+    /// In both modes of "Scan when oort clean opens".
+    @Test func anIdleAppFollowsNoChangeAfterItsScan() async throws {
+        for atOpen in [false, true] {
+            let (m, n, d) = counted(savedMap: false)
+            m.overview.services.prefs.set(Prefs.scanAtOpen, atOpen)
+            let started = Task { await m.start() }
+            if !atOpen { await started.value; await m.scan() }
+            await settle { m.overview.overview != nil && !m.overview.isScanning && m.junk.phase == .ready && (atOpen || m.apps.phase == .ready) }
+            try await Task.sleep(for: .milliseconds(50))
+            let builds = d.overviewBuilds, reads = (n["junk"], n["apps"], n["scan"])
+            #expect(builds >= 1)
+            for _ in 0..<5 { d.otherProgramWrote() }
+            try await Task.sleep(for: .milliseconds(200))
+            #expect(d.overviewBuilds == builds, "atOpen \(atOpen)")
+            #expect(n["junk"] == reads.0 && n["apps"] == reads.1 && n["scan"] == reads.2, "atOpen \(atOpen)")
+            m.overview.stop(); started.cancel()
+        }
+    }
+
     @Test func theSwitchOnReadsAtLaunchAsBefore() async throws {
         let (m, n, _) = counted()
         m.overview.services.prefs.set(Prefs.scanAtOpen, true)

@@ -50,8 +50,10 @@ memory with its pressure, CPU, battery and network, reads only, and hands every 
   launch, a change of tab, a change of access or of the keep and skip lists, the menu bar part and a link read
   nothing of the disk. Instant facts of the file system, the volume's free space and size, are read at any time. One
   press of Scan reads what a launch read before: the Overview (brought up to date from the saved scan when it can),
-  Junk's rules, and the apps, so no tab needs its own press. After it, changes on disk are followed while the app
-  runs, as before. Junk's "Scan again" and Apps' "Look again" still read their own tab; the Overview's "Scan again",
+  Junk's rules, and the apps, so no tab needs its own press. After it the app is idle: it follows no change on disk,
+  in either mode of the switch (2026-12-07, the lead's measurement: the live follow redid the whole disk's totals and
+  rewrote the saved index on every batch of changes, about 115% of a core for 43 minutes on a Mac where builds ran).
+  A clean updates its own figures from what it removed; anything else changes the Map at the next Scan. Junk's "Scan again" and Apps' "Look again" still read their own tab; the Overview's "Scan again",
   Command-R on it and Settings' "Scan again" read all three. A put-back and a clean's "Done" read Junk again, as
   before: they follow the person's press. Settings' "Scan when oort clean opens" (off) brings back the reads at launch.
 - Before any scan the Overview shows the free space as its figure ("9.4 GB free of 245.11 GB", the one true figure

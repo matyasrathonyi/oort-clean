@@ -100,6 +100,9 @@ public final class DummySession: OverviewSource, @unchecked Sendable {
     let disk: DummyDisk
     /// The saved Overview only, and nothing read (a launch with "Scan when oort clean opens" off).
     let savedOnly: Bool
+    /// Follow changes on the dummy disk after the result, as `OverviewSession.watchChanges`. Off, as in the app
+    /// since 2026-12-07: the session ends with its result.
+    public var watchChanges = false
     private let lock = NSLock()
     private var tasks: [Task<Void, Never>] = []
     private var listener: Int?
@@ -107,7 +110,7 @@ public final class DummySession: OverviewSource, @unchecked Sendable {
     init(_ disk: DummyDisk, savedOnly: Bool = false) { self.disk = disk; self.savedOnly = savedOnly }
 
     public func updates(forceFullScan: Bool) -> AsyncStream<OverviewUpdate> {
-        let disk = self.disk
+        let disk = self.disk, follow = watchChanges
         let (stream, cont) = AsyncStream<OverviewUpdate>.makeStream(bufferingPolicy: .unbounded)
         if savedOnly && !forceFullScan {
             // What the last scan saved, at once, and nothing more: no read until the person presses Scan.
@@ -147,12 +150,16 @@ public final class DummySession: OverviewSource, @unchecked Sendable {
                 cont.yield(.ready(o, .fullScan, summary: f.encoded()))
             }
             disk.markScanned()
-            for await _ in changes.stream {
-                if Task.isCancelled { break }
-                await disk.clock.pause(0.4)
-                let (o, f) = disk.overview()
-                cont.yield(.ready(o, .liveChange, summary: f.encoded()))
+            // Only when asked: the app follows no change after its result (2026-12-07).
+            if follow {
+                for await _ in changes.stream {
+                    if Task.isCancelled { break }
+                    await disk.clock.pause(0.4)
+                    let (o, f) = disk.overview()
+                    cont.yield(.ready(o, .liveChange, summary: f.encoded()))
+                }
             }
+            disk.stopListening(id)
             cont.finish()
         }
         cont.onTermination = { _ in t.cancel(); disk.stopListening(id); changes.continuation.finish() }

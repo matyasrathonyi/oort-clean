@@ -109,7 +109,8 @@ Every picture (the Map, Junk's pile, the Apps grid, System Data, a view's Map) d
   sibling order holds, so nothing re-sorts. A first-ever scan shows the top folders as they are found, biggest first.
   Before any scan the Map's place is the quiet box with the drive mark and "Not scanned yet.", the size the Map takes,
   so nothing moves when it arrives.
-  Changes on disk while the app runs reflow the Map. Nothing is ever cleaned from the saved Map: Junk plans only from
+  Since 2026-12-07 changes on disk while the app runs are not followed: the Map changes at a Scan, and a clean marks
+  what it removed. Nothing is ever cleaned from the saved Map: Junk plans only from
   its own fresh read.
 - Every block one or two levels under the focus is a VoiceOver element with its name and size; pressing it goes in.
 - Every block has a context menu (2026-12-07): a right click, a Control-click or a two-finger click on a block, at

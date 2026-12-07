@@ -387,6 +387,7 @@ final class Opened: @unchecked Sendable {
     @Test func aChangeOnTheDiskSendsAFreshOverview() async throws {
         let d = DummyDisk(DummyScenario.make(.typical256), clock: DummyClock(.instant))
         let s = DummySession(d)
+        s.watchChanges = true
         var sawLive = false
         var n = 0
         for await u in s.updates(forceFullScan: false) {

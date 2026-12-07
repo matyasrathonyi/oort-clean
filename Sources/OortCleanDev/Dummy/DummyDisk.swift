@@ -91,6 +91,9 @@ public final class DummyDisk: @unchecked Sendable {
     private var cleanCount = 0
     private var listeners: [Int: @Sendable () -> Void] = [:]
     private var nextListener = 0
+    private var builds = 0
+    /// How many fresh Overviews were made from this disk: each one is the whole disk's totals, as a scan makes them.
+    public var overviewBuilds: Int { lock.lock(); defer { lock.unlock() }; return builds }
     /// True once a scan finished: a later scan in the same run replays instead of walking.
     private var scanned = false
     /// When this disk was made: the dummy's "now" for the age of an earlier run's scan.
@@ -138,6 +141,9 @@ public final class DummyDisk: @unchecked Sendable {
         lock.lock(); let l = Array(listeners.values); lock.unlock()
         for f in l { f() }
     }
+
+    /// Another program wrote files on the disk: a build, a sync, a browser's cache.
+    public func otherProgramWrote() { changed() }
 
     func notice(_ s: String) {
         lock.lock(); notices.append(s); let f = onNotice; lock.unlock()
@@ -225,6 +231,7 @@ public final class DummyDisk: @unchecked Sendable {
     func overview(saved: Bool = false) -> (Overview, MapFolders) {
         let vol = volume(includeRecent: !saved)
         lock.lock()
+        if !saved { builds += 1 }
         let all = inPlace(includeRecent: !saved)
         let named = namedLocked(includeRecent: !saved)
         let held = heldBytesLocked

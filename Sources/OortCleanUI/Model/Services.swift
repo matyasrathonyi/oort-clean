@@ -266,6 +266,8 @@ public struct Services: Sendable {
                 // Settings' "Keep the saved Map" off: nothing is saved or read back, from the moment it is turned off.
                 s.keepsSaved = { prefStore.get(Prefs.keepSavedMap) }
                 s.savedOnly = savedOnly
+                // No live follow of file changes, in either mode: the session ends with its result (2026-12-07).
+                s.watchChanges = false
                 s.allowedPlaces = access.load().allowed
                 // The skip list is not entered. If it cannot be read, nothing of the home folder is.
                 s.extraAvoid = (try? personal.load())?.skip ?? [home]

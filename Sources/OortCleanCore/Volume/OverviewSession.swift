@@ -37,7 +37,8 @@ public enum OverviewUpdate: Sendable {
     case failed(String)
 }
 
-/// Produces the Overview for the app: first the saved one, then a fresh one, then changes while the app runs.
+/// Produces the Overview for the app: first the saved one, then a fresh one, then (only with `watchChanges`) changes
+/// while the app runs.
 /// All work runs off the main thread; each value is ready to show as it is. Read-only on the disk; it writes only
 /// its own index under Application Support. Stop it with `cancel()`.
 public final class OverviewSession: @unchecked Sendable {
@@ -45,8 +46,11 @@ public final class OverviewSession: @unchecked Sendable {
     public let store: IndexStore?
     public var threads = ScanOptions().threads
     public var progressInterval = 0.1
-    /// Keep a file-system event stream open while the session lives, and send `.ready(_, .liveChange)`.
-    public var watchChanges = true
+    /// Keep a file-system event stream open while the session lives, and send `.ready(_, .liveChange)`. Off by
+    /// default, and the app never turns it on (the owner, 2026-12-07): each batch of changes redoes the whole disk's
+    /// totals and the saved index, so on a Mac where other programs write all the time the app never rested. The app
+    /// reads when the person presses Scan, and at launch only with "Scan when oort clean opens" on.
+    public var watchChanges = false
     /// Settings' "Scan when oort clean opens" off (the default): a session that is not asked for a full scan shows the
     /// saved Overview, if there is one, and ends there. It reads nothing of the disk; with nothing saved it ends at
     /// once. Only the person's Scan reads (the owner, 2026-12-07).
