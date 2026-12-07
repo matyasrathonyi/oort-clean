@@ -121,11 +121,29 @@ public struct AppsReader: Sendable {
         return fullDiskAccess || !ProtectedPlaces.isProtected(home + "/" + b, home: home)
     }
 
-    public func read() -> AppsReport {
+    /// What a read has found so far, for a page that shows the apps before every size is in. Told in this order:
+    /// `listed` once, then `sized` once for each app, from the reading threads.
+    public enum Progress: Sendable {
+        /// The apps found, before any size.
+        case listed([AppBundle])
+        /// An app's true size, final: every part of it that counts is sized, and the report gives it the same figure.
+        case sized(path: String, trueSize: Int64)
+    }
+
+    public func read(progress: (@Sendable (Progress) -> Void)? = nil) -> AppsReport {
         let t0 = Date()
         let folders = appFoldersOverride ?? rules.appFolderPaths(home: home)
-        // Each bundle's Info.plist and signature are read side by side; the order stays the folders' order.
-        let bundles = AppBundleReader.readAll(AppBundleReader.list(folders: folders), signer: signer)
+        // Each bundle's Info.plist and signature are read side by side; the order stays the folders' order. A read that
+        // tells its progress lists the apps from their Info.plists first, then reads the signatures.
+        let paths = AppBundleReader.list(folders: folders)
+        let bundles: [AppBundle]
+        if let progress {
+            let listed = AppBundleReader.readAll(paths, signer: { _ in (team: nil, groups: []) })
+            progress(.listed(listed))
+            bundles = AppBundleReader.signedAll(listed, signer: signer)
+        } else {
+            bundles = AppBundleReader.readAll(paths, signer: signer)
+        }
         // Indexes of the places, each read once.
         var containers: [String: [String]] = [:]
         var groupContainers: Set<String> = []
@@ -161,11 +179,13 @@ public struct AppsReader: Sendable {
         }
         // What removed apps left is looked for while the apps' parts are walked.
         var left: [Leftover] = []
+        let tally = progress.map { SizeTally(apps: apps, tell: $0) }
         let sized = Sizer.sizes(apps.flatMap { $0.parts.map(\.path) }, then: {
             left = leftovers(installed: bundles, containers: containers, byHost: byHost)
             return left.flatMap { $0.parts.map(\.path) }
         }, avoid: ProtectedPlaces.toAvoid(home: home, fullDiskAccess: fullDiskAccess) + personal.skip,
-           cache: sizeCache, roots: folders + [home + "/Library"], device: lstatItem(home)?.st_dev)
+           cache: sizeCache, roots: folders + [home + "/Library"], device: lstatItem(home)?.st_dev,
+           sized: tally.map { t in { @Sendable p, b in t.sized(p, b) } })
         for i in apps.indices { for k in apps[i].parts.indices { apps[i].parts[k].allocated = sized[apps[i].parts[k].path] ?? 0 } }
         for i in left.indices {
             for k in left[i].parts.indices { left[i].parts[k].allocated = sized[left[i].parts[k].path] ?? 0 }
@@ -458,6 +478,43 @@ public struct AppsReader: Sendable {
     }
 }
 
+/// Tells each app's true size as soon as every part of it that counts is sized (`AppsReader.Progress.sized`). The
+/// figure is the sum `AppEntry.trueSize` makes of the same sizes, so it is the one the report gives. Called from the
+/// reading threads.
+final class SizeTally: @unchecked Sendable {
+    private let lock = NSLock()
+    /// The apps each path counts for, by index.
+    private var owners: [String: [Int]] = [:]
+    /// Paths each app still waits for, and what it has so far.
+    private var waiting: [Set<String>]
+    private var bytes: [Int64]
+    private let paths: [String]
+    private let tell: @Sendable (AppsReader.Progress) -> Void
+
+    init(apps: [AppEntry], tell: @escaping @Sendable (AppsReader.Progress) -> Void) {
+        self.tell = tell
+        paths = apps.map(\.bundle.path)
+        bytes = Array(repeating: 0, count: apps.count)
+        waiting = apps.map { Set($0.parts.filter { $0.evidence != .nameHint }.map(\.path)) }
+        for (i, a) in apps.enumerated() {
+            // A path named twice in one app counts once there, as `trueSize` counts each part: each part is its own
+            // path (`AppsReader.entry` adds a path once).
+            for p in Set(a.parts.filter { $0.evidence != .nameHint }.map(\.path)) { owners[p, default: []].append(i) }
+        }
+    }
+
+    func sized(_ path: String, _ allocated: Int64) {
+        var done: [(String, Int64)] = []
+        lock.lock()
+        for i in owners[path] ?? [] where waiting[i].remove(path) != nil {
+            bytes[i] += allocated
+            if waiting[i].isEmpty { done.append((paths[i], bytes[i])) }
+        }
+        lock.unlock()
+        for (p, b) in done { tell(.sized(path: p, trueSize: b)) }
+    }
+}
+
 /// Sizes paths with the scanner: allocated bytes, hard links and clones inside each path counted once.
 struct Sizer {
     var scanner: Scanner
@@ -494,8 +551,10 @@ struct Sizer {
     /// by the processor, so walks side by side finish sooner than one after another. A path named twice is sized once.
     /// `then` runs on the calling thread while `paths` are walked, and gives more paths to size. With a `cache`, a
     /// folder on `device` whose size is still valid is not walked, and the sizes walked are kept.
+    /// `sized`, when given, hears each path's figure as soon as it is known, from whichever thread knew it.
     static func sizes(_ paths: [String], then: () -> [String] = { [] }, avoid: [String], cache: AppSizeCache? = nil,
-                      roots: [String] = [], device: Int32? = nil) -> [String: Int64] {
+                      roots: [String] = [], device: Int32? = nil,
+                      sized: (@Sendable (String, Int64) -> Void)? = nil) -> [String: Int64] {
         let sizer = Sizer(avoid: avoid, threads: threadsEach)
         let v = device.flatMap { d in cache?.valid(roots: roots, device: d, avoid: avoid) }
         var out: [String: Int64] = [:]
@@ -506,10 +565,10 @@ struct Sizer {
         func batch(_ list: [String]) -> () -> Void {
             var toWalk: [(path: String, st: stat?)] = []
             for p in list where seen.insert(p).inserted {
-                guard let st = lstatItem(p) else { out[p] = 0; continue }
-                guard st.st_mode & S_IFMT == S_IFDIR else { out[p] = Int64(st.st_blocks) * 512; continue }
+                guard let st = lstatItem(p) else { out[p] = 0; sized?(p, 0); continue }
+                guard st.st_mode & S_IFMT == S_IFDIR else { out[p] = Int64(st.st_blocks) * 512; sized?(p, out[p]!); continue }
                 if let v, st.st_dev == device, let e = v.kept[p], e.device == st.st_dev, e.inode == UInt64(st.st_ino) {
-                    out[p] = e.allocated; keep[p] = e; keptCount += 1
+                    out[p] = e.allocated; keep[p] = e; keptCount += 1; sized?(p, e.allocated)
                 } else {
                     toWalk.append((p, st))
                 }
@@ -519,7 +578,11 @@ struct Sizer {
             let box = WalkBox()
             let done = DispatchSemaphore(value: 0)
             DispatchQueue.global(qos: .userInitiated).async {
-                box.results = ParallelMap.map(work.map(\.path), width: workers) { sizer.walk($0) }
+                box.results = ParallelMap.map(work.map(\.path), width: workers) { p in
+                    let r = sizer.walk(p)
+                    sized?(p, r.allocated)
+                    return r
+                }
                 done.signal()
             }
             return {

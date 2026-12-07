@@ -100,4 +100,36 @@ import Testing
         #expect(84 - 2 * Space.xs >= longest)
         #expect(AppTile.wordsLeast >= longest)
     }
+
+    /// A tile shows its app's name only whole (the owner, 2026-12-07): where it fits the room the tile's size gives a
+    /// name, never cut; else no name. Where the icon and size go depends on the size alone, so a tile without its name
+    /// lays them out as its neighbours do.
+    @Test func aTileShowsANameOnlyWhole() throws {
+        let names = ["Hail", "Memos", "Tempo Pro", "Paper Browser", "Fernhill Slide Maker", "Harbor Darkroom Classic"]
+        for w in stride(from: CGFloat(64), through: 320, by: 8) {
+            for h in stride(from: CGFloat(64), through: 200, by: 8) {
+                for n in names {
+                    let fits = AppTile.nameFits(n, width: w, height: h)
+                    if let room = AppTile.nameRoom(width: w, height: h) {
+                        #expect(fits == (AppTile.nameWidth(n) <= room), "\(n) at \(w)x\(h)")
+                        // A tile of the same kind and wider never drops a name a narrower one shows.
+                        if fits, AppTile.words(width: w + 8, height: h) == AppTile.words(width: w, height: h) {
+                            #expect(AppTile.nameFits(n, width: w + 8, height: h), "\(n) at \(w + 8)x\(h)")
+                        }
+                    } else {
+                        #expect(!fits, "\(n) at \(w)x\(h): this size shows no name")
+                    }
+                }
+            }
+        }
+        #expect(AppTile.nameFits("Hail", width: 112, height: 112))
+        #expect(!AppTile.nameFits("Harbor Darkroom Classic", width: 112, height: 112))
+        #expect(AppTile.nameFits("Harbor Darkroom Classic", width: 320, height: 160))
+        // The tile never cuts a name with an ellipsis.
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Sources/OortCleanUI/Views/AppsView.swift")
+        let src = try String(contentsOf: file.standardizedFileURL, encoding: .utf8)
+        let tile = try #require(src.range(of: "struct AppTile: View {")).lowerBound
+        let end = try #require(src.range(of: "struct AppsDetailLine", range: tile..<src.endIndex)).lowerBound
+        #expect(!src[tile..<end].contains("truncationMode"))
+    }
 }

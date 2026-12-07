@@ -112,6 +112,14 @@ public struct Services: Sendable {
     // Apps.
     /// Lists the apps with what belongs to each, and leftovers of removed apps. Read-only.
     public var appsReport: @Sendable () throws -> AppsReport = { throw CocoaError(.featureUnsupported) }
+    /// The same read, telling what it found as it goes (`AppsReader.Progress`), so the page shows the apps by name
+    /// before every size is in. Nil: the page waits for `appsReport`.
+    public var appsReading: (@Sendable (_ progress: @escaping @Sendable (AppsReader.Progress) -> Void) throws -> AppsReport)? = nil
+    /// The Apps read saved by the last run's read (`SavedAppsRead`), shown at launch with its age. Nil when none was
+    /// saved or "Keep the saved Map" is off.
+    public var savedApps: @Sendable () -> SavedAppsRead? = { nil }
+    /// Saves the Apps read for the next launch, under the same switch as Junk's.
+    public var saveApps: @Sendable (SavedAppsRead) -> Void = { _ in }
     /// The Apps tab's removal engine. With `create` false it returns nil when nothing was ever held.
     public var appsEngine: @Sendable (_ create: Bool) throws -> (any CleanEngine)? = { _ in nil }
     /// What starts at login or runs in the background, for the apps the Apps tab read (`BackgroundReader`). Read only
@@ -346,11 +354,20 @@ public struct Services: Sendable {
         let appRules = try AppRuleLoader.loadBundled()
         // Folder sizes of the last Apps read, used again where the event history shows no change.
         let appSizes = AppSizeCache(file: inMemory ? nil : supportHome + "/" + AppSupport.relative + "/" + AppSizeCache.fileName)
-        s.appsReport = {
+        @Sendable func appsReader() throws -> AppsReader {
             var r = LaunchServicesLookup.reader(rules: appRules, home: home, fullDiskAccess: ProtectedPlaces.fullDiskAccessGranted())
             r.personal = try personal.load()
             r.sizeCache = appSizes
-            return r.read()
+            return r
+        }
+        s.appsReport = { try appsReader().read() }
+        s.appsReading = { progress in try appsReader().read(progress: progress) }
+        // The last Apps read, beside Junk's in the index folder, under the same switch; "Forget what was scanned"
+        // removes it with the rest of that folder.
+        s.savedApps = { prefStore.get(Prefs.keepSavedMap) ? SavedAppsRead.load(indexFolder: indexStore.directory) : nil }
+        s.saveApps = { r in
+            guard prefStore.get(Prefs.keepSavedMap) else { return }
+            try? indexStore.saveJSON(r, name: SavedAppsRead.name)
         }
         // launchctl acts on this user's session, not on a folder: only for the real home folder, never from a test, a
         // render or the Dev build's dummy mode.

@@ -66,6 +66,26 @@ public enum AppBundleReader {
         ParallelMap.map(paths, width: 8) { read($0, signer: signer) }.compactMap { $0 }
     }
 
+    /// The bundles `readAll` gave without signatures (a signer that reads nothing), with their signatures read now,
+    /// side by side: the same bundles `readAll` with `signer` gives.
+    public static func signedAll(_ bundles: [AppBundle], signer: Signer = { signing($0) }) -> [AppBundle] {
+        ParallelMap.map(bundles, width: 8) { signed($0, signer: signer) }
+    }
+
+    /// One bundle's team and application groups, as `read` reads them: the app's signature, then each bundle inside
+    /// it that has an Info.plist.
+    static func signed(_ b: AppBundle, signer: Signer) -> AppBundle {
+        let sig = signer(b.path)
+        var groups = sig.groups
+        for n in nestedBundles(b.path) where plist(n + "/Contents/Info.plist") ?? plist(n + "/Info.plist") != nil {
+            groups += signer(n).groups
+        }
+        var out = b
+        out.teamId = sig.team
+        out.groupIds = Array(Set(groups)).sorted()
+        return out
+    }
+
     /// An Info.plist, read with a size bound (`SmallFile`).
     static func plist(_ path: String) -> [String: Any]? { SmallFile.plist(path, max: SmallFile.infoPlistMax) }
 

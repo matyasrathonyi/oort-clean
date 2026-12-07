@@ -100,6 +100,38 @@ import Testing
         #expect(one == all)
     }
 
+    /// A read that tells its progress (the Apps page fills from it) gives the same report, lists every app before any
+    /// size, and tells each app's true size once, the very figure the report gives it: with every folder walked, and
+    /// with folder sizes kept from the last read.
+    @Test func progressTellsEachAppsFinalSizeOnce() {
+        final class Heard: @unchecked Sendable {
+            let lock = NSLock()
+            var listed: [AppBundle]?
+            var sized: [(String, Int64)] = []
+            var sizedBeforeListed = false
+        }
+        let s = sandbox()
+        var r = s.reader()
+        let plain = canonical(r.read())
+        r.sizeCache = AppSizeCache()
+        for round in 0..<3 {
+            let h = Heard()
+            let rep = r.read { p in
+                h.lock.lock(); defer { h.lock.unlock() }
+                switch p {
+                case .listed(let b): h.listed = b
+                case .sized(let path, let bytes): if h.listed == nil { h.sizedBeforeListed = true }; h.sized.append((path, bytes))
+                }
+            }
+            #expect(canonical(rep) == plain, "round \(round)")
+            #expect(!h.sizedBeforeListed)
+            #expect(Set(h.listed?.map(\.path) ?? []) == Set(rep.apps.map(\.bundle.path)))
+            #expect(h.sized.count == rep.apps.count, "round \(round): every app told once")
+            let told = Dictionary(h.sized, uniquingKeysWith: { a, _ in a })
+            for a in rep.apps { #expect(told[a.bundle.path] == a.trueSize, "\(a.bundle.name), round \(round)") }
+        }
+    }
+
     /// A report with its order and timing taken out, so two reads compare by content.
     func canonical(_ r: AppsReport) -> AppsReport {
         var r = r

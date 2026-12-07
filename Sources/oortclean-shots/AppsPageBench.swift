@@ -60,6 +60,8 @@ import SwiftUI
             // An earlier read: in this run (again), or by an earlier run of the app (launch).
             await m.apps.scan()
             if scenario == "launch" {
+                // What the earlier run saved is written off the main thread: give it its moment, before the clock.
+                try? await Task.sleep(for: .milliseconds(300))
                 m = AppModel(services: s)
                 m.tab = .apps
             }
@@ -170,24 +172,36 @@ import SwiftUI
 }
 
 extension AppsPageBench {
-    /// What a launch shows of an earlier run's Apps read before Scan is pressed: nothing, the state before a scan.
-    static func showKept(_ m: AppModel) {}
+    /// What a launch shows of an earlier run's Apps read before Scan is pressed: that read, with its age
+    /// (`AppModel.start`).
+    static func showKept(_ m: AppModel) { m.apps.showSaved() }
 
-    /// The page while the first read runs, and what lets that read end (`AppsPageShots`).
+    /// The page while the first read fills the grid: every app listed, a third of the sizes in, and what lets that
+    /// read end (`AppsPageShots`).
     static func fillingModel(_ n: Int, services s: Services) async -> (AppModel, () -> Void) {
         var s = s
         let report = AppsBench.report(n, home: s.home)
         let gate = DispatchSemaphore(value: 0)
-        s.appsReport = { gate.wait(); return report }
+        let first = report.apps.enumerated().filter { $0.offset % 3 == 1 }.map(\.element)
+        s.appsReading = { progress in
+            progress(.listed(report.apps.map(\.bundle)))
+            for a in first { progress(.sized(path: a.bundle.path, trueSize: a.trueSize)) }
+            gate.wait()
+            return report
+        }
         let m = AppModel(services: s)
         m.tab = .apps
         Task { await m.apps.scan() }
-        for _ in 0..<400 where m.apps.phase != .scanning { try? await Task.sleep(for: .milliseconds(5)) }
+        for _ in 0..<400 where !(m.apps.filling && m.apps.sizesIn.count == first.count) { try? await Task.sleep(for: .milliseconds(5)) }
         return (m, { gate.signal() })
     }
 
-    /// The page at launch after an earlier run read the apps.
+    /// The page at launch after an earlier run read the apps, two hours before.
     static func keptModel(_ n: Int, services s: Services) async -> AppModel {
+        var s = s
+        let report = AppsBench.report(n, home: s.home)
+        let at = s.now().addingTimeInterval(-2 * 3600).timeIntervalSince1970
+        s.savedApps = { SavedAppsRead(scannedAt: at, report: report) }
         let m = AppModel(services: s)
         m.tab = .apps
         showKept(m)

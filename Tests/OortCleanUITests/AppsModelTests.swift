@@ -178,3 +178,127 @@ extension TempHome {
         #expect(m.held.isEmpty)
     }
 }
+
+/// The Apps page shows something at once: the first read lists the apps by name before their sizes, and a launch shows
+/// the last read with its age. What a filling or saved read shows is never final where it is not, and never the
+/// basis of a removal. Nothing here is removed: no test confirms a removal.
+@MainActor @Suite struct AppsPageFillTests {
+    func seeded() -> TempHome {
+        let t = TempHome()
+        t.fakeApp("Editor", id: "com.example.editor")
+        t.fakeApp("Atlas", id: "com.example.atlas")
+        t.fakeApp("Zephyr Notes", id: "com.example.zephyr")
+        t.write("Library/Caches/com.example.editor/c.bin", bytes: 200_000)
+        t.write("Library/Caches/com.example.atlas/c.bin", bytes: 700_000)
+        return t
+    }
+
+    func wait(_ m: AppsModel, until ok: @MainActor () -> Bool) async throws {
+        for _ in 0..<1_000 where !ok() { try await Task.sleep(for: .milliseconds(5)) }
+    }
+
+    /// While it fills: the apps by name, a size only where that app's is final, no total, nothing to press. Then one
+    /// settle into the read every other path gives, in size order.
+    @Test func aFirstReadShowsTheAppsByNameThenEachFinalSize() async throws {
+        let t = seeded()
+        var s = try appServices(t)
+        let full = s.appsReport
+        let final = try full()
+        let editor = try #require(final.apps.first { $0.bundle.name == "Editor" })
+        let gate = DispatchSemaphore(value: 0)
+        s.appsReading = { progress in
+            progress(.listed(Array(final.apps.map(\.bundle).reversed())))
+            progress(.sized(path: editor.bundle.path, trueSize: editor.trueSize))
+            gate.wait()
+            return try full()
+        }
+        let m = AppsModel(services: s)
+        let reading = Task { await m.scan() }
+        try await wait(m) { m.filling && m.sizesIn[editor.bundle.path] != nil }
+        #expect(m.filling && m.phase == .scanning)
+        #expect(m.apps.map(\.bundle.name) == ["Atlas", "Editor", "Zephyr Notes"])
+        let shownEditor = try #require(m.apps.first { $0.bundle.name == "Editor" })
+        let shownAtlas = try #require(m.apps.first { $0.bundle.name == "Atlas" })
+        #expect(m.knownSize(shownEditor) == editor.trueSize)
+        #expect(m.knownSize(shownAtlas) == nil)
+        #expect(!m.showsRead)
+        await m.openPage(shownAtlas)
+        #expect(m.open == nil)
+        gate.signal()
+        await reading.value
+        #expect(!m.filling && m.phase == .ready && m.showsRead)
+        #expect(m.apps.map(\.bundle.path) == final.apps.map(\.bundle.path))
+        #expect(m.apps.map(\.trueSize) == final.apps.map(\.trueSize))
+        for a in m.apps { #expect(m.knownSize(a) == a.trueSize) }
+        #expect(m.total == final.apps.reduce(0) { $0 + $1.trueSize })
+    }
+
+    /// A read again with a read shown does not fill: the grid keeps what it shows until the new read is whole.
+    @Test func aReadAgainKeepsTheGridUntilItIsWhole() async throws {
+        let t = seeded()
+        var s = try appServices(t)
+        let full = s.appsReport
+        s.appsReading = { progress in progress(.listed([])); return try full() }
+        let m = AppsModel(services: s)
+        await m.scan()
+        let before = m.apps
+        let again = Task { await m.scan() }
+        #expect(m.apps == before)
+        #expect(!m.filling)
+        await again.value
+        #expect(!m.filling && m.phase == .ready)
+    }
+
+    /// At launch the last read shows at once with its age, what the keep list now holds shown kept. A removal pressed
+    /// on it reads the apps again first, and the exact list has the sizes of that fresh read.
+    @Test func aSavedReadShowsAtOnceAndIsReadAgainBeforeARemoval() async throws {
+        final class Box: @unchecked Sendable { var saved: SavedAppsRead? }
+        let t = seeded()
+        var s = try appServices(t)
+        let earlier = try s.appsReport()
+        let box = Box()
+        box.saved = SavedAppsRead(scannedAt: 1_780_000_000, report: earlier)
+        s.savedApps = { box.saved }
+        s.saveApps = { box.saved = $0 }
+        let atlasCache = t.home + "/Library/Caches/com.example.atlas"
+        s.personalLists = .memory(try PersonalLists(keep: [atlasCache]))
+        // Since that read, Editor's cache grew.
+        t.write("Library/Caches/com.example.editor/more.bin", bytes: 400_000)
+        let m = AppsModel(services: s)
+        m.showSaved()
+        #expect(m.savedAt == Date(timeIntervalSince1970: 1_780_000_000))
+        #expect(m.phase == .ready && m.showsRead)
+        #expect(m.apps.map(\.bundle.path) == earlier.apps.map(\.bundle.path))
+        let kept = m.apps.flatMap(\.parts).first { $0.path == atlasCache }
+        #expect(kept?.removable == false && kept?.note == "On your keep list.")
+        let editor = try #require(m.apps.first { $0.bundle.name == "Editor" })
+        await m.openPage(editor)
+        m.askToRemoveApp()
+        #expect(m.step == .none)
+        try await wait(m) { if case .confirming = m.step { return true }; return false }
+        guard case .confirming(let plan) = m.step else { Issue.record("no exact list after the read again"); return }
+        #expect(m.savedAt == nil)
+        let cache = try #require(plan.items.first { $0.path.hasSuffix("/com.example.editor") })
+        let oldCache = try #require(earlier.apps.flatMap(\.parts).first { $0.path == cache.path })
+        #expect(cache.allocated >= oldCache.allocated + 400_000)
+        m.cancel()
+        // The fresh read is saved for the next launch, with its own time.
+        try await wait(m) { box.saved?.scannedAt != 1_780_000_000 }
+        #expect(box.saved?.scannedAt != 1_780_000_000)
+    }
+
+    /// Two reads asked at once read once.
+    @Test func aSecondReadWaitsForTheOneRunning() async throws {
+        final class Count: @unchecked Sendable { let lock = NSLock(); var n = 0 }
+        let t = seeded()
+        var s = try appServices(t)
+        let full = s.appsReport
+        let count = Count()
+        s.appsReport = { count.lock.lock(); count.n += 1; count.lock.unlock(); return try full() }
+        let m = AppsModel(services: s)
+        async let a: Void = m.scan()
+        async let b: Void = m.scan()
+        _ = await (a, b)
+        #expect(count.n == 1)
+    }
+}
