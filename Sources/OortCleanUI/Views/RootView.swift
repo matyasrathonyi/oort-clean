@@ -87,6 +87,7 @@ public final class AppModel {
         access.onGained = { [weak self] in await self?.readAgain() }
         settings = SettingsModel(app: self)
         files.neverTouch = { [weak self] p in self?.neverTouch(p) }
+        files.diskTree = { [weak map] in map?.tree }
         map.menu = { [weak self] id in self?.overviewMenu(id) ?? .none }
     }
 
@@ -102,6 +103,7 @@ public final class AppModel {
         keepsRemovedShown = overview.services.keepsRemoved
         settings = SettingsModel(app: self)
         files.neverTouch = { [weak self] p in self?.neverTouch(p) }
+        files.diskTree = { [weak map] in map?.tree }
         map.menu = { [weak self] id in self?.overviewMenu(id) ?? .none }
     }
 

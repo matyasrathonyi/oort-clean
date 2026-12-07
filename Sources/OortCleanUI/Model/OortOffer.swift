@@ -40,12 +40,46 @@ public enum OortOffer {
         return own > 0 && own > largest ? own : nil
     }
 
-    /// The offer's sentences, from what oort's own website says.
-    public static let sentences = [
-        "oort backs up your files, encrypted on your Mac before they leave it. Only your recovery key unlocks them.",
-        "It frees up space on this Mac by keeping files only in storage until you need them. They stay in Finder and stream back as you open them.",
-        "oort is a separate app. oort clean stays free whether you use it or not.",
+    /// The pane's three marks, from what oort's own website says: files are encrypted on the Mac before they leave
+    /// it, they stay in Finder and come back as they are opened, and oort clean stays free whether oort is used or
+    /// not. The owner chose these three marks over sentences on 2026-12-07 (SPEC section 7).
+    public static let marks: [(icon: OortIcon, text: String)] = [
+        (.encrypted, "Encrypted on this Mac"),
+        (.cloud, "Still in Finder"),
+        (.done, "oort clean stays free"),
     ]
+
+    /// The pane's one button when oort is not on this Mac. It opens `website` in the default browser.
+    public static let learnTitle = "Learn about oort in your browser"
+    /// The same button when oort is on this Mac. It opens oort.
+    public static let openTitle = "Open oort"
+
+    /// The disk's Map with the person's own files lit and everything else set aside, for the offer that came from the
+    /// Overview's line. Each block of own files keeps its place; what is not own files beside them becomes one quiet
+    /// block per folder. The own files' bytes are unchanged, so the Map lights exactly `ownFilesLine`'s amount.
+    public static func ownFilesLit(_ root: MapNode) -> MapNode {
+        func lit(_ n: MapNode) -> MapNode {
+            var kids: [MapNode] = []
+            var other = max(0, n.bytes - n.children.reduce(0) { $0 + $1.bytes })
+            for c in n.children {
+                if c.kind == .yourFiles { kids.append(c) }
+                else if c.bytes(of: .yourFiles) > 0 { kids.append(lit(c)) }
+                else { other += c.bytes }
+            }
+            if other > 0 {
+                kids.append(MapNode(id: mapID("offer-aside:\(n.id)"), name: otherName, bytes: other, kind: n.kind,
+                                    place: "Not part of this amount.", tint: Category.FileTint.setAside.rawValue, label: "Other"))
+            }
+            kids.sort { $0.bytes > $1.bytes }
+            var out = n
+            out.children = kids
+            return out
+        }
+        return lit(root)
+    }
+
+    /// The quiet block of what is not the person's own files on the disk's Map: apps, the system, what can go.
+    public static let otherName = "Everything else"
 }
 
 extension AppModel {

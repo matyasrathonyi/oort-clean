@@ -146,6 +146,10 @@ public final class FilesModel: CleanFlow {
     static let detailKey = "OortCleanFilesDetail"
     /// What the files not used for `oldAfter` take: the page's headline figure.
     public private(set) var oldBytes: Int64 = 0
+    /// The files the list may show (none kept, hidden ones only when listed), and those of them not opened for
+    /// `oldAfter`: what the offer is made of.
+    private(set) var offerPool: [Int32] = []
+    private(set) var oldFiles: [Int32] = []
     /// Kept as Settings' "Old means" (`Prefs.oldAfterDays`); the segments in Details change the same preference.
     public var oldAfter: OldAfter = .year {
         didSet { if oldAfter != oldValue { services.prefs.set(Prefs.oldAfterDays, oldAfter.rawValue) }; rebuildRows() }
@@ -189,8 +193,19 @@ public final class FilesModel: CleanFlow {
     /// The person's keep and skip entries as last read, each also resolved. Nil when the lists could not be read:
     /// then no file can be selected.
     @ObservationIgnored var keptRoots: [String]? = []
-    /// The offer of oort as the pane's state: the true size it was pressed for. Nil when not shown.
-    public internal(set) var offer: Int64?
+    /// The offer of oort as the pane's state: the true size it was pressed for, the figure of its pane. Nil when not
+    /// shown.
+    public internal(set) var offer: Int64? { didSet { if offer == nil && oldValue != nil { offerEnded() } } }
+    /// The words beside the offer's figure ("not opened in a year").
+    public private(set) var offerQualifier = ""
+    /// The files the offer is about, as indexes into `index.files`, lit on the Map while the pane is open; the rest
+    /// of each folder is set aside. Nil: the Files Map is drawn whole.
+    var offerLit: Set<Int32>?
+    /// The disk's Map with the person's own files lit, when the offer came from the Overview's line: its amount is the
+    /// own files on the whole disk, which the Files Map cannot draw.
+    public private(set) var offerMap: MapModel?
+    /// Set by the app: the Overview's Map, for the offer that came from the Overview's line.
+    @ObservationIgnored public var diskTree: (@MainActor () -> MapNode?)?
     public private(set) var held: [HeldClean] = []
     public private(set) var message: String?
     /// Duplicates in the chosen folders, as a state of the pane. Nil when not shown (FilesModel+Duplicates.swift).
@@ -510,7 +525,7 @@ public final class FilesModel: CleanFlow {
     }
 
     private func rebuildRows() {
-        guard let idx = index else { rows = []; rowsBytes = 0; oldBytes = 0; rowsVersion += 1; return }
+        guard let idx = index else { rows = []; rowsBytes = 0; oldBytes = 0; offerPool = []; oldFiles = []; rowsVersion += 1; return }
         var r = Array(idx.files.indices.map(Int32.init))
         // A file under a keep entry is never offered (SPEC section 3, rule 11): not listed, not selectable.
         readKeptRoots()
@@ -519,6 +534,7 @@ public final class FilesModel: CleanFlow {
         if !listsHidden { r.removeAll { Self.isHidden(idx.path(file: Int($0)), roots: idx.roots) } }
         let old = r.filter { isOld(Int($0)) }
         oldBytes = old.reduce(0) { $0 + idx.files[Int($1)].allocated }
+        offerPool = r; oldFiles = old
         if show == .old { r = old } else if largeMin > idx.minListed { r.removeAll { idx.files[Int($0)].allocated < largeMin } }
         switch sortKey {
         case .size: r.sort { idx.files[Int($0)].allocated > idx.files[Int($1)].allocated }
@@ -536,10 +552,13 @@ public final class FilesModel: CleanFlow {
 
     func rebuildMap(arrival: MapArrival) {
         guard let idx = index else { return }
-        // Duplicates open: its copies are lit and the ticked ones go; the selection is not drawn behind them.
-        let sel = dupesLit != nil ? dupesTicked : selection
+        // Duplicates open: its copies are lit and the ticked ones go; the selection is not drawn behind them. The
+        // offer open: the files it is about are lit in their own tints.
+        let offering = offer != nil && offerLit != nil
+        let sel = offering ? [] : dupesLit != nil ? dupesTicked : selection
         let opened = lastOpened
-        let r = FilesMap.tree(idx, selected: sel, only: kindFilter, going: goingFolder, lit: dupesLit) { i in
+        let r = FilesMap.tree(idx, selected: sel, only: kindFilter, going: goingFolder, lit: offering ? offerLit : dupesLit,
+                              aside: offering ? FilesMap.offerAside : FilesMap.copiesAside) { i in
             let m = idx.files[i].modifiedDate
             if let o = opened[idx.path(file: i)], o > m { return o }
             return m
@@ -780,15 +799,96 @@ public final class FilesModel: CleanFlow {
     /// A "Keep in oort" control appeared. Counted once per launch.
     public func offerAppeared() { if offerEnabled { services.offerCounter.record(.shown) } }
 
-    /// "Keep in oort" was pressed, for this many bytes: the pane shows what oort does.
+    /// What an offer is about: its amount, the words beside it, and the files the Map lights. The amount is always
+    /// the sum of those files, so the entry, the pane's figure and the Map name one number.
+    public struct OfferSubject: Equatable, Sendable {
+        public var bytes: Int64
+        public var qualifier: String
+        /// Indexes into `index.files`. Nil: the whole Files Map (a first read still running).
+        public var files: Set<Int32>?
+    }
+
+    /// The offer beside "Review", with nothing selected: what the page then shows. In Details, the listed files (the
+    /// headline is their total). Zoomed into a folder, its files not opened in a year, or all its files when none
+    /// is old. Otherwise the files not opened in a year (the headline), or all the files when none is old. Nil while
+    /// there is nothing to offer.
+    public var offerSubject: OfferSubject? {
+        guard let idx = index else {
+            guard let t = map.tree, t.bytes > 0 else { return nil }
+            return OfferSubject(bytes: t.bytes, qualifier: "found so far", files: nil)
+        }
+        func sum(_ s: some Sequence<Int32>) -> Int64 { s.reduce(0) { $0 + idx.files[Int($1)].allocated } }
+        let oldWords = "not opened in \(oldAfter.title)"
+        if detail {
+            let q = show == .old ? oldWords : "in \(Format.count(rows.count, "file", "files")) of \(Self.largeTitle(largeMin)) or more"
+            return subject(rows, sum(rows), q)
+        }
+        if let f = map.focusNode, f.id != FilesMap.rootID, !f.children.isEmpty, let folder = mapFolders[f.standsFor ?? f.id] {
+            let inside = offerPool.filter { isInside(file: $0, folder: folder, idx) }
+            let old = inside.filter { isOld(Int($0)) }
+            return old.isEmpty ? subject(inside, sum(inside), "in \(f.name)") : subject(old, sum(old), oldWords)
+        }
+        return oldFiles.isEmpty ? subject(offerPool, sum(offerPool), "in the folders you chose") : subject(oldFiles, oldBytes, oldWords)
+    }
+
+    /// The offer for the selected files.
+    public var selectionOffer: OfferSubject? {
+        selection.isEmpty ? nil : subject(Array(selection), selectedBytes, "in \(Format.count(selection.count, "file", "files")) you chose")
+    }
+
+    private func subject(_ files: [Int32], _ bytes: Int64, _ q: String) -> OfferSubject? {
+        bytes > 0 ? OfferSubject(bytes: bytes, qualifier: q, files: Set(files)) : nil
+    }
+
+    /// Settings' "Large means" as the page names it.
+    static func largeTitle(_ bytes: Int64) -> String {
+        let mb = Int(bytes >> 20)
+        return mb >= 1000 ? "\(mb / 1000) GB" : "\(mb) MB"
+    }
+
+    private func isInside(file: Int32, folder: Int32, _ idx: FilesIndex) -> Bool {
+        var f = idx.files[Int(file)].folder
+        while f >= 0 {
+            if f == folder { return true }
+            f = idx.folders[Int(f)].parent
+        }
+        return false
+    }
+
+    /// "Keep in oort" was pressed in Files: the pane shows the amount and the Map lights those files.
+    public func showOffer(_ s: OfferSubject) {
+        guard offerEnabled, s.bytes > 0 else { return }
+        services.offerCounter.record(.pressed)
+        step = .none
+        offerMap = nil
+        offerLit = s.files
+        offerQualifier = s.qualifier
+        offer = s.bytes
+        if s.files != nil { rebuildMap(arrival: .reflow) }
+    }
+
+    /// The Overview's line was pressed, for the person's own files on the whole disk: the pane shows the disk's Map
+    /// with those files lit (`OortOffer.ownFilesLit`).
     public func showOffer(_ bytes: Int64) {
         guard offerEnabled else { return }
         services.offerCounter.record(.pressed)
         step = .none
+        if offerLit != nil { offerLit = nil; rebuildMap(arrival: .reflow) }
+        offerQualifier = "of your own files"
+        offerMap = diskTree?().map { t in
+            let m = MapModel(services: services)
+            m.set(OortOffer.ownFilesLit(t), arrival: .instant)
+            return m
+        }
         offer = bytes
     }
 
     public func closeOffer() { offer = nil }
+
+    private func offerEnded() {
+        offerMap = nil
+        if offerLit != nil { offerLit = nil; rebuildMap(arrival: .reflow) }
+    }
 
     /// Opens oort when it is on this Mac, otherwise oort's website. Nothing else is sent anywhere.
     public func openOort() {

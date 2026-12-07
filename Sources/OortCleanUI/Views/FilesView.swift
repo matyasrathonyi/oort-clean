@@ -39,12 +39,13 @@ struct FilesView: View {
         let active = model.step != .none
         let parts = CleanParts(flow: model, step: model.step, progress: still ?? progress)
         let dupes = active || model.offer != nil ? nil : model.dupes
-        Stage(title: active ? parts.title : dupes != nil ? "Duplicates" : "Files",
-              figure: active ? parts.figure : dupes.map(DuplicatesPane.figure) ?? (anyChosen ? figure : nil),
-              sentence: active ? parts.sentence : dupes.map(DuplicatesPane.sentence) ?? sentence,
-              note: active ? parts.note : dupes != nil ? nil : note,
+        let offer = active ? nil : model.offer
+        Stage(title: active ? parts.title : offer != nil ? "Keep in oort" : dupes != nil ? "Duplicates" : "Files",
+              figure: active ? parts.figure : offer.map { OfferPane.figure($0, model) } ?? dupes.map(DuplicatesPane.figure) ?? (anyChosen ? figure : nil),
+              sentence: active ? parts.sentence : offer != nil ? nil : dupes.map(DuplicatesPane.sentence) ?? sentence,
+              note: active ? parts.note : offer != nil || dupes != nil ? nil : note,
               noteTone: parts.problem ? Palette.problem : Palette.secondaryText, settle: parts.settle) {
-            if !anyChosen {
+            if !anyChosen && offer == nil {
                 chooser
             } else {
                 VStack(alignment: .leading, spacing: Space.m) {
@@ -54,16 +55,17 @@ struct FilesView: View {
                     }
                     // A list under the Map (the offer, duplicates, the exact list, what went) takes room from it; a
                     // meter keeps its own band and the Map takes the rest.
+                    // The offer: the Map is the picture, down to the marks over the button row.
                     mapBlock
-                        .stageBand(paneActive ? (model.offer != nil || model.dupes != nil || parts.plan != nil ? MapSection.reviewHeight
+                        .stageBand(paneActive ? (offer != nil ? nil : model.dupes != nil || parts.plan != nil ? MapSection.reviewHeight
                                                  : parts.listBelow(showList: showList, capacity: capacity) ? MapSection.compactHeight : nil)
                                    : model.detail ? MapSection.reviewHeight : nil,
                                    least: !paneActive && model.detail ? Self.detailMapLeast : MapSection.leastHeight)
                     // The detail line under the Map, always there while the Map is the whole picture. With Details
                     // open the list shares the middle and the line gives it the room.
                     if !paneActive && !model.detail { MapDetailLine(map: model.map) }
-                    if let b = model.offer {
-                        StageScroll(content: OfferPane(model: model, bytes: b))
+                    if offer != nil {
+                        OfferPane.marks
                     } else if !active, let d = model.dupes {
                         // Duplicates: a state of the pane, with its own Back and Remove (FilesModel+Duplicates.swift).
                         DuplicatesPane(model: model, state: d)
@@ -194,19 +196,13 @@ struct FilesView: View {
         if model.detail, model.index != nil {
             return StageFigure(text: Format.bytes(model.rowsBytes), value: Double(model.rowsBytes),
                                qualifier: model.show == .old ? "not opened in \(model.oldAfter.title)"
-                                   : "in \(Format.count(model.rows.count, "file", "files")) of \(Self.largeTitle(model.largeMin)) or more")
+                                   : "in \(Format.count(model.rows.count, "file", "files")) of \(FilesModel.largeTitle(model.largeMin)) or more")
         }
         let old = model.oldBytes
         let total = model.index.map { idx in idx.folderTotals().prefix(idx.roots.count).reduce(0, +) } ?? model.map.tree?.bytes ?? 0
         let f = old > 0 ? old : total
         return StageFigure(text: Format.bytes(f), value: Double(f),
                            qualifier: old > 0 ? "not opened in \(model.oldAfter.title)" : model.index == nil && model.scanning ? "found so far" : "in the folders you chose")
-    }
-
-    /// Settings' "Large means" as it names it.
-    static func largeTitle(_ bytes: Int64) -> String {
-        let mb = Int(bytes >> 20)
-        return mb >= 1000 ? "\(mb / 1000) GB" : "\(mb) MB"
     }
 
     private var sentence: String? {
@@ -224,17 +220,26 @@ struct FilesView: View {
 
     private var mapBlock: some View {
         VStack(alignment: .leading, spacing: Space.s) {
-            // Zoomed in, the trail and its Back always show, also during a review or a result.
-            if model.map.trail.count > 1 { FilesTrail(model: model) }
-            ZStack(alignment: .topLeading) {
-                if model.map.tree == nil {
-                    RoundedRectangle(cornerRadius: Radius.small, style: .continuous).fill(Palette.box)
-                    Text(model.scanning ? "Reading your folders" : "Nothing to draw")
-                        .font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-                MapCanvas(model: model.map)
+            if let disk = model.offerMap, model.offer != nil {
+                // The offer from the Overview's line: the disk with the person's own files lit.
+                MapCanvas(model: disk)
+            } else {
+                filesMap
             }
+        }
+    }
+
+    @ViewBuilder private var filesMap: some View {
+        // Zoomed in, the trail and its Back always show, also during a review or a result.
+        if model.map.trail.count > 1 { FilesTrail(model: model) }
+        ZStack(alignment: .topLeading) {
+            if model.map.tree == nil {
+                RoundedRectangle(cornerRadius: Radius.small, style: .continuous).fill(Palette.box)
+                Text(model.scanning ? "Reading your folders" : "Nothing to draw")
+                    .font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            MapCanvas(model: model.map)
         }
     }
 
@@ -245,9 +250,6 @@ struct FilesView: View {
     @ViewBuilder private var quietActions: some View {
         let n = model.selection.count
         if n == 0 {
-            let focus = model.map.focusNode
-            let zoomed = focus.map { $0.id != FilesMap.rootID && !$0.children.isEmpty } ?? false
-            let offerBytes = zoomed ? focus!.bytes : (model.oldBytes > 0 ? model.oldBytes : model.map.tree?.bytes ?? 0)
             QuietButton(title: model.detail ? "Hide details" : "Details") {
                 withAnimation(Motion.curve(Motion.glide)) {
                     // Details opens on the old files when there are some, as Review does: the headline stays the same.
@@ -259,11 +261,12 @@ struct FilesView: View {
             if model.index != nil {
                 QuietButton(title: "Duplicates") { Task { await model.showDuplicates() } }
             }
-            if model.offerShows && offerBytes > 0 {
-                // The offer is the one quiet control that steps aside in a narrow window, so the others never
-                // truncate; it shows again when the window is wider.
+            if model.offerShows, let o = model.offerSubject {
+                // The offer names the amount its pane then shows (`FilesModel.offerSubject`). It is the one quiet
+                // control that steps aside in a narrow window, so the others never truncate; it shows again when
+                // the window is wider.
                 ViewThatFits(in: .horizontal) {
-                    QuietButton(title: OortOffer.title(offerBytes)) { model.showOffer(offerBytes) }
+                    QuietButton(title: OortOffer.title(o.bytes)) { model.showOffer(o) }
                         .fixedSize()
                         .onAppear { model.offerAppeared() }
                     Color.clear.frame(width: 0, height: 0)
@@ -271,8 +274,8 @@ struct FilesView: View {
             }
         } else {
             QuietButton(title: "Clear") { model.selection = [] }
-            if model.offerShows {
-                QuietButton(title: OortOffer.title(model.selectedBytes)) { model.showOffer(model.selectedBytes) }
+            if model.offerShows, let o = model.selectionOffer {
+                QuietButton(title: OortOffer.title(o.bytes)) { model.showOffer(o) }
                     .onAppear { model.offerAppeared() }
             }
         }
@@ -579,23 +582,32 @@ struct StillRows: View {
     }
 }
 
-/// The offer of oort as the pane's state: what oort does in three plain sentences and one button. Back at the
-/// lower left; both in the stage's anchored row. No pop-up, badge, notification or countdown.
-struct OfferPane: View {
-    var model: FilesModel
-    var bytes: Int64
+/// The offer of oort as the pane's state (SPEC section 7; the owner chose this design, "B, three marks", on
+/// 2026-12-07): the stage's title "Keep in oort", one figure, the Map lighting exactly the files of that amount, three
+/// marks under it and one button. Back at the lower left; both in the stage's anchored row. No pop-up, badge,
+/// notification or countdown.
+@MainActor enum OfferPane {
+    /// The pane's one figure: the amount the entry named and the Map lights.
+    static func figure(_ bytes: Int64, _ model: FilesModel) -> StageFigure {
+        StageFigure(text: Format.bytes(bytes), value: Double(bytes), qualifier: model.offerQualifier)
+    }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: Space.m) {
-            Text(OortOffer.title(bytes)).font(Fonts.display(size: 28).monospacedDigit()).foregroundStyle(Palette.text) // off-scale: the offer's title
-                .fixedSize(horizontal: false, vertical: true)
-            VStack(alignment: .leading, spacing: Space.xs) {
-                ForEach(OortOffer.sentences, id: \.self) { s in
-                    Text(s).font(TypeStyle.sentence).foregroundStyle(Palette.text).fixedSize(horizontal: false, vertical: true)
-                }
+    /// What oort does, as three marks with short labels on one line. In a narrow window they stack.
+    static var marks: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Space.l) { markViews }
+            HStack(spacing: Space.s) { markViews }
+            VStack(alignment: .leading, spacing: Space.xxs) { markViews }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private static var markViews: some View {
+        ForEach(OortOffer.marks, id: \.text) { m in
+            HStack(spacing: Space.xs) {
+                Icon(m.icon, size: Size.icon).foregroundStyle(Palette.press)
+                Text(m.text).font(TypeStyle.medium).foregroundStyle(Palette.text).fixedSize()
             }
-            Text(model.oortInstalled ? "oort is on this Mac." : "Opens oortdrive.com in your browser.")
-                .font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
         }
     }
 
@@ -604,9 +616,10 @@ struct OfferPane: View {
         QuietButton(title: "Back") { model.closeOffer() }
     }
 
-    /// The offer's one button, at the lower right.
+    /// The offer's one button, at the lower right: oort's website in the default browser, or oort when it is on
+    /// this Mac.
     static func filled(_ model: FilesModel) -> some View {
-        FilledButton(title: model.oortInstalled ? "Open oort" : "Learn about oort") { model.openOort() }
+        FilledButton(title: model.oortInstalled ? OortOffer.openTitle : OortOffer.learnTitle) { model.openOort() }
     }
 }
 

@@ -561,6 +561,20 @@ The scanner reads directories in bulk with `getattrlistbulk` on one thread per c
   offer's pane in Files. Files shows "Keep these ... in oort instead" beside "Review", and for a selection. Neither
   shows while a clean runs, while the first-launch choice is open, in a session that began with no saved Map (a
   first launch), or with the Settings switch off. `docs/shots/overview-offer-light.png`, `overview-no-offer-light.png`.
+- The offer's pane (2026-12-07, the owner chose option B, "three marks", over the title with three sentences and a
+  footnote): the title "Keep in oort", one figure with its words beside it, the Map lighting exactly the files of
+  that amount and everything else as quiet "Other files" and "Smaller files" blocks, three marks with short labels
+  ("Encrypted on this Mac", "Still in Finder", "oort clean stays free", from what oort's website says: files are
+  encrypted on the Mac before they leave it, they stay in Finder, oort clean stays free whether oort is used or
+  not), "Back", and one filled button "Learn about oort in your browser" ("Open oort" when oort is installed). No
+  second headline, no paragraphs, no footnote.
+- One number (2026-12-07): the amount an entry names, the pane's figure and what the Map lights are the same in every
+  state (`FilesModel.offerSubject`). Beside "Review" it is the files not opened in a year (the headline), or every
+  file when none is old; zoomed into a folder, that folder's old files, or all its files; in Details, the files the
+  list shows, whose total is then the headline (before, Details with Largest headed 32.3 GB while the offer named the
+  old files' 20.9 GB); for a selection, the selected files. From the Overview's line the pane shows the disk's Map
+  with the person's own files lit (`OortOffer.ownFilesLit`), since that amount is the whole disk's.
+- No least amount: the offer shows for any true size above zero, under 1 GB too (as built; not decided by the owner).
 - The owner's decision (2026-12-05): the cleaner helps first; the offer comes when it cannot. The Overview's line
   shows only when the person's own files are the largest part of the disk and little can be cleaned. "Little" means
   what can go (the ticked Junk total of the current read) is under 5 percent (suggested) of the used space
@@ -577,7 +591,8 @@ The scanner reads directories in bulk with `getattrlistbulk` on one thread per c
   hostile review; the line is rarer than the app's). What a forged file can and cannot show is in `docs/MENU-BAR.md`.
 - Settings has one switch that hides the offer everywhere, and shows the counts as plain words ("Shown 3 times,
   pressed once.") with "Set to zero".
-- "Learn about oort" opens `https://oortdrive.com/?from=oortclean` in the browser, or opens oort when it is
+- "Learn about oort in your browser" (named "Learn about oort" until 2026-12-07, when the owner chose option B)
+  opens `https://oortdrive.com/?from=oortclean` in the default browser; "Open oort" opens oort when it is
   installed. Settings, About has "Open the source", which opens `https://github.com/matyasrathonyi/oort-clean` in the
   browser. Nothing else leaves the Mac.
 
