@@ -655,8 +655,8 @@ judgement call, the conventional Mac behaviour wins. `InteractionTests.swift` fa
   popover: tonal boxes 8 pt from the edge and from each other, 12 pt continuous corners (the popover's 20 less 8),
   12 pt inside a box. AppKit and Core Graphics only; the menu bar part has no view framework (`docs/MENU-BAR.md`,
   "The panel").
-- The readings are drawn: the disk leads as the pie of the glyph and the icon (categorySystem, the free slice in the
-  track colour), memory, CPU and battery are rings in the bars' blue round their marks, the network is its mark.
+- The readings are drawn: the disk leads as the pie of the app's icon (the accent, the free slice in the icon's light
+  tone with a constant gap), memory, CPU and battery are rings in the bars' blue round their marks, the network is its mark.
   The figures are text beside the drawings, in tabular digits. The marks are the set's: `memory`, `battery` and
   `network` were drawn for it, with `chip`, `clean` and `arrow-right`.
 - The Junk line is the panel's one filled button when something can go, a quiet band otherwise. The foot holds three

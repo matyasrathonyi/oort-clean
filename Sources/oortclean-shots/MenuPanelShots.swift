@@ -62,7 +62,12 @@ func renderMenuPanel(_ outDir: String) {
         Case(name: "hover-junk", readings: mac, canGo: 3_214_000_000, hover: .junk),
         Case(name: "hover-open", readings: mac, canGo: 3_214_000_000, hover: .open),
         Case(name: "focus-settings", readings: mac, canGo: 3_214_000_000, focus: 3),
-    ]
+    ] + [0.02, 0.12, 0.5, 0.88, 0.98].map { share in
+        // The pie at five free shares of a 1 TB disk: its floor and ceiling hold the two ends.
+        var r = mac
+        r.disk = DiskSpace(free: Int64(share * 1_000_000_000_000), total: 1_000_000_000_000)
+        return Case(name: "pie-\(Int(share * 100))", readings: r, canGo: 3_214_000_000)
+    }
     for c in cases {
         for dark in [false, true] {
             let v = PanelView(content: PanelContent.make(c.readings, canGo: c.canGo, offer: c.offer))

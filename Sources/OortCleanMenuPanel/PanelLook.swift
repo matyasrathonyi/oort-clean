@@ -59,8 +59,9 @@ public enum PanelPalette {
     public static let quietShadow = PanelTone(0x1D1D1F, 0x000000, alpha: (0.14, 0))
     /// The window's ground: the stand-in for the popover's own ground in the offscreen renders only.
     public static let windowGround = PanelTone(0xFFFFFF, 0x1E1E1E)
-    /// macOS and system, the whole disk (`Category.system`): the pie's part in use.
-    public static let categorySystem = PanelTone(0x8EA6F0, 0x8EA6F0)
+    /// The pie's free slice: the light tone of the app icon's kept quarter (`icons/app`): its shaded end on the light
+    /// box, where its middle was too faint, its middle on the dark one. The part in use is `press`, the accent.
+    public static let pieSlice = PanelTone(0xA9BCF8, 0xB9C8FA)
 }
 
 /// How the panel is drawn right now: light or dark, and the person's display settings.
@@ -114,8 +115,9 @@ public enum PanelMetrics {
     public static let diskHeight: CGFloat = 80
     public static let pie: CGFloat = 56
     public static let pieGap: CGFloat = 16
-    /// How far the pie's free slice stands out from the rest, along its middle.
-    public static let sliceOut: CGFloat = 4
+    /// The pie's gap between its two pieces, and the one radius of every tip and of the slice's corner.
+    public static let pieSliceGap: CGFloat = 4
+    public static let pieRound: CGFloat = 2.5
 
     /// A reading's row, its ring, the ring's line, the mark inside it, and the box's padding above and below the rows.
     public static let row: CGFloat = 36

@@ -3,6 +3,7 @@
 //
 // The menu bar part's panel links nothing of the app, so its colours and marks are copies. These are the app's own.
 
+import CoreGraphics
 import OortCleanMenu
 import OortCleanMenuPanel
 @testable import OortCleanUI
@@ -24,7 +25,6 @@ import Testing
         #expect(same(PanelPalette.quietEdge, Palette.quietEdgeWindow))
         #expect(same(PanelPalette.quietShadow, Palette.quietShadow))
         #expect(same(PanelPalette.windowGround, Palette.windowGround))
-        #expect(PanelPalette.categorySystem.light == Category.system.0 && PanelPalette.categorySystem.dark == Category.system.1)
     }
 
     @Test func thePanelsMarksAreTheSetsOwn() throws {
@@ -40,5 +40,27 @@ import Testing
             #expect(Space.all.contains(v), "\(v) is off the scale")
         }
         #expect(PanelMetrics.row == Size.row)
+    }
+
+    @Test func thePieKeepsTwoWholePieces() {
+        #expect(PieShape.shown(free: 0.02) == PieShape.floor)
+        #expect(PieShape.shown(free: 0.98) == PieShape.ceiling)
+        #expect(PieShape.shown(free: 0.5) == 0.5)
+        #expect(PieShape.shown(free: .nan) == PieShape.floor)
+        for free in [PieShape.floor, 0.12, 0.5, 0.88, PieShape.ceiling] {
+            let s = PieShape(radius: 28, gap: PanelMetrics.pieSliceGap, round: PanelMetrics.pieRound, free: free, at: .pi / 4)
+            for p in [s.used, s.slice] {
+                let b = p.boundingBoxOfPath
+                #expect(!b.isEmpty && b.minX >= -28.01 && b.maxX <= 28.01 && b.minY >= -28.01 && b.maxY <= 28.01, "\(free)")
+            }
+            // The gap: no point of the disc lies in both pieces.
+            var both = 0
+            for y in stride(from: -28.0, through: 28, by: 0.25) {
+                for x in stride(from: -28.0, through: 28, by: 0.25) where s.used.contains(CGPoint(x: x, y: y)) {
+                    if s.slice.contains(CGPoint(x: x, y: y)) { both += 1 }
+                }
+            }
+            #expect(both == 0, "\(free)")
+        }
     }
 }

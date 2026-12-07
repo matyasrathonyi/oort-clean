@@ -56,9 +56,11 @@ their corners 12 pt (the popover's 20 less the 8), 12 pt inside a box, figures i
   borderless panel was not chosen: it would have to draw the popover's material and arrow and watch clicks outside
   by hand, to end up looking like this one. The status item is highlighted while it is open; a second click on it
   closes it. The popover and its view are made at the first open and kept.
-- From the top: the disk, as the pie the glyph and the app's icon show (the part in use in categorySystem, the free
-  slice in the bars' track colour, standing out at the lower right as in the glyph), with "118 GB free" in Funnel
-  Display and "of 994 GB" under it. Then one box of readings, a row each: memory, CPU, battery (only with a
+- From the top: the disk, as the pie of the app's icon: the part in use in the accent (`Palette.press`), the free
+  slice at the lower right in the icon's light tone, kept in place a 4 pt gap from the rest, every tip and the
+  slice's corner rounded at 2.5 pt and the notch's corner concentric with it. The slice is the real free share, held
+  between 8 % and 92 % so a nearly full or nearly empty disk still draws two whole pieces (chosen from renders at 2,
+  12, 50, 88 and 98 % free, 2026-12-07). With "118 GB free" in Funnel Display and "of 994 GB" under it. Then one box of readings, a row each: memory, CPU, battery (only with a
   battery) and network, each with its mark from the oort icon set (`memory`, `chip`, `battery`, `network`). Memory,
   CPU and battery are a share of a whole and draw it as a ring round their mark, in the bars' blue; the network has
   no whole and no ring. Each figure is text beside its drawing; the pressure, the heat words and the battery's state
