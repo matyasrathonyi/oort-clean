@@ -97,6 +97,15 @@ Every picture (the Map, Junk's pile, the Apps grid, System Data, the Files Map) 
   Changes on disk while the app runs reflow the Map. Nothing is ever cleaned from the saved Map: Junk plans only from
   its own fresh read.
 - Every block one or two levels under the focus is a VoiceOver element with its name and size; pressing it goes in.
+- Every block has a context menu (2026-12-07): a right click, a Control-click or a two-finger click on a block, at
+  any depth, on the Overview and on Files, or VoiceOver's and Full Keyboard Access's "show menu" on a block element or
+  on the Map for the block the arrow keys chose. It acts on the same block a press would (`MapHit.target`). Items, in
+  order: Remove; Quick Look, Show in Finder, Copy Path; Never Touch This, the Files list's names. It is the system's
+  own menu. While it is open the block keeps the pointer's outline and the detail line, so the person sees which
+  block it is for. A block that must not go keeps "Remove", disabled; a block that is no single place has every item
+  disabled, so a right click never does nothing. No text is added to the page. "Remove" opens the Files page's exact
+  list (SPEC, Files); a folder in that list is drawn as one orange block, and after the removal the Map closes over
+  it in place.
 - The legend, the bands, the remainder, the Full Disk Access offer and the sentence about Storage settings are in
   the Overview's Details (section 7), below the Map.
 
@@ -730,7 +739,8 @@ judgement call, the conventional Mac behaviour wins. `InteractionTests.swift` fa
   plain tooltip. Paths truncate at the head, so the last component stays. A block's description is never a tooltip:
   it is the detail line's.
 - In the Files list a double click shows the file in the Finder; its context menu has Quick Look, Show in Finder and
-  Copy Path. A double click does nothing else anywhere.
+  Copy Path, and Never Touch This. A block of the Map has the same items after "Remove" (section 1, The Map). A
+  double click does nothing else anywhere.
 - A put-back that leaves something held says so in the stage, in Junk as in Files and Apps.
 
 ## 10. Settings

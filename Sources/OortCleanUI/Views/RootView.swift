@@ -87,6 +87,7 @@ public final class AppModel {
         access.onGained = { [weak self] in await self?.readAgain() }
         settings = SettingsModel(app: self)
         files.neverTouch = { [weak self] p in self?.neverTouch(p) }
+        map.menu = { [weak self] id in self?.overviewMenu(id) ?? .none }
     }
 
     public init(overview: OverviewModel, junk: JunkModel, tab: Tab = .overview) {
@@ -101,6 +102,7 @@ public final class AppModel {
         keepsRemovedShown = overview.services.keepsRemoved
         settings = SettingsModel(app: self)
         files.neverTouch = { [weak self] p in self?.neverTouch(p) }
+        map.menu = { [weak self] id in self?.overviewMenu(id) ?? .none }
     }
 
     /// A press on a tab's row in the sidebar (the owner, 2026-12-05: "when i press on the tab it should take me back

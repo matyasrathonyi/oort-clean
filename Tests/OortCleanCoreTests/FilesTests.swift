@@ -159,10 +159,13 @@ final class FilesSandbox {
         #expect(reasons(junkDocs.run(s.plan([s.item("Documents/Report.pdf", rule: "user-caches")]))).contains("denied"))
     }
 
-    @Test func onlyRegularFilesAndNeverInsideAProtectedPlaceNotChosen() throws {
+    @Test func onlyFilesAndFoldersAndNeverInsideAProtectedPlaceNotChosen() throws {
         let s = FilesSandbox()
         let e = try RemovalEngine(s.env(chosen: ["Documents", "Music"]))
-        #expect(reasons(e.run(s.plan([s.item("Documents/Old")]))).contains("notAFile"))
+        // A whole folder is one item since 2026-12-07 (a block of the Map); FolderRemovalTests has its rules.
+        #expect(e.run(s.plan([s.item("Documents/Old")])).items[0].status == .wouldMove)
+        mkfifo(s.home + "/Documents/pipe", 0o600)
+        #expect(reasons(e.run(s.plan([s.item("Documents/pipe")]))).contains("notAFile"))
         #expect(reasons(e.run(s.plan([s.item("Music/Music/Media/Song.m4a")]))).contains("protected"))
         #expect(e.run(s.plan([s.item("Music/Mix.wav")])).items[0].status == .wouldMove)
         symlink(s.home + "/Documents/Report.pdf", s.home + "/Documents/link.pdf")

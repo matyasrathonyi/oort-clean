@@ -31,6 +31,9 @@ public final class MapModel {
     /// Called when a block with nothing inside is pressed (a file in the Files Map, the remainder on the Overview).
     /// Returns whether the page did something with it; when it did not, the Map zooms into the block that holds it.
     public var onPick: ((MapID) -> Bool)?
+    /// The context menu of a block (`MapMenu`): a right click, a Control-click, a two-finger click or VoiceOver's
+    /// "show menu". Set by the page that owns the Map; every block gets one.
+    @ObservationIgnored public var menu: ((MapID) -> MapMenu)?
     /// The volume's free space, read again after every clean and every freeing.
     public private(set) var free: Int64?
     private var generation = 0

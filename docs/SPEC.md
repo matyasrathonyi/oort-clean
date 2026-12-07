@@ -17,9 +17,9 @@ Written 2026-12-04. This is the product's contract. A change to a rule here is a
 
 | Tab | Shows | Removes | Ticked by default |
 |---|---|---|---|
-| Overview | where the disk went: the Map, and System Data in four bands | nothing itself; its Clean button shows Junk's exact list, with Junk's ticks, as a state of the Overview's pane | nothing |
+| Overview | where the disk went: the Map, and System Data in four bands | its Clean button cleans what Junk ticked; a block's "Remove" (its context menu, 2026-12-07) opens the Files page with that folder's exact list, and Files removes it | nothing |
 | Junk | caches, logs, developer leftovers, agent and AI-tool leftovers, Trash, old installers | yes | only what rebuilds by itself, unless the person chose otherwise per rule in Settings (section 9) |
-| Files | large and old files in the folders the person chose, and duplicates there | yes, a file at a time, and the offer "Keep in oort" | nothing |
+| Files | large and old files in the folders the person chose, and duplicates there | yes, files the person selects, a file or a whole folder from a block's context menu on the Map (2026-12-07), and the offer "Keep in oort" | nothing |
 | Apps | apps with true size; leftovers of removed apps | yes, an app with what its evidence ties to it, and leftovers the person ticks | on an app's page, what its evidence ties to it alone; never a part shared with another app, a folder that only shares its name, or a leftover |
 
 Order of building: Overview and Junk first, then Files, then Apps.
@@ -139,6 +139,25 @@ sources: `docs/SYSTEM-DATA.md`.
 - A person selects files on the Map or in the list. "Remove" always shows the exact list first, with the sentence
   that this cannot be undone, then removes the files through the same engine as Junk (rule 8), under the rule
   `own-files`. With "Keep removed things for 7 days" on, the sentence says they can be put back instead.
+- A block's context menu (2026-12-07, the owner: "i should be able to delete a standalone block ... by right
+  clicking"). A right click, a Control-click, a two-finger click or VoiceOver's "show menu" on any block of the Map,
+  at any depth, on the Overview and on Files, opens a menu: "Remove", then the Files list's items (Quick Look, Show in
+  Finder, Copy Path, Never Touch This). "Remove" opens the same exact list for that block alone: a file block is that
+  file, a folder block is the whole folder as one item, with its size and how many items it holds. The rest of the
+  flow is the one above: the same sentence, engine, checks, holding or freeing per Settings, and result; the Map
+  closes over what left without a new read. "Remove" is disabled, never hidden, for a block that is no single place
+  (a group, "Smaller files", System Data), a chosen folder itself, a folder that holds a keep entry, another chosen
+  folder, a place macOS guards or a part the read did not enter, and for what the deny list, the cloud rules or the
+  libraries of Photos, Music and TV refuse. On the Overview it is enabled only for folders of the person's own files
+  and developer folders inside a folder of the home folder (never a folder right in it, never in `~/Library`, where
+  Junk and Apps remove by their rules), not Apps, macOS or System Data. The Overview has no removal flow of its own: "Remove" opens the Files page with that folder's exact list.
+  When the folder is outside the chosen folders, its parent is chosen for this removal only and dropped again when
+  the removal ends, unless holding is on and something was held, which needs the choice to be put back; then it
+  stays as a chosen folder (the owner, 2026-12-07).
+- Known limit (2026-12-07): a whole folder's figure is its allocated size as the read counted it, not its private
+  size; clones and hard links inside it may make it free less. The result after the removal shows what the disk
+  really gained. Who it affects: a person removing a folder with cloned or hard-linked files. Close by: before
+  testers (suggested).
 
 ### Duplicates in Files
 
@@ -375,8 +394,12 @@ leaves its profile. Close by: before testers (suggested).
    The app's allowed roots are the folders its moving rules name (`base` and `searchRoots` in `rules.json`) that
    exist, never the home folder. The Files tab has its own engine (decided 2026-12-04): its allowed roots are
    exactly the chosen folders it read, it accepts only the rule `own-files` and Junk's engine refuses that rule, it
-   removes regular files only, never a file with other hard links, never inside a library of Photos, Music or TV or
-   a protected place the person did not choose. Desktop, Documents, Downloads, Movies, Pictures and Music stay on
+   removes regular files, never a file with other hard links, and whole folders as one item (2026-12-07, the owner,
+   for a block of the Map; it replaces "regular files only"), never inside a library of Photos, Music or TV or a
+   protected place the person did not choose. A folder is refused when it is a chosen folder, or holds another chosen
+   folder, a place macOS guards, a library of Photos, Music or TV, a keep or skip entry, a deny entry, a mount point,
+   a firmlink, a cloud-only item or a part that cannot be read, or when a process has anything in it open; held, it
+   is put back whole (`FolderRemovalTests`). Desktop, Documents, Downloads, Movies, Pictures and Music stay on
    the deny list for every other engine (`ownFiles` in `deny-list.json`). The Apps tab has its own engine too
    (decided 2026-12-04): its allowed roots are `/Applications`, `~/Applications` and the places `app-rules.json`
    names, all inside `~/Library`; it accepts only the app rules and Junk's engine refuses them; `/Applications`,

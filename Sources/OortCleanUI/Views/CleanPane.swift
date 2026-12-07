@@ -246,7 +246,9 @@ enum CleanPaneState: Equatable {
             return p.items.map { i in
                 let now = i.privateBytes ?? i.allocated, later = max(0, i.heldBySnapshots ?? 0)
                 let line = JunkModel.heldLine(now: now, later: later, heldByOtherSnapshots: i.heldByOtherSnapshots ?? 0, past: false)
-                return row(i.path, rule: i.ruleId, line: line, bytes: now + later, kind: i.identity.type)
+                // A whole folder (a block of the Map) says how many items it holds; its folder heads its group.
+                let count = i.itemCount.map { "Folder with \(Format.count($0, "item", "items"))" }
+                return row(i.path, rule: i.ruleId, line: line ?? count, bytes: now + later, kind: i.identity.type)
             }
         case .cleaned(let o): return o.moved.map { row($0.path, rule: $0.ruleId, line: nil, bytes: $0.allocated, kind: nil) }
         case .freed(let o): return o.removed.map { row($0.path, rule: $0.ruleId, line: $0.line, bytes: $0.upTo, kind: nil) }

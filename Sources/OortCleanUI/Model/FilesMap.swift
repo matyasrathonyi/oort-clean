@@ -15,6 +15,8 @@ public enum FilesMap {
         public var tree: MapNode
         /// The file behind each file block, as an index into `FilesIndex.files`.
         public var files: [MapID: Int32]
+        /// The folder behind each folder block, as an index into `FilesIndex.folders`.
+        public var folders: [MapID: Int32] = [:]
     }
 
     public static func fileID(_ path: String) -> MapID { mapID("file:" + path) }
@@ -32,8 +34,10 @@ public enum FilesMap {
     }
 
     /// `only`: the legend's filter. Files of the other kinds are gathered in each folder into one block set aside,
-    /// so every folder keeps its true size and the chosen kind stands out.
-    public static func tree(_ idx: FilesIndex, selected: Set<Int32>, only: Category.FileTint? = nil, lastUsed: (Int) -> Date) -> Result {
+    /// so every folder keeps its true size and the chosen kind stands out. `going`: a folder in the exact list before
+    /// a removal, drawn as one block in the colour of what goes.
+    public static func tree(_ idx: FilesIndex, selected: Set<Int32>, only: Category.FileTint? = nil, going: Int32? = nil,
+                            lastUsed: (Int) -> Date) -> Result {
         let totals = idx.folderTotals()
         let whole = max(1, totals.prefix(idx.roots.count).reduce(0, +))
         let floor = whole / gatherFraction
@@ -42,8 +46,15 @@ public enum FilesMap {
         var kidsFiles = [[Int32]](repeating: [], count: idx.folders.count)
         for i in idx.files.indices { kidsFiles[Int(idx.files[i].folder)].append(Int32(i)) }
         var files: [MapID: Int32] = [:]
+        var folderIDs: [MapID: Int32] = [:]
 
         func folderNode(_ i: Int, path: String) -> MapNode {
+            let id = mapID("folder:" + path)
+            folderIDs[id] = Int32(i)
+            let name = idx.folders[i].parent < 0 ? (path as NSString).lastPathComponent : idx.folders[i].name
+            if let going, going == Int32(i) {
+                return MapNode(id: id, name: name, bytes: totals[i], kind: .canGo, place: "Goes with this removal.", label: "Folder")
+            }
             var children: [MapNode] = []
             var gathered: Int64 = idx.folders[i].looseBytes
             var setAside: Int64 = 0
@@ -77,8 +88,7 @@ public enum FilesMap {
                                         tint: Category.FileTint.other.rawValue, label: "Files"))
             }
             children.sort { $0.bytes > $1.bytes }
-            let name = idx.folders[i].parent < 0 ? (path as NSString).lastPathComponent : idx.folders[i].name
-            return MapNode(id: mapID("folder:" + path), name: name, bytes: totals[i], kind: .yourFiles,
+            return MapNode(id: id, name: name, bytes: totals[i], kind: .yourFiles,
                            place: "Press to go inside.", children: children, tint: Category.FileTint.folder.rawValue, label: "Folder")
         }
 
@@ -89,7 +99,7 @@ public enum FilesMap {
         tops.sort { $0.bytes > $1.bytes }
         let tree = MapNode(id: rootID, name: "Your files", bytes: tops.reduce(0) { $0 + $1.bytes }, kind: .yourFiles,
                            place: "The folders you chose.", children: tops)
-        return Result(tree: tree, files: files)
+        return Result(tree: tree, files: files, folders: folderIDs)
     }
 
     /// The Map of a first read still running: the largest files found so far, biggest first, in their chosen folder.

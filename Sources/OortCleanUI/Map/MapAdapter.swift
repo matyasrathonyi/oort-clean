@@ -61,6 +61,14 @@ public struct MapFolders: Sendable {
         }
     }
 
+    /// The folder a block of the Map stands for, as a plain path (without `scanPrefix`), or nil for a block that is
+    /// not one folder ("Smaller items", a group, System Data).
+    public func path(of id: MapID) -> String? {
+        guard let x = folders.first(where: { mapID($0.path) == id }) else { return nil }
+        if !scanPrefix.isEmpty, x.path.hasPrefix(scanPrefix + "/") { return String(x.path.dropFirst(scanPrefix.count)) }
+        return x.path
+    }
+
     /// The same folders with every path passed through `rename`. The offscreen renderer uses it to draw sample names.
     public func renamed(_ rename: (String) -> String, home: String) -> MapFolders {
         var m = self

@@ -31,6 +31,9 @@ public struct ItemIdentity: Codable, Equatable, Sendable {
         self.device = device; self.inode = inode; self.type = type; self.size = size; self.mtimeNanos = mtimeNanos
     }
 
+    /// The identity of the item at `path` now, without following a last symlink. Nil when it is not there.
+    public static func read(_ path: String) -> ItemIdentity? { lstatItem(path).map(ItemIdentity.init) }
+
     init(_ st: stat) {
         device = st.st_dev
         inode = st.st_ino
