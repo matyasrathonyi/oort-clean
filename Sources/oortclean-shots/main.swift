@@ -10,6 +10,8 @@
 //        oortclean-shots --bench [sizes...]     frame times of the Map's animations, as a Markdown table
 //        oortclean-shots --hover-bench [blocks]  the hover sweep alone
 //        oortclean-shots <output folder> --hover-only   hover on every picture, light and dark, and a pointer film
+//        oortclean-shots <output folder> --align-only [--only <state>] [--sizes min,default]   marks beside text, measured
+//        oortclean-shots --align-compare <before> <after>   the same marks on earlier renders
 //        oortclean-shots <output folder> --snapshots-only   Junk, Overview and System Data while a local snapshot holds part of Junk
 
 import AppKit
@@ -172,6 +174,19 @@ if args.contains("--settings-only") {
 if args.contains("--hover-only") {
     // Dummy Macs only: nothing on this Mac is read. A block pointed at on every picture, and a pointer crossing three.
     await hoverPass()
+    exit(0)
+}
+if args.contains("--align-compare"), let i = args.firstIndex(of: "--align-compare"), i + 2 < args.count {
+    // `--align-compare <before folder> <after folder>`: the marks of the after renders measured on both sets.
+    await MainActor.run { AlignShots.compare(before: args[i + 1], after: args[i + 2]) }
+    exit(0)
+}
+if args.contains("--align-only") {
+    // Dummy Macs only. Every state at 2x with every mark beside text measured (docs/DESIGN.md section 12).
+    // `--only <word>` keeps the states whose name starts with it; `--sizes min,default` keeps those window sizes.
+    let only = args.firstIndex(of: "--only").flatMap { args.indices.contains($0 + 1) ? args[$0 + 1] : nil }
+    let sizes = args.firstIndex(of: "--sizes").flatMap { args.indices.contains($0 + 1) ? Set(args[$0 + 1].split(separator: ",").map(String.init)) : nil }
+    await AlignShots.run(outDir, only: only, sizeTags: sizes)
     exit(0)
 }
 if args.contains("--rows-only") {
