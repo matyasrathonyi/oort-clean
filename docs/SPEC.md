@@ -707,8 +707,8 @@ tab under it stays as it was. How it looks: `docs/DESIGN.md` section 10.
 | Cleaning | Ask before every clean: Junk's and the Overview's Clean show the exact list first, where it was pressed | `OortCleanAskBeforeClean` | off |
 | Cleaning | What Junk ticks by default: one tick per rule of `rules.json`, grouped as the rules group them. Stored only where it differs from the rule's own default. A change ticks or unticks that rule's items of the current read at once; other ticks stay. A blocked or cautioned item is never ticked by default either way. Old installers in Downloads, the person's own files and browser history are never ticked by default, whatever is stored, and the row says why (promise 3) | `OortCleanJunkTicks` | each rule's `tickedByDefault` |
 | Never touch | The keep list and the skip list (rule 11): Add through the open panel, drop files and folders from the Finder on the list (the skip list takes folders only), or "Never Touch This" in the menu of any row with a path (Junk, the review list, an app's parts, leftovers, duplicates, the Files list) | `OortCleanPersonalLists` | empty |
-| Access | No preference: the real state of Full Disk Access and of Desktop, Documents and Downloads, read at every launch (section 8), with "Change", "Open System Settings" and "Allow in System Settings" | | |
-| Files | Large means: the largest list shows files of this size and more (1 MB, 10 MB, 100 MB, 1 GB). The Map is not changed | `OortCleanLargeMinMB` | 1 MB |
+| Access | No preference: the real state of Full Disk Access and of Desktop, Documents and Downloads, read at every launch (section 8), each a row with a check where it is allowed and its state in words where not, with "Change", "Open System Settings" and "Allow in System Settings" | | |
+| Files | Large files from (named "Large means" until 2026-12-07): the largest list shows files of this size and more (1 MB, 10 MB, 100 MB, 1 GB). The Map is not changed | `OortCleanLargeMinMB` | 1 MB |
 | Files | Old means: 6 months, a year, 2 years. Details' segments change the same preference | `OortCleanOldAfterDays` | a year |
 | Files | Duplicates from: copies smaller than this are not compared (1 MB, 10 MB, 100 MB, 1 GB) | `OortCleanDuplicatesMinMB` | 1 MB |
 | Files | List hidden files: a name with a leading dot, or inside such a folder, below the chosen folder. Off, they are left out of the list and the old files' figure; the Map shows their space either way | `OortCleanListHidden` | on |
@@ -720,9 +720,14 @@ tab under it stays as it was. How it looks: `docs/DESIGN.md` section 10.
 | Menu bar | Show in the menu bar: registers the menu bar part as a login item, which starts it now and at every login; off tells it to quit and unregisters it (`docs/MENU-BAR.md`). Settings says when macOS reports it turned off in Login Items | `OortCleanMenuBar` | off |
 | Menu bar | Show the free space beside the icon: checked once a minute, the text set only when it changes | `OortCleanMenuBarFreeSpace` | off |
 | Menu bar | Remind me when the disk is nearly full: the menu bar part (with or without its icon) posts one notification when the free space falls below the threshold, and none again until it is back 2 GB above it. Its buttons open the app at Junk, or at Junk ready ("Clean junk", 2026-12-05); neither cleans, only the person's press in the window does. macOS asks for notifications only after this is turned on (`docs/MENU-BAR.md`) | `OortCleanLowDiskReminder` | off |
-| Menu bar | Nearly full means: less free space than 5, 10, 20 or 50 GB (10 GB decided by the builder 2026-12-05, revertible; parked for the owner) | `OortCleanLowDiskGB` | 10 GB |
+| Menu bar | Nearly full below (named "Nearly full means" until 2026-12-07): less free space than 5, 10, 20 or 50 GB (10 GB decided by the builder 2026-12-05, revertible; parked for the owner) | `OortCleanLowDiskGB` | 10 GB |
 | oort | Show the offer of oort next to your own files (section 7). The counts as plain words, with "Set to zero" | `OortCleanShowOortOffer` | on |
 | About | No preference: version and build, the licence (GPL-3.0 or later) and the font's (SIL Open Font License 1.1), "Open the source", "Check" the signature of this copy (who signed it and whether a notarisation ticket is there, read on this Mac with no network), and that the app does not update itself | | |
+
+How the page says it (2026-12-07, presentation only, no default or meaning changed): each setting is one row with
+its control; a short clause under it only where it carries a promise or a caution. The keep and skip lists show their
+entries as rows with a remove button, and end in a drop well that adds through the open panel (`docs/DESIGN.md`
+section 10).
 
 Decided by the builder on 2026-12-05, revertible: the defaults keep the app as it was (1 MB, a year, 1 MB, hidden
 files listed, scan at launch, saved Map kept). Parked for the owner: whether hidden files should be off by default.

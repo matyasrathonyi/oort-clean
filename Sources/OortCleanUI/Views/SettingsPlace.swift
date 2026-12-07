@@ -2,9 +2,10 @@
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 
 // Settings, a place in the sidebar (docs/SPEC.md section 9; docs/DESIGN.md section 10). It uses the stage's header
-// and scrolls inside the stage. Each section is a heading with its glyph hanging in the gutter, over one tonal plate
-// that holds its rows. Every switch is a whole row (a `TickRow` with a switch at its end). Each choice applies at
-// once and is kept on this Mac; each section that holds a choice has "Reset to defaults".
+// and scrolls inside the stage. Each section is its glyph and heading on the plate's left edge, over one tonal plate
+// that holds its rows. Every setting is one row with its control at the end; a short clause under it only where it
+// carries a promise or a caution. Every switch is a whole row (a `TickRow` with a switch at its end). Each choice
+// applies at once and is kept on this Mac; each section that holds a choice has "Reset to defaults".
 
 import AppKit
 import OortCleanCore
@@ -60,7 +61,8 @@ public struct SettingsPlace: View {
     public init(app: AppModel) { self.app = app }
 
     public var body: some View {
-        Stage(title: "Settings", figure: nil, sentence: "Each choice applies at once and is kept on this Mac.") {
+        // No sentence under the title: each switch shows its own state, and the page needs no instructions.
+        Stage(title: "Settings", figure: nil, sentence: nil) {
             StageScroll(content: column)
         } quiet: {
             EmptyView()
@@ -75,7 +77,8 @@ public struct SettingsPlace: View {
         }
     }
 
-    /// The sections, in a column no wider than a page's measure. Off screen, from the section it is scrolled to.
+    /// The sections, in a column no wider than a page's measure, from the stage's left edge: the title, each
+    /// section's glyph and each plate share that edge. Off screen, from the section it is scrolled to.
     private var column: some View {
         let shown = SettingsSection.allCases.drop { s in !live && scrolledTo != nil && s != scrolledTo }
         return VStack(alignment: .leading, spacing: Space.xl) {
@@ -83,8 +86,6 @@ public struct SettingsPlace: View {
         }
         // Every row at its full height: the list scrolls, it never squeezes a row.
         .fixedSize(horizontal: false, vertical: true)
-        // The glyphs hang to the left of the plates, inside the stage's side margin.
-        .padding(.leading, SettingsMetrics.gutter)
         .padding(.bottom, Space.l)
         .frame(maxWidth: Size.column, alignment: .leading)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -108,15 +109,12 @@ public struct SettingsPlace: View {
 }
 
 enum SettingsMetrics {
-    /// How far a section's glyph hangs left of its plate's edge: it ends 8 pt before the heading, which stands on the
-    /// plate's text edge, and it lines up with the stage's title.
-    static let gutter: CGFloat = Size.icon + Space.xs - Space.m
     /// The least width a row's words keep beside its controls before the controls go under them.
-    static let wordsLeast: CGFloat = 260 // off-scale: about 40 characters of body text
+    static let wordsLeast: CGFloat = 200 // off-scale: about 30 characters of body text
 }
 
-/// One section: its glyph in the gutter, its heading on the plate's text edge, "Reset to defaults" at the heading's
-/// end when the section holds a choice, and the plate.
+/// One section: its glyph and heading on the plate's own left edge, "Reset to defaults" at the heading's end when
+/// the section holds a choice, and the plate.
 struct SettingsGroup<Content: View>: View {
     var section: SettingsSection
     /// Nil: the section holds no choice to reset. False: every choice is at its default, so the button is off.
@@ -125,7 +123,12 @@ struct SettingsGroup<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s) {
-            HStack(spacing: Space.s) {
+            HStack(spacing: Space.xs) {
+                // The glyph's ink starts on the plate's edge, in a box of one width, so every heading starts there too.
+                Icon(section.symbol, size: TypeStyle.headingSize)
+                    .foregroundStyle(Palette.secondaryText)
+                    .frame(width: Size.icon, height: Size.icon, alignment: .leading)
+                    .accessibilityHidden(true)
                 Text(section.title).font(TypeStyle.heading).foregroundStyle(Palette.text)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: Space.m)
@@ -135,31 +138,25 @@ struct SettingsGroup<Content: View>: View {
                 }
             }
             .frame(minHeight: Size.control)
-            .padding(.leading, Space.m)
-            .overlay(alignment: .leading) {
-                Icon(section.symbol, size: TypeStyle.headingSize)
-                    .foregroundStyle(Palette.secondaryText)
-                    .frame(width: Size.icon, height: Size.icon)
-                    .offset(x: -SettingsMetrics.gutter)
-                    .accessibilityHidden(true)
-            }
             // One row rhythm: rows sit 4 pt apart, each at least a row high, as the tick rows do.
             Box { VStack(alignment: .leading, spacing: Space.xxs) { content } }
         }
     }
 }
 
-/// A line of help under a row, or a plain fact in the plate.
+/// A plain fact or a problem in the plate, in one short line.
 struct SettingsLine: View {
     var text: String
+    var tone: Tone = Palette.secondaryText
     var body: some View {
-        Text(text).font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
+        Text(text).font(TypeStyle.body).foregroundStyle(tone)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
-/// A switch row: the whole row is the target, its name and one short line of help where the effect is not obvious.
+/// A switch row: the whole row is the target, its name, and one short clause under it only where the switch's
+/// effect carries a promise or a caution the name cannot.
 struct SettingsSwitch: View {
     var id: String
     var title: String
@@ -171,19 +168,20 @@ struct SettingsSwitch: View {
     var body: some View {
         TickRow(id: "settings-\(id)", state: on ? .on : .off, refusal: refusal,
                 label: help.map { "\(title), \($0)" } ?? title, alignment: .center, switchStyle: true, toggle: { set(!on) }) {
-            VStack(alignment: .leading, spacing: 2) { // off-scale: a name and its help line read as one
+            VStack(alignment: .leading, spacing: 2) { // off-scale: a name and its clause read as one
                 Text(title).font(TypeStyle.medium).foregroundStyle(Palette.text)
                 if let help {
                     Text(help).font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            .frame(minHeight: Size.control, alignment: .leading)
         }
     }
 }
 
-/// A row with a fact on the left and controls on the right, one row high. In a narrow plate the controls go under
-/// the words, so neither is squeezed.
+/// A row with a name on the left and its controls or value on the right, one row high. In a narrow plate the
+/// controls go under the words, so neither is squeezed.
 struct SettingsFactRow<Trailing: View>: View {
     var title: String
     var value: String? = nil
@@ -192,7 +190,12 @@ struct SettingsFactRow<Trailing: View>: View {
     var body: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: Space.s) {
-                words.frame(minWidth: SettingsMetrics.wordsLeast, idealWidth: SettingsMetrics.wordsLeast, maxWidth: .infinity, alignment: .leading)
+                // A name alone keeps its own width; a name with a value keeps room for the value to read.
+                if value == nil {
+                    words.fixedSize().frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    words.frame(minWidth: SettingsMetrics.wordsLeast, idealWidth: SettingsMetrics.wordsLeast, maxWidth: .infinity, alignment: .leading)
+                }
                 trailing.fixedSize()
             }
             VStack(alignment: .leading, spacing: Space.xs) {
@@ -216,6 +219,31 @@ struct SettingsFactRow<Trailing: View>: View {
     }
 }
 
+/// A value at a row's end, in the secondary colour: what a choice is now, where the row has no control of its own.
+struct SettingsValue: View {
+    var text: String
+    var body: some View {
+        Text(text).font(TypeStyle.body).monospacedDigit().foregroundStyle(Palette.secondaryText).lineLimit(1)
+    }
+}
+
+/// A state at a row's end: a check in the safe colour when it is allowed or on, else the state in words.
+struct SettingsState: View {
+    var ok: Bool
+    var words: String
+    var body: some View {
+        Group {
+            if ok {
+                Icon(.done, size: TypeStyle.bodySize).foregroundStyle(Palette.safe).help(words)
+            } else {
+                Text(words).font(TypeStyle.body).foregroundStyle(Palette.secondaryText).lineLimit(1)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(words)
+    }
+}
+
 // MARK: Cleaning
 
 struct CleaningSection: View {
@@ -226,45 +254,50 @@ struct CleaningSection: View {
     @Environment(\.live) private var live
 
     static let keepTitle = "Keep removed things for 7 days"
-    static let keepLine = "They can be put back. The space is freed after 7 days, or when you say."
+    static let keepLine = "They can be put back until then."
 
     var body: some View {
         SettingsGroup(section: .cleaning, reset: (model.cleaningChanged, model.resetCleaning)) {
             // Off by default (the owner, 2026-12-05): a clean frees the space at once. On: removed things are held.
             SettingsSwitch(id: "keep", title: Self.keepTitle, help: Self.keepLine, on: app.keepsRemoved) { app.keepsRemoved = $0 }
             if model.heldBytes > 0 {
-                SettingsFactRow(title: "Held now",
-                                value: "\(Format.bytes(model.heldBytes)) from \(Format.count(model.held.count, "clean", "cleans")), freed when their 7 days are over.") {
-                    QuietButton(title: "Free now") { Task { await model.freeAllHeld() } }
+                ItemRow(title: "Held now", detail: "from \(Format.count(model.held.count, "clean", "cleans"))") {
+                    RowMark(glyph: .clock)
+                } trailing: {
+                    HStack(spacing: Space.xs) {
+                        Text(Format.bytes(model.heldBytes)).font(TypeStyle.amount)
+                        QuietButton(title: "Free now") { Task { await model.freeAllHeld() } }
+                    }
+                    .fixedSize()
                 }
+                .frame(minHeight: Size.row)
             }
-            SettingsSwitch(id: "ask", title: "Ask before every clean",
-                           help: "Clean shows the exact list first, in Junk and the Overview.",
+            SettingsSwitch(id: "ask", title: "Ask before every clean", help: "Junk and the Overview show the exact list first.",
                            on: model.askBeforeClean, set: model.setAskBeforeClean)
             PlateButton(action: { withAnimation(Motion.curve(Motion.glide)) { rulesOpen.toggle() } }) {
                 HStack(spacing: Space.s) {
-                    VStack(alignment: .leading, spacing: 2) { // off-scale: a name and its help line read as one
-                        Text("What Junk ticks by default").font(TypeStyle.medium).foregroundStyle(Palette.text)
-                        Text(model.junkTicks.isEmpty ? "As the rules say: only what rebuilds by itself."
-                             : "\(Format.count(model.junkTicks.count, "rule", "rules")) changed from the rules' own choice.")
-                            .font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
-                    }
+                    Text("What Junk ticks by default").font(TypeStyle.medium).foregroundStyle(Palette.text)
                     Spacer(minLength: Space.m)
+                    SettingsValue(text: ticksValue)
                     Icon(.chevron, size: TypeStyle.bodySize)
                         .foregroundStyle(Palette.secondaryText)
                         .rotationEffect(.degrees(open ? 90 : 0))
                         .accessibilityHidden(true)
                 }
                 .frame(minHeight: Size.row)
-                .padding(.vertical, Space.xxs)
             }
             .accessibilityLabel("What Junk ticks by default")
-            .accessibilityValue(open ? "open" : "closed")
+            .accessibilityValue("\(ticksValue), \(open ? "open" : "closed")")
             if open { rules }
         }
     }
 
     private var open: Bool { live ? rulesOpen : rulesOpenStill }
+
+    /// The choice as it stands: the rules' own, or how many rules the person changed.
+    private var ticksValue: String {
+        model.junkTicks.isEmpty ? "Only what rebuilds by itself" : "\(Format.count(model.junkTicks.count, "rule", "rules")) changed"
+    }
 
     @ViewBuilder private var rules: some View {
         ForEach(model.junkRules, id: \.group) { g in
@@ -273,70 +306,91 @@ struct CleaningSection: View {
                 .accessibilityAddTraits(.isHeader)
             ForEach(g.rules) { r in
                 let fixed = r.fixedReason
-                TickRow(id: "settings-rule-\(r.id)", state: model.ticksByDefault(r) ? .on : .off, refusal: fixed,
-                        label: "\(r.title), ticked by default", alignment: .top,
-                        toggle: { model.setTicksByDefault(r, !model.ticksByDefault(r)) }) {
-                    VStack(alignment: .leading, spacing: 2) { // off-scale: a name and its line read as one
-                        Text(r.title).font(TypeStyle.body).foregroundStyle(Palette.text)
-                        Text(fixed ?? Self.line(r)).font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
-                            .lineLimit(2)
-                            .fixedSize(horizontal: false, vertical: true)
+                let ticks = model.ticksByDefault(r)
+                let changed = fixed == nil && ticks != r.ruleDefault
+                TickRow(id: "settings-rule-\(r.id)", state: ticks ? .on : .off, refusal: fixed,
+                        label: "\(r.title), ticked by default\(changed ? ", changed from the rules' choice" : "")", alignment: .top,
+                        toggle: { model.setTicksByDefault(r, !ticks) }) {
+                    HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+                        VStack(alignment: .leading, spacing: 2) { // off-scale: a name and its line read as one
+                            Text(r.title).font(TypeStyle.body).foregroundStyle(Palette.text)
+                            Text(fixed ?? r.why).font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
+                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        // Always laid out, so nothing moves when a tick changes it.
+                        Text("Changed").font(TypeStyle.body).foregroundStyle(Palette.press)
+                            .opacity(changed ? 1 : 0)
+                            .accessibilityHidden(true)
                     }
                 }
             }
         }
     }
-
-    /// What a person needs to decide: what the rules chose, and whether it comes back by itself.
-    static func line(_ r: SettingsModel.RuleChoice) -> String {
-        "\(r.ruleDefault ? "The rules tick it." : "The rules leave it unticked.") \(r.why)"
-    }
 }
 
 // MARK: Never touch
 
-/// What oort clean must never touch, and folders it must not read (SPEC section 3, rule 11). Added through the open
-/// panel, by dropping files and folders on the list, or from a row's "Never Touch This"; removed with a button.
+/// What oort clean must never touch, and folders it must not read (SPEC section 3, rule 11). Each list: its name and
+/// what it promises, its entries as one-line rows, and its own drop target that adds through the open panel. Files and
+/// folders dropped anywhere on the list are added too; a row's "Never Touch This" adds from the tabs.
 struct NeverTouchSection: View {
     var model: PersonalListsModel
 
     var body: some View {
         SettingsGroup(section: .never) {
             if let p = model.problem {
-                SettingsLine(text: p).padding(.vertical, Space.xs)
+                HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
+                    Icon(.attention, size: TypeStyle.bodySize).foregroundStyle(Palette.problem).accessibilityHidden(true)
+                    SettingsLine(text: p, tone: Palette.problem)
+                }
+                .padding(.vertical, Space.xs)
             }
-            list(title: "Keep", line: "Never offered and never removed, nor anything inside. Add, or drop files and folders here.",
-                 paths: model.lists.keep, onlyFolders: false, remove: model.removeKeep, add: {
-                if let p = Self.choose(folders: true, files: true, prompt: "Keep") { model.addKeep(p) }
-            }, dropped: model.addKeep)
-            list(title: "Don't look inside", line: "Never read. Their size shows as not looked at. Add, or drop folders here.",
-                 paths: model.lists.skip, onlyFolders: true, remove: model.removeSkip, add: {
-                if let p = Self.choose(folders: true, files: false, prompt: "Don't look inside") { model.addSkip(p) }
-            }, dropped: model.addSkip)
+            VStack(alignment: .leading, spacing: Space.m) {
+                list(title: "Keep", line: "Never offered or removed, nor anything inside.", add: "Add a file or folder",
+                     paths: model.lists.keep, onlyFolders: false, remove: model.removeKeep, choose: {
+                    if let p = Self.choose(folders: true, files: true, prompt: "Keep") { model.addKeep(p) }
+                }, dropped: model.addKeep)
+                list(title: "Don't look inside", line: "Never read. Their size shows as not looked at.", add: "Add a folder",
+                     paths: model.lists.skip, onlyFolders: true, remove: model.removeSkip, choose: {
+                    if let p = Self.choose(folders: true, files: false, prompt: "Don't look inside") { model.addSkip(p) }
+                }, dropped: model.addSkip)
+            }
+            .padding(.vertical, Space.xs)
         }
     }
 
-    private func list(title: String, line: String, paths: [String], onlyFolders: Bool, remove: @escaping (String) -> Void,
-                      add: @escaping () -> Void, dropped: @escaping (String) -> Void) -> some View {
+    private func list(title: String, line: String, add: String, paths: [String], onlyFolders: Bool,
+                      remove: @escaping (String) -> Void, choose: @escaping () -> Void,
+                      dropped: @escaping (String) -> Void) -> some View {
         DropList(onlyFolders: onlyFolders, enabled: model.problem == nil, dropped: dropped) {
-            SettingsFactRow(title: title, value: line) {
-                QuietButton(title: "Add", enabled: model.problem == nil, action: add)
-                    .accessibilityLabel("Add to \(title)")
+            VStack(alignment: .leading, spacing: 2) { // off-scale: a name and its line read as one
+                Text(title).font(TypeStyle.medium).foregroundStyle(Palette.text).accessibilityAddTraits(.isHeader)
+                Text(line).font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+            .padding(.bottom, Space.xxs)
             ForEach(paths, id: \.self) { p in
-                HStack(spacing: Space.s) {
-                    Icon(.folder, size: TypeStyle.bodySize).foregroundStyle(Palette.secondaryText)
-                        .frame(width: Size.icon)
-                        .accessibilityHidden(true)
-                    Text(model.display(p)).font(TypeStyle.body).lineLimit(1).truncationMode(.head)
-                        .help(model.display(p))
-                    Spacer(minLength: Space.m)
+                let shown = model.display(p)
+                ItemRow(title: Format.name(p), detail: Format.folder(p, home: model.home)) {
+                    RowMark(glyph: Self.isFile(p) ? .file : .folder)
+                } trailing: {
                     QuietButton(title: "Remove", enabled: model.problem == nil) { remove(p) }
-                        .accessibilityLabel("Remove \(model.display(p))")
+                        .accessibilityLabel("Remove \(shown)")
+                        .fixedSize()
                 }
-                .frame(height: Size.row)
+                .frame(minHeight: Size.row)
             }
+            DropWell(title: add, enabled: model.problem == nil, action: choose)
+                .accessibilityLabel("\(add) to \(title)")
         }
+    }
+
+    /// A file on the keep list draws the file mark; a folder, or a path not there now, the folder mark.
+    static func isFile(_ path: String) -> Bool {
+        var dir: ObjCBool = false
+        return FileManager.default.fileExists(atPath: path, isDirectory: &dir) && !dir.boolValue
     }
 
     /// The system's open panel. The person's choice is the only way an entry is added.
@@ -348,6 +402,38 @@ struct NeverTouchSection: View {
         panel.showsHiddenFiles = true
         panel.prompt = prompt
         return panel.runModal() == .OK ? panel.url?.path : nil
+    }
+}
+
+/// The last row of a list: the place things are dropped on, and the one press that adds through the open panel. A
+/// dashed outline, the add mark and the action's name in the press colour; hover lifts it to the hover plate.
+struct DropWell: View {
+    var title: String
+    var enabled: Bool
+    var action: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        PressButton(action: action) {
+            HStack(spacing: Space.xs) {
+                Icon(.folderAdd, size: TypeStyle.bodySize).accessibilityHidden(true)
+                Text(title).font(TypeStyle.medium)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(enabled ? Palette.press : Palette.disabledText)
+            .padding(.horizontal, Space.s)
+            .frame(maxWidth: .infinity, minHeight: Size.row, alignment: .leading)
+            .background {
+                let shape = RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
+                shape.fill(Palette.hoverPlate).opacity(hover && enabled ? 1 : 0)
+                shape.strokeBorder(Palette.secondaryText.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+            }
+            .animation(Motion.curve(Motion.hover), value: hover)
+            .contentShape(Rectangle())
+        }
+        .focusEffectDisabled()
+        .disabled(!enabled)
+        .onHover { hover = $0 }
     }
 }
 
@@ -371,7 +457,7 @@ struct DropList<Content: View>: View {
             .background {
                 RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
                     .strokeBorder(Palette.press, lineWidth: 2)
-                    .padding(.horizontal, -Space.xs)
+                    .padding(-Space.xs)
                     .opacity(over && enabled ? 1 : 0)
                     .animation(Motion.curve(Motion.hover), value: over)
             }
@@ -395,37 +481,65 @@ struct DropList<Content: View>: View {
 
 // MARK: Access
 
-/// What the app may see now (SPEC section 8), read afresh at every launch, with the buttons that exist: change the
-/// choice, open System Settings, allow a refused folder there.
+/// What the app may see now (SPEC section 8), read afresh at every launch: Full Disk Access and each folder macOS asks
+/// about, each a row with its mark, a check where it is allowed or its state in words, and the one button that
+/// changes it.
 struct AccessSection: View {
     var access: AccessModel
 
     var body: some View {
         SettingsGroup(section: .access) {
-            SettingsFactRow(title: "Full Disk Access", value: access.fullAccess ? "On. You can turn it off in System Settings."
-                            : "Off. Part of the disk is not looked at.") {
-                if access.fullAccess {
-                    QuietButton(title: "Open System Settings") { access.openFullAccessSettings() }
-                } else {
-                    QuietButton(title: "Change") { access.reopen() }
-                }
-            }
-            ForEach(AccessModel.folders, id: \.self) { name in
-                SettingsFactRow(title: name, value: folderState(name)) {
-                    if !access.fullAccess, access.record.answers[name] == .refused {
-                        QuietButton(title: "Allow in System Settings") { access.allowLater(name) }
+            ItemRow(title: "Full Disk Access", detail: access.fullAccess ? nil : "Part of the disk is not looked at",
+                    detailIsSentence: true) {
+                RowMark(glyph: .drive)
+            } trailing: {
+                HStack(spacing: Space.xs) {
+                    SettingsState(ok: access.fullAccess, words: access.fullAccess ? "On" : "Off")
+                    if access.fullAccess {
+                        QuietButton(title: "Open System Settings") { access.openFullAccessSettings() }
+                    } else {
+                        QuietButton(title: "Change") { access.reopen() }
                     }
                 }
+                .fixedSize()
+            }
+            .frame(minHeight: Size.row)
+            ForEach(AccessModel.folders, id: \.self) { name in
+                let refused = !access.fullAccess && access.record.answers[name] == .refused
+                ItemRow(title: name, detail: nil) {
+                    RowMark(glyph: Self.glyph(name))
+                } trailing: {
+                    HStack(spacing: Space.xs) {
+                        SettingsState(ok: allowed(name), words: folderState(name))
+                        if refused {
+                            QuietButton(title: "Allow in System Settings") { access.allowLater(name) }
+                                .accessibilityLabel("Allow \(name) in System Settings")
+                        }
+                    }
+                    .fixedSize()
+                }
+                .frame(minHeight: Size.row)
             }
         }
     }
 
+    static func glyph(_ name: String) -> OortIcon {
+        switch name {
+        case "Desktop": .desktop
+        case "Documents": .documents
+        case "Downloads": .download
+        default: .folder
+        }
+    }
+
+    private func allowed(_ name: String) -> Bool { access.fullAccess || access.record.answers[name] == .allowed }
+
     private func folderState(_ name: String) -> String {
-        if access.fullAccess { return "Allowed." }
+        if allowed(name) { return "Allowed" }
         switch access.record.answers[name] {
-        case .allowed: return "Allowed."
-        case .refused: return "Not allowed. Not looked at."
-        case nil: return access.record.choice == .folders ? "Not asked yet." : "Not looked at."
+        case .refused: return "Not allowed"
+        case .allowed: return "Allowed"
+        case nil: return access.record.choice == .folders ? "Not asked yet" : "Not looked at"
         }
     }
 }
@@ -437,19 +551,19 @@ struct FilesSection: View {
 
     var body: some View {
         SettingsGroup(section: .files, reset: (model.filesChanged, model.resetFiles)) {
-            SettingsFactRow(title: "Large means", value: "The largest list shows files of this size and more.") {
+            SettingsFactRow(title: "Large files from") {
                 Segments(options: Prefs.largeChoices.map { ($0, Self.mb($0)) }, selected: model.largeMinMB, choose: model.setLargeMinMB)
             }
-            SettingsFactRow(title: "Old means", value: "Not changed, and not opened as far as Spotlight knows, for this long.") {
+            SettingsFactRow(title: "Old means", value: "Not opened or changed, as far as Spotlight knows.") {
                 Segments(options: FilesModel.OldAfter.allCases.map { ($0.rawValue, $0.title) }, selected: model.oldAfterDays,
                          choose: model.setOldAfterDays)
             }
-            SettingsFactRow(title: "Duplicates from", value: "Smaller copies are not compared.") {
+            SettingsFactRow(title: "Duplicates from") {
                 Segments(options: Prefs.duplicatesChoices.map { ($0, Self.mb($0)) }, selected: model.duplicatesMinMB,
                          choose: model.setDuplicatesMinMB)
             }
             SettingsSwitch(id: "hidden", title: "List hidden files",
-                           help: "Files whose name, or a folder's, starts with a dot. The Map shows their space either way.",
+                           help: "Names that start with a dot. The Map counts them either way.",
                            on: model.listsHidden, set: model.setListsHidden)
         }
     }
@@ -465,12 +579,12 @@ struct ScanningSection: View {
     var body: some View {
         SettingsGroup(section: .scanning, reset: (model.scanningChanged, model.resetScanning)) {
             SettingsSwitch(id: "scan-open", title: "Scan when the app opens",
-                           help: "Off: the Map from the last scan shows until you press Scan again.",
+                           help: "Off: the last Map shows until you scan again.",
                            on: model.scanAtOpen, set: model.setScanAtOpen)
             SettingsSwitch(id: "saved-map", title: "Keep the Map for an instant launch",
-                           help: "Off: nothing is saved, and the saved Map is deleted.",
+                           help: "Off deletes the saved Map.",
                            on: model.keepSavedMap, set: model.setKeepSavedMap)
-            SettingsFactRow(title: "What was scanned", value: model.scanNote ?? "Kept only on this Mac, in oort clean's own folder.") {
+            SettingsFactRow(title: "What was scanned", value: model.scanNote ?? "Kept only on this Mac.") {
                 HStack(spacing: Space.xs) {
                     QuietButton(title: "Scan again", enabled: model.canScanAgain) { Task { await model.scanAgain() } }
                     QuietButton(title: "Forget", action: model.forgetScans)
@@ -489,11 +603,13 @@ struct AppearanceSection: View {
 
     var body: some View {
         SettingsGroup(section: .appearance, reset: (model.appearanceChanged, model.resetAppearance)) {
-            SettingsFactRow(title: "Look", value: "For oort clean only.") {
+            SettingsFactRow(title: "Look", value: "This app only.") {
                 Segments(options: [(0, "System"), (1, "Light"), (2, "Dark")], selected: model.appearance, choose: model.setAppearance)
             }
-            SettingsLine(text: "Motion follows Reduce Motion in System Settings, Accessibility, Display. oort clean has no switch of its own for it.")
-                .padding(.vertical, Space.xs)
+            // No switch of its own: motion follows the system's Reduce Motion.
+            SettingsFactRow(title: "Motion") {
+                SettingsValue(text: "Follows Reduce Motion in System Settings")
+            }
         }
     }
 }
@@ -508,15 +624,14 @@ struct MenuBarSection: View {
     var body: some View {
         SettingsGroup(section: .menuBar, reset: (model.menuBarChanged, model.resetMenuBar)) {
             SettingsSwitch(id: "menu-bar", title: "Show in the menu bar",
-                           help: "Free space, memory, CPU, battery and network, one click away. A small part of oort clean starts when you log in. It only reads; cleaning stays here.",
+                           help: "Starts when you log in. It only reads; cleaning stays here.",
                            on: model.menuBar, set: model.setMenuBar)
-            SettingsSwitch(id: "menu-bar-free", title: "Show the free space beside the icon",
-                           help: "Checked once a minute.", on: model.menuBarFreeSpace,
+            SettingsSwitch(id: "menu-bar-free", title: "Show the free space beside the icon", on: model.menuBarFreeSpace,
                            refusal: model.menuBar ? nil : "Turn on Show in the menu bar first.", set: model.setMenuBarFreeSpace)
             SettingsSwitch(id: "low-disk", title: "Remind me when the disk is nearly full",
-                           help: "One notification when free space falls below this, and none again until it is back. It opens Junk; nothing is cleaned until you press Clean. macOS asks once whether oort clean Menu may notify you.",
+                           help: "Nothing is cleaned until you press Clean. macOS asks once to allow notifications.",
                            on: model.lowDiskReminder, set: model.setLowDiskReminder)
-            SettingsFactRow(title: "Nearly full means", value: "Less free space than this.") {
+            SettingsFactRow(title: "Nearly full below") {
                 Segments(options: Prefs.lowDiskChoices.map { ($0, "\($0) GB") }, selected: model.lowDiskGB, choose: model.setLowDiskGB)
             }
             if let p = model.menuBarProblem {
@@ -538,17 +653,18 @@ struct AgentsSection: View {
     var body: some View {
         SettingsGroup(section: .agents, reset: (model.agentsChanged, model.resetAgents)) {
             SettingsSwitch(id: "agents", title: "Answer agents on this Mac",
-                           help: "oortclean mcp lets an AI agent read where your disk went. It only reads; only you clean, here. Off: it tells every agent you turned it off.",
+                           help: "oortclean mcp lets them read where your disk went. Only you clean.",
                            on: model.agentsAnswer, set: model.setAgentsAnswer)
             line("Claude Code", SettingsModel.claudeLine)
             line("Codex", SettingsModel.codexLine)
-            SettingsLine(text: "Each line expects the command-line tool at ~/.local/bin/oortclean, built from the source (docs/AGENTS-USE.md). The agent skills are in the source too, in skills/.")
+            SettingsLine(text: "Both need ~/.local/bin/oortclean, built from the source (docs/AGENTS-USE.md). Skills are in skills/.")
                 .padding(.vertical, Space.xs)
         }
     }
 
     private func line(_ who: String, _ text: String) -> some View {
-        HStack(spacing: Space.s) {
+        HStack(spacing: Space.xs) {
+            RowMark(glyph: .terminal)
             VStack(alignment: .leading, spacing: 2) { // off-scale: a name and its line read as one
                 Text(who).font(TypeStyle.medium)
                 Text(text).font(.system(size: TypeStyle.bodySize - 1, design: .monospaced)).foregroundStyle(Palette.secondaryText)
@@ -573,10 +689,10 @@ struct OortSection: View {
     var body: some View {
         SettingsGroup(section: .oort, reset: (model.oortChanged, model.resetOort)) {
             SettingsSwitch(id: "offer", title: "Show the offer of oort next to your own files",
-                           help: "In Files, and in one line of the Overview when your own files take the most room. Never in Junk or Apps.",
+                           help: "In Files and the Overview. Never in Junk or Apps.",
                            on: app.files.offerEnabled, set: model.setOffer)
             SettingsFactRow(title: "What this app counted",
-                            value: "\(model.countsLine) Counted on this Mac with no identifier, and sent nowhere. A purchase cannot be seen from here.") {
+                            value: "\(model.countsLine) No identifier, sent nowhere. A purchase cannot be seen.") {
                 QuietButton(title: "Set to zero", enabled: model.counts.values.reduce(0, +) > 0, action: model.resetCounts)
                     .accessibilityLabel("Set the counts to zero")
             }
@@ -592,16 +708,17 @@ struct AboutSection: View {
 
     var body: some View {
         SettingsGroup(section: .about) {
-            SettingsFactRow(title: "Version", value: SettingsModel.version() ?? "Not a built copy of the app.") { EmptyView() }
-            SettingsFactRow(title: "Licence", value: "GNU GPL, version 3 or later. The Funnel Display font is under the SIL Open Font License 1.1.") { EmptyView() }
-            SettingsFactRow(title: "Source", value: "Free software: read it, build it, change it.") {
+            SettingsFactRow(title: "Version") { SettingsValue(text: SettingsModel.version() ?? "Not a built copy") }
+            SettingsFactRow(title: "Licence") { SettingsValue(text: "GNU GPL 3 or later") }
+            SettingsFactRow(title: "Font") { SettingsValue(text: "Funnel Display, SIL Open Font License 1.1") }
+            SettingsFactRow(title: "Source") {
                 QuietButton(title: "Open the source") { open(SettingsModel.sourceURL) }
             }
-            SettingsFactRow(title: "Signature", value: model.signature ?? "Who signed this copy, read on this Mac.") {
+            SettingsFactRow(title: "Signature", value: model.signature ?? "Read on this Mac.") {
                 QuietButton(title: "Check", action: model.checkSignature)
                     .accessibilityLabel("Check the signature of this copy")
             }
-            SettingsFactRow(title: "Updates", value: "oort clean does not update itself. A new version is a new download.") { EmptyView() }
+            SettingsFactRow(title: "Updates") { SettingsValue(text: "Never by itself; a new version is a new download") }
         }
     }
 }

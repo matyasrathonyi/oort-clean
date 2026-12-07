@@ -150,7 +150,7 @@ public final class FilesModel: CleanFlow {
     public var oldAfter: OldAfter = .year {
         didSet { if oldAfter != oldValue { services.prefs.set(Prefs.oldAfterDays, oldAfter.rawValue) }; rebuildRows() }
     }
-    /// Settings' "Large means" (`Prefs.largeMinMB`), in bytes: the largest list shows files of this size and more.
+    /// Settings' "Large files from" (`Prefs.largeMinMB`), in bytes: the largest list shows files of this size and more.
     public var largeMin: Int64 = 1 << 20 { didSet { if largeMin != oldValue { rebuildRows() } } }
     /// Settings' "List hidden files" (`Prefs.listHidden`).
     public var listsHidden = true { didSet { if listsHidden != oldValue { rebuildRows() } } }
