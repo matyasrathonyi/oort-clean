@@ -10,23 +10,48 @@
 // to the disk with a write barrier before the move starts, and followed by a line saying where it ended (`held`,
 // `out`). A clean names up to 32 items ahead with one barrier (`RemovalEngine.writeAhead`); each is still checked just
 // before its own move, and one that does not move gets `out`. So at most 32 moves are open at any instant, all in the
-// log's last lines. A move out of the holding folder is preceded by `back?` and followed by `back`. A delete is
-// preceded by `freeing`, pushed to the disk with a barrier for up to 32 items at once, and followed by `gone`, or by
-// `held` when the delete failed and what is left stays held. A line that opens a move and has no closing line is
-// closed by looking at the items folder: the held name is there, so the item is held (or, after `freeing`, still
-// being freed); it is not, so the item is where it was before that move (or, after `freeing`, gone). A rename is
-// atomic, so there is no third answer. `recover` writes that answer down at the next start of a clean, put-back or
-// free, and finishes a delete a kill cut short; it reads only the log's last megabyte unless that shows an open move.
+// log's last lines. A move out of the holding folder is preceded by `back?` and followed by `back`.
 //
-// Lines: `t` is the kind, `n` the held name, always decimal digits (the engine counts from 0). intent: `entry`, the
-// whole receipt entry. held: `swap` true and `identity` for another object than the intent names, moved in a swap and
-// unable to go back (builds of PR 78 wrote `identity` without `swap`; it means the same). freed: no name, every held
-// item is deleted.
+// A delete (2026-12-07, after a re-check found that recovery freed an item whose delete never started, even one the
+// person had since put on the keep list). It is preceded by `freeing`, pushed to the disk with a barrier for up to 32
+// items at once. Then, for one item at a time: the held item is renamed, inside the items folder, from its held name
+// `n` to its second name `n-deleting` (`Receipt.deletingName`), and only then deleted. So whether a delete began is
+// read from the disk, never from the log: the rename is atomic, and nothing is deleted from an item before it has its
+// second name. A held item is in one of three states, and every reader (recovery, `Receipt.read`, put-back, free, the
+// free after 7 days, the journal, `oortclean mcp`) tells them apart the same way:
+// - held: under its held name. Listed, can be put back, freed only by a free that checks it again (keep list, swap).
+//   An open `freeing` whose item is still under its held name never began: it is closed with `held`. Builds of PR 82
+//   deleted under the held name; their open `freeing` over an item still under it is read the same way (not begun).
+// - being freed: under its second name. Never offered for put-back, never counted as held space. Recovery and the next
+//   free of the whole clean finish it whatever the keep list says now, because part of it may be gone, but only when
+//   the object there is still the one its entry records (inode, and the device of the items folder). Another object
+//   there is renamed back to the held name and marked swapped, or stays where it is if that name is taken; it is never
+//   deleted. A delete that could not finish (a locked file) is closed with `notDeleted`: it stays in this state, read
+//   as "could not be deleted", and a later free tries again. One exception: when a free's own delete fails before
+//   anything of the item was deleted, the item is whole, and it is renamed back to its held name and closed with `held`.
+// - gone: under neither name. A `gone` line closes it; without one (lost or not written), the items folder answers.
+// A line that opens a move and has no closing line is closed by looking at the items folder: the held name is there,
+// so the item is held; it is not, so the item is where it was before that move (after `freeing`: under its second
+// name, being freed; under neither, gone). A rename is atomic, so there is no other answer. `recover` writes that
+// answer down at the next start of a clean, put-back or free, and finishes a delete a kill cut short; it reads only
+// the log's last megabyte unless that shows an open move. After a power loss the rename to the second name and the
+// unlinks after it reach the disk in the order they were made only if the file system keeps metadata changes in order
+// (APFS commits them in transactions; this is assumed here, not measured).
+//
+// Lines: `t` is the kind, `n` the held name, always decimal digits (the engine counts from 0); the second name is
+// never written, it is made from `n`. intent: `entry`, the whole receipt entry. held: `swap` true and `identity` for
+// another object than the intent names, moved in a swap and unable to go back (builds of PR 78 wrote `identity` without
+// `swap`; it means the same). notDeleted: a delete began and could not finish. freed: no name, every held item is
+// deleted.
 //
 // A swapped object is never freed, by any free (SPEC section 3 rule 7): the receipt lists it with `swapped`, every free
-// skips it, and a free deletes only an object whose device and inode are the ones its entry records. The reader also
-// marks as swapped an open move whose held name holds another inode than its entry names, so every reader agrees
-// before recovery writes it down.
+// skips it, and a free deletes only an object whose inode is the one its entry records, on the device of the items
+// folder as just read. The device is never compared with the stored one: a volume can get another device number after
+// a restart, and an object in the items folder is on its volume. The reader also marks as swapped an open move whose
+// held name holds another inode than its entry names, so every reader agrees before recovery writes it down. Builds of
+// PR 82 compared the stored device and could mark an item swapped when only the device number had changed; a swap line
+// whose identity equals its entry's in inode, type, size and modification time and differs only in the device is read
+// as no swap (an inode number is not reused on one volume while the receipt lists it, so it names the same object).
 //
 // Sync policy. A kill or crash of the app loses nothing a `write` returned: the kernel has it. Only a power loss or a
 // kernel panic can lose written lines, so only the lines whose loss would leave an unlisted item in the holding folder,
@@ -44,8 +69,9 @@
 // every line it may have covered. That is safe because a synced line is never in such a stretch (a sync writes every
 // earlier byte of the file, so all bytes before a synced line are on the disk), and every line that is not synced is
 // answered again without it:
-// - `held`, `out`, `gone`, and the `held` after a failed delete: the move or delete stays open and the items folder
-//   answers it. A swap `held` lost: the open intent's held name holds another inode, and the reader marks it swapped.
+// - `held`, `out`, `gone`, `notDeleted`, and the `held` after a delete that did not begin: the move or delete stays
+//   open and the items folder answers it. A swap `held` lost: the open intent's held name holds another inode, and
+//   the reader marks it swapped.
 // - `back?`, `back`: the item stays listed as held; a put-back refuses it, a free skips it (it is not there).
 // - `freed`: the clean's folder is empty and the clean lists nothing held.
 // - `intent`, `rehold`, `freeing` that were not yet synced: their move or delete never started (it waits for the sync).
@@ -76,6 +102,9 @@ struct ReceiptLogLine: Codable, Equatable {
         case freeing
         /// The held item is deleted.
         case gone
+        /// The delete began (the item is under its second name) and could not finish. Never put back; a later free
+        /// tries again.
+        case notDeleted
         /// Every held item was deleted.
         case freed
     }
@@ -97,7 +126,7 @@ extension Receipt {
 
     /// The receipt of a clean folder: `receipt.json` with `receipt.log` on top. Reads at most `maxBytes` of each, a
     /// line at a time, never follows a link, and looks into the items folder only by name, for a move the log opened
-    /// and did not close.
+    /// and did not close and for a delete that could not finish.
     public static func read(cleanFolder dir: String, maxBytes: Int = 256 << 20) throws -> Receipt {
         try fold(cleanFolder: dir, maxBytes: maxBytes).receipt
     }
@@ -108,14 +137,18 @@ extension Receipt {
         public var held: Int
         public var heldBytes: Int64
         public var putBack: Int
+        /// Deleted one by one (gone).
         public var freed: Int
+        /// Whose delete began and is not finished: under their second name, never put back (see the top of this file).
+        public var notDeleted: Int
     }
 
     public static func totals(cleanFolder dir: String, maxBytes: Int = 256 << 20) throws -> (receipt: Receipt, totals: Totals) {
         let r = try fold(cleanFolder: dir, maxBytes: maxBytes, keepPaths: false).receipt
         let held = r.entries.filter { !$0.putBack }
+        let begun = (r.freedEntries ?? []).filter { $0.freeing == true }.count
         let t = Totals(held: held.count, heldBytes: held.reduce(0) { $0 + $1.allocated },
-                       putBack: r.entries.count - held.count, freed: r.freedEntries?.count ?? 0)
+                       putBack: r.entries.count - held.count, freed: (r.freedEntries?.count ?? 0) - begun, notDeleted: begun)
         var lean = r
         lean.entries = []; lean.freedEntries = nil
         return (lean, t)
@@ -141,9 +174,14 @@ extension Receipt {
             }
             try forEachLine(fd: fd) { try f.apply($0) }
         }
-        let items = dir + "/" + itemsFolder + "/"
-        return f.finish { lstatItem(items + $0) }
+        let items = dir + "/" + itemsFolder
+        return f.finish(itemsDevice: lstatItem(items)?.st_dev) { lstatItem(items + "/" + $0) }
     }
+
+    /// The second name of a held item whose delete has begun (see the top of this file). Never written in the log,
+    /// never a held name (those are digits only), and used for nothing else.
+    static let deletingSuffix = "-deleting"
+    static func deletingName(_ n: String) -> String { n + deletingSuffix }
 
     static func readFile(_ path: String, max: Int) -> Data? {
         let fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
@@ -244,17 +282,17 @@ extension Receipt {
 
     /// The header with the log's lines applied. `heldNow` answers, for a move the log opened and did not close, what is
     /// in the items folder under that name.
-    static func folded(header: Receipt, log: Data, heldNow: (String) -> stat?) throws -> (receipt: Receipt, open: [OpenMove]) {
+    static func folded(header: Receipt, log: Data, itemsDevice: Int32? = nil, heldNow: (String) -> stat?) throws -> (receipt: Receipt, open: [OpenMove]) {
         var f = try ReceiptFold(header: header)
         for l in try lines(log) { try f.apply(l) }
-        return f.finish(heldNow: heldNow)
+        return f.finish(itemsDevice: itemsDevice, heldNow: heldNow)
     }
 }
 
 /// Applies a receipt log's lines to its header, one at a time. The one place a log is interpreted: the app, the MCP,
 /// recovery, put-back and free all read through it, so they agree on every entry.
 struct ReceiptFold {
-    enum State { case held, notHeld, opening(ReceiptLogLine.Kind), gone }
+    enum State { case held, notHeld, opening(ReceiptLogLine.Kind), gone, notDeleted }
     private var r: Receipt
     private var order: [String] = []
     private var entries: [String: ReceiptEntry] = [:]
@@ -297,18 +335,32 @@ struct ReceiptFold {
         switch l.t {
         case .held:
             state[n] = .held; everHeld.insert(n)
-            // A swap: once marked, it stays marked, whatever later lines say of the entry.
+            // A swap: once marked, it stays marked, whatever later lines say of the entry. A mark that differs from
+            // the entry only in the device is not a swap (a build of PR 82 compared a renumbered device).
+            if let id = l.identity, Self.onlyDeviceDiffers(id, entries[n]!.identity) { break }
             if l.swap == true || l.identity != nil { entries[n]!.swapped = true }
             if let id = l.identity { entries[n]!.identity = id }
         case .out, .back: state[n] = .notHeld
         case .backIntent, .rehold, .freeing: state[n] = .opening(l.t)
         case .gone: state[n] = .gone
+        case .notDeleted: state[n] = .notDeleted
         case .intent, .freed: break
         }
     }
 
-    /// The receipt, and the moves and deletes left open.
-    func finish(heldNow: (String) -> stat?) -> (receipt: Receipt, open: [Receipt.OpenMove]) {
+    /// True when two identities name the same object and only its device number differs.
+    static func onlyDeviceDiffers(_ a: ItemIdentity, _ b: ItemIdentity) -> Bool {
+        a.device != b.device && a.inode == b.inode && a.type == b.type && a.size == b.size && a.mtimeNanos == b.mtimeNanos
+    }
+
+    /// True when `st`, found in the items folder, is the object `e` records: its inode, on the items folder's device
+    /// (nil: not known, the inode alone).
+    static func isRecorded(_ st: stat, _ e: ReceiptEntry, itemsDevice: Int32?) -> Bool {
+        UInt64(st.st_ino) == e.identity.inode && (itemsDevice.map { st.st_dev == $0 } ?? true)
+    }
+
+    /// The receipt, and the moves and deletes left open. `itemsDevice`: the device of the items folder as just read.
+    func finish(itemsDevice: Int32? = nil, heldNow: (String) -> stat?) -> (receipt: Receipt, open: [Receipt.OpenMove]) {
         var r = self.r
         var open: [Receipt.OpenMove] = []
         var result: [ReceiptEntry] = []
@@ -323,20 +375,25 @@ struct ReceiptFold {
             case .gone:
                 e.putBack = false; e.freeing = nil
                 freed.append(e); continue
+            case .notDeleted:
+                // A delete that could not finish: under its second name it is still being freed; under neither, gone.
+                e.putBack = false; e.freeing = heldNow(Receipt.deletingName(n)) != nil ? true : nil
+                freed.append(e); continue
             case .opening(let k):
                 open.append(Receipt.OpenMove(name: n, line: k))
-                let now = heldNow(n)
-                if k == .freeing {
-                    // Being freed: never offered for put-back. Still in the items folder, it is finished by the next
-                    // free or by recovery.
-                    e.putBack = false; e.freeing = now != nil ? true : nil
+                if k == .freeing, heldNow(Receipt.deletingName(n)) != nil || heldNow(n) == nil {
+                    // Begun (under its second name): being freed, never offered for put-back, finished by the next free
+                    // or by recovery. Under neither name: gone. Still under its held name, it never began: held, below.
+                    e.putBack = false
+                    e.freeing = heldNow(Receipt.deletingName(n)) != nil ? true : nil
                     freed.append(e); continue
                 }
+                let now = heldNow(n)
                 held = now != nil
                 if let st = now {
                     everHeld.insert(n)
                     // Another object than the entry names, under its held name: swapped in during the move.
-                    if UInt64(st.st_ino) != e.identity.inode || st.st_dev != e.identity.device {
+                    if !ReceiptFold.isRecorded(st, e, itemsDevice: itemsDevice) {
                         e.swapped = true
                         e.identity = ItemIdentity(st)
                     }

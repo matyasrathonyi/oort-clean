@@ -386,7 +386,9 @@ leaves its profile. Close by: before testers (suggested).
    the item's place. When something else has taken that place too, the object stays held under its own identity, and
    no free ever deletes it: not "Free now", not the free at the end of a clean, not the free after 7 days (2026-12-07,
    after a review found that a later free deleted it). The receipt marks it on its own line (`swap`), and every free
-   deletes only an object whose device and inode are the ones its receipt entry records. What a person sees: the
+   deletes only an object whose inode is the one its receipt entry records, on the device of the holding folder as
+   read at that moment, never the device number stored earlier (a volume can get another device number after a
+   restart; 2026-12-07, after a re-check found such an item marked swapped for good). What a person sees: the
    entry is in Recently removed under its clean like any held item, with its place, its size and "Put back". "Free
    now" frees the rest of that clean and leaves it; in Junk the result then says "1 item could not be deleted or put
    back. It stays in Recently removed." (the sentence any item that stays held gets). Its reason, in the journal and through
@@ -400,8 +402,8 @@ leaves its profile. Close by: before testers (suggested).
    earlier "Ask each time": keep these for 7 days, or free the space now). The engine still moves each item into a
    holding folder on the same volume and checks it there, then deletes it (`RemovalEngine.runAndFree`, one hold of
    the lock for the whole clean), so a failure midway leaves the item whole. What could not be deleted is put back
-   where it was, and the person is told; what can be neither deleted nor put back stays held and shows in Recently
-   removed. When nothing stays held, the clean leaves no folder behind. A person's own files, copies, an app with
+   where it was, and the person is told, unless its delete began (below); what can be neither deleted nor put back
+   stays held and shows in Recently removed. When nothing stays held, the clean leaves no folder behind. A person's own files, copies, an app with
    its parts and browser history the person ticked in Junk always show their exact list first, with the sentence that this cannot be undone; rebuildable Junk does
    not. Settings has one switch for this, "Keep removed things for 7 days", off by default. On, a clean holds what it removed
    for 7 days and says so, with "Put back" and "Free now"; "Recently removed" exists. Off, Recently removed and its
@@ -415,8 +417,17 @@ leaves its profile. Close by: before testers (suggested).
    write-ahead log, `ReceiptLog.swift`, 2026-12-07), so after a kill or a crash at any instant every item is either in
    its place or held and listed; the next clean, put-back or free closes what the killed one left open by looking up
    that one held name in the items folder, and opens no held item. A free names each delete on the disk before it
-   starts and closes it after (2026-12-07): an item whose delete a kill cut short is never offered for put-back, and
-   the next clean, put-back or free finishes deleting it; what cannot be deleted then stays held. After a power loss,
+   starts and closes it after (2026-12-07). A delete begins by renaming the held item to a second name in the same
+   folder, so whether it began is read from the disk, never from the receipt alone (2026-12-07, after a re-check found
+   that recovery deleted an item whose delete never started, also one the person had put on the keep list since): an
+   item still under its held name was never touched, stays held, can be put back, and goes through every check of
+   the next free again, the keep list included; an item under its second name is never offered for put-back, and the
+   next clean, put-back or free finishes deleting it, only when it is still the object its receipt entry records. A
+   delete that began and cannot finish (a locked file inside) is never put back and never counted as held: the
+   receipt and `oortclean mcp` list it as not deleted, a later free tries again, and its reason, in the result, the
+   journal and through `oortclean mcp`, is "Its delete began and could not finish, so it cannot be put back. A later
+   free tries again." When a free's own delete fails before anything of the item was deleted, the item is whole: it
+   is held again, and a clean that frees puts it back. After a power loss,
    lines not yet on the disk can read back as NUL bytes; such a stretch is skipped and the items folder answers for
    the lines it covered, while any other damage makes the receipt unreadable and frees nothing
    (`ReceiptLog.swift` says which lines may be skipped and why). Checked with SIGKILL at every step of a move and of a

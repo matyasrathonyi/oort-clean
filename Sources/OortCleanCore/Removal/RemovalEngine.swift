@@ -137,8 +137,9 @@ public struct ReceiptEntry: Codable, Sendable, Equatable {
     /// True for an object that is not the one the person chose: it took the item's place during the move and could not
     /// go back (SPEC section 3 rule 7). It is listed as held and can be put back; no free ever deletes it.
     public var swapped: Bool? = nil
-    /// True for an entry whose delete started and did not finish (a kill landed inside it). It is in `freedEntries`,
-    /// never offered for put-back, and finished by the next free or by recovery.
+    /// True for an entry whose delete began and did not finish: it is under its second name in the items folder (a
+    /// kill landed inside the delete, or a part could not be deleted). It is in `freedEntries`, never offered for
+    /// put-back, never counted as held, and finished by the next free or by recovery (`ReceiptLog.swift`).
     public var freeing: Bool? = nil
 }
 
@@ -155,7 +156,8 @@ public struct Receipt: Codable, Sendable, Equatable {
     /// Held and put-back entries. An entry that was freed, or whose delete started, is in `freedEntries` instead.
     public var entries: [ReceiptEntry]
     public var freed: Bool
-    /// Entries deleted for good one by one (a `gone` line), or being deleted (`freeing`). Nil when none. Never written
+    /// Entries deleted for good one by one (a `gone` line), or whose delete began and did not finish (`freeing` true:
+    /// under their second name, never put back). Nil when none. Never written
     /// to `receipt.json`; receipts of earlier builds list freed items in `entries`, with `freed` set.
     public var freedEntries: [ReceiptEntry]? = nil
 }
@@ -602,6 +604,8 @@ public final class RemovalEngine: @unchecked Sendable {
 
     static let notFreedPutBack = Finding("notFreedPutBack", "It could not be deleted, so it was put back where it was.")
     static let notFreedHeld = Finding("notFreedHeld", "It could not be deleted or put back, so it stays in Recently removed.")
+    /// A delete that began and could not finish (`ReceiptLog.swift`).
+    static let notDeleted = Finding("notDeleted", "Its delete began and could not finish, so it cannot be put back. A later free tries again.")
 
     func runPlanAndFree(_ plan: CleanPlan, rec: JournalRun? = nil) -> RemovalReport {
         var moved: [String: Int] = [:]
@@ -639,6 +643,10 @@ public final class RemovalEngine: @unchecked Sendable {
             guard let i = reportIndex[e.heldName] else { continue }
             if freed.contains(e.heldName) {
                 rep.items[i].status = .freed
+            } else if let w = why[e.heldName], w.contains(Self.notDeleted) {
+                // Its delete began: never put back, not held (`ReceiptLog.swift`).
+                rep.items[i].status = .failed
+                rep.items[i].reasons += w
             } else if back.contains(e.heldName) {
                 rep.items[i].status = .putBack
                 rep.items[i].reasons += (why[e.heldName] ?? whole) + [Self.notFreedPutBack]
@@ -695,8 +703,9 @@ public final class RemovalEngine: @unchecked Sendable {
 
     /// What `recover` found: per clean folder, each move a receipt opened and did not close, and where the item is.
     public struct Recovery: Sendable, Equatable {
-        /// freed: a delete a kill cut short was finished.
-        public enum Found: String, Sendable { case held, notHeld, movedBack, heldInItsPlace, freed }
+        /// freed: a delete a kill cut short was finished. notDeleted: it began and could not finish; a later free tries
+        /// again. heldInItsPlace also for another object found under an item's second name, which is never deleted.
+        public enum Found: String, Sendable { case held, notHeld, movedBack, heldInItsPlace, freed, notDeleted }
         public var cleanFolder: String
         public var heldName: String
         public var found: Found
@@ -710,7 +719,8 @@ public final class RemovalEngine: @unchecked Sendable {
     }
 
     /// Reads only the last megabyte of each clean's receipt log; a log whose last lines open a move is read whole, and
-    /// each open move's held name is looked up in the items folder. Nothing inside a held item is read, and nothing else is looked at.
+    /// each open move's held name (and, for a delete, its second name) is looked up in the items folder. Nothing inside
+    /// a held item is read, and nothing else is looked at.
     /// Closing a move: the held name is there with the inode the line names, so the item is held; it is not there, so
     /// it is where it was before that move (a rename is atomic). Another object there under that name (swapped in the
     /// instant of the move) goes back to the place it came from, never overwriting; if that place is taken it stays
@@ -728,11 +738,21 @@ public final class RemovalEngine: @unchecked Sendable {
             let entries = Dictionary(all.map { ($0.heldName, $0) }, uniquingKeysWith: { a, _ in a })
             for m in folded.open {
                 if m.line == .freeing {
-                    // A delete a kill cut short: the person chose to free it, and part of it may be gone already.
-                    // Finish it; what cannot be deleted stays held and can be put back.
-                    let done = entries[m.name].map { finishFreeing($0, itemsDir: itemsDir) } ?? true
-                    try? w.mark(done ? .gone : .held, m.name)
-                    found.append(Recovery(cleanFolder: dir, heldName: m.name, found: done ? .freed : .held))
+                    // Whether the delete began is read from the disk (`ReceiptLog.swift`). Under its second name it
+                    // began, and part of it may be gone: it is finished whatever the lists say now, only if it is the
+                    // object its entry records. Still under its held name it never began: it stays held, and the next
+                    // free checks it again like any held item (the keep list, a swap). Under neither: gone.
+                    let f: Recovery.Found
+                    if lstatItem(itemsDir + "/" + Receipt.deletingName(m.name)) != nil, let e = entries[m.name] {
+                        f = finishBegun(e, itemsDir: itemsDir, log: w).found
+                    } else if lstatItem(itemsDir + "/" + m.name) != nil, let e = entries[m.name] {
+                        if e.swapped == true { try? w.swapped(m.name, identity: e.identity) } else { try? w.mark(.held, m.name) }
+                        f = .held
+                    } else {
+                        try? w.mark(.gone, m.name)
+                        f = .freed
+                    }
+                    found.append(Recovery(cleanFolder: dir, heldName: m.name, found: f))
                     continue
                 }
                 guard lstatItem(itemsDir + "/" + m.name) != nil, let e = entries[m.name] else {
@@ -758,18 +778,64 @@ public final class RemovalEngine: @unchecked Sendable {
         return found
     }
 
-    /// Deletes what is left of a held item whose delete started, when it is still the object its entry records. True:
-    /// nothing is left under its name.
-    func finishFreeing(_ e: ReceiptEntry, itemsDir: String) -> Bool {
-        guard let st = lstatItem(itemsDir + "/" + e.heldName) else { return true }
-        guard e.swapped != true, UInt64(st.st_ino) == e.identity.inode, st.st_dev == e.identity.device,
-              let hst = lstatItem(itemsDir), hst.st_mode & S_IFMT == S_IFDIR else { return false }
+    /// How a delete that began ended (`finishBegun`).
+    enum Finish {
+        case gone
+        /// Its delete could not finish: it stays under its second name, never put back. The errors, at most 20.
+        case notDeleted([String])
+        /// Another object than the entry records was under its second name. It is never deleted: it went back to the
+        /// held name, marked swapped, or, when that name is taken, stays where it is.
+        case notChosen
+        var found: Recovery.Found {
+            switch self {
+            case .gone: .freed
+            case .notDeleted: .notDeleted
+            case .notChosen: .heldInItsPlace
+            }
+        }
+    }
+
+    /// Finishes a delete that began: deletes what is under the entry's second name when it is the object the entry
+    /// records (its inode, on the items folder's device as just read), and writes the closing line.
+    func finishBegun(_ e: ReceiptEntry, itemsDir: String, log w: ReceiptLogWriter?) -> Finish {
+        guard let hst = lstatItem(itemsDir), hst.st_mode & S_IFMT == S_IFDIR else {
+            try? w?.mark(.notDeleted, e.heldName)
+            return .notDeleted(["items folder: not a folder"])
+        }
         let hfd = open(itemsDir, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
-        guard hfd >= 0 else { return false }
+        guard hfd >= 0 else {
+            let err = errnoText(errno)
+            try? w?.mark(.notDeleted, e.heldName)
+            return .notDeleted(["items folder: \(err)"])
+        }
         defer { close(hfd) }
+        return finishBegun(e, hfd: hfd, dev: hst.st_dev, log: w)
+    }
+
+    func finishBegun(_ e: ReceiptEntry, hfd: Int32, dev: Int32, log w: ReceiptLogWriter?) -> Finish {
+        let second = Receipt.deletingName(e.heldName)
+        var st = stat()
+        guard fstatat(hfd, second, &st, AT_SYMLINK_NOFOLLOW) == 0 else {
+            if errno == ENOENT { try? w?.mark(.gone, e.heldName); return .gone }
+            let err = errnoText(errno)
+            try? w?.mark(.notDeleted, e.heldName)
+            return .notDeleted(["\(second): \(err)"])
+        }
+        guard e.swapped != true, UInt64(st.st_ino) == e.identity.inode, st.st_dev == dev else {
+            // Not what the person chose: never deleted. Back under its held name, held and marked, so it can be put back.
+            if renameatx_np(hfd, second, hfd, e.heldName, UInt32(RENAME_EXCL)) == 0 {
+                try? w?.swapped(e.heldName, identity: ItemIdentity(st))
+            } else {
+                try? w?.mark(.notDeleted, e.heldName)
+            }
+            return .notChosen
+        }
         var errors: [String] = []
-        removeTree(parentFd: hfd, name: e.heldName, dev: hst.st_dev, errors: &errors)
-        return errors.isEmpty
+        var deleted = 0
+        removeTree(parentFd: hfd, name: second, dev: dev, errors: &errors, top: true, expectInode: e.identity.inode, deleted: &deleted)
+        if errors.isEmpty { try? w?.mark(.gone, e.heldName); return .gone }
+        try? w?.mark(.notDeleted, e.heldName)
+        return .notDeleted(Array(errors.prefix(20)))
     }
 
     /// True when a receipt log's last lines open a move they do not close. Reads at most its last megabyte: a clean
@@ -1422,8 +1488,10 @@ public final class RemovalEngine: @unchecked Sendable {
 
     /// With `only`, just the entries with those held names; the rest stay held. An entry that is not what the person
     /// chose (`swapped`, or another inode than its entry records) is never deleted. Each delete is named in the
-    /// receipt's log first (`freeing`, up to `intentsAhead` with one barrier) and closed after (`gone`, or `held` when
-    /// it failed), so a kill inside a delete leaves an entry that is never offered for put-back and is finished later.
+    /// receipt's log first (`freeing`, up to `intentsAhead` with one barrier), begins with a rename to the item's second
+    /// name, and is closed after (`gone`; `notDeleted` when it could not finish; `held` when it did not begin or nothing
+    /// of the item was deleted), so a kill inside a delete leaves an entry that is never offered for put-back and is
+    /// finished later, and a kill before it leaves a held item (`ReceiptLog.swift`).
     func freeHeld(cleanFolder: String, mode: RemovalMode, only: Set<String>? = nil,
                   onItem: ((Int, ItemOutcome) -> Void)? = nil) -> RemovalReport {
         var report = RemovalReport(mode: mode, planId: "", items: [], commands: [], holdingFolder: cleanFolder,
@@ -1440,9 +1508,10 @@ public final class RemovalEngine: @unchecked Sendable {
         report.planId = r.planId
         report.receiptPath = dir + "/" + Receipt.fileName
         let heldDir = dir + "/" + Receipt.itemsFolder
-        // A delete a kill cut short: finished first, by a free of the whole clean.
-        let unfinished = only == nil ? (r.freedEntries ?? []).filter { $0.freeing == true } : []
-        let known = Set(r.entries.filter { !$0.putBack }.map(\.heldName) + (r.freedEntries ?? []).filter { $0.freeing == true }.map(\.heldName))
+        // A delete that began (under its second name) and did not finish: finished first, by a free of the whole clean.
+        let begun = (r.freedEntries ?? []).filter { $0.freeing == true }
+        let unfinished = only == nil ? begun : []
+        let known = Set(r.entries.filter { !$0.putBack }.map(\.heldName) + begun.map { Receipt.deletingName($0.heldName) })
         let present = Set((try? FileManager.default.contentsOfDirectory(atPath: heldDir)) ?? [])
         if !present.isSubset(of: known) {
             add(ItemOutcome(ruleId: "", path: heldDir, status: .failed,
@@ -1468,12 +1537,14 @@ public final class RemovalEngine: @unchecked Sendable {
             }
         }
         // What each entry gets, in receipt order: a report line now, or a delete.
-        enum Step { case say(ItemOutcome), delete(ReceiptEntry) }
+        enum Step { case say(ItemOutcome), delete(ReceiptEntry), finish(ReceiptEntry) }
         var steps: [Step] = []
-        for e in unfinished + r.entries where !e.putBack && present.contains(e.heldName) && (only?.contains(e.heldName) ?? true) {
+        // Begun deletes are finished whatever the lists say now: part of each may be gone already (`finishBegun`).
+        for e in unfinished where present.contains(Receipt.deletingName(e.heldName)) { steps.append(.finish(e)) }
+        for e in r.entries where !e.putBack && present.contains(e.heldName) && (only?.contains(e.heldName) ?? true) {
             var notChosen = e.swapped == true
-            if !notChosen, let st = lstatItem(heldDir + "/" + e.heldName),
-               UInt64(st.st_ino) != e.identity.inode || st.st_dev != e.identity.device {
+            // The inode, and the device of the items folder as just read: never the stored device (`ReceiptLog.swift`).
+            if !notChosen, let st = lstatItem(heldDir + "/" + e.heldName), !ReceiptFold.isRecorded(st, e, itemsDevice: hst.st_dev) {
                 // Another object than the one moved as checked: marked, so every reader agrees from now on.
                 notChosen = true
                 try? log?.swapped(e.heldName, identity: ItemIdentity(st))
@@ -1482,8 +1553,7 @@ public final class RemovalEngine: @unchecked Sendable {
                 steps.append(.say(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .skipped, reasons: [Self.notChosen], allocated: e.allocated)))
                 continue
             }
-            // A delete a kill cut short is finished whatever the lists say now: part of it may be gone already.
-            if e.freeing != true, let f = keptCheck(e.originalPath, canonical: nil, lists: lists) {
+            if let f = keptCheck(e.originalPath, canonical: nil, lists: lists) {
                 steps.append(.say(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .skipped,
                                               reasons: [Finding("keptByYou", "On your keep list, so it stays held and can be put back. It is not freed.",
                                                                 data: f.data)], allocated: e.allocated)))
@@ -1495,6 +1565,29 @@ public final class RemovalEngine: @unchecked Sendable {
         for (k, s) in steps.enumerated() {
             switch s {
             case .say(let o): add(o)
+            case .finish(let e):
+                guard let w = log else {
+                    add(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .wouldFree, reasons: [], allocated: e.allocated))
+                    continue
+                }
+                let hfd = open(heldDir, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
+                guard hfd >= 0 else {
+                    add(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .failed,
+                                    reasons: [Finding("holdingFailed", errnoText(errno)), Self.notDeleted], allocated: e.allocated))
+                    continue
+                }
+                let f = finishBegun(e, hfd: hfd, dev: hst.st_dev, log: w)
+                close(hfd)
+                switch f {
+                case .gone:
+                    add(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .freed, reasons: [], allocated: e.allocated))
+                case .notDeleted(let errors):
+                    add(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .failed,
+                                    reasons: [Finding("freeFailed", "Some parts could not be deleted.", data: errors), Self.notDeleted],
+                                    allocated: e.allocated))
+                case .notChosen:
+                    add(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .skipped, reasons: [Self.notChosen], allocated: e.allocated))
+                }
             case .delete(let e):
                 guard let w = log else {
                     add(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .wouldFree, reasons: [], allocated: e.allocated))
@@ -1525,15 +1618,60 @@ public final class RemovalEngine: @unchecked Sendable {
                                     reasons: [Finding("holdingFailed", errnoText(errno))], allocated: e.allocated))
                     continue
                 }
+                defer { close(hfd) }
+                let held = e.heldName, second = Receipt.deletingName(held)
+                // The object under the held name is checked again here, and the delete checks the object it opens
+                // (`removeTree`), so the check and the delete act on the same object.
+                var st = stat()
+                guard fstatat(hfd, held, &st, AT_SYMLINK_NOFOLLOW) == 0 else {
+                    // Gone from the items folder since the list was read: nothing was deleted here.
+                    try? w.mark(.gone, held)
+                    add(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .failed,
+                                    reasons: [Finding("heldMissing", "The held item is gone.")], allocated: e.allocated))
+                    continue
+                }
+                guard ReceiptFold.isRecorded(st, e, itemsDevice: hst.st_dev) else {
+                    try? w.swapped(held, identity: ItemIdentity(st))
+                    add(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .skipped, reasons: [Self.notChosen], allocated: e.allocated))
+                    continue
+                }
+                // The delete begins with this rename: from now on the item is never put back (`ReceiptLog.swift`).
+                guard renameatx_np(hfd, held, hfd, second, UInt32(RENAME_EXCL)) == 0 else {
+                    let err = errnoText(errno)
+                    try? w.mark(.held, held)
+                    add(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .failed,
+                                    reasons: [Finding("freeFailed", "Some parts could not be deleted.", data: [err])], allocated: e.allocated))
+                    continue
+                }
+                step("free.afterRename")
                 var errors: [String] = []
-                removeTree(parentFd: hfd, name: e.heldName, dev: hst.st_dev, errors: &errors, top: true)
-                close(hfd)
-                // Lost or not written, this line is answered again from the items folder (`recoverLocked`).
-                try? w.mark(errors.isEmpty ? .gone : .held, e.heldName)
+                var deleted = 0
+                removeTree(parentFd: hfd, name: second, dev: hst.st_dev, errors: &errors, top: true, expectInode: e.identity.inode, deleted: &deleted)
+                if errors.isEmpty {
+                    // Lost or not written, this line is answered again from the items folder (`recoverLocked`).
+                    try? w.mark(.gone, held)
+                    step("free.afterItem")
+                    add(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .freed, reasons: [], allocated: e.allocated))
+                    continue
+                }
+                step("free.afterFailed")
+                let failed = Finding("freeFailed", "Some parts could not be deleted.", data: Array(errors.prefix(20)))
+                if deleted == 0, renameatx_np(hfd, second, hfd, held, UInt32(RENAME_EXCL)) == 0 {
+                    // Nothing of it was deleted: it is whole, held again under its held name, and can be put back. An
+                    // object that took its second name since the rename (the delete refused it) is marked swapped.
+                    var now = stat()
+                    if fstatat(hfd, held, &now, AT_SYMLINK_NOFOLLOW) == 0, !ReceiptFold.isRecorded(now, e, itemsDevice: hst.st_dev) {
+                        try? w.swapped(held, identity: ItemIdentity(now))
+                        add(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .skipped, reasons: [Self.notChosen], allocated: e.allocated))
+                    } else {
+                        try? w.mark(.held, held)
+                        add(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .failed, reasons: [failed], allocated: e.allocated))
+                    }
+                } else {
+                    try? w.mark(.notDeleted, held)
+                    add(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: .failed, reasons: [failed, Self.notDeleted], allocated: e.allocated))
+                }
                 step("free.afterItem")
-                add(ItemOutcome(ruleId: e.ruleId, path: e.originalPath, status: errors.isEmpty ? .freed : .failed,
-                                reasons: errors.isEmpty ? [] : [Finding("freeFailed", "Some parts could not be deleted.", data: Array(errors.prefix(20)))],
-                                allocated: e.allocated))
             }
         }
         if let w = log {
@@ -1545,10 +1683,14 @@ public final class RemovalEngine: @unchecked Sendable {
     }
 
     /// Deletes `name` inside the open folder `parentFd`, depth first, by descriptors only. `top`: the held item itself.
-    func removeTree(parentFd: Int32, name: String, dev: Int32, errors: inout [String], top: Bool = false) {
+    /// `expectInode`: the inode the object must have, compared on the object found (and, for a folder, on the folder
+    /// opened), before anything of it is deleted. `deleted` counts what was deleted.
+    func removeTree(parentFd: Int32, name: String, dev: Int32, errors: inout [String], top: Bool = false,
+                    expectInode: UInt64? = nil, deleted: inout Int) {
         var st = stat()
         guard fstatat(parentFd, name, &st, AT_SYMLINK_NOFOLLOW) == 0 else { errors.append("\(name): \(errnoText(errno))"); return }
         guard st.st_dev == dev else { errors.append("\(name): on another device, not entered"); return }
+        if let x = expectInode, UInt64(st.st_ino) != x { errors.append("\(name): changed while freeing"); return }
         if st.st_mode & S_IFMT == S_IFDIR {
             let fd = openat(parentFd, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
             guard fd >= 0 else { errors.append("\(name): \(errnoText(errno))"); return }
@@ -1566,13 +1708,17 @@ public final class RemovalEngine: @unchecked Sendable {
                 }
                 closedir(d)
             } else { close(dfd) }
-            for n in names { removeTree(parentFd: fd, name: n, dev: dev, errors: &errors) }
+            for (k, n) in names.enumerated() {
+                removeTree(parentFd: fd, name: n, dev: dev, errors: &errors, deleted: &deleted)
+                // Kill tests only: the first of the folder's entries is gone, the rest are not.
+                if top && k == 0 { step("free.inside") }
+            }
             close(fd)
             // Kill tests only: the folder's contents are gone and the folder is not.
             if top { step("free.beforeFolder") }
-            if unlinkat(parentFd, name, AT_REMOVEDIR) != 0 { errors.append("\(name): \(errnoText(errno))") }
+            if unlinkat(parentFd, name, AT_REMOVEDIR) != 0 { errors.append("\(name): \(errnoText(errno))") } else { deleted += 1 }
         } else {
-            if unlinkat(parentFd, name, 0) != 0 { errors.append("\(name): \(errnoText(errno))") }
+            if unlinkat(parentFd, name, 0) != 0 { errors.append("\(name): \(errnoText(errno))") } else { deleted += 1 }
         }
     }
 

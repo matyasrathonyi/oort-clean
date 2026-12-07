@@ -298,6 +298,7 @@ import Testing
         steps.names = []
         _ = e.putBack(cleanFolder: dir, only: ["0"], mode: .remove)
         _ = e.freeNow(cleanFolder: dir, mode: .remove)
-        #expect(steps.names == ["putBack.afterIntent", "putBack.afterRename", "free.afterFreeing", "free.beforeFolder", "free.afterItem"])
+        #expect(steps.names == ["putBack.afterIntent", "putBack.afterRename", "free.afterFreeing", "free.afterRename", "free.inside",
+                                "free.beforeFolder", "free.afterItem"])
     }
 }
