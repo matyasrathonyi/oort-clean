@@ -512,7 +512,7 @@ does, and keeps its header and two rows at the smallest window. The headline is 
 year" for Old, "in 9 files of 1 MB or more" for Largest), so the page states one figure and the list row carries none.
 What "old" means is the Old segments' tooltip. The filled button is "Remove", disabled until something is selected;
 it shows the exact list first. A folder that was not looked at is named in a quiet line with "See more". Recently
-removed files of the person's own files are at the end of Everything, as in Junk and Apps. In a window too narrow for
+removed files of the person's own files are in Everything under the Map's legend, as Apps shows its own under its picture. In a window too narrow for
 every quiet control, the offer steps aside until the window is wider (round 3, 2026-12-05).
 Duplicates (a quiet word at the lower left of Files from 2026-12-04, a segment of Details since 2026-12-07) shows the
 figure copies take; the Map with every copy lit, the ticked ones in the colour of

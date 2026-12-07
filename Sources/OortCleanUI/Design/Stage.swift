@@ -239,23 +239,40 @@ struct StageCalm: View {
         ZStack {
             RoundedRectangle(cornerRadius: Radius.box, style: .continuous).fill(Palette.box)
             GeometryReader { geo in
-                let inner = CGRect(origin: .zero, size: geo.size).insetBy(dx: Space.m, dy: Space.m)
-                let rects = blocks && isReading ? CalmLayout.blocks(in: inner) : []
-                let words = rects.first ?? inner
-                ZStack(alignment: .topLeading) {
-                    ForEach(Array(rects.enumerated()), id: \.offset) { i, r in
-                        CalmBlock(index: i, reading: isReading)
-                            .frame(width: r.width, height: r.height)
-                            .offset(x: r.minX, y: r.minY)
+                if geo.size.height < CalmLayout.leastForWords {
+                    // Too short for the mark above its line (a list kept at two rows): the mark beside the line, no
+                    // outlines.
+                    MarkText(face: .body) {
+                        MarkGlyph(icon: symbol, face: .body, tone: Palette.secondaryText)
+                    } words: {
+                        Text(line).foregroundStyle(Palette.secondaryText).lineLimit(1)
                     }
-                    CalmWords(symbol: symbol, line: line)
-                        .frame(width: words.width, height: words.height)
-                        .offset(x: words.minX, y: words.minY)
+                    .padding(.horizontal, Space.m)
+                    .frame(width: geo.size.width, height: geo.size.height)
+                } else {
+                    tall(geo.size)
                 }
             }
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(line)
+    }
+
+    /// The mark above its line, in the block on top of the outlines while something is read.
+    private func tall(_ size: CGSize) -> some View {
+        let inner = CGRect(origin: .zero, size: size).insetBy(dx: Space.m, dy: Space.m)
+        let rects = blocks && isReading ? CalmLayout.blocks(in: inner) : []
+        let words = rects.first ?? inner
+        return ZStack(alignment: .topLeading) {
+            ForEach(Array(rects.enumerated()), id: \.offset) { i, r in
+                CalmBlock(index: i, reading: isReading)
+                    .frame(width: r.width, height: r.height)
+                    .offset(x: r.minX, y: r.minY)
+            }
+            CalmWords(symbol: symbol, line: line)
+                .frame(width: words.width, height: words.height)
+                .offset(x: words.minX, y: words.minY)
+        }
     }
 }
 
@@ -264,6 +281,9 @@ struct StageCalm: View {
 enum CalmLayout {
     /// The row's blocks, as shares of its width.
     static let row: [CGFloat] = [4, 3, 2, 1]
+    /// Below this height the mark sits beside its line instead of above it, without outlines: the mark's line, the
+    /// gap, one line of text and the padding around them.
+    static let leastForWords: CGFloat = 104 // off-scale
     /// Below this height the row is dropped.
     static let leastForRow: CGFloat = 150 // off-scale: room for the words' block and a row of blocks
 

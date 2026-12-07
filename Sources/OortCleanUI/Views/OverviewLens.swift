@@ -473,8 +473,8 @@ enum FolderMark {
     }
 }
 
-/// What a removal of the person's own files holds, at the end of the Overview's Details, as Junk and Apps show
-/// theirs at the end of their own Details: when it is deleted for good, then each file where it was, its size and
+/// What a removal of the person's own files holds, in the Overview's Details under the Map's legend, as Junk and
+/// Apps show theirs in their own Details: when it is deleted for good, then each file where it was, its size and
 /// "Put back". Shown only while something is held.
 struct OwnFilesHeld: View {
     var model: FilesModel

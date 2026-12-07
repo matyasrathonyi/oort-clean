@@ -94,10 +94,11 @@ struct OverviewView: View {
                             // the least size.
                             TuneUpEntryRow(app: app)
                             MapDetails(app: app)
+                            // What a removal of the person's own files holds, right under the Map's legend, as Apps
+                            // shows its own under its picture.
+                            if !files.held.isEmpty { OwnFilesHeld(model: files) }
                             volumeBox(o)
                             ForEach(o.bands, id: \.kind) { b in bandSection(b, o) }
-                            // What a removal of the person's own files holds, last, as in Junk and Apps.
-                            if !files.held.isEmpty { OwnFilesHeld(model: files) }
                         }
                     }
                     .task { await files.loadHeld() }
