@@ -195,7 +195,8 @@ extension View {
 /// of the blocks that will come, drawn straight on the box, fill in turn, with one mark and one plain line in the
 /// largest. Empty or failed, the mark and the line alone, centred on the plain box: outlines with nothing coming read
 /// as boxes inside a box. No plate under the words, so there is no card on the box (docs/DESIGN.md section 8). The
-/// box keeps its size in every state, so nothing moves when reading ends.
+/// box keeps its size in every state, so nothing moves when reading ends. A state where nothing is ever read (Files
+/// before a folder is chosen) hugs its words instead, so the box is not hollow.
 struct StageCalm: View {
     var symbol: OortIcon
     var line: String
@@ -204,10 +205,25 @@ struct StageCalm: View {
     /// Whether something is being read, so the outlines fill in turn while the person waits. Nil: a line that says
     /// it is reading or looking ("Reading the disk.", "Looking for what rebuilds by itself.") is one.
     var reading: Bool? = nil
+    /// The box takes the height of the mark and the line, with the usual inner spacing, instead of the room it is
+    /// given. Only for a state where nothing is ever read, so no outlines and no wait.
+    var hugs = false
 
     private var isReading: Bool { reading ?? (line.hasPrefix("Reading") || line.hasPrefix("Looking")) }
 
     var body: some View {
+        if hugs {
+            CalmWords(symbol: symbol, line: line, fills: false)
+                .padding(Space.m)
+                .background(Palette.box, in: RoundedRectangle(cornerRadius: Radius.box, style: .continuous))
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(line)
+        } else {
+            filling
+        }
+    }
+
+    private var filling: some View {
         ZStack {
             RoundedRectangle(cornerRadius: Radius.box, style: .continuous).fill(Palette.box)
             GeometryReader { geo in
@@ -299,6 +315,8 @@ private struct CalmBlock: View {
 private struct CalmWords: View {
     var symbol: OortIcon
     var line: String
+    /// Fill the block it is given; off, take the height of the mark and the line.
+    var fills = true
 
     var body: some View {
         VStack(spacing: Space.s) {
@@ -311,7 +329,7 @@ private struct CalmWords: View {
                 .frame(maxWidth: 320) // off-scale: the calm line's measure
         }
         .padding(Space.m)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: fills ? .infinity : nil)
     }
 }
 

@@ -61,11 +61,18 @@ import Testing
         // The picture fills the room between the headline and the buttons: its bottom edge sits the stage's one gap
         // (`Space.l`, inside the button row's frame) above the buttons, the same gap as under the headline (inside
         // the header's frame), at every size. Nothing reserves height for something that is not shown.
+        // Files before a folder is chosen reads nothing, so its calm box takes the height of its words: the picture
+        // starts under the headline and ends above the buttons, with the room under it left empty.
         if gaps, let content = probe.frames[.pictureContent] {
             let below = buttons.minY - content.maxY
             let above = content.minY - header.maxY
-            #expect(abs(below) <= 1.5, "\(what): \(Int(below)) pt more between the picture and the buttons")
-            #expect(abs(above - below) <= 1.5, "\(what): \(Int(above)) pt above the picture, \(Int(below)) pt below it")
+            if what.hasPrefix("files chooser") {
+                #expect(abs(above) <= 1.5, "\(what): \(Int(above)) pt between the headline and the picture")
+                #expect(below >= -1.5, "\(what): the picture runs \(Int(-below)) pt into the buttons")
+            } else {
+                #expect(abs(below) <= 1.5, "\(what): \(Int(below)) pt more between the picture and the buttons")
+                #expect(abs(above - below) <= 1.5, "\(what): \(Int(above)) pt above the picture, \(Int(below)) pt below it")
+            }
         }
         // The detail line, where a picture has one, is part of the picture: inside its room, at its own height, never
         // into the gap above the buttons.

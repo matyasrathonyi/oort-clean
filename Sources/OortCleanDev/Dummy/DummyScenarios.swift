@@ -449,7 +449,7 @@ public struct DummyScenario: Sendable {
             file("~/Downloads/Xcode beta.xip", 12.4, daysAgo: 120)
             file("~/Downloads/model-weights.bin", 7.9, daysAgo: 45)
             file("~/Downloads/conference-talk.mov", 2.6, daysAgo: 1, recent: true)
-            junk("old-installers", "~/Downloads/Docker.dmg", 0.9)
+            junk("old-installers", "~/Downloads/Harbor.dmg", 0.9)
             top(.yourFiles, "~/Pictures", filler: 34)
             top(.yourFiles, "~/Movies", filler: 22)
             apps([("Xcode.app", 18.4), ("Xcode-beta.app", 17.9), ("Video Editor.app", 6.8), ("Office", 4.4)], filler: 12.6)
