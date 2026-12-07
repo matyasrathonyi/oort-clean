@@ -35,9 +35,10 @@ public enum FilesMap {
 
     /// `only`: the legend's filter. Files of the other kinds are gathered in each folder into one block set aside,
     /// so every folder keeps its true size and the chosen kind stands out. `going`: a folder in the exact list before
-    /// a removal, drawn as one block in the colour of what goes.
+    /// a removal, drawn as one block in the colour of what goes. `lit`: the files a state of the page is about (the
+    /// copies of Duplicates); they stand out at any size, and the rest of each folder is set aside, as with `only`.
     public static func tree(_ idx: FilesIndex, selected: Set<Int32>, only: Category.FileTint? = nil, going: Int32? = nil,
-                            lastUsed: (Int) -> Date) -> Result {
+                            lit: Set<Int32>? = nil, lastUsed: (Int) -> Date) -> Result {
         let totals = idx.folderTotals()
         let whole = max(1, totals.prefix(idx.roots.count).reduce(0, +))
         let floor = whole / gatherFraction
@@ -67,8 +68,12 @@ public enum FilesMap {
             }
             for f in kidsFiles[i] {
                 let r = idx.files[Int(f)]
-                if let only, tint(r.kind) != only, !selected.contains(f) { setAside += r.allocated; continue }
-                if r.allocated < floor && !selected.contains(f) { gathered += r.allocated; continue }
+                if let lit {
+                    if !lit.contains(f) && !selected.contains(f) { setAside += r.allocated; continue }
+                } else {
+                    if let only, tint(r.kind) != only, !selected.contains(f) { setAside += r.allocated; continue }
+                    if r.allocated < floor && !selected.contains(f) { gathered += r.allocated; continue }
+                }
                 let p = path + "/" + r.name
                 let id = fileID(p)
                 files[id] = f
@@ -78,8 +83,9 @@ public enum FilesMap {
                                         tint: selected.contains(f) ? 0 : tint(r.kind).rawValue, label: kindName(r.kind)))
             }
             if setAside > 0 {
-                children.append(MapNode(id: mapID("aside:" + path), name: "Other kinds", bytes: setAside, kind: .yourFiles,
-                                        place: "Files of the kinds the legend does not show now.", tint: Category.FileTint.setAside.rawValue,
+                children.append(MapNode(id: mapID("aside:" + path), name: lit == nil ? "Other kinds" : "Other files", bytes: setAside, kind: .yourFiles,
+                                        place: lit == nil ? "Files of the kinds the legend does not show now." : "Files that are not copies of another.",
+                                        tint: Category.FileTint.setAside.rawValue,
                                         label: "Files"))
             }
             if gathered > 0 {

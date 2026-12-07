@@ -132,6 +132,29 @@ extension FilesModel {
         return "One copy of each file stays where it is. \(Format.count(n, "copy moves", "copies move")) to Recently removed and \(n == 1 ? "is" : "are") kept 7 days, so you can put \(n == 1 ? "it" : "them") back, unless you free the space."
     }
 
+    /// The Map follows Duplicates: every copy lit, the ticked ones in the colour of what goes. The copies are found
+    /// by name and size first, so the whole read is not turned into paths.
+    func dupesChanged() {
+        guard let idx = index, let d = dupes, let r = d.report, !r.groups.isEmpty else {
+            if dupesLit != nil { dupesLit = nil; dupesTicked = []; rebuildMap(arrival: .reflow) }
+            return
+        }
+        var byName: [String: [String]] = [:]
+        for g in r.groups { for c in g.copies { byName[Format.name(c.path), default: []].append(c.path) } }
+        var lit: Set<Int32> = []
+        var ticked: Set<Int32> = []
+        for (i, f) in idx.files.enumerated() {
+            guard let paths = byName[f.name] else { continue }
+            let p = idx.path(file: i)
+            guard paths.contains(p) else { continue }
+            lit.insert(Int32(i))
+            if d.ticked.contains(p) { ticked.insert(Int32(i)) }
+        }
+        dupesLit = lit
+        dupesTicked = ticked
+        rebuildMap(arrival: .reflow)
+    }
+
     /// After a removal: the moved copies leave their groups, and a group with one copy left is gone.
     func dupesRemoved(_ gone: Set<String>) {
         guard var d = dupes, var r = d.report else { return }
