@@ -1,7 +1,7 @@
 // oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 //
-// Duplicates of the person's own files, with the real finder, rules, deny list and Files engine, in a temporary home folder.
+// Duplicates of the person's own files, with the real finder, rules, deny list and own-files engine, in a temporary home folder.
 
 import Foundation
 import OortCleanCore
@@ -70,7 +70,7 @@ import Testing
         #expect(m.reviewSentence(plan).hasPrefix("One copy of each file stays"))
         // A person's own copies: the review says once, plainly, that this cannot be undone.
         #expect(m.reviewSentence(plan).hasSuffix("This cannot be undone."))
-        // Through the same Files engine: freed at once, and the copy that stays stays.
+        // Through the same own-files engine: freed at once, and the copy that stays stays.
         await m.confirmClean()
         guard case .freed(let o) = m.step else { Issue.record("not freed: \(m.step)"); return }
         #expect(o.freedItems == 2 && o.putBack.isEmpty && o.failed.isEmpty)

@@ -15,8 +15,8 @@ Work down this path. Stop at the first step that gives the person enough space. 
    only what rebuilds by itself. Hand the person to the app (`hand_to_person`, tab `junk`).
 3. **The largest cause.** Look at the top of `causes`:
    - Your files: large files and copies are the person's own. Call `large_files` and `duplicates` (they read only
-     the folders the person chose in the app's Files tab). Suggest; the person decides and removes in the app
-     (`hand_to_person`, tab `files`). Each removal there shows its list and says it cannot be undone.
+     the person's own folders that the app read for Largest, Old and Duplicates). Suggest; the person decides and removes in the app
+     (`hand_to_person`, tab `files`, which opens the Overview's Details at a view). Each removal there shows its list and says it cannot be undone.
    - Apps: call `apps`. Name the largest apps the person may not use; removal happens in the app (tab `apps`).
    - A System Data cause: call `system_data` and give its one safe action. Many causes macOS frees by itself
      (`reclaims`); local snapshots are never deleted by oort clean.

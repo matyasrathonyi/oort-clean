@@ -110,7 +110,7 @@ import Testing
         #expect(FilesModel.isHidden("/Users/me/Movies/.cache/a.mov", roots: ["/Users/me/Movies"]))
         #expect(FilesModel.isHidden("/Users/me/Movies/.a.mov", roots: ["/Users/me/Movies"]))
         #expect(!FilesModel.isHidden("/Users/me/Movies/a.mov", roots: ["/Users/me/Movies"]))
-        // The chosen folder itself may have a dot in its path: only what is below it counts.
+        // The read folder itself may have a dot in its path: only what is below it counts.
         #expect(!FilesModel.isHidden("/Users/me/.work/clips/a.mov", roots: ["/Users/me/.work"]))
     }
 

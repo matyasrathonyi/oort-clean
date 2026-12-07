@@ -47,16 +47,16 @@ Every tool is marked `readOnlyHint: true`, `destructiveHint: false`. None takes 
 | `junk` | What the rules match now. Each group: what it is, why it comes back, `afterwards` (what the person waits for after a clean, when the rule names it), the apps that must be closed, what is kept by the person's lists, and places it could not read. Each item: what removing it frees at once, `freesLater` (what it frees once macOS removes Time Machine's local snapshots that hold it), `heldBySnapshotOfAnotherApp` (what a snapshot another app made holds: it comes back only when that snapshot is removed, and such an item is not ticked by default), `canGo`, `tickedByDefault`, and the reasons it cannot go now. Totals: `canGoBytes`, `tickedByDefaultBytes` (an item whose size cannot be read counts by its allocated size, as in the app), and their `...LaterBytes`. |
 | `apps` | Installed apps with their true size and parts, why each part belongs, and removed apps' leftovers. |
 | `background_items` | What starts at login or runs in the background: how each runs, whether its program is still there, who signed it, the app it belongs to and why, what removed apps left (first), and why oort clean leaves an item alone. Read from files only, with no prompt; changes nothing. |
-| `large_files` | The largest files of the folders the person chose in Files, from the app's saved read. |
+| `large_files` | The largest files of the person's own folders, from the app's saved read. |
 | `duplicates` | Groups of copies in those folders: the copy that stays, and what removing each other copy frees. |
 | `recently_removed` | Listed only while a clean still holds something, or has an item whose delete did not finish (or has a receipt it cannot read): what is held, and until when. Answers either way. Every clean with a receipt is reported, at most 200: `totals` (items held and their bytes, put back, freed one by one, not deleted), and each item with `putBack`, `freed` and `notDeleted` (its delete began and did not finish, or may have begun under its held name in a log of an earlier build: it is not held, is never put back, and a later free tries again, at every launch too; its `allocated` is the size the receipt recorded). A receipt or log larger than 8 MB is read a line at a time for its totals and its items are not listed (`itemsListed` false); one that cannot be read is reported with `readable` false. |
 | `journal` | The last runs of the journal of cleans (SPEC section 10), newest first: cleans, frees, put-backs and Tune up tasks, each with when, what started it, how many items were freed, held, put back, skipped or failed and their bytes, the same per rule, each command with its exit status, the free space before and after, and up to 20 skipped or failed items with their reasons. `finished` false: the run stopped midway. `limit` (1 to 50, default 5) and `items` (true lists each run's items, at most 500). For "did my last clean go well". Reads only the journal's files, at most 32 MB each. |
 | `keep_list` | The person's keep list and skip list, as set in Settings. |
 | `hand_to_person` | What to tell the person who asks to clean: the words, `oortclean://junk` (or another tab), the command `open oortclean://junk`, and `open -a "oort clean"` as the fallback. The server runs none of it. |
 
-`large_files` and `duplicates` read only the folders the person chose in the app. The app writes that choice to
-`~/Library/Application Support/oort clean/Agents/chosen-folders.json` when the Files tab opens or the choice
-changes. No tool takes a folder or a path from the agent. Without Full Disk Access the server does not open Desktop,
+`large_files` and `duplicates` read only the folders the app read for the person's own files. The app writes them to
+`~/Library/Application Support/oort clean/Agents/read-folders.json` when Largest, Old or Duplicates opens in the
+Overview's Details. No tool takes a folder or a path from the agent. Without Full Disk Access the server does not open Desktop,
 Documents or Downloads (macOS would ask the person about the agent's app); `duplicates` names them in `notLookedAt`.
 
 ## The rule: agents read, people clean
@@ -115,8 +115,8 @@ delete their temporary folder.
 
 ## Known limits
 
-- The `large_files` and `duplicates` tools read the app's last read of the chosen folders, not a fresh one; a
-  person refreshes it by opening Files.
+- The `large_files` and `duplicates` tools read the app's last read of the person's own folders, not a fresh one; a
+  person refreshes it by opening Largest, Old or Duplicates in the Overview's Details.
 - `why_is_disk_full` and `junk` run Junk's rules fresh, which takes as long as the app's own Junk read.
 - The link `oortclean://` is registered when the app is first opened. Before that, `hand_to_person`'s fallback
   `open -a "oort clean"` opens the app, and the person picks the tab.

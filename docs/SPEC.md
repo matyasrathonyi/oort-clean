@@ -168,8 +168,8 @@ only in the folders the person chose there.
   hidden, for a block that is no single place (a group, "Smaller files", "Other files", System Data), a folder read
   itself, a folder that holds a keep entry, a place macOS guards or a part the read did not enter, and for what the
   deny list, the cloud rules or the libraries of Photos, Music and TV refuse. In Everything it is enabled only for
-  folders inside a visible folder of the home folder (never a folder right in it, never in `~/Library`, where Junk
-  and Apps remove by their rules, never inside a dot folder), not Apps, macOS or System Data. The temporary choice of
+  folders inside a folder of the home folder, a dot folder too (never a folder right in it, never in `~/Library`,
+  where Junk and Apps remove by their rules), not Apps, macOS or System Data. The temporary choice of
   a folder's parent for one removal is gone: the engine's roots cover every such folder (rule 8).
 - Known limit (2026-12-07): a whole folder's figure is its allocated size as the read counted it, not its private
   size; clones and hard links inside it may make it free less. The result after the removal shows what the disk

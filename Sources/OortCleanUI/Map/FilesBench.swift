@@ -5,8 +5,10 @@
 // read of 100,000 files: building the Map's tree, the Map's transitions, and installing the read. Reads nothing from
 // the disk.
 
+import AppKit
 import Foundation
 import OortCleanCore
+import SwiftUI
 
 @MainActor public enum FilesBench {
     /// A read of `files` files in `folders` folders under one folder, sizes spread over four decades.
@@ -71,5 +73,60 @@ import OortCleanCore
         let installMs = (monotonic() - t0) * 1000
         out += String(format: "List: %d rows. Sorting and installing the read: %.1f ms.\n", model.rows.count, installMs)
         return out
+    }
+
+    /// The list of Largest as the window draws it, with `files` rows: the first display, and scrolling it 40 points
+    /// at a time. Drawn in a window that is never shown (no focus, nothing on screen); reads nothing from the disk.
+    public static func list(files: Int, picture: String? = nil) -> String {
+        let services = Services(home: "/Users/sample", rules: try! RuleLoader.loadBundled(), overview: { throw CocoaError(.featureUnsupported) },
+                                junkReport: { throw CocoaError(.featureUnsupported) }, privateSizes: { _ in [:] }, engine: { _ in nil },
+                                openSettings: { _ in })
+        let model = FilesModel(services: services)
+        model.show(syntheticIndex(files: files, folders: max(30, files / 160)))
+        let size = CGSize(width: 520, height: 300)
+        let host = NSHostingView(rootView: LensList(model: model).environment(\.live, true).frame(width: size.width, height: size.height))
+        let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -10_000, y: -10_000), size: size), styleMask: [.borderless],
+                              backing: .buffered, defer: true)
+        window.contentView = host
+        // Layout and drawing, then what the scroll position changed (the rows in view) laid out and drawn too.
+        func settle() {
+            RunLoop.main.run(mode: .default, before: Date())
+            host.layoutSubtreeIfNeeded()
+            host.display()
+        }
+        var t0 = monotonic()
+        settle()
+        let first = (monotonic() - t0) * 1000
+        func shot(_ name: String) {
+            guard let picture, let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: picture + name))
+        }
+        shot("-first.png")
+        func scrollView(_ v: NSView) -> NSScrollView? { (v as? NSScrollView) ?? v.subviews.lazy.compactMap(scrollView).first }
+        guard let scroll = scrollView(host) else { return "No scroll view found." }
+        let docHeight = scroll.documentView?.frame.height ?? 0
+        var steps: [Double] = []
+        var y: CGFloat = 0
+        for k in 0..<600 {
+            if k == 300 { shot("-mid.png") }
+            y += 40
+            t0 = monotonic()
+            scroll.contentView.scroll(to: CGPoint(x: 0, y: y))
+            scroll.reflectScrolledClipView(scroll.contentView)
+            settle()
+            steps.append((monotonic() - t0) * 1000)
+        }
+        // A jump to the end, as dragging the scroller does.
+        t0 = monotonic()
+        scroll.contentView.scroll(to: CGPoint(x: 0, y: max(0, docHeight - size.height)))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        settle()
+        let jump = (monotonic() - t0) * 1000
+        shot("-end.png")
+        let s = steps.sorted()
+        func q(_ f: Double) -> Double { s[min(s.count - 1, Int(Double(s.count - 1) * f))] }
+        window.contentView = nil
+        return String(format: "| %d | %.1f | %.2f | %.2f | %.2f | %.1f |", model.rows.count, first, q(0.5), q(0.99), s.last ?? 0, jump)
     }
 }

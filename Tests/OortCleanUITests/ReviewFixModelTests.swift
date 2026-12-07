@@ -23,7 +23,7 @@ import Testing
         return p
     }
 
-    /// Review finding 8: a file under a keep entry is not listed in Files, cannot be selected, and in Duplicates it is
+    /// Review finding 8: a file under a keep entry is not listed in the Overview's views, cannot be selected, and in Duplicates it is
     /// the copy that stays and cannot be ticked.
     @Test func keptFilesAreNeverOffered() async throws {
         let t = TempHome()

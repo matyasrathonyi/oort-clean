@@ -111,6 +111,8 @@ import Testing
 
     @Test func theOverviewRemovesAFolderInPlace() async throws {
         let t = seeded()
+        t.write(".tooldata/cache/blob.bin", bytes: 1)
+        t.write("Developer/studio/website/index.bin", bytes: 1)
         t.write("Code/web/build/out.bin", bytes: 3 * Self.mb)
         t.write("Code/web/src/app.bin", bytes: 2 * Self.mb)
         t.write("Code/other/x.bin", bytes: 2 * Self.mb)
@@ -126,6 +128,9 @@ import Testing
         #expect(!m.overviewMenu(mapID("group:\(MapKind.yourFiles)")).canRemove)
         #expect(m.overviewMenu(MapAdapter.remainderID).path == nil)
         #expect(m.overviewRemoveRefusal(t.home + "/Library/Developer/Xcode", kind: .developer) != nil)
+        // As before the merge: a folder inside a dot folder or inside Developer can be removed from its menu.
+        #expect(m.overviewRemoveRefusal(t.home + "/.tooldata/cache", kind: .developer) == nil)
+        #expect(m.overviewRemoveRefusal(t.home + "/Developer/studio/website", kind: .developer) == nil)
         menu.remove()
         // In place: the Overview stays, with the exact list and the block drawn as going.
         #expect(m.tab == .overview)

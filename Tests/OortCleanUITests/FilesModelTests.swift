@@ -91,8 +91,8 @@ extension FilesModel {
         #expect(Set(m2.index?.roots ?? []) == [t.home + "/Documents", t.home + "/Movies"])
     }
 
-    /// The engine's roots are the visible folders of the home folder, never the Library, Applications or a dot folder,
-    /// and never the home folder; the lists read the person's own folders, without Developer.
+    /// The engine's roots are the folders of the home folder, dot folders too, never the Library or Applications,
+    /// and never the home folder; the lists read the person's own visible folders, without Developer.
     @Test func theFoldersReadAndTheEnginesRoots() async throws {
         let t = seeded()
         t.write("Library/Caches/x.bin", bytes: 1)
@@ -100,7 +100,7 @@ extension FilesModel {
         t.write(".config/x", bytes: 1)
         t.write("Developer/Project/big.bin", bytes: 2 * Self.mb)
         let m = FilesModel(services: try filesServices(t))
-        #expect(Set(m.engineRoots.map { ($0 as NSString).lastPathComponent }) == ["Developer", "Documents", "Downloads", "Movies"])
+        #expect(Set(m.engineRoots.map { ($0 as NSString).lastPathComponent }) == [".config", "Developer", "Documents", "Downloads", "Movies"])
         #expect(Set(m.ownRoots.map { ($0 as NSString).lastPathComponent }) == ["Documents", "Downloads", "Movies"])
     }
 

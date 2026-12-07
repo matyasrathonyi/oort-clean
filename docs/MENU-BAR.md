@@ -35,7 +35,7 @@ Then, from the app's last look (`menu-summary.json`, below): "Junk: 3.2 GB can g
 and "Open oort clean". At the foot, "Settings" opens the app's Settings and "Quit" quits until the next login.
 
 The readings are drawn, not items to press. Every action uses the app's link (`AppLink`:
-`oortclean://junk`, `oortclean://overview`, `oortclean://files`, `oortclean://settings`), which only brings the
+`oortclean://junk`, `oortclean://overview`, `oortclean://files` (the Overview's Details at a view), `oortclean://settings`), which only brings the
 window forward at a place. The menu bar part never cleans: only a person, in the app's own window, runs a clean
 (SPEC section 5).
 

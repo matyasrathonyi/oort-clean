@@ -11,7 +11,7 @@ The app is visual where a picture says more than a list, and only there. Each ta
 |---|---|---|
 | Overview | The Map: a squarified treemap of the disk's used space | Built |
 | Junk | The pile (section 8): one block per rule that found something, sized by what it frees, packed like a small Map; pressing a block opens that rule's review in place | Built |
-| Files | The same Map, drawn only inside the folders the person chose, each kind of file in its own tint of the files colour with a legend that is also a filter, and "Keep in oort" beside it (SPEC section 7: the oort offer appears only next to a person's own files) | Built |
+| Overview, Largest, Old and Duplicates | The same Map, with the person's own files lit in the files colour and everything else as quiet "Other files" blocks, their list beside it, and "Keep in oort" (SPEC section 7: the oort offer appears only next to a person's own files) | Built |
 | Apps | Tiles that fill the stage, each sized by the app's true size (the app plus its data), largest first, in a quiet tint so the icons carry the colour; pointing at a tile outlines it and the detail line under the tiles gives its name, its size and when it was last opened, when that is known; pressing a tile opens the app's page on the stage: its icon and name as the title, what removing it frees as the figure, its parts as one calm bar over one row each | Built, on the stage 2026-12-07 |
 | Apps, what removed apps left | A state of the Apps pane on the stage, opened by "Review leftovers": one calm bar of everything removed apps left, split by app, the ticked share filling in with the colour of what can go, one row high; then one row per removed app, largest first, with the set's `app-missing` mark on the apps tint where its icon would be, a name made from its identifier with the identifier under it, a thin bar of its share, its size and one tick for the whole app. A row opens in place to its parts | Built 2026-12-07 |
 | Apps, what runs in the background | A state of the Apps pane, opened by the quiet "Runs in the background": blocks of even width that fill the row, in three sections (left by removed apps, in the colour of what can go; belongs to an app, in the apps tint with the app's icon in the block; tied to no app); an item oort clean leaves alone is in the grey of what no app may touch, with a lock. Each block is titled with a readable name (a label such as `com.sample.nightly-backup` reads "Nightly backup"). The count is said once per section; no sentence under the figure, and the detail line is empty at rest. Pointing at a block gives the detail line (how it runs, the app, who signed it); pressing it opens its page on the same stage: the app's icon and name as the title (without an app, the item's block and its readable name, the raw label as the quiet line under it), then three tiles of even width, each a mark from the set with its state in a few words: Runs (how, and whose), Program (on this Mac, or gone as the dashed `app-missing` mark in the colour of what can go) and Signed (the signer, a macOS tool, or not known). What keeps it from oort clean's action is a mark and a few words under the tiles (the lock and why it is left alone, left by a removed app, a label another item uses). The tiles are as tall as the tallest one's words (2026-12-07; they had a fixed 168 pt with empty space inside). The paths, the label and the command are one quiet line under the tiles, with the rest of the page: the plist's place at rest, the pointed tile's raw string on hover, selectable, with Show in Finder and Copy in its context menu. Back and the one action in the button row; no sentence explains the button | Built 2026-12-05; page and names 2026-12-07 |
@@ -23,7 +23,7 @@ Every tab draws its picture on the same stage (section 8).
 
 Decided 2026-12-05 after the owner's report ("this hover is choppy and it covers elements"; and in Apps, "broken
 hover effect": the card was cut by the grid's scroll and repeated the tile's own words). Nothing floats over a picture.
-Every picture (the Map, Junk's pile, the Apps grid, System Data, the Files Map) does the same two things, one component
+Every picture (the Map, Junk's pile, the Apps grid, System Data, a view's Map) does the same two things, one component
 (`Design/DetailLine.swift`):
 
 - The block pointed at is outlined inside its own edge: 1.5 pt in the block's text colour at 55 %, 2 pt in from the
@@ -89,8 +89,8 @@ Every picture (the Map, Junk's pile, the Apps grid, System Data, the Files Map) 
   can read and aim at; a block too small for a label belongs to its nearest labelled ancestor, and a press within 6
   points of a labelled block's edge (`MapHit.slop`) still means that block. The Map zooms so that block becomes the
   root, and the press is drawn on it, with everything inside it. A block with nothing inside is offered to the page
-  (Files picks the file, the Overview opens System Data for the remainder); otherwise the Map goes into the folder that
-  holds it. The trail above the Map shows the way down; its first step goes home, "Back" goes up one level, as do the
+  (a view of Details picks the file, the Overview opens System Data for the remainder); otherwise the Map goes into
+  the folder that holds it. The trail above the Map shows the way down; its first step goes home, "Back" goes up one level, as do the
   Escape key, a swipe right and the mouse's back button. Arrow keys move between top blocks, Return goes in.
 - Pointing at a block outlines it and the detail line under the Map says its name, kind, where to deal with it and
   size (Hover, above), for the same block a press would act on (`MapHit.target`).
@@ -108,14 +108,14 @@ Every picture (the Map, Junk's pile, the Apps grid, System Data, the Files Map) 
   its own fresh read.
 - Every block one or two levels under the focus is a VoiceOver element with its name and size; pressing it goes in.
 - Every block has a context menu (2026-12-07): a right click, a Control-click or a two-finger click on a block, at
-  any depth, on the Overview and on Files, or VoiceOver's and Full Keyboard Access's "show menu" on a block element or
-  on the Map for the block the arrow keys chose. It acts on the same block a press would (`MapHit.target`). Items, in
-  order: Remove; Quick Look, Show in Finder, Copy Path; Never Touch This, the Files list's names. It is the system's
+  any depth, in the Overview's Everything and in its views, or VoiceOver's and Full Keyboard Access's "show menu" on a
+  block element or on the Map for the block the arrow keys chose. It acts on the same block a press would (`MapHit.target`). Items, in
+  order: Remove; Quick Look, Show in Finder, Copy Path; Never Touch This, the list's names. It is the system's
   own menu. While it is open the block keeps the pointer's outline and the detail line, so the person sees which
   block it is for. A block that must not go keeps "Remove", disabled; a block that is no single place has every item
-  disabled, so a right click never does nothing. No text is added to the page. "Remove" opens the Files page's exact
-  list (SPEC, Files); a folder in that list is drawn as one orange block, and after the removal the Map closes over
-  it in place.
+  disabled, so a right click never does nothing. No text is added to the page. "Remove" opens the exact list in place on
+  the Overview (SPEC, Your own files); a folder in that list is drawn as one orange block, and after the removal the Map
+  closes over it in place.
 - The legend, the bands, the remainder, the Full Disk Access offer and the sentence about Storage settings are in
   the Overview's Details (section 7), below the Map.
 
@@ -147,13 +147,13 @@ The Map is colourful (the owner, 2026-12-04). The fills come from the oort websi
   of canGo (72 % toward the ground). The held block of a clean is the held step. In the freeing moment the held
   block shrinks into its place on the disk picture, and the part the disk gained becomes a block of canGo exactly
   (round 2, 2026-12-05: the space given back is the one orange of the result, so it reads at a glance).
-- In Files each kind of file has a tint of categoryFiles (`Category.FileTint`): movies the files colour itself, disk
+- Each kind of file has a tint of categoryFiles (`Category.FileTint`): movies the files colour itself, disk
   images and installers 35 % toward black, pictures 45 %, archives 62 %, documents 78 % and other files 90 % toward
 white. Folders alternate 16 % and 30 % toward white with depth (30 % and 55 % in dark, where the files colour is
-  lighter), so no file has its folder's colour. Files the
-  legend's filter sets aside are one block per folder, 90 % toward white (72 % toward the ground in dark).
+  lighter), so no file has its folder's colour. Files set aside are one block per folder, 90 % toward white (72 % toward
+  the ground in dark).
 - The sidebar puts each tab's glyph on a squircle in the colour of what the tab is about: the Overview categorySystem
-  (the whole disk), Junk canGo, Files categoryFiles, Apps categoryApps. Settings, about no part of the disk, takes
+  (the whole disk), Junk canGo, Apps categoryApps. Settings, about no part of the disk, takes
   the bars' neutral `Palette.graphite` with a white glyph (2026-12-05; no new colour).
 - Every tint above keeps its label at 4.5:1 or more; `StageTests.everyStageTintKeepsItsLabelAt4_5To1` computes it.
 - No other colour is added without the owner.
@@ -175,7 +175,7 @@ white. Folders alternate 16 % and 30 % toward white with depth (30 % and 55 % in
   `blockPath`), a layer corner radius in a file that sets no continuous curve, a table without its own row view, or
   the system's header bar.
 - A selected row in a list is drawn by oort clean, never the system's square band (the owner, 2026-12-05: "we should
-  keep the nice corners"). The Files list (`FilesTable.swift`): an inset highlight, 4 pt from the list's sides, with
+  keep the nice corners"). The list of a view of Details: an inset highlight, 4 pt from the list's sides, with
   continuous 8 pt corners; adjacent selected rows read as one group, their outer corners rounded and the edges between
   them joined. With focus it is the press colour with white text (5.76:1 light, 4.66:1 dark); without focus a quiet
   step of the press colour toward the box with the text colour, both lines (`SelectionTests`). The header draws only
@@ -245,7 +245,8 @@ white. Folders alternate 16 % and 30 % toward white with depth (30 % and 55 % in
 - A press on a tab's row takes that tab to its top layer (the owner, 2026-12-05: "when i press on the tab it should
   take me back to the top layer"; `AppModel.select`). Pressed again, the tab shown goes back to it: the Overview's
   Map zooms out to the whole disk on its springs, Details and System Data close; Junk returns from a rule, the review
-  list or a clean's review to the pile; Files from a review, duplicates or the offer to its Map; Apps from an app's
+  list or a clean's review to the pile; a view of the Overview's Details from a review, its removal or the offer to its
+  Map; Apps from an app's
   page, its review or the leftovers to the grid. Another tab opens at its top layer. Ticks stay as they are, a
   clean's result stays until it is answered, and while a clean or a freeing runs nothing changes. Whenever the Map is
   zoomed in, its trail and "Back" show, also during a clean's steps.
@@ -388,7 +389,7 @@ CleanMyMac's (the content area itself becomes the result, the sidebar stays, a q
   stem down to the middle of the block. The pill stays inside the picture's left and right edges while the stem stays
   on the block. The lane is there only when a callout shows, and is decided by the end of the roll, so the row never
   jumps. "Free before" at the left and "Free now" (rolling, the stronger of the two) at the right under the row, with
-  the engine's figures. Files, Apps and the Overview show the same picture in its small form, 136 pt tall, under
+  the engine's figures. Apps and the Overview show the same picture in its small form, 136 pt tall, under
   their own picture once space was freed: same rules, the callout still shows.
 - Motion (section 4): the pile's ticked blocks arrive at the place of the block given back; the block given back
   opens from zero to its width while the used part to its left gives up the same width, so the row is always the whole
@@ -453,7 +454,7 @@ Rule (the owner, 2026-12-04): a page opens simple, and control is one deliberate
   pane, never a sheet or a new window. The detail level a person opened is remembered between launches.
 - Nothing is removed from the app by this rule. What is not on the simple page is still there, one step away.
 - Before any removal the exact list is shown (SPEC rule 7), whatever level the page is at.
-- The simple figure equals the detailed total. Files' headline ("in files you have not opened in a year") is the
+- The simple figure equals the detailed total. The Old view's headline ("in files you have not opened in a year") is the
   total of the "Old" list, and the list says its total (`FilesModelTests.theHeadlineEqualsTheOldListsTotal`).
 - The reveal follows section 4: springs under 300 ms, a fade with Reduce Motion.
 
@@ -467,7 +468,7 @@ the sentence about the orange mark, the disk's bar with the
 remainder and the sentence about Storage settings, and the four bands with the Full Disk Access offer.
 
 What is in System Data (built 2026-12-05; SPEC section 2, "System Data by cause"), 25 words by default in
-`docs/shots/system-data-snapshots-light.png`, the same as Files and Apps (`SystemDataStageTests`): a state of the
+`docs/shots/system-data-snapshots-light.png`, the same as Apps (`SystemDataStageTests`): a state of the
 Overview's stage, not a tab. Pressing the Map's hatched block opens it, and so does a quiet "What is in System Data"
 in the Overview's Details. The title, the figure (what is neither the person's files nor apps) with "not your files
 or apps", no sentence until a block is pressed (2026-12-07), the picture and a quiet "Back" (Escape). Every block
@@ -503,26 +504,23 @@ line, beside its name (2026-12-07: rows are one line), and the done list says th
 same figure. A row a
 snapshot another app made holds says so instead, with no "later" figure (SPEC section 4).
 
-Files, by default (25 words in the sample render `docs/shots/files-simple-light.png`): the tab's name, the headline
-figure and its line, the legend of kinds, the Map, "Details" and "Keep these in oort instead" (quiet) and "Review"
-(filled). A chosen folder has a chip only while it needs attention (being read, refused, or waiting for a press);
-a folder read in full is named by the Map's own label (2026-12-04, replaces a chip for every chosen folder). Details
-(2026-12-07) shares the middle as Junk's review does: the Map above, segments (Largest, Old, Folders, and Recently
-removed when something is held), and below them the list, which keeps its header and two rows at the smallest window.
-The headline is the list's own total ("not opened in a year" for Old, "in 9 files of 1 MB or more" for Largest), so
-the page states one figure and the list row carries none; "Details" opens on Old when there are old files, as
-"Review" does. What "old" means is the Old segments' tooltip. In Details the filled button is "Remove", disabled
-until something is selected; "Review" with an amount shows only on the simple page. Folders holds the folders with
-"Choose a folder" and Full Disk Access. With a selection the filled button becomes "Remove", which shows the exact
-list first. In a window too narrow for every quiet control, the offer steps aside until the window is wider (round 3,
-2026-12-05).
-A quiet "Duplicates" at the lower left (added 2026-12-04, one more word than that count) turns the pane into the
-duplicates state (2026-12-07): the figure copies take; the Map with every copy lit, the ticked ones in the colour of
+The views of the Overview's Details (2026-12-07, the owner chose to merge Files into the Overview; `oortclean-shots`
+draws them as `overview-largest`, `overview-old` and `overview-duplicates`): Details has four segments, Everything,
+Largest, Old and Duplicates. The simple page does not change. A view lights its files on the one Map in the files
+colour, and everything else is the quiet "Other files" block. Its list shares the middle with the Map, as Junk's review
+does, and keeps its header and two rows at the smallest window. The headline is the list's own total ("not opened in a
+year" for Old, "in 9 files of 1 MB or more" for Largest), so the page states one figure and the list row carries none.
+What "old" means is the Old segments' tooltip. The filled button is "Remove", disabled until something is selected;
+it shows the exact list first. A folder that was not looked at is named in a quiet line with "See more". Recently
+removed files of the person's own files are at the end of Everything, as in Junk and Apps. In a window too narrow for
+every quiet control, the offer steps aside until the window is wider (round 3, 2026-12-05).
+Duplicates (a quiet word at the lower left of Files from 2026-12-04, a segment of Details since 2026-12-07) shows the
+figure copies take; the Map with every copy lit, the ticked ones in the colour of
 what goes, and the rest of each folder set aside as "Other files" (a copy's block ticks it, as its row does); one
 group per file, headed by its kind's mark, its name and its size; one row per copy named by its folder with the
 folder's mark, its own name only when it differs; the copy that stays has a lock in the tick's place and no figure.
 No sentence while there are groups. "Back" at the lower left and "Remove" with the true gain at the lower right
-(`docs/shots/files-duplicates-ticked-light.png`, `files-duplicates-review-dark.png`).
+(`docs/shots/overview-duplicates-ticked-light.png`, `overview-duplicates-review-dark.png`).
 The offer of oort is a state of the pane too (the owner chose this design, option B, on 2026-12-07; it replaces the
 title over three sentences and a footnote): the stage's title "Keep in oort", one figure with its words beside it
 ("not opened in a year"), the Map lighting exactly the files of that amount in their own tints with the rest of each
@@ -669,8 +667,8 @@ not: no gradient, glass, 3D object or glow. The stage is `Design/Stage.swift`.
   "Browser"); a build folder takes its project's name without Xcode's hash; an app bundle drops ".app".
 - The figure rolls its digits when it changes (`numericText` in the app; `RollingText` for the result's count-up).
 - Every picture is made of the same thing: blocks that stand for real bytes, sized by true size, with continuous
-  corners, in the palette's colours and their steps. Overview: the Map. Junk: the pile. Files: the Map of the chosen
-  folders. Apps: the grid. A clean's result: the disk. System Data: its causes (section 7).
+  corners, in the palette's colours and their steps. Overview: the Map. Junk: the pile. Largest, Old and Duplicates:
+  the same Map, lit. Apps: the grid. A clean's result: the disk. System Data: its causes (section 7).
 - Junk's pile (`Views/JunkPile.swift`): one block per rule that found something, sized by what it frees (the ticked
   bytes, or what was found when nothing is ticked), packed by the Map's squarified layout with an 8 pt gap. Ticked
   blocks first, largest first. Each block names its rule, its figure (Funnel Display 26 pt on a large block) and a
@@ -694,13 +692,7 @@ not: no gradient, glass, 3D object or glow. The stage is `Design/Stage.swift`.
   says what is happening: "Looking…" in Junk and on the Overview before the first read. Junk reading ("Looking for
   what rebuilds by itself."), nothing left ("Nothing left that rebuilds by itself.", with "Scan again"), the rules
   could not run; the Overview before the disk is read; Apps reading, failing (with "Look again"), with no apps ("No apps in
-  Applications.") or no match for a search, the calm block filling the room the tiles would; Files with no folder
-  chosen ("Nothing is read until you choose a folder."): nothing is ever read there, so that one box takes the height
-  of its mark and line with the usual inner spacing, under the folder tiles, instead of the room (2026-12-07). In Files a folder not looked at yet is a dotted outline with its
-  mark and name only; once chosen it fills and shows its size or its state.
-- Files' legend: one pill per kind present, with its tint, its glyph and its name. Pressing one is a filter: files of
-  the other kinds gather in each folder into one block "Other kinds", so every folder keeps its true size and the
-  chosen kind stands out; the Map re-flows on its springs. Pressing it again shows every kind. Not remembered.
+  Applications.") or no match for a search, the calm block filling the room the tiles would.
 - Apps: the tile is a quiet tint and the real icon is large (56 % of the tile's shorter side, 74 % on the smallest,
   at most 200 pt). What a tile says follows from its size alone, so tiles of one size look alike (2026-12-07,
   `AppTile.words`; before, a tile's shape chose, and some tiles showed a size and no name beside a tile of the same
@@ -711,7 +703,7 @@ not: no gradient, glass, 3D object or glow. The stage is `Design/Stage.swift`.
   opened" with Spotlight's date only when Spotlight knows it (section 1, "Hover"); with nothing pointed at it is empty,
   its room kept so nothing moves.
 - Not built yet, kept for later: Junk's rules arriving one by one while the read runs (the read returns all rules at
-  once today; the pile already re-flows if a read ever streams), glyphs on the Files Map's own blocks (the legend and
+  once today; the pile already re-flows if a read ever streams), glyphs on the Map's own blocks (the legend and
   the detail line carry them now).
 - Frame budget: measured 2026-12-05 on the M5 Pro MacBook with `oortclean-shots --bench`, which prints a stage table
   after the Map's. The spring for 12 blocks costs 0.002 ms of main-thread time per frame (99th percentile 0.005 ms).
@@ -822,17 +814,17 @@ judgement call, the conventional Mac behaviour wins. `InteractionTests.swift` fa
 - Every pressable thing shows hover, press and disabled states. A row that opens something (a rule's header, a
   held clean) is a `PlateButton`: the whole row, the same plate as a tick row. The sidebar's rows show a quiet plate on
   hover. The pointer stays the arrow everywhere, as on the Mac's own controls.
-- No target under 24 pt for the pointer: the trail's steps are 24 pt high, the Files list's segments 24 pt in a 30 pt
+- No target under 24 pt for the pointer: the trail's steps are 24 pt high, the views' segments 24 pt in a 30 pt
   track.
 - The stage's header and the band above it are the window's title bar: a drag moves the window and a double click
   does what System Settings says (zoom, minimise or nothing) (`WindowDrag.swift`). Its words take no press.
-- A name or a path cut short shows whole on hover (`ItemRow`, the Files list's cells, the keep list), with the system's
+- A name or a path cut short shows whole on hover (`ItemRow`, the lists' cells, the keep list), with the system's
   plain tooltip. Paths truncate at the head, so the last component stays. A block's description is never a tooltip:
   it is the detail line's.
-- In the Files list a double click shows the file in the Finder; its context menu has Quick Look, Show in Finder and
+- In a view's list a double click shows the file in the Finder; its context menu has Quick Look, Show in Finder and
   Copy Path, and Never Touch This. A block of the Map has the same items after "Remove" (section 1, The Map). A
   double click does nothing else anywhere.
-- A put-back that leaves something held says so in the stage, in Junk as in Files and Apps.
+- A put-back that leaves something held says so in the stage, in Junk as in the Overview and Apps.
 
 ## 10. Settings
 
@@ -872,7 +864,7 @@ with circular corners; the corner rule here has no such exception), the stage's 
   row's end. At least a row (36 pt) high, rows 4 pt apart. A name alone keeps its own width; a name with a clause
   keeps at least 200 pt. Where that does not fit beside the controls, the controls go under the words, so neither is
   squeezed (Old means at 800 by 520).
-- A choice among a few values (Files' sizes and age, the look) is the Files tab's `Segments`: a pill track with the
+- A choice among a few values (Settings' sizes and age, the Overview's views, the look) is the `Segments` control: a pill track with the
   chosen value on a raised pill that slides on the ease-out curve. On a plate the track is the text colour at 7 %, a
   step darker than the plate.
 - Cleaning's "What Junk ticks by default" is a `PlateButton` row with the choice as it stands at its end ("Only what

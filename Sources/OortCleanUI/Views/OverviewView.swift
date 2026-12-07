@@ -96,8 +96,11 @@ struct OverviewView: View {
                             MapDetails(app: app)
                             volumeBox(o)
                             ForEach(o.bands, id: \.kind) { b in bandSection(b, o) }
+                            // What a removal of the person's own files holds, last, as in Junk and Apps.
+                            if !files.held.isEmpty { OwnFilesHeld(model: files) }
                         }
                     }
+                    .task { await files.loadHeld() }
                     .transition(.opacity)
                 }
             }

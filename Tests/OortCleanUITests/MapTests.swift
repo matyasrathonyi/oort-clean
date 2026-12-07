@@ -196,7 +196,7 @@ import Testing
     /// Corners are continuous everywhere except pills and circles (the owner, 2026-12-04). Fails on a circular
     /// rounded rectangle, a layer with a corner radius and no continuous curve, or a Core Graphics rounded rect
     /// (use `blockPath`). A line marked `corner-lint: allowed` is a named exception (a pill or a circle). A table or
-    /// outline view draws its own selection (a row view with continuous corners, FilesTable.swift) and its own header:
+    /// outline view draws its own selection (a row view with continuous corners) and its own header:
     /// the system's are square bands.
     @Test func cornersAreContinuous() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

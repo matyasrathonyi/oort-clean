@@ -53,6 +53,14 @@ if args.first == "--apps-bench" {
     print(await MainActor.run { AppsBench.run(apps: n) })
     exit(0)
 }
+if args.first == "--list-bench" {
+    // Synthetic reads of 10,000 and 100,000 files in Largest's list; reads nothing from the disk, shows no window.
+    print("| Rows | First display (ms) | Scroll step median (ms) | p99 (ms) | worst (ms) | Jump to the end (ms) |")
+    print("|---:|---:|---:|---:|---:|---:|")
+    let pictures = args.dropFirst().first
+    for n in [10_000, 100_000] { print(await MainActor.run { FilesBench.list(files: n, picture: pictures.map { "\($0)/list-\(n).png" }) }) }
+    exit(0)
+}
 if args.first == "--files-bench" {
     // Synthetic read of 100,000 files; reads nothing from the disk.
     print(await MainActor.run { FilesBench.run() })

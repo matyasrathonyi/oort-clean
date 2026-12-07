@@ -79,13 +79,13 @@ The clean, put-back, free and Apps timings are not measured; they are set to fee
 
 | Scenario | What it shows |
 |---|---|
-| A 256 GB Mac, nearly full (default) | about 9 GB free, 12 GB of junk, a clean held 2 days ago, Downloads and Movies chosen in Files with two groups of duplicates, five apps (Video Editor open) and two removed apps' leftovers. Junk is over 5 percent of the used space, so the Overview shows no line offering oort (SPEC section 7) |
+| A 256 GB Mac, nearly full (default) | about 9 GB free, 12 GB of junk, a clean held 2 days ago, Downloads and Movies read for Largest, Old and Duplicates with two groups of duplicates, five apps (Video Editor open) and two removed apps' leftovers. Junk is over 5 percent of the used space, so the Overview shows no line offering oort (SPEC section 7) |
 | A 2 TB Mac with little junk | 940 GB free, under 1 GB of junk, large films and virtual machines |
 | A full Mac of photos and films, little junk | about 6 GB free of 256 GB, about 0.6 GB of junk, own files the largest part: the Overview shows the line offering oort (SPEC section 7) |
 | A developer's Mac | 70 GB of build leftovers, owner commands, a clean past its 7 days that is freed at launch |
-| First launch, no saved scan | no saved Map: the first-ever scan streams in; nothing held, no folder chosen |
+| First launch, no saved scan | no saved Map: the first-ever scan streams in; nothing held, no folder read |
 | Nothing left that can go | Junk is empty; the Map has no orange |
-| Part of the disk cannot be seen | no Full Disk Access: a larger hatched block, Trash needs access, Documents cannot be opened in Files |
+| Part of the disk cannot be seen | no Full Disk Access: a larger hatched block, Trash needs access, Documents cannot be opened for Largest, Old and Duplicates |
 | A clean with skipped and failed items | two caches are skipped because their app is open, one build folder fails to move |
 | First launch: the access choice, everything allowed | the choice screen first; "Allow full access" is granted 4 s after System Settings would open, and the hatched part shrinks; folder by folder, each of macOS's three questions takes 1.4 s and is allowed |
 | First launch: folder by folder, Documents refused | the same, with Documents refused: it stays in the hatched part and is never asked again |

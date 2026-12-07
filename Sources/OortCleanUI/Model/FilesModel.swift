@@ -258,18 +258,22 @@ public final class FilesModel: CleanFlow {
     }
 
     /// The folders directly in the home folder that the engine of the person's own files may remove inside: every
-    /// visible folder except Library and Applications (Junk and Apps remove there, by their rules) and except what
-    /// `refusal` turns down (a cloud folder, another volume, a library, the deny list). Its allowed roots are these.
+    /// folder except Library and Applications (Junk and Apps remove there, by their rules) and except what `refusal`
+    /// turns down (a cloud folder, another volume, a library, the deny list). Its allowed roots are these. A dot
+    /// folder is one of them, as it was when a block's menu chose the folder that holds it: a block inside it can be
+    /// removed from its menu; the lists never read it.
     public var engineRoots: [String] {
         services.homeFolders().filter { p in
             let n = (p as NSString).lastPathComponent
-            return !n.hasPrefix(".") && n != "Library" && n != "Applications" && refusal(p) == nil
+            return n != "Library" && n != "Applications" && refusal(p) == nil
         }
     }
 
-    /// The folders of the person's own files: the engine's roots the Map counts as "Your files" (Developer is drawn
-    /// as developer and tools, `MapAdapter`).
-    public var ownRoots: [String] { engineRoots.filter { ($0 as NSString).lastPathComponent != "Developer" } }
+    /// The folders of the person's own files: the visible engine roots the Map counts as "Your files" (Developer is
+    /// drawn as developer and tools, `MapAdapter`).
+    public var ownRoots: [String] {
+        engineRoots.filter { let n = ($0 as NSString).lastPathComponent; return !n.hasPrefix(".") && n != "Developer" }
+    }
 
     /// The folders of the person's own files that are read: all of them except a folder macOS guards and has not
     /// allowed (SPEC section 8). Such a folder is never opened or asked for here; it is named as not looked at.

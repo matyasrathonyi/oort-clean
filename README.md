@@ -66,9 +66,9 @@ that use it. How to connect both: `docs/AGENTS-USE.md`. Not released. Details: `
 
 ## The app
 
-The Overview (with the Map), Junk, Files and Apps tabs are built. Files shows the largest and old
-files of the folders you choose, as a Map and a list, and removes the ones you select after showing the list. Its quiet
-"Duplicates" shows copies of the same file in those folders, keeps one of each, and removes the copies you tick. Apps shows
+The Overview (with the Map), Junk and Apps tabs are built. The Overview's Details show the largest and old
+files of your own folders, lit on the Map beside a list, and remove the ones you select after showing the list. Its
+"Duplicates" view shows copies of the same file in those folders, keeps one of each, and removes the copies you tick. Apps shows
 every app in `/Applications` and `~/Applications` as a tile sized by its true size (the app plus what belongs to it),
 removes an app with the parts its identifier or signature ties to it, and lists what removed apps left; a folder
 that only shares an app's name is never ticked. Settings is a place at the foot of the sidebar (Command-comma): what a

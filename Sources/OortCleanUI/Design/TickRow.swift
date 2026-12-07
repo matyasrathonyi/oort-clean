@@ -179,6 +179,7 @@ extension EnvironmentValues {
 
 private struct TickListModifier: ViewModifier {
     var actions: TickListContext.Actions
+    var follow: ((String) -> Void)?
     @State private var context = TickListContext()
 
     func body(content: Content) -> some View {
@@ -188,14 +189,17 @@ private struct TickListModifier: ViewModifier {
             .environment(\.tickList, context)
             // Edit > Select All (Command-A) ticks every row that can be ticked, while a row of this list has focus.
             .onCommand(#selector(NSResponder.selectAll(_:))) { context.tickAll() }
+            // A list that builds only the rows in view scrolls the row the arrow keys moved to into view.
+            .onChange(of: context.request) { _, r in if let r { follow?(r.id) } }
     }
 }
 
 extension View {
     /// Makes the tick rows inside one list: arrows, Shift ranges and Command-A.
     func tickList(ids: @escaping () -> [String], isTicked: @escaping (String) -> Bool,
-                  canTick: @escaping (String) -> Bool, toggle: @escaping (String) -> Void) -> some View {
-        modifier(TickListModifier(actions: .init(ids: ids, isTicked: isTicked, canTick: canTick, toggle: toggle)))
+                  canTick: @escaping (String) -> Bool, toggle: @escaping (String) -> Void,
+                  follow: ((String) -> Void)? = nil) -> some View {
+        modifier(TickListModifier(actions: .init(ids: ids, isTicked: isTicked, canTick: canTick, toggle: toggle), follow: follow))
     }
 
     /// A tooltip only when there is something to say.
@@ -326,6 +330,8 @@ struct TickRow<Content: View>: View {
             return .handled
         }
         .onChange(of: list?.request) { _, r in if r?.id == id { focused = true } }
+        // A list that reuses its rows (LensList) gives this row another file: hover and focus stay with the old one.
+        .onChange(of: id) { hover = false; focused = false }
         .contextMenu { menu }
         .helpIfAny(refusal ?? path)
         .accessibilityElement(children: .ignore)

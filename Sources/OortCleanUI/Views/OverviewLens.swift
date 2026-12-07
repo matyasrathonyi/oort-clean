@@ -7,6 +7,7 @@
 // Junk's review does; the headline is the list's own total. A removal, its result and the offer of oort are states
 // of the same stage, never an element on top of it (docs/DESIGN.md section 5).
 
+import AppKit
 import OortCleanCore
 import SwiftUI
 
@@ -21,21 +22,20 @@ struct LensBar: View {
             app.openLens(c.lens)
         }
         .fixedSize()
-        // The Old view's own segments sit beside the views when the window has the room; Settings has the same
-        // choice ("Old means") at every width.
+        let since = Segments(options: FilesModel.OldAfter.allCases.map { ($0, $0.title) }, selected: files.oldAfter) { files.oldAfter = $0 }
+            .fixedSize()
+            .help("Old means not changed, and not opened in an app as far as Spotlight knows, for \(files.oldAfter.title). Reading a file does not count: macOS does not record it.")
+        // The Old view's own segments sit beside the views when the row has the room, and under them when it has
+        // not: never hidden.
         ViewThatFits(in: .horizontal) {
             HStack(spacing: Space.s) {
                 lenses
-                if current == .old {
-                    Segments(options: FilesModel.OldAfter.allCases.map { ($0, $0.title) }, selected: files.oldAfter) { files.oldAfter = $0 }
-                        .fixedSize()
-                        .help("Old means not changed, and not opened in an app as far as Spotlight knows, for \(files.oldAfter.title). Reading a file does not count: macOS does not record it.")
-                }
+                if current == .old { since }
                 Spacer(minLength: 0)
             }
-            HStack(spacing: Space.s) {
-                lenses
-                Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: Space.xs) {
+                HStack(spacing: Space.s) { lenses; Spacer(minLength: 0) }
+                if current == .old { HStack(spacing: Space.s) { since; Spacer(minLength: 0) } }
             }
         }
     }
@@ -176,42 +176,103 @@ struct LensBar: View {
 
 /// The list of Largest or Old: one shared one-line row per file (docs/DESIGN.md section 8, "One row for every
 /// list"), its tick, its kind's mark, its name, its folder, for Old when it was last used, and its size. Ticking a
-/// row selects the file, as pressing its block on the Map does.
+/// row selects the file, as pressing its block on the Map does. Every row is one row high, so only the rows in view
+/// and a few around them are built, the rest is room, and a row scrolling in reuses the place of one that scrolled
+/// out, as a table reuses its cells: 100,000 files cost what 20 do, also when the scroller is dragged to the end
+/// (docs/PERFORMANCE.md, "The list of Largest and Old").
 struct LensList: View {
     var model: FilesModel
     @Environment(\.live) private var live
+    /// The first row in view, and the height of the view in points.
+    @State private var first = 0
+    @State private var height: CGFloat = 0
+    @State private var scroller = ListScroller()
     /// The least the list keeps under the Map: two rows, in its box.
     static let least: CGFloat = 2 * Size.row + 2 * Space.xs
+    /// Rows built above and under the ones in view, so a key or a fast scroll never meets an empty row.
+    static let overscan = 8
 
-    var body: some View {
-        let rows = live ? model.rows : Array(model.rows.prefix(30))
-        StageScroll(content: Box(tone: Palette.box) {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(rows, id: \.self) { i in row(i) }
-            }
-            .padding(.vertical, Space.xxs)
-        })
-        .tickList(ids: { model.rows.map { model.path(row: $0) } },
-                  isTicked: { p in model.selection.contains { model.path(row: $0) == p } },
-                  canTick: { !model.isKept($0) },
-                  toggle: { p in if let i = model.rows.first(where: { model.path(row: $0) == p }) { toggle(i) } })
+    /// The rows to build for a view `height` high whose first row in view is `first`, of `count` rows.
+    static func window(first: Int, height: CGFloat, count: Int) -> Range<Int> {
+        let inView = Int((max(height, Size.row) / Size.row).rounded(.up))
+        let lo = max(0, first - overscan)
+        let hi = min(count, first + inView + 1 + overscan)
+        return lo < hi ? lo..<hi : 0..<0
     }
 
-    private func toggle(_ i: Int32) {
+    /// How many rows are built at most: each built row keeps one of this many places.
+    static func places(height: CGFloat) -> Int {
+        Int((max(height, Size.row) / Size.row).rounded(.up)) + 1 + 2 * overscan
+    }
+
+    var body: some View {
+        let rows = model.rows
+        Box(tone: Palette.box) {
+            if live {
+                let w = Self.window(first: first, height: height, count: rows.count)
+                let places = Self.places(height: height)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Color.clear.frame(height: CGFloat(w.lowerBound) * Size.row)
+                        ForEach(w.map { Slot(row: $0, id: $0 % places) }, id: \.id) { slot in row(rows[slot.row]).frame(height: Size.row) }
+                        Color.clear.frame(height: CGFloat(rows.count - w.upperBound) * Size.row)
+                    }
+                    .background(ScrollTop(scroller: scroller) { y in
+                        let f = max(0, Int(y / Size.row))
+                        if f != first { first = f }
+                    })
+                }
+                .scrollIndicators(.automatic)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+                .tickList(ids: { model.rows.map { model.path(row: $0) } },
+                          isTicked: { p in model.selection.contains { model.path(row: $0) == p } },
+                          canTick: { !model.isKept($0) },
+                          toggle: { p in if let i = model.rows.first(where: { model.path(row: $0) == p }) { toggle(i) } },
+                          follow: { p in
+                              // The arrow keys: the row the focus moved to scrolls into view.
+                              if let k = model.rows.firstIndex(where: { model.path(row: $0) == p }) {
+                                  scroller.reveal(top: CGFloat(k) * Size.row, height: Size.row)
+                              }
+                          })
+            } else {
+                // The renders: the first rows, as the window shows them at the top.
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(rows.prefix(30), id: \.self) { i in row(i).frame(height: Size.row) }
+                }
+                .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
+                .clipped()
+            }
+        }
+    }
+
+    private func toggle(_ i: Int32) { LensRow.toggle(model, i) }
+
+    private func row(_ i: Int32) -> some View {
+        LensRow(model: model, i: i, on: model.selection.contains(i), old: model.show == .old)
+    }
+}
+
+/// One row of Largest or Old. Its inputs are plain values, so a row whose file and tick did not change is not drawn
+/// again when the list scrolls or another row is ticked.
+private struct LensRow: View {
+    var model: FilesModel
+    var i: Int32
+    var on: Bool
+    var old: Bool
+
+    static func toggle(_ model: FilesModel, _ i: Int32) {
         if model.selection.contains(i) { model.selection.remove(i) } else { model.selection.insert(i) }
     }
 
-    private func row(_ i: Int32) -> some View {
-        let idx = model.index
-        let f = idx.map { $0.files[Int(i)] }
+    var body: some View {
+        let f = model.index.map { $0.files[Int(i)] }
         let path = model.path(row: i)
         let folder = Format.folder(path, home: model.home)
-        let used = model.show == .old ? model.lastUsed(Int(i)).formatted(.dateTime.month(.abbreviated).year()) : nil
-        let on = model.selection.contains(i)
+        let used = old ? model.lastUsed(Int(i)).formatted(.dateTime.month(.abbreviated).year()) : nil
         return TickRow(id: path, state: on ? .on : .off,
                        label: "\(f?.name ?? ""), \(folder), \(Format.bytes(f?.allocated ?? 0))",
-                       path: path, reveal: { model.services.reveal(path) },
-                       toggle: { toggle(i) }) {
+                       path: path, reveal: { [model] in model.services.reveal(path) },
+                       toggle: { [model, i] in Self.toggle(model, i) }) {
             ItemRow(title: f?.name ?? "", detail: DuplicatesPane.readableFolder(folder), place: path) {
                 Icon(FilesMap.symbol(f?.kind ?? .other), size: TypeStyle.bodySize)
                     .foregroundStyle(Palette.secondaryText).frame(width: Size.icon)
@@ -221,6 +282,58 @@ struct LensList: View {
                 }
                 Text(Format.bytes(f?.allocated ?? 0)).font(TypeStyle.amount).lineLimit(1).fixedSize()
             }
+        }
+    }
+}
+
+/// One built row: the row of the list it shows, and the slot it keeps while it is built.
+private struct Slot { var row: Int; var id: Int }
+
+/// The scroll view that holds a list, once it is there: scrolls a row into view for the arrow keys.
+@MainActor final class ListScroller {
+    weak var clip: NSClipView?
+
+    func reveal(top: CGFloat, height: CGFloat) {
+        guard let clip, let doc = clip.documentView else { return }
+        let visible = clip.bounds
+        var y = visible.minY
+        if top < visible.minY { y = top } else if top + height > visible.maxY { y = top + height - visible.height }
+        guard y != visible.minY, doc.isFlipped else { return }
+        clip.scroll(to: CGPoint(x: visible.minX, y: y))
+        clip.enclosingScrollView?.reflectScrolledClipView(clip)
+    }
+}
+
+/// The top of the rows in view, read from the scroll view that holds the list, at once on every scroll: AppKit
+/// says when the visible part moves (`NSView.boundsDidChangeNotification`).
+private struct ScrollTop: NSViewRepresentable {
+    var scroller: ListScroller
+    var changed: (CGFloat) -> Void
+
+    func makeNSView(context: Context) -> Probe { Probe() }
+    func updateNSView(_ v: Probe, context: Context) { v.changed = changed; v.scroller = scroller; scroller.clip = v.watched }
+
+    final class Probe: NSView {
+        var changed: (CGFloat) -> Void = { _ in }
+        var scroller: ListScroller?
+        private(set) var watched: NSClipView?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let clip = enclosingScrollView?.contentView, clip !== watched else { return }
+            if let watched { NotificationCenter.default.removeObserver(self, name: NSView.boundsDidChangeNotification, object: watched) }
+            watched = clip
+            scroller?.clip = clip
+            clip.postsBoundsChangedNotifications = true
+            NotificationCenter.default.addObserver(self, selector: #selector(moved), name: NSView.boundsDidChangeNotification, object: clip)
+            report()
+        }
+
+        @objc private func moved(_ n: Notification) { report() }
+
+        private func report() {
+            guard let clip = watched, let doc = clip.documentView else { return }
+            changed(doc.isFlipped ? clip.bounds.minY : doc.bounds.height - clip.bounds.maxY)
         }
     }
 }
@@ -346,6 +459,46 @@ enum FolderMark {
         case "Pictures": .image
         case "Music": .music
         default: .folder
+        }
+    }
+}
+
+/// What a removal of the person's own files holds, at the end of the Overview's Details, as Junk and Apps show
+/// theirs at the end of their own Details: when it is deleted for good, then each file where it was, its size and
+/// "Put back". Shown only while something is held.
+struct OwnFilesHeld: View {
+    var model: FilesModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.s) {
+            SectionHeading(title: "Recently removed") {
+                Text(Format.bytes(model.held.reduce(0) { $0 + $1.bytes })).font(TypeStyle.amount)
+                    .foregroundStyle(Palette.secondaryText)
+            }
+            if let m = model.message {
+                Text(m).font(TypeStyle.body).foregroundStyle(Palette.problem).fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, Space.m)
+            }
+            Box {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(model.held) { h in
+                        HStack(spacing: Space.xs) {
+                            ListGroupHeader(mark: .clock, title: "Kept until \(Format.day(h.keepUntil)), then deleted")
+                            QuietButton(title: "Free \(Format.bytes(h.bytes)) now") { Task { await model.freeNow(h.folder) } }
+                        }
+                        ForEach(h.entries) { e in
+                            ItemRow(title: Format.name(e.originalPath), detail: Format.folder(e.originalPath, home: model.home),
+                                    place: Format.path(e.originalPath, home: model.home)) {
+                                RowMark(glyph: .file)
+                            } trailing: {
+                                Text(Format.bytes(e.allocated)).font(TypeStyle.amount)
+                                    .frame(minWidth: GroupBar.amountWidth, alignment: .trailing)
+                                QuietButton(title: "Put back") { Task { await model.putBack(h, only: e) } }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
