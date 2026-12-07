@@ -297,6 +297,26 @@ func sentence(_ r: [String: Any]) -> String { ((r["content"] as! [[String: Any]]
         #expect(cleans[1]["readable"] as? Bool == false && cleans[1]["cleanId"] as? String == "2026-12-07T000001Z-0000bad0")
     }
 
+    /// A clean whose only item's delete began and could not finish (under its second name, a `notDeleted` line): it is
+    /// not held and not freed. The server says so, and lists the clean while that item is there.
+    @Test func recentlyRemovedSaysWhatCouldNotBeDeleted() throws {
+        let h = MCPHome()
+        let header = #"{"cleanId":"c","createdAt":"2026-12-07T00:00:00Z","entries":[],"freed":false,"keepUntil":"2026-12-14T00:00:00Z","planId":"p","schemaVersion":2}"#
+        let dir = h.share.held + "/2026-12-07T000000Z-0000nd00"
+        try FileManager.default.createDirectory(atPath: dir + "/" + Receipt.itemsFolder + "/0-deleting", withIntermediateDirectories: true)
+        try header.write(toFile: dir + "/" + Receipt.fileName, atomically: false, encoding: .utf8)
+        let log = #"{"entry":{"allocated":4096,"heldName":"0","identity":{"device":1,"inode":1000,"mtimeNanos":0,"size":64,"type":"directory"},"originalPath":"\#(h.home)/Library/Caches/com.example.x","parentDevice":1,"parentInode":2,"putBack":false,"ruleId":"user-caches"},"n":"0","t":"intent"}"#
+            + "\n" + #"{"n":"0","t":"held"}"# + "\n" + #"{"n":"0","t":"freeing"}"# + "\n" + #"{"n":"0","t":"notDeleted"}"# + "\n"
+        try log.write(toFile: dir + "/" + Receipt.logFileName, atomically: false, encoding: .utf8)
+        let t = MCPTools(config: MCPConfig(home: h.home))
+        #expect(t.names.contains("recently_removed"))
+        let cleans = try #require(result(call(h.server(), "recently_removed"))["cleans"] as? [[String: Any]])
+        let totals = try #require(cleans.first?["totals"] as? [String: Any])
+        #expect(totals["held"] as? Int == 0 && totals["freed"] as? Int == 0 && totals["notDeleted"] as? Int == 1)
+        let item = try #require((cleans.first?["items"] as? [[String: Any]])?.first)
+        #expect(item["notDeleted"] as? Bool == true && item["freed"] as? Bool == false && item["putBack"] as? Bool == false)
+    }
+
     @Test func keepListShowsBothListsAsData() throws {
         let h = MCPHome()
         h.lists = .memory(try PersonalLists(keep: [h.home + "/.ssh"], skip: [h.home + "/VMs"]))

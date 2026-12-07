@@ -517,7 +517,7 @@ them, which is the order a power loss must not break; a full flush per item woul
 The first sync of a clean's log is a full flush, once.
 
 Since a review of this change (2026-12-07), a free also writes to the log: `freeing` for up to 32 items with one
-barrier before their deletes start, and `gone` (or `held`, when a delete failed) after each. On the server iMac, with
+barrier before their deletes start, and `gone` (or `held`, when a delete failed; since a re-check, `notDeleted`) after each. On the server iMac, with
 other jobs on it (load 3 to 13 while measured, so these are noisy), the same benchmark before (`main` at 0662233) and
 after:
 
@@ -526,7 +526,16 @@ after:
 | 1,000 | 1.98 s, 2.03 s, 1.88 s, 1.95 s | 1.94 s, 2.13 s, 2.05 s, 2.21 s |
 | 10,000 | 19.19 s, 20.15 s, 21.96 s, 38.31 s | 37.82 s, 20.71 s, 19.35 s, 20.41 s |
 
-The one run near 38 s on each side came while other jobs were loading the disk. Reading a receipt now goes a line at
+The one run near 38 s on each side came while other jobs were loading the disk. After the re-check a delete also
+renames each item to its second name first (one rename per item, no sync). Same benchmark on the server iMac,
+before (`main` at 5cbc18b) and after, four runs each (journal off, on, off, on):
+
+| Items | Before | After |
+|---:|---|---|
+| 1,000 | 1.57 s, 1.71 s, 1.57 s, 1.63 s (load 10 to 12) | 1.71 s, 1.74 s, 1.69 s, 1.74 s (load 14 to 16); again 1.69 s, 1.71 s, 1.65 s, 1.74 s (load 5) |
+| 10,000 | 16.44 s, 17.27 s, 16.44 s, 18.52 s (load 5 to 10) | 17.50 s, 18.10 s, 17.55 s, 18.08 s (load 5 to 14) |
+
+About 5 % slower at 1,000 items and within the spread at 10,000. Reading a receipt now goes a line at
 a time from 1 MB reads instead of the whole file at once.
 
 A kill test checks it against the files (`Tests/OortCleanCoreTests/KillRecoveryTests.swift`, by hand): a child
@@ -551,10 +560,20 @@ server iMac, 24 runs for each of 19 kinds: 456 runs, 447 killed, 0 failed. With 
 (3 a kind) failed; with the free of a swapped object allowed again, every swap run that frees after recovery failed;
 with no `freeing` line, all 10 runs killed inside a folder's delete failed ("held as 0 but not the same item").
 
+A re-check of that change found that recovery deleted an item whose delete never started (killed after the deletes
+were named), also one the person had since put on the keep list. Since then a delete begins with a rename to the
+item's second name, and only an item under that name is finished (`ReceiptLog.swift`). Folders in the test hold two
+files, and four kinds were added: killed after the rename to the second name, inside a delete (one entry gone), after a
+delete that could not finish (a locked file in one folder, mode `freeLocked`), and `deletingSwap` (another object under
+the second name, then killed). The locked item must never be listed as held or put back, and the object swapped under
+the second name must be held and marked, never freed. On 2026-12-07, on the server iMac, 20 runs for each of 23 kinds: 460 runs, 451
+killed (9 random instants came after the clean ended), 0 failed. With a failed delete closed as `held` again, all 4
+runs of the locked kind failed; with recovery's identity check removed, all 4 `deletingSwap` runs failed.
+
 ```sh
 D=$(mktemp -d /tmp/oc-kill.XXXX)
-OORTCLEAN_KILL_TEST=$D OORTCLEAN_KILL_PER_KIND=24 swift test --filter KillRecoveryByHand/killAtEveryStep
-cat $D/kill-results.txt; rm -rf $D
+OORTCLEAN_KILL_TEST=$D OORTCLEAN_KILL_PER_KIND=20 swift test --filter KillRecoveryByHand/killAtEveryStep
+cat $D/kill-results.txt; chflags -R 0 $D; rm -rf $D
 ```
 
 ## Not measured

@@ -175,8 +175,8 @@ import Testing
         #expect(r.freed && r.entries.isEmpty && r.freedEntries?.map(\.heldName) == ["0", "1", "2"])
     }
 
-    /// Killed inside a delete: the folder is there, its contents are not. It is never offered for put-back, and
-    /// recovery finishes it.
+    /// Killed inside a delete: the folder is under its second name, its contents are gone. It is never offered for
+    /// put-back, and recovery finishes it. (Since 2026-12-07 a delete begins with the rename to the second name.)
     @Test func aKillInsideADeleteIsFinishedByRecovery() throws {
         let s = Sandbox()
         let p = folders(s, 3)
@@ -184,7 +184,8 @@ import Testing
         let dir = try #require(e.run(s.plan(p.map { s.item($0) }), mode: .remove).holdingFolder)
         let w = try ReceiptLogWriter(cleanFolder: dir)
         try w.mark(.freeing, "1"); try w.mark(.freeing, "2")
-        #expect(unlink(dir + "/items/1/blob") == 0)
+        #expect(rename(dir + "/items/1", dir + "/items/1-deleting") == 0)
+        #expect(unlink(dir + "/items/1-deleting/blob") == 0)
         try FileManager.default.removeItem(atPath: dir + "/items/2")
         let r = try e.receipt(cleanFolder: dir)
         #expect(r.entries.map(\.heldName) == ["0"])
@@ -193,7 +194,7 @@ import Testing
         #expect(try #require(e.recover()).sorted { $0.heldName < $1.heldName }
                 == [RemovalEngine.Recovery(cleanFolder: dir, heldName: "1", found: .freed),
                     RemovalEngine.Recovery(cleanFolder: dir, heldName: "2", found: .freed)])
-        #expect(!exists(dir + "/items/1") && !exists(p[1]))
+        #expect(!exists(dir + "/items/1") && !exists(dir + "/items/1-deleting") && !exists(p[1]))
         #expect(try rawLines(dir).suffix(2).map(\.t) == [.gone, .gone])
         #expect(e.recover() == [])
         #expect(e.putBack(cleanFolder: dir, mode: .remove).items.map(\.status) == [.putBack])
@@ -207,7 +208,8 @@ import Testing
         let e = s.engine()
         let dir = try #require(e.run(s.plan(p.map { s.item($0) }), mode: .remove).holdingFolder)
         try ReceiptLogWriter(cleanFolder: dir).mark(.freeing, "0")
-        #expect(unlink(dir + "/items/0/blob") == 0)
+        #expect(rename(dir + "/items/0", dir + "/items/0-deleting") == 0)
+        #expect(unlink(dir + "/items/0-deleting/blob") == 0)
         let free = e.freeHeld(cleanFolder: dir, mode: .remove)
         #expect(free.items.map(\.path) == [p[0], p[1]] && free.items.allSatisfy { $0.status == .freed })
         let r = try e.receipt(cleanFolder: dir)
@@ -319,7 +321,7 @@ import Testing
                     guard let r = try? e.receipt(cleanFolder: dir) else { unreadable += 1; continue }
                     readable += 1
                     let present = Set(try FileManager.default.contentsOfDirectory(atPath: dir + "/items"))
-                    let listed = Set(r.entries.filter { !$0.putBack }.map(\.heldName) + (r.freedEntries ?? []).filter { $0.freeing == true }.map(\.heldName))
+                    let listed = Set(r.entries.filter { !$0.putBack }.map(\.heldName) + (r.freedEntries ?? []).filter { $0.freeing == true }.map { Receipt.deletingName($0.heldName) })
                     let would = e.freeHeld(cleanFolder: dir, mode: .dryRun)
                     if !present.isSubset(of: listed) {
                         // Only a lost intent (a synced line) can leave an item unlisted; then nothing is freed.

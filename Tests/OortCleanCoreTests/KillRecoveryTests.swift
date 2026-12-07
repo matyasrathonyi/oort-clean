@@ -15,7 +15,10 @@
 // open move by itself, so a check through it alone passes with recovery turned off. After recovery no raw log may hold
 // a move or delete it opened and did not close. The swap kinds put another object in an item's place after its intent
 // is written (and, for two of them, a third object in its place after the rename): that object is never freed and the
-// item the person chose stays where the swap put it.
+// item the person chose stays where the swap put it. Since 2026-12-07 a delete begins with a rename to the item's second
+// name: kinds stop after that rename, inside the delete, and after a delete that could not finish (a locked file in one
+// item, mode `freeLocked`); `deletingSwap` puts another object under the second name and kills, and fails when
+// recovery's delete does not compare the object's identity.
 //
 // <dir> must be under the temporary folder. Each run gets its own folder inside it, deleted when the run passes and
 // kept when it fails. The results are in <dir>/kill-results.txt.
@@ -29,7 +32,8 @@ import Testing
 struct KillKind: Sendable {
     /// A step name of `RemovalEnvironment.testStep`, or "timed" for a random instant.
     var step: String
-    /// free: a clean that frees (`runAndFree`); hold: a clean that holds (`run`); putBack: a put-back of a held clean.
+    /// free: a clean that frees (`runAndFree`); freeLocked: the same with a locked file in one folder; hold: a clean
+    /// that holds (`run`); putBack: a put-back of a held clean.
     var mode: String
     /// The phase it stands for, for the report.
     var phase: String
@@ -53,6 +57,10 @@ let killKinds: [KillKind] = [
     .init(step: "swap", mode: "free", phase: "swapped after the intent, killed after the rename (its place free)"),
     .init(step: "swapTaken", mode: "free", phase: "swapped after the intent, its place taken, killed after the rename"),
     .init(step: "swapHeld", mode: "free", phase: "swapped after the intent, its place taken, killed at the next item"),
+    .init(step: "free.afterRename", mode: "free", phase: "while freeing, after the rename to the second name"),
+    .init(step: "free.inside", mode: "free", phase: "while freeing, inside a delete (one entry gone)"),
+    .init(step: "free.afterFailed", mode: "freeLocked", phase: "while freeing, after a delete that could not finish"),
+    .init(step: "deletingSwap", mode: "free", phase: "another object under the second name, killed after the rename"),
     .init(step: "timed", mode: "free", phase: "a random instant of a clean that frees"),
     .init(step: "timed", mode: "hold", phase: "a random instant of a clean that holds"),
 ]
@@ -90,6 +98,8 @@ final class KillRun {
             if folder {
                 try? FileManager.default.createDirectory(atPath: p, withIntermediateDirectories: true)
                 FileManager.default.createFile(atPath: p + "/blob", contents: content)
+                // A second entry, so a kill inside a delete can leave part of a folder.
+                FileManager.default.createFile(atPath: p + "/more", contents: Data("more".utf8))
             } else {
                 FileManager.default.createFile(atPath: p, contents: content)
             }
@@ -113,6 +123,38 @@ final class KillRun {
     }
 
     func content(at p: String, folder: Bool) -> Data? { FileManager.default.contents(atPath: folder ? p + "/blob" : p) }
+
+    /// The item with a locked file (`freeLocked`): its delete can never finish.
+    var lockedPath: String? { try? String(contentsOfFile: dir + "/locked.txt", encoding: .utf8) }
+
+    /// Puts a locked file in the folder item `k`.
+    func lock(folder k: Int) {
+        let folders = items.filter(\.folder)
+        let it = folders[k % folders.count]
+        FileManager.default.createFile(atPath: it.path + "/locked", contents: Data("locked".utf8))
+        chflags(it.path + "/locked", UInt32(UF_IMMUTABLE))
+        try? it.path.write(toFile: dir + "/locked.txt", atomically: false, encoding: .utf8)
+    }
+
+    /// Unlocks every locked file in the run's folder, wherever it is now, so the folder can be removed.
+    static func unlockAll(_ dir: String) {
+        guard let en = FileManager.default.enumerator(atPath: dir) else { return }
+        while let rel = en.nextObject() as? String {
+            if (rel as NSString).lastPathComponent == "locked" { chflags(dir + "/" + rel, 0) }
+        }
+    }
+
+    /// Names in an items folder that a receipt lists as held, or as a delete that began (its second name).
+    static func listedNames(_ r: Receipt) -> Set<String> {
+        Set(r.entries.filter { !$0.putBack }.map(\.heldName)
+            + (r.freedEntries ?? []).filter { $0.freeing == true }.map { Receipt.deletingName($0.heldName) })
+    }
+
+    /// Second names of the locked item's begun delete: allowed to stay, since that delete can never finish.
+    func lockedLeft(_ f: String) -> Set<String> {
+        guard let lp = lockedPath, let r = try? Receipt.read(cleanFolder: f) else { return [] }
+        return Set((r.freedEntries ?? []).filter { $0.freeing == true && $0.originalPath == lp }.map { Receipt.deletingName($0.heldName) })
+    }
 
     /// Paths the journal says were freed.
     func journalFreed() -> Set<String> {
@@ -216,7 +258,7 @@ final class KillRun {
                 continue
             }
             guard let r = try? e.receipt(cleanFolder: f) else { bad.append("\(n): receipt unreadable"); continue }
-            let listed = Set(r.entries.filter { !$0.putBack }.map(\.heldName))
+            let listed = Self.listedNames(r)
             let unlisted = present.subtracting(listed)
             if !unlisted.isEmpty { bad.append("\(n): held but not listed: \(unlisted.sorted())") }
             for en in r.entries where !en.putBack && present.contains(en.heldName) && en.swapped != true {
@@ -263,8 +305,9 @@ final class KillRun {
                 if let sw = swap, sw.taken, o.path == sw.path, o.reasons.contains(where: { $0.code == "destinationExists" }) { continue }
                 bad.append("put back \(o.path): \(o.status) \(o.reasons.map(\.code))")
             }
+            let locked = lockedLeft(f)
             let left = ((try? FileManager.default.contentsOfDirectory(atPath: f + "/" + Receipt.itemsFolder)) ?? []).filter {
-                lstatItem(f + "/items/" + $0)?.st_ino != swap?.y
+                lstatItem(f + "/items/" + $0)?.st_ino != swap?.y && !locked.contains($0)
             }
             if !left.isEmpty { bad.append("\(f): still holds \(left.sorted()) after the put-back") }
         }
@@ -278,10 +321,13 @@ final class KillRun {
             let rep = e.freeNow(cleanFolder: f, mode: .remove)
             for o in rep.items where o.status != .freed {
                 if o.path == swap?.path, o.reasons == [RemovalEngine.notChosen] { continue }
+                // The locked item's delete can never finish: it says so and is not put back.
+                if o.path == lockedPath, o.reasons.map(\.code) == ["freeFailed", "notDeleted"] { continue }
                 bad.append("free \(o.path): \(o.status) \(o.reasons.map(\.code))")
             }
             let all = (try? FileManager.default.contentsOfDirectory(atPath: f + "/" + Receipt.itemsFolder)) ?? []
-            let left = all.filter { lstatItem(f + "/items/" + $0)?.st_ino != swap?.y }
+            let locked = lockedLeft(f)
+            let left = all.filter { lstatItem(f + "/items/" + $0)?.st_ino != swap?.y && !locked.contains($0) }
             if !left.isEmpty { bad.append("\(f): still holds \(left.sorted()) after the free") }
             if left.count == all.count, let r = try? e.receipt(cleanFolder: f), !r.freed, !r.entries.allSatisfy(\.putBack) { bad.append("\(f): not marked freed") }
         }
@@ -342,6 +388,35 @@ final class SwapKiller: @unchecked Sendable {
     }
 }
 
+/// `deletingSwap`: at the `at`th rename of a held item to its second name, puts that item aside and another object Y
+/// under the second name, then kills. Recovery must keep Y (held, marked swapped), never delete it.
+final class DeletingSwapKiller: @unchecked Sendable {
+    let at: Int
+    let holding: String
+    let dir: String
+    var n = 0
+    init(at: Int, holding: String, dir: String) { self.at = at; self.holding = holding; self.dir = dir }
+    func reached(_ name: String) {
+        guard name == "free.afterRename" else { return }
+        n += 1
+        guard n == at else { return }
+        for c in (try? FileManager.default.contentsOfDirectory(atPath: holding)) ?? [] {
+            let f = holding + "/" + c
+            guard let r = try? Receipt.read(cleanFolder: f) else { continue }
+            for e in r.freedEntries ?? [] where e.freeing == true {
+                let second = f + "/items/" + Receipt.deletingName(e.heldName)
+                let aside = dir + "/aside"
+                guard rename(second, aside) == 0 else { continue }
+                mkdir(second, 0o700)
+                FileManager.default.createFile(atPath: second + "/fresh", contents: Data("swapped in".utf8))
+                let y = lstatItem(second)!.st_ino
+                try? [e.originalPath, aside, String(y), "free"].joined(separator: "\n").write(toFile: dir + "/swap.txt", atomically: false, encoding: .utf8)
+                kill(getpid(), SIGKILL); while true { pause() }
+            }
+        }
+    }
+}
+
 @Suite(.serialized) struct KillRecoveryByHand {
     static let env = ProcessInfo.processInfo.environment
 
@@ -354,7 +429,10 @@ final class SwapKiller: @unchecked Sendable {
         let killer = StepKiller(step: step, at: Int(env["OORTCLEAN_KILL_AT"] ?? "") ?? 1)
         var hook: (@Sendable (String) -> Void)? = nil
         let plan = run.plan()
-        if step.hasPrefix("swap") {
+        if step == "deletingSwap" {
+            let swapper = DeletingSwapKiller(at: killer.at, holding: run.home.holding, dir: run.dir)
+            hook = { @Sendable name in swapper.reached(name) }
+        } else if step.hasPrefix("swap") {
             let swapper = SwapKiller(kind: step, at: killer.at, paths: plan.items.map(\.path), dir: run.dir)
             hook = { @Sendable name in swapper.reached(name) }
         } else if step != "timed" {
@@ -369,7 +447,7 @@ final class SwapKiller: @unchecked Sendable {
             close(fd)
         }
         switch env["OORTCLEAN_KILL_MODE"] {
-        case "free": _ = e.runAndFree(plan)
+        case "free", "freeLocked": _ = e.runAndFree(plan)
         case "hold": _ = e.run(plan, mode: .remove)
         default: for f in folders { _ = e.putBack(cleanFolder: f, mode: .remove) }
         }
@@ -414,12 +492,14 @@ final class SwapKiller: @unchecked Sendable {
                     let rep = r.engine().run(r.plan(), mode: .remove)
                     #expect(rep.items.allSatisfy { $0.status == .moved })
                 }
+                if kind.mode == "freeLocked" { r.lock(folder: j) }
                 // Intents go 32 at a time, so a clean of n items writes them ceil(n / 32) times.
                 let folders = (0..<n).filter { $0 % 4 != 3 }.count
                 let at = switch kind.step {
                 case "timed": 0
                 case "beforeIntent", "free.afterFreeing": (j % ((n + 31) / 32)) + 1
-                case "free.beforeFolder": (j % folders) + 1
+                case "free.beforeFolder", "free.inside": (j % folders) + 1
+                case "free.afterFailed": 1
                 default: (j % n) + 1
                 }
                 var cenv = env
@@ -452,12 +532,15 @@ final class SwapKiller: @unchecked Sendable {
                 // Relaunch: a new engine on the same folder closes what the kill left open, then the checks.
                 let e = r.engine()
                 let found = e.recover() ?? []
-                var bad = r.openInRawLogs() + r.check(e, mayFree: kind.mode == "free")
+                let mayFree = kind.mode == "free" || kind.mode == "freeLocked"
+                var bad = r.openInRawLogs() + r.check(e, mayFree: mayFree)
+                // The locked item's delete began: it is never listed as held, so it is never put back hollow.
+                if let lp = r.lockedPath, r.listedAsHeld().contains(lp) { bad.append("\(lp): a begun delete is listed as held") }
                 let then = run % 2 == 0 ? "putBack" : "free"
                 if bad.isEmpty { bad += then == "putBack" ? r.putBackAll(e) : r.freeAll(e) }
                 if bad.isEmpty, then == "putBack" {
                     // After the put-back every item not freed is at its place, the same.
-                    bad += r.check(e, mayFree: kind.mode == "free")
+                    bad += r.check(e, mayFree: mayFree)
                     let freed = r.journalFreed().union(r.listedAsHeld()).union(r.rawFreeing())
                     for it in r.items where lstatItem(it.path)?.st_ino != it.inode && !freed.contains(it.path) && it.path != r.swap?.path {
                         bad.append("\(it.path): not back after the put-back")
@@ -474,6 +557,7 @@ final class SwapKiller: @unchecked Sendable {
                 byPhase[kind.phase] = ph
                 results.append("run \(run) \(kind.mode) \(kind.step) at \(at)\(kind.step == "timed" ? String(format: " after %.4f s", delay) : "") "
                                + "killed \(killed) recovered \(rec) then \(then): " + (bad.isEmpty ? "ok" : "FAIL " + bad.joined(separator: "; ")))
+                KillRun.unlockAll(dir)
                 if bad.isEmpty { try? FileManager.default.removeItem(atPath: dir) } else { failures += 1 }
             }
         }
