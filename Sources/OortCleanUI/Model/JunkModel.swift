@@ -81,8 +81,10 @@ public struct RemovedItem: Equatable, Sendable {
     public var later: Int64
     /// What the review said a snapshot another app made holds of it.
     public var heldByOtherSnapshots: Int64
-    public init(path: String, bytes: Int64, later: Int64 = 0, heldByOtherSnapshots: Int64 = 0) {
-        self.path = path; self.bytes = bytes; self.later = later; self.heldByOtherSnapshots = heldByOtherSnapshots
+    /// The rule that matched it, when known: the done list groups its rows by rule, as the review did.
+    public var ruleId: String?
+    public init(path: String, bytes: Int64, later: Int64 = 0, heldByOtherSnapshots: Int64 = 0, ruleId: String? = nil) {
+        self.path = path; self.bytes = bytes; self.later = later; self.heldByOtherSnapshots = heldByOtherSnapshots; self.ruleId = ruleId
     }
     /// The row's figure: the same as the review row's, what it frees at once plus later.
     public var upTo: Int64 { bytes + max(0, later) }
@@ -130,7 +132,7 @@ public struct FreeOutcome: Equatable, Sendable {
         self.init(freedItems: freed.count, failed: rep.items.filter { $0.status == .moved }, expected: expected, gained: gained,
                   freeBefore: rep.availableBefore, freeAfter: rep.availableAfter,
                   removed: freed.map { RemovedItem(path: $0.path, bytes: shown[$0.path] ?? $0.allocated, later: max(0, later[$0.path] ?? 0),
-                                                   heldByOtherSnapshots: max(0, heldByOther[$0.path] ?? 0)) })
+                                                   heldByOtherSnapshots: max(0, heldByOther[$0.path] ?? 0), ruleId: $0.ruleId) })
         // The space a snapshot gave back between the reading and the press is in the measured gain already: what is
         // named as later is at most what the deleted items took beyond it.
         let took = freed.reduce(Int64(0)) { $0 + $1.allocated }

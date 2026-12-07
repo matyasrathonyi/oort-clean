@@ -501,7 +501,7 @@ func services(_ t: TempHome, live: FakeLive = FakeLive(), now: Date = Date()) th
         m.askToClean()
         let parts = CleanParts(flow: m, step: m.step, progress: 1)
         #expect(parts.sentence?.contains(JunkModel.snapshotWhen) == false)
-        #expect(parts.rows.first { $0.0 == "com.example.half" }?.1 == m.reason(half))
+        #expect(parts.rows.first { $0.id.hasSuffix("com.example.half") }?.line == m.reason(half))
         m.cancel()
     }
 
@@ -553,14 +553,14 @@ func services(_ t: TempHome, live: FakeLive = FakeLive(), now: Date = Date()) th
         let done = CleanParts(flow: m, step: m.step, progress: 1).rows
         #expect(review.count == 2 && done.count == 2)
         for r in review {
-            let d = try #require(done.first { $0.0 == r.0 })
-            #expect(d.2 == r.2, "\(r.0): review \(r.2), done \(d.2)")
-            #expect(d.1 == r.1.replacingOccurrences(of: "Frees", with: "Freed"), "\(r.0): \(d.1)")
+            let d = try #require(done.first { $0.id == r.id })
+            #expect(d.bytes == r.bytes, "\(r.id): review \(r.bytes), done \(d.bytes)")
+            #expect(d.line == r.line?.replacingOccurrences(of: "Frees", with: "Freed"), "\(r.id): \(d.line ?? "")")
         }
-        let tm = try #require(done.first { $0.0 == "com.example.tm" })
-        #expect(tm.2 > 0 && tm.1.hasPrefix("Freed nothing now, up to \(Format.bytes(tm.2)) once macOS removes its snapshots."))
-        let half = try #require(done.first { $0.0 == "com.example.half" })
-        #expect(half.1.hasPrefix("Freed only ") && half.1.hasSuffix(" while another app's snapshot holds the rest."))
+        let tm = try #require(done.first { $0.id.hasSuffix("com.example.tm") })
+        #expect(tm.bytes > 0 && tm.line?.hasPrefix("Freed nothing now, up to \(Format.bytes(tm.bytes)) once macOS removes its snapshots.") == true)
+        let half = try #require(done.first { $0.id.hasSuffix("com.example.half") })
+        #expect(half.line?.hasPrefix("Freed only ") == true && half.line?.hasSuffix(" while another app's snapshot holds the rest.") == true)
     }
 }
 

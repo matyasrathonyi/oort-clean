@@ -303,6 +303,8 @@ struct TickRow<Content: View>: View {
                 }
             }
             .allowsHitTesting(false)
+            // The row's text shows its place while the pointer is on the row (ItemRow).
+            .environment(\.rowHovered, still.map { $0.hover == id } ?? hover)
             if revealButton, let reveal {
                 QuietButton(title: "Show in Finder", action: reveal)
             }

@@ -1369,7 +1369,9 @@ func resolved(_ p: String) -> String {
 @MainActor func windowPass() async {
     let sizes: [(CGFloat, CGFloat, String)] = [(Size.windowMin.width, Size.windowMin.height, "min"), (Size.window.width, Size.window.height, "default"),
                                                (1600, 1000, "large"), (1400, 560, "short")]
-    for st in StageStates.all {
+    // `--only <word>`: only the states whose name starts with it ("junk", "files review").
+    let only = args.firstIndex(of: "--only").flatMap { args.indices.contains($0 + 1) ? args[$0 + 1] : nil }
+    for st in StageStates.all where only.map({ st.name.hasPrefix($0) }) ?? true {
         let slug = st.name.replacingOccurrences(of: " ", with: "-")
         var cells: [(CGImage, String)] = []
         for dark in [false, true] {
@@ -1387,6 +1389,7 @@ func resolved(_ p: String) -> String {
         }
         sheet(cells, columns: sizes.count, "sheet-\(slug)")
     }
+    if only != nil { return }
     // The Files list's selection.
     let d = DummyDisk(DummyScenario.make(.typical256), clock: DummyClock(.instant))
     let m = AppModel(services: d.services())

@@ -107,9 +107,11 @@ extension PileItem {
     }
 
     /// The rule's title, without what is in brackets: the block names the thing, the review explains it.
-    static func shortTitle(_ g: JunkGroup) -> String {
-        if let i = g.title.firstIndex(of: "(") { return g.title[..<i].trimmingCharacters(in: .whitespaces) }
-        return g.title
+    static func shortTitle(_ g: JunkGroup) -> String { shortTitle(g.title) }
+
+    static func shortTitle(_ title: String) -> String {
+        if let i = title.firstIndex(of: "(") { return title[..<i].trimmingCharacters(in: .whitespaces) }
+        return title
     }
 
     static func glyph(_ rule: String) -> OortIcon {

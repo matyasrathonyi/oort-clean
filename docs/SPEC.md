@@ -274,6 +274,10 @@ Built 2026-12-04.
   what rebuilds by itself, and "Review" shows the list for a person who wants it (the owner, 2026-12-05, "as
   CleanMyMac does"; it replaces "The Clean button always shows the exact list first"). One exception: when the
   person ticked browser history in Review, the press shows the exact list first (rule 8).
+- Lists show a readable name on one line, not a raw folder name (2026-12-07, `docs/DESIGN.md` section 8, "One row for
+  every list"): an app's cache is named for its app, a build folder for its project. The raw path is one hover away.
+  The exact list groups items under their rule, and a tool's own cleanup says once, on its group, that it cannot be
+  put back. Rule 8's sentence that the person's own data cannot be undone stays the review's sentence.
 - Browser history (added 2026-12-05, `docs/RULES.md`, "Browser history"): its own group, "Browser history", never
   ticked by default, whatever Settings say. For Chrome, Edge, Brave, Vivaldi and Arc it takes each profile's
   `History` database and its journal, only while that browser is closed; nothing else of the profile. Safari,

@@ -45,37 +45,44 @@ extension View {
     func done() async
     /// The plain name of what a tool's own cleanup removes ("Unavailable simulators"), when the flow knows it.
     func commandTitle(_ c: PlanCommand) -> String?
+    /// The group a row of a clean's list sits under: its rule's name and mark in Junk. Nil: its folder.
+    func listGroup(ruleId: String) -> (title: String, mark: OortIcon)?
 }
 
 extension CleanFlow {
     func commandTitle(_ c: PlanCommand) -> String? { nil }
+    func listGroup(ruleId: String) -> (title: String, mark: OortIcon)? { nil }
     /// True when a clean started now frees at once: what the review says before the press.
     var willFree: Bool { !services.keepsRemoved }
 }
 
 extension JunkModel: CleanFlow {
     var cleanVerb: String { "Clean" }
+    /// One sentence. Browser history is the person's own data, so when it is on the list the sentence is the one that
+    /// says it does not come back (SPEC rule 8). A tool's own cleanup says it cannot be put back on its group in the
+    /// list, once. Empty when only a tool's own cleanup runs: the figure and that group say it all.
     func reviewSentence(_ plan: CleanPlan) -> String {
         let own = plan.items.filter { isOwnData($0.ruleId) }
-        let n = plan.items.count - own.count, tools = plan.commands.count
-        var s = ""
+        let n = plan.items.count - own.count
         if !own.isEmpty {
-            // Browser history: the person's own data, so the sentence says it does not come back (SPEC rule 8).
             let names = Array(Set(own.compactMap { i in report?.groups.first { $0.ruleId == i.ruleId }?.mustBeClosed.first })).sorted()
             let whose = names.isEmpty ? "Your browser history" : "Your browser history in \(Format.list(names))"
-            s = willFree ? "\(whose) is deleted for good. This cannot be undone."
-                : "\(whose) moves to Recently removed and is kept 7 days, so you can put it back, unless you free the space."
+            return willFree ? "\(whose) is deleted for good. This cannot be undone."
+                : "\(whose) moves to Recently removed and is kept 7 days and can be put back, unless you free the space."
         }
-        s += n == 0 ? "" : (s.isEmpty ? "" : " ") + (willFree
-            ? "\(Format.count(n, "item is", "items are")) deleted for good. \(n == 1 ? "It rebuilds" : "They rebuild") by \(n == 1 ? "itself" : "themselves")."
-            : "\(Format.count(n, "item moves", "items move")) to Recently removed. \(n == 1 ? "It" : "They") can be put back until the space is freed.")
-        if tools > 0 {
-            s += (s.isEmpty ? "" : " ") + (tools == 1 ? "1 tool runs its own cleanup, which cannot be put back." : "\(tools) tools run their own cleanup, which cannot be put back.")
-        }
-        return s + " Nothing else is touched."
+        guard n > 0 else { return "" }
+        return willFree
+            ? "\(n == 1 ? "This item rebuilds by itself and is" : "These \(n) items rebuild by themselves and are") deleted for good."
+            : "\(Format.count(n, "item moves", "items move")) to Recently removed and can be put back until the space is freed."
     }
 
     func commandTitle(_ c: PlanCommand) -> String? { report?.groups.first { $0.ruleId == c.ruleId }?.title }
+
+    func listGroup(ruleId: String) -> (title: String, mark: OortIcon)? {
+        guard let title = report?.groups.first(where: { $0.ruleId == ruleId }).map(PileItem.shortTitle)
+                ?? services.rules.rule(ruleId).map({ PileItem.shortTitle($0.title) }) else { return nil }
+        return (title, PileItem.glyph(ruleId))
+    }
 }
 
 /// Which state the pane of a clean is in.
@@ -154,8 +161,9 @@ enum CleanPaneState: Equatable {
             // A local snapshot holds part of the list: how much comes back at once and how much later, and once,
             // here, when macOS removes a snapshot (SPEC section 4).
             let held = p.heldBySnapshots
-            guard held > 0, let split = JunkModel.splitLine(now: max(0, p.upTo - held), later: held) else { return flow.reviewSentence(p) }
-            return flow.reviewSentence(p) + " " + split + " " + JunkModel.snapshotWhen
+            let said = flow.reviewSentence(p)
+            guard held > 0, let split = JunkModel.splitLine(now: max(0, p.upTo - held), later: held) else { return said.isEmpty ? nil : said }
+            return (said.isEmpty ? "" : said + " ") + split + " " + JunkModel.snapshotWhen
         case .cleaning:
             return flow.freesAtOnce ? "Each item is checked again, then deleted for good." : "Each item is checked again before it moves."
         case .freeing: return "Deleting the held items for good."
@@ -222,31 +230,94 @@ enum CleanPaneState: Equatable {
 
     /// The rows of the list a step can show: the exact list before, what moved, or what was deleted for good. A tool's
     /// own cleanup is not a file: it is in `commandRows`.
-    var rows: [(String, String, Int64)] {
+    var rows: [CleanRow] {
+        let home = flow.home, apps = flow.services.appURL
+        func row(_ path: String, rule: String?, line: String?, bytes: Int64, kind: ObjectType?) -> CleanRow {
+            let group = rule.flatMap { flow.listGroup(ruleId: $0) }
+            let mark: OortIcon? = group?.mark ?? kind.map { $0 == .directory ? .folder : .file }
+            return CleanRow(id: path, name: ReadableName.of(path, appURL: apps), line: line, place: Format.path(path, home: home),
+                            folder: Format.folder(path, home: home), bytes: bytes, group: group.map { "rule\u{0}" + $0.title },
+                            groupTitle: group?.title, mark: mark)
+        }
         switch step {
         case .confirming(let p):
             // Each row's figure adds up to the review's figure: what it frees at once and once macOS removes its snapshots.
-            // A row a snapshot holds says both on its line, instead of its folder; the done list says the same, past tense.
+            // A row a snapshot holds says both on its line; the done list says the same, past tense.
             return p.items.map { i in
                 let now = i.privateBytes ?? i.allocated, later = max(0, i.heldBySnapshots ?? 0)
                 let line = JunkModel.heldLine(now: now, later: later, heldByOtherSnapshots: i.heldByOtherSnapshots ?? 0, past: false)
-                return (Format.name(i.path), line ?? Format.folder(i.path, home: flow.home), now + later)
+                return row(i.path, rule: i.ruleId, line: line, bytes: now + later, kind: i.identity.type)
             }
-        case .cleaned(let o): return o.moved.map { (Format.name($0.path), Format.folder($0.path, home: flow.home), $0.allocated) }
-        case .freed(let o): return o.removed.map { (Format.name($0.path), $0.line ?? Format.folder($0.path, home: flow.home), $0.upTo) }
+        case .cleaned(let o): return o.moved.map { row($0.path, rule: $0.ruleId, line: nil, bytes: $0.allocated, kind: nil) }
+        case .freed(let o): return o.removed.map { row($0.path, rule: $0.ruleId, line: $0.line, bytes: $0.upTo, kind: nil) }
         default: return []
         }
     }
 }
 
-/// The tools' own cleanups in the exact list: what each removes, the command it runs, and that it cannot be put back.
-/// Size -1: the tool does not say.
+/// One row of a clean's list. `place` is the whole path, shown on hover; `folder` heads its group when the group is a
+/// folder, or when every row of a rule's group shares it.
+struct CleanRow: Identifiable, Equatable {
+    var id: String
+    var name: ReadableName
+    /// A sentence the row always shows: what a snapshot holds, or the command a tool runs.
+    var line: String?
+    var place: String
+    var folder: String
+    /// -1: the tool does not say.
+    var bytes: Int64
+    /// The rule's group, when the flow groups by rule. Nil: the row's folder is its group.
+    var group: String?
+    var groupTitle: String?
+    var mark: OortIcon?
+}
+
+/// Rows under one head: a rule's name with its folder once, or a folder's name with where it is.
+struct CleanGroup: Identifiable {
+    var id: String
+    /// Nil: rows with no head.
+    var title: String?
+    var place: String?
+    var rows: [CleanRow]
+
+    /// The rows in groups, in the order they first appear.
+    static func of(_ rows: [CleanRow]) -> [CleanGroup] {
+        var out: [CleanGroup] = []
+        for r in rows {
+            let key = r.group ?? "folder\u{0}" + r.folder
+            if let i = out.firstIndex(where: { $0.id == key }) { out[i].rows.append(r); continue }
+            let title = r.groupTitle ?? (r.folder as NSString).lastPathComponent
+            let place = r.group == nil ? (r.folder as NSString).deletingLastPathComponent : nil
+            out.append(CleanGroup(id: key, title: title, place: place, rows: [r]))
+        }
+        // A rule's group names its folder once, when all its rows share one. A folder's place says where it is,
+        // unless that is the disk or the home folder itself.
+        for i in out.indices {
+            if out[i].place == nil {
+                let folders = Set(out[i].rows.map(\.folder))
+                if folders.count == 1 { out[i].place = folders.first }
+            } else if out[i].place == "/" || out[i].place == "~" || out[i].place == "" {
+                out[i].place = nil
+            }
+        }
+        // A folder that holds one row heads nothing: such rows stand together without a head, their folder on hover.
+        let alone = out.filter { $0.id.hasPrefix("folder\u{0}") && $0.rows.count == 1 }
+        guard !alone.isEmpty else { return out }
+        var merged = out.filter { !($0.id.hasPrefix("folder\u{0}") && $0.rows.count == 1) }
+        merged.append(CleanGroup(id: "alone", title: nil, place: nil, rows: alone.flatMap(\.rows)))
+        return merged
+    }
+}
+
+/// The tools' own cleanups in the exact list: the rule's name, the command it runs, and its folder's size. That it
+/// cannot be put back is said once, on their group (`ToolCleanupGroup`).
 extension CleanParts {
-    var commandRows: [(String, String, Int64)] {
+    var commandRows: [CleanRow] {
         guard let p = plan else { return [] }
         return p.commands.map { c in
             let command = ([Format.name(c.executable)] + c.arguments).joined(separator: " ")
-            return (flow.commandTitle(c) ?? command, "Its own tool deletes this: \(command). It cannot be put back.", c.folderBytes ?? -1)
+            return CleanRow(id: "tool\u{0}" + c.ruleId, name: ReadableName(name: flow.commandTitle(c) ?? command), line: command,
+                            place: command, folder: "", bytes: c.folderBytes ?? -1, group: nil, groupTitle: nil, mark: .tools)
         }
     }
 }
@@ -295,77 +366,85 @@ struct CleanFilled: View {
     }
 }
 
-/// A clean's items in a box: the exact list before anything moves, or what moved or was deleted.
+/// A clean's items in a box: the exact list before anything moves, or what moved or was deleted. Grouped under their
+/// rule or folder, which shows once; one line per item, with a share bar where sizes differ.
 struct CleanBox: View {
-    var rows: [(String, String, Int64)]
-    var swatch = false
-    /// A heading inside the box, when the list has more than one kind of row.
-    var heading: String? = nil
+    var rows: [CleanRow]
+    /// The tools' own cleanups, last, in a group of their own.
+    var tools: [CleanRow] = []
 
     var body: some View {
+        let groups = CleanGroup.of(rows)
+        let sizes = rows.map(\.bytes).filter { $0 >= 0 }
+        let largest = sizes.max() ?? 0
+        let bars = RowShare.shows(sizes)
+        // Rows that would read the same (an app and its folders) say which folder each is.
+        let same = Set(Dictionary(grouping: rows, by: \.name.name).filter { $0.value.count > 1 }.keys)
         Box(tone: Palette.box) {
-            VStack(alignment: .leading, spacing: 0) {
-                if let heading {
-                    Text(heading).font(TypeStyle.medium).foregroundStyle(Palette.secondaryText)
-                        .frame(height: Size.textRow).accessibilityAddTraits(.isHeader)
-                }
-                ForEach(Array(rows.enumerated()), id: \.offset) { _, r in
-                    // A place never ends in a full stop; a row's sentence (what a snapshot holds) always does.
-                    ItemRow(title: r.0, detail: r.1, detailIsSentence: r.1.hasSuffix(".")) {
-                        if swatch { Swatch(kind: .canGo) }
-                    } trailing: {
-                        if r.2 >= 0 { Text(Format.bytes(r.2)).font(TypeStyle.amount) }
+            VStack(alignment: .leading, spacing: Space.s) {
+                ForEach(groups) { g in
+                    VStack(alignment: .leading, spacing: 0) {
+                        if let title = g.title { ListGroupHeader(mark: nil, title: title, place: g.place) }
+                        ForEach(g.rows) { r in
+                            CleanRowView(row: r, share: bars ? RowShare(bytes: r.bytes, chosen: r.bytes, largest: largest) : nil,
+                                         sayFolder: same.contains(r.name.name))
+                        }
                     }
                 }
+                if !tools.isEmpty { ToolCleanupGroup(rows: tools) }
             }
         }
     }
 }
 
-/// A clean's items in a box that scrolls inside the stage's middle.
-struct CleanList: View {
-    var rows: [(String, String, Int64)]
-    var swatch = false
-
-    var body: some View { StageScroll(content: CleanBox(rows: rows, swatch: swatch)) }
-}
-
-/// The exact list before anything moves (SPEC rule 7), in one order: the items that move, then the tools' own
-/// cleanups, set apart as what they are. It scrolls inside the stage's middle, so the header above and the two choices below ("Cancel" and the filled button) never leave the window.
-struct CleanReviewList: View {
-    var parts: CleanParts
+/// One item of a clean's list: its app's icon or its rule's mark, its readable name, its line, its share and its size.
+struct CleanRowView: View {
+    var row: CleanRow
+    var share: RowShare?
+    /// Show the folder's name beside the item's, when another row reads the same.
+    var sayFolder = false
 
     var body: some View {
-        let commands = parts.commandRows
-        StageScroll(content: VStack(alignment: .leading, spacing: Space.s) {
-            if !parts.rows.isEmpty {
-                CleanBox(rows: parts.rows, swatch: true, heading: commands.isEmpty ? nil : parts.flow.willFree ? "Deleted for good" : "Moves to Recently removed")
-            }
-            if !commands.isEmpty { ToolCleanupBox(rows: commands) }
-        })
+        let folder = sayFolder ? (row.folder as NSString).lastPathComponent : nil
+        ItemRow(title: row.name.name, detail: row.line ?? folder, detailIsSentence: true, place: row.place, share: share) {
+            RowMark(name: row.name, glyph: row.mark)
+        } trailing: {
+            Text(row.bytes >= 0 ? Format.bytes(row.bytes) : "").font(TypeStyle.amount)
+                .frame(minWidth: GroupBar.amountWidth, alignment: .trailing)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([row.name.name, row.line, row.place, row.bytes >= 0 ? Format.bytes(row.bytes) : nil]
+            .compactMap { $0 }.joined(separator: ", "))
     }
 }
 
+/// A clean's items in a box that scrolls inside the stage's middle.
+struct CleanList: View {
+    var rows: [CleanRow]
+
+    var body: some View { StageScroll(content: CleanBox(rows: rows)) }
+}
+
+/// The exact list before anything moves (SPEC rule 7), in one order: the items that move, then the tools' own
+/// cleanups, set apart as what they are. It scrolls inside the stage's middle, so the header above and the two choices
+/// below ("Cancel" and the filled button) never leave the window.
+struct CleanReviewList: View {
+    var parts: CleanParts
+
+    var body: some View { StageScroll(content: CleanBox(rows: parts.rows, tools: parts.commandRows)) }
+}
+
 /// A tool's own cleanup in the exact list. It is not a file that moves, so it has its own group and mark: a quiet
-/// tool glyph where a file has its swatch, and its own words. No warning colour: it is chosen like any other row.
-struct ToolCleanupBox: View {
-    var rows: [(String, String, Int64)]
+/// tool glyph where a file has its mark, the rule's name and the command. The group says once that it cannot be put
+/// back (docs/DESIGN.md section 8). No warning colour: it is chosen like any other row.
+struct ToolCleanupGroup: View {
+    var rows: [CleanRow]
 
     var body: some View {
-        Box(tone: Palette.box) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Cleaned by its own tool").font(TypeStyle.medium).foregroundStyle(Palette.secondaryText)
-                    .frame(height: Size.textRow).accessibilityAddTraits(.isHeader)
-                ForEach(Array(rows.enumerated()), id: \.offset) { _, r in
-                    ItemRow(title: r.0, detail: r.1) {
-                        Icon(.tools, size: TypeStyle.bodySize)
-                            .foregroundStyle(Palette.secondaryText).frame(width: Size.icon)
-                            .accessibilityHidden(true)
-                    } trailing: {
-                        if r.2 >= 0 { Text(Format.bytes(r.2)).font(TypeStyle.amount) }
-                    }
-                }
-            }
+        VStack(alignment: .leading, spacing: 0) {
+            ListGroupHeader(mark: nil, title: "Cleaned by its own tool",
+                            place: rows.count == 1 ? "It cannot be put back" : "They cannot be put back")
+            ForEach(rows) { r in CleanRowView(row: r, share: nil) }
         }
     }
 }
