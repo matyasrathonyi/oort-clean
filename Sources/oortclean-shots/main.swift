@@ -1437,22 +1437,38 @@ func resolved(_ p: String) -> String {
 @MainActor func settingsPass() async {
     let sizes: [(CGFloat, CGFloat)] = [(800, 520), (960, 640), (1600, 1000)]
     guard let st = StageStates.all.first(where: { $0.name == "settings" }) else { return }
-    // Each section scrolled to the top, and two states of Cleaning: Junk's rules open, and something held.
-    var shots: [(String, SettingsSection?, Bool, @MainActor (AppModel) async -> Void)] =
-        SettingsSection.allCases.map { s in (s.rawValue, s == .cleaning ? nil : s, false, { _ in }) }
-    shots.append(("cleaning-rules", .cleaning, true, { _ in }))
-    shots.append(("cleaning-held", nil, false, { m in
+    // Each section scrolled to the top; two states of Cleaning: Junk's rules open, and something held; Never touch
+    // with entries, the longest real kind of path among them; Access with a refused folder and with every one refused.
+    var shots: [(String, SettingsSection?, Bool, StageState, @MainActor (AppModel) async -> Void)] =
+        SettingsSection.allCases.map { s in (s.rawValue, s == .cleaning ? nil : s, false, st, { _ in }) }
+    shots.append(("cleaning-rules", .cleaning, true, st, { _ in }))
+    shots.append(("cleaning-held", nil, false, st, { m in
         m.keepsRemoved = true
         m.settings.setAskBeforeClean(true)
         await m.junk.scan()
         m.junk.askToClean(); await m.junk.confirmClean(); await m.junk.done()
         await m.settings.readHeld()
     }))
+    shots.append(("never-lists", .never, false, st, { m in
+        let h = DummyDisk.home
+        for p in ["/.ssh", "/Documents/Taxes 2025",
+                  "/Library/Application Support/Photo Restoration Studio Professional/Projects/Archive of every restored print"] {
+            m.settings.lists.addKeep(h + p)
+        }
+        m.settings.lists.addSkip(h + "/Movies/Final Cut Libraries")
+    }))
+    func refused(_ kind: DummyScenario.Kind) -> StageState {
+        StageState(name: "settings", kind: kind) { m in
+            m.access.chooseFolders(); _ = await m.access.askRemaining(); await m.junk.scan(); m.openSettings()
+        }
+    }
+    shots.append(("access-one-refused", .access, false, refused(.accessOneRefused), { _ in }))
+    shots.append(("access-all-refused", .access, false, refused(.accessAllRefused), { _ in }))
     var cells: [(CGImage, String)] = []
     for dark in [false, true] {
         for (w, h) in sizes {
-            for (name, section, rulesOpen, setup) in shots {
-                let m = await st.model()
+            for (name, section, rulesOpen, state, setup) in shots {
+                let m = await state.model()
                 await setup(m)
                 let view = AppRoot(model: m).drawnOffscreen().environment(\.appIcons, SampleAppIcons.source)
                     .environment(\.settingsScrolledTo, section).environment(\.settingsRulesOpen, rulesOpen)

@@ -748,43 +748,66 @@ judgement call, the conventional Mac behaviour wins. `InteractionTests.swift` fa
 Built 2026-12-05 (SPEC section 9). The owner asked for Settings "same place as in oort same style". What was taken
 from oort, in words: Settings is a place of the sidebar, alone at the panel's foot under the places, set apart by
 the room between them, and the selection slides to it like to any row; the page is a column of named sections, each
-a heading with its glyph hanging left of the heading in the gutter, over one tonal plate with no outline, shadow or
-lines; rows keep one rhythm; a switch ends on the plate's right edge; one short line of help in the secondary colour
-under a row where its effect is not obvious; a quiet capsule on the heading's line for the section's one action. What
+a heading with its glyph, over one tonal plate with no outline, shadow or
+lines; rows keep one rhythm; a switch ends on the plate's right edge; one short clause in the secondary colour
+under a row only where it carries a promise or a caution; a quiet capsule on the heading's line for the section's one action. What
 stays oort clean's own: the tokens of this file, continuous corners on every plate (oort draws its Settings plates
 with circular corners; the corner rule here has no such exception), the stage's header instead of a big title, and
 "Reset to defaults" as the heading's capsule.
 
 - The row: Settings' mark (`settings`, two sliders) on a squircle of `Palette.graphite` (section 2), at the sidebar's foot,
   `Space.xs` above the panel's edge. The Dev build's marks sit above it.
-- The page uses the stage's header: "Settings" and one sentence, no figure. It has no button row (`Stage` drops it when
+- The page uses the stage's header: "Settings" alone, no figure and no sentence (2026-12-07: the sentence explained the
+  page; each row's control shows its own state). It has no button row (`Stage` drops it when
   a page gives neither quiet nor filled controls), so the list scrolls inside the stage from under the header to
   24 pt above the window's foot. The column is at most `Size.column` (880 pt) wide, from the stage's left edge; a wide
   window keeps the plates at a reading measure.
-- A section (`SettingsGroup`): the glyph, 18 pt in the secondary colour, ends 8 pt before the heading and lines up
-  with the stage's title; the heading (15 pt semibold) stands on the plate's text edge; "Reset to defaults" is a quiet
-  button at the heading's end, off while every choice of the section is at its default. 12 pt from the heading to its
-  plate, 32 pt between sections. The plate is `Box`: `Palette.box`, 16 pt continuous corners, 16 pt side padding.
-- A switch row is a `TickRow` with `switchStyle`: the whole row, name and help line included, is the target, with the
+- A section (`SettingsGroup`), from 2026-12-07: the glyph, 18 pt in the secondary colour, its ink on the plate's left
+  edge, which is also the stage title's edge; the heading (15 pt semibold) 8 pt after it; "Reset to defaults" is a
+  quiet button at the heading's end, off while every choice of the section is at its default. 12 pt from the heading
+  to its plate, 32 pt between sections. The plate is `Box`: `Palette.box`, 16 pt continuous corners, 16 pt side
+  padding. No card inside a plate and no lines in it.
+- Each setting is one row with its control at its end. A short clause under the name only where the row carries a
+  promise or a caution the name and the control cannot show ("They can be put back until then.", "Off deletes the
+  saved Map.", "Nothing is cleaned until you press Clean."). A value that is a state, not a choice, sits at the row's
+  end in the secondary colour ("Only what rebuilds by itself", "Follows Reduce Motion in System Settings", the
+  version).
+- A switch row is a `TickRow` with `switchStyle`: the whole row, name and clause included, is the target, with the
   row's hover plate, press, keyboard (Space) and VoiceOver ("on", "off"); its context menu says "Turn On" or "Turn
   Off". The switch is a 40 by 24 pt pill with a 20 pt circle (the corner rule's allowed exception), the press colour
   when on, the off edge colour at 60 % when off. It slides 240 ms on the ease-out curve; with Reduce Motion it switches
   at once.
-- A fact row (`SettingsFactRow`): the name, its value or help in the secondary colour under it, and its controls at
-  the row's end. At least a row (36 pt) high, rows 4 pt apart. Where the words would get less than 260 pt beside the
-  controls, the controls go under the words, so neither is squeezed (the Files choices at 800 by 520).
+- A fact row (`SettingsFactRow`): the name, a clause under it where one is needed, and its controls or value at the
+  row's end. At least a row (36 pt) high, rows 4 pt apart. A name alone keeps its own width; a name with a clause
+  keeps at least 200 pt. Where that does not fit beside the controls, the controls go under the words, so neither is
+  squeezed (Old means at 800 by 520).
 - A choice among a few values (Files' sizes and age, the look) is the Files tab's `Segments`: a pill track with the
   chosen value on a raised pill that slides on the ease-out curve. On a plate the track is the text colour at 7 %, a
   step darker than the plate.
-- Cleaning's "What Junk ticks by default" is a `PlateButton` row with a chevron that turns as it opens, one step
-  away, so the page opens simple. Open, the rules are tick rows (`TickRow`, the tick at the start) under their group's
-  name in the secondary colour, each with what the rules chose and why it comes back. A rule that is never ticked by
-  default draws no plate and says why on hover and in its line.
-- Never touch: each list takes files and folders dropped from the Finder; while something is over it, a 2 pt outline
-  in the press colour with continuous 8 pt corners shows around the list. Off screen the drop target is not drawn.
+- Cleaning's "What Junk ticks by default" is a `PlateButton` row with the choice as it stands at its end ("Only what
+  rebuilds by itself", or how many rules were changed) and a chevron that turns as it opens, one step away, so the
+  page opens simple. Open, the rules are tick rows (`TickRow`, the tick at the start) under their group's name in the
+  secondary colour, each with why it comes back, and "Changed" in the press colour at its end where the person's
+  choice differs from the rules' (always laid out, so nothing moves). A rule that is never ticked by default draws no
+  plate and says why in its line and on hover.
+- Held now (Cleaning, while something is held): one `ItemRow` with the clock mark, how many cleans, the amount and
+  "Free now".
+- Never touch: each list is its name and the one clause it promises, its entries as one-line `ItemRow`s (the folder
+  or file mark, the entry's name, its folder in the secondary colour, the whole path on hover, "Remove" at the end),
+  and last a drop well: a row with a dashed 1 pt outline, continuous 8 pt corners, the folder-add mark and "Add a file
+  or folder" or "Add a folder" in the press colour. The well is the empty state and the one action: a press opens the
+  open panel; hover lifts it to the hover plate. Files and folders dropped anywhere on the list are added; while
+  something is over it, a 2 pt outline in the press colour with continuous 8 pt corners shows around the list. Off
+  screen the drop target is not drawn.
+- Access: Full Disk Access and each folder macOS asks about are `ItemRow`s with their marks (the drive, the desktop,
+  documents and download marks). Allowed or on is a check in the safe colour; any other state is its words in the
+  secondary colour ("Off", "Not allowed", "Not asked yet", "Not looked at"), with the one button that changes it:
+  "Open System Settings" or "Change" for Full Disk Access, "Allow in System Settings" for a refused folder. Off, the
+  Full Disk Access row says "Part of the disk is not looked at".
 - Order, simple first: Cleaning, Never touch, Access, then Files, Scanning, Appearance, Agents, oort, About.
 - Renders: `oortclean-shots <folder> --settings-only` draws the place at 800 by 520, 960 by 640 and 1600 by 1000, light
   and dark, scrolled to each section (off screen the page is drawn from that section down), and Cleaning with the
-  rules open and with something held. `docs/shots/settings-light.png`, `settings-dark.png`,
-  `settings-rules-dark.png`, `settings-files-800-light.png`.
+  rules open, with something held, Never touch with entries, and Access with one folder and with every folder
+  refused. `docs/shots/settings-light.png`, `settings-dark.png`,
+  `settings-rules-dark.png`, `settings-files-800-light.png`, `settings-never-light.png`, `settings-access-dark.png`.
 
