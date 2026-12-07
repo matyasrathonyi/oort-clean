@@ -16,6 +16,8 @@ import OortCleanMenuPanel
 @MainActor
 final class MenuController: NSObject, NSPopoverDelegate {
     let owner: MenuOwner
+    /// The executable this process started from (OwnBuild.swift).
+    let build: OwnBuild
     let home = NSHomeDirectory()
     /// The measurement flag: the item shows whatever the switches say, with the free space in the bar unless
     /// `--icon-only` is given.
@@ -49,17 +51,24 @@ final class MenuController: NSObject, NSPopoverDelegate {
     private var canGo: Int64?
     private var offer: String?
 
-    init(owner: MenuOwner, measuring: Bool, iconOnly: Bool) {
+    init(owner: MenuOwner, build: OwnBuild, measuring: Bool, iconOnly: Bool) {
         self.owner = owner
+        self.build = build
         self.measuring = measuring
         self.iconOnly = iconOnly
         super.init()
     }
 
     func start() {
-        // The app posts this when a menu bar switch changes; it carries nothing, so the switches are read again.
+        // The app posts this when a menu bar switch changes and at its launch; it carries nothing, so the switches
+        // are read again. A process whose executable was replaced since it started quits first: the app then
+        // registers it afresh, which starts the new build (docs/MENU-BAR.md, "After an update").
         noticeToken = DistributedNotificationCenter.default().addObserver(forName: owner.notice, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.apply() }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if !self.measuring && self.build.replaced { NSApp.terminate(nil); return }
+                self.apply()
+            }
         }
         let source = DispatchSource.makeMemoryPressureSource(eventMask: [.normal, .warning, .critical], queue: .main)
         source.setEventHandler { [weak self] in

@@ -68,6 +68,9 @@ The clean, put-back, free and Apps timings are not measured; they are set to fee
 
 ## What dummy mode does not do
 
+- One real step: at launch, when the Dev build's own preferences have a menu bar switch on (turned on in Real
+  mode), the Dev build's menu bar part is made this build, as the app does (`docs/MENU-BAR.md`, "After an update").
+  It reads those preferences and never writes them.
 - It reads, moves and deletes no file, runs no command, writes no journal of cleans (SPEC section 10) and opens nothing on the network. Opening the oort website,
   oort itself or System Settings, showing an app in the Finder, or opening the app again, only says, in the sidebar,
   what it would do. macOS's questions for Desktop, Documents and Downloads are answered by the scenario.

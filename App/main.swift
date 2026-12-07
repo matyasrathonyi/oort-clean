@@ -76,6 +76,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppMenu.Target {
             model.begin()
             content = makeContent(model)
             Task { await model.start() }
+            // With a menu bar switch on: this build's menu bar part, not one left from before an update.
+            Task { await model.settings.menuAgentAtLaunch() }
         } catch {
             // The rules or the deny list did not load: nothing can be removed, and the window says so.
             content = WindowShell.host(Text(verbatim: "The rules could not be loaded. Nothing will be removed. \(error)")
@@ -97,6 +99,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppMenu.Target {
         dev.install = { [weak self] s in self?.reinstall(s) }
         dev.relaunch = { Task { @MainActor in AppDelegate.relaunch() } }
         LaunchMarks.note("Dev mode \(dev.mode.rawValue)")
+        if dev.mode == .dummy, let id = Bundle.main.bundleIdentifier { Task { await DevMenuAgent.atLaunch(bundleId: id) } }
         devWindow.show()
         #endif
     }

@@ -9,8 +9,9 @@ itself is unchanged: it still quits with its window.
 
 - A login item in the app's `Contents/Library/LoginItems`, registered with `SMAppService.loginItem(identifier:)` only
   from Settings' switch (`Sources/OortCleanUI/Model/MenuAgentControl.swift`, the one file allowed to name the API in
-  `scripts/budgets.tsv`). Turning the switch off tells it to quit and unregisters it. Nothing of this runs at the
-  app's launch, and nothing is asked before the switch is turned on (SPEC section 3, rule 9).
+  `scripts/budgets.tsv`). Turning the switch off tells it to quit and unregisters it. Nothing is asked before the
+  switch is turned on (SPEC section 3, rule 9). At the app's launch, only while a switch is on, the app makes sure
+  the menu bar part is this build ("After an update", below).
 - macOS lists it under oort clean in System Settings, General, Login Items. If the person turns it off there,
   Settings says so and offers "Open Login Items".
 - An accessory app (`LSUIElement`): no Dock icon, no window, one status item and its panel in a popover. Until
@@ -183,6 +184,32 @@ background" (macOS keeps a disabled record until the app is removed). The menu b
 
 When the app is replaced while the switch is on, macOS can refuse to start the menu bar part until it is registered
 again; Settings shows "Not running now." with "Start again" (SPEC section 8, known limits).
+
+## After an update
+
+Seen 2026-12-07 on a development Mac: macOS started the menu bar part once and kept that process for ten hours while
+the app was rebuilt many times, so the new icon and panel never showed. A released app had the same fault after
+every update, until the next logout. Since then (`Sources/OortCleanMenu/OwnBuild.swift`,
+`MenuAgentControl.atLaunch`, `SettingsModel.menuAgentAtLaunch`):
+
+- At the app's launch, with "Show in the menu bar" or the reminder on, and once per launch:
+  - turned off in Login Items, or no menu bar part in this copy: nothing is tried; Settings' line says so;
+  - running from another copy of the app, or started before its executable file was last created or changed (the
+    file's status change time, which a copy cannot carry over): registered afresh (off, then on), which starts this
+    build;
+  - running and looking like this build: told with the usual notice. The menu bar part compares the file at its own
+    executable's path with the one it started from (device, inode, size, modification time, read at its start) and
+    quits when they differ. 3 s later, if it is not running, it is registered afresh;
+  - registered but not running (macOS refused it, for example after the app's signature changed from ad hoc to a
+    certificate), or not registered: registered afresh.
+  A refusal is shown on Settings' line ("macOS did not add it: ..."), never tried again in the same launch.
+- The menu bar part does not watch its own file. Quitting the moment the app is replaced would leave no icon until
+  the app is opened or the person logs in again, because macOS does not start a login item again after it quits;
+  the old build keeps running until then, and its own check runs at the app's next notice. Decided by the builder
+  2026-12-07, revertible.
+- The Dev build: `scripts/dev-app.sh` needs no step of its own. In Real mode the launch step above runs; in dummy
+  mode, whose switches are in memory, the same step runs once on the Dev build's own preferences
+  (`Sources/OortCleanDev/DevMenuAgent.swift`), so a rebuild reaches the Dev build's menu bar part too.
 
 ## Budgets
 
