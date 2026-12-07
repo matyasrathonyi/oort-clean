@@ -21,7 +21,8 @@ public enum MapKind: UInt8, Sendable, CaseIterable {
     case apps
     case developer
     case system
-    /// No app can see inside at this level of access. Drawn with a hatch.
+    /// Used space the scan could not read for want of Full Disk Access, "Needs Full Disk Access". Drawn with a hatch.
+    /// With access, the same space is a plain part of `system` (`MapAdapter.remainderID`).
     case notVisible
 }
 

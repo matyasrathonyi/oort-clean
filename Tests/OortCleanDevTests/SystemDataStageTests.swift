@@ -1,8 +1,10 @@
 // oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 //
-// "What is in System Data", a state of the Overview: its blocks add up to its figure, it opens from the Map's hatched
-// block, each block's action is the one safe thing, and it adds no colour.
+// "What is in System Data", a state of the Overview: its blocks add up to its figure, it opens from the Map's "Only
+// macOS can read", each block's action is the one safe thing, and it adds no colour. The Map's parts add up to the
+// used space, with the space the scan could not name folded into "macOS and system" or hatched as "Needs Full Disk
+// Access" (the owner, 2026-12-07).
 
 import Foundation
 import OortCleanCore
@@ -47,8 +49,41 @@ final class URLBox: @unchecked Sendable {
         #expect(hidden.unexplained > hidden.total / 2)
     }
 
-    @Test func theHatchedBlockOpensItAndBackCloses() throws {
-        let (m, _) = try app(.systemSnapshots)
+    /// On every dummy Mac the Map's groups add up to the used space (the volume's and macOS's other volumes'), and the
+    /// space the scan could not name is in exactly one place: hatched while Full Disk Access would read part of it,
+    /// else a part of "macOS and system". System Data names it the same way.
+    @Test(arguments: DummyScenario.Kind.allCases) func everyDummyMapAddsUpWithTheUnnamedSpaceInOnePlace(_ k: DummyScenario.Kind) async throws {
+        let (m, r) = try app(k)
+        await m.refreshMap()
+        let o = try #require(m.overview.overview)
+        let tree = try #require(m.map.tree)
+        #expect(tree.bytes == tree.children.reduce(0) { $0 + $1.bytes }, "\(k)")
+        #expect(tree.bytes == o.used + max(0, o.volume.containerUsed - o.used), "\(k)")
+        let system = tree.children.first { $0.kind == .system }
+        let folded = system?.children.first { $0.id == MapAdapter.remainderID }
+        let hatched = tree.children.first { $0.kind == .notVisible }
+        let block = SystemDataModel.blocks(r).first { $0.id == SystemDataModel.unexplainedID }
+        if r.needsFullDiskAccess {
+            #expect(hatched?.id == MapAdapter.remainderID && hatched?.bytes == o.remainder && folded == nil, "\(k)")
+            #expect(hatched?.name == UnaddedSpace.needsAccess && block?.kind == .needsAccess, "\(k)")
+        } else {
+            #expect(hatched == nil && tree.bytes(of: .notVisible) == 0, "\(k)")
+            #expect(folded?.bytes == o.remainder && folded?.name == UnaddedSpace.onlyMacOS, "\(k)")
+            #expect(block?.kind == .onlyMacOS && block?.title == UnaddedSpace.onlyMacOS, "\(k)")
+        }
+    }
+
+    /// Without Full Disk Access the hatched block opens the access choice, as the access line's "See more" does.
+    @Test func theHatchedBlockOpensTheAccessChoice() throws {
+        let (m, r) = try app(.systemUnexplained)
+        #expect(r.needsFullDiskAccess && m.access.screen == .none)
+        #expect(m.map.onPick?(MapAdapter.remainderID) == true)
+        #expect(m.access.screen == .choice && !m.systemData.isOpen)
+    }
+
+    @Test func onlyMacOSCanReadOpensItAndBackCloses() throws {
+        let (m, r) = try app(.systemSnapshots)
+        #expect(!r.needsFullDiskAccess)
         #expect(!m.systemData.isOpen)
         _ = m.map.onPick?(mapID("something else"))
         #expect(!m.systemData.isOpen)
@@ -109,7 +144,7 @@ final class URLBox: @unchecked Sendable {
 
     /// Only the palette's system colour, its step, and the unseen grey; every label at 4.5:1 or more.
     @Test func itsTonesAreThePalettesAndTheirLabelsRead() {
-        for k in [SystemDataModel.Block.Kind.cause, .other, .unexplained] {
+        for k in [SystemDataModel.Block.Kind.cause, .other, .onlyMacOS, .needsAccess] {
             for dark in [false, true] {
                 let fill = SystemDataTone.fill(k, dark: dark)
                 #expect([Category.fill(.system, step: 0, dark: dark), Category.fill(.system, step: 1, dark: dark),

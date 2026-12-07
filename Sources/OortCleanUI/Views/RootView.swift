@@ -248,13 +248,18 @@ public final class AppModel {
         files.map.zoomHome()
     }
 
-    /// The Map's hatched block opens System Data (it has nothing inside to zoom into), and System Data's "Open
-    /// Junk" and "Open Apps" change the tab.
+    /// The Map's block of the space no scan could name has nothing inside to zoom into. Named "Needs Full Disk
+    /// Access" (hatched), it opens the access choice, as the access line's "See more" does; named "Only macOS can
+    /// read", it opens System Data. System Data's "Open Junk" and "Open Apps" change the tab.
     private func wireSystemData() {
         let sd = systemData
-        map.onPick = { id in
+        map.onPick = { [weak self] id in
             guard id == MapAdapter.remainderID else { return false }
-            sd.open()
+            if let self, self.overview.overview?.remainderNeedsFullDiskAccess == true {
+                self.access.reopen()
+            } else {
+                sd.open()
+            }
             return true
         }
         sd.onTab = { [weak self] t in self?.tab = t }

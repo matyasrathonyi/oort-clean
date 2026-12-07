@@ -24,9 +24,13 @@ It does the same arithmetic in the open:
 - **Apps**: `/Applications` and `~/Applications`, without the macOS installers, which are a cause.
 - **The causes**: below. Each is measured from the Overview's own scan of the volume.
 - **Other app and system files**: named by the scan and in no cause.
-- **Unexplained**: used space the scan could not name. It holds the places the scan did not look at (each named,
-  with the access it would need), the space local snapshots hold, and what macOS keeps where no app can see. It is
-  hatched in the app.
+- **Unexplained** (the report's field): used space the scan could not name. It holds the places the scan did not look
+  at (each named, with the access it would need), the space local snapshots hold, and the file system's own
+  bookkeeping. The app names it for what the person can do (the owner, 2026-12-07; it replaces "Not visible to this
+  scan" and "Not explained"): "Only macOS can read", a plain part of "macOS and system", when Full Disk Access is on
+  or no place needs it; "Needs Full Disk Access", hatched, while places that need it were not looked at
+  (`SystemDataReport.needsFullDiskAccess`). The scan cannot size what Full Disk Access would open apart from what
+  only an administrator reads, as it read neither, so without access the whole part carries the hatched name.
 
 What the report calls System Data is the used space minus your files and apps. The parts add up to the volume's used
 space to the byte (`SystemDataTests.thePartsAddUpToTheVolumesUsedSpace`); when the scan named more than the volume

@@ -121,7 +121,8 @@ public struct SystemDataReport: Codable, Sendable, Equatable {
     public var causes: [SystemDataCause]
     /// Named by the scan and in no cause: other app and system files.
     public var other: Int64
-    /// Used space the scan could not name. Hatched in the app.
+    /// Used space the scan could not name. The app shows it as `UnaddedSpace`: hatched and named "Needs Full Disk
+    /// Access" while `needsFullDiskAccess`, else a part of "macOS and system" named "Only macOS can read".
     public var unexplained: Int64
     /// The places inside `unexplained` that were not looked at, shallowest first, at most `notLookedAtLimit`.
     public var unexplainedNotLookedAt: [SystemDataPlace]
@@ -169,4 +170,35 @@ public struct SystemDataReport: Codable, Sendable, Equatable {
 
     /// The equation of the type's comment, as a check: true when the parts add up to the volume's used space.
     public var addsUp: Bool { yourFiles + apps + causesBytes + other + unexplained == volumeUsed }
+
+    /// True when the scan had no Full Disk Access and places that need it were not looked at. Their bytes are in
+    /// `unexplained`, and the app names that part "Needs Full Disk Access" (`UnaddedSpace`). False: what is in
+    /// `unexplained` stays unread with any access the person can give, and the app names it "Only macOS can read".
+    public var needsFullDiskAccess: Bool {
+        !fullDiskAccess && (notLookedAtCounts[SystemDataAccess.fullDiskAccess.rawValue] ?? 0) > 0
+    }
+}
+
+/// The names of the used space the scan could not add up, the `unexplained` part (the owner, 2026-12-07; SPEC
+/// section 2, "The Map"). They replace "Not visible to this scan" and "Not explained". One place, so the Map, System
+/// Data, the command-line tool and the MCP server say the same.
+public enum UnaddedSpace {
+    /// With Full Disk Access, or when no place that needs it was refused: a plain part of "macOS and system".
+    public static let onlyMacOS = "Only macOS can read"
+    /// Without Full Disk Access, while places that need it were not looked at: named for its cause.
+    public static let needsAccess = "Needs Full Disk Access"
+
+    public static func name(needsFullDiskAccess: Bool) -> String { needsFullDiskAccess ? needsAccess : onlyMacOS }
+
+    /// What the part only macOS can read holds, and that oort clean does not ask to read it. Local snapshots are named
+    /// only while there is one: macOS gives no app their size, so their space is in this part.
+    public static func onlyMacOSSentence(snapshots: Bool) -> String {
+        (snapshots ? "Folders only an administrator can read, local snapshots and the file system's bookkeeping."
+                   : "Folders only an administrator can read, and the file system's bookkeeping.")
+            + " oort clean never asks for an administrator password to read them."
+    }
+
+    /// What the part that needs Full Disk Access holds. The scan cannot tell the sizes of what Full Disk Access would
+    /// open and what stays for macOS alone (neither was read), so the sentence names both.
+    public static let needsAccessSentence = "Folders macOS keeps closed until Full Disk Access is on, and a part only macOS can read."
 }

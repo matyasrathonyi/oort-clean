@@ -80,7 +80,10 @@ struct MapDetails: View {
     // MARK: legend
 
     private var legend: some View {
-        let kinds: [MapKind] = [.yourFiles, .apps, .developer, .system, .canGo, .notVisible]
+        // The hatched swatch and the held one show only while that block is on the Map, so every colour drawn is named
+        // and no name stands for a block that is not there.
+        let kinds: [MapKind] = [.yourFiles, .apps, .developer, .system, .canGo]
+            + ((map.tree?.bytes(of: .notVisible) ?? 0) > 0 ? [.notVisible] : [])
             + ((map.tree?.bytes(of: .held) ?? 0) > 0 ? [.held] : [])
         let half = (kinds.count + 1) / 2
         return VStack(alignment: .leading, spacing: Space.xxs) {
@@ -151,7 +154,7 @@ func legendText(_ k: MapKind) -> String {
     switch k {
     case .developer: "Developer"
     case .system: "System"
-    case .notVisible: "Not visible"
+    case .notVisible: "Needs access"
     case .held: "Held"
     default: kindText(k)
     }

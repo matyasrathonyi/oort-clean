@@ -636,7 +636,7 @@ public final class MCPTools {
         let available: Int64?
         let used: Int64?
         /// Largest first: your files, apps, each measured part of System Data, other app and system files, and the
-        /// part no app can see inside.
+        /// space the scan could not name ("Only macOS can read", or "Needs Full Disk Access" without that access).
         let causes: [Cause]
         /// When the app's saved Junk read behind the figures below was made. Nil: the app saved none, and they are nil.
         let junkScannedAt: Date?
@@ -664,7 +664,9 @@ public final class MCPTools {
                     causes.append(.init(kind: "systemData", name: c.name, bytes: c.bytes, action: c.action.kind == .none ? nil : c.action.label))
                 }
                 causes.append(.init(kind: "other", name: "Other app and system files", bytes: sd.other, action: nil))
-                causes.append(.init(kind: "unexplained", name: "What no app can see inside", bytes: sd.unexplained, action: nil))
+                // The kind stays "unexplained", the report's field; the name is the app's (the owner, 2026-12-07).
+                causes.append(.init(kind: "unexplained", name: UnaddedSpace.name(needsFullDiskAccess: sd.needsFullDiskAccess), bytes: sd.unexplained,
+                                    action: sd.needsFullDiskAccess ? "Open Full Disk Access settings" : nil))
                 let missing = sd.unexplainedNotLookedAt + (sd.yourFilesNotLookedAt ?? []) + sd.causes.flatMap(\.notLookedAt)
                 for kind in SystemDataAccess.allCases {
                     let paths = Array(Set(missing.filter { $0.access == kind }.map(\.path))).sorted()

@@ -99,14 +99,14 @@ struct SystemDataPicture: View {
     }
 }
 
-/// The fill of a block: causes in the system colour, other files a step of it, the unexplained part the unseen grey
-/// with the Map's hatch. No new colour (docs/DESIGN.md section 2).
+/// The fill of a block: causes in the system colour, other files and the part only macOS can read a step of it, the
+/// part that needs Full Disk Access the unseen grey with the Map's hatch. No new colour (docs/DESIGN.md section 2).
 enum SystemDataTone {
     static func fill(_ k: SystemDataModel.Block.Kind, dark: Bool) -> UInt32 {
         switch k {
         case .cause: Category.fill(.system, step: 0, dark: dark)
-        case .other: Category.fill(.system, step: 1, dark: dark)
-        case .unexplained: Category.fill(.notVisible, step: 0, dark: dark)
+        case .other, .onlyMacOS: Category.fill(.system, step: 1, dark: dark)
+        case .needsAccess: Category.fill(.notVisible, step: 0, dark: dark)
         }
     }
 
@@ -137,7 +137,7 @@ struct SystemDataBlock: View {
         PressButton(feedback: feedback, target: .none, action: { press(block.id) }) {
             ZStack(alignment: .topLeading) {
                 shape.fill(SystemDataTone.tone(block.kind))
-                if block.kind == .unexplained { Hatch().clipShape(shape) }
+                if block.kind == .needsAccess { Hatch().clipShape(shape) }
                 label
             }
             .blockHighlight(lit, radius: radius, ink: SystemDataTone.label(block.kind))
@@ -232,10 +232,10 @@ extension SystemDataTone {
         switch b.kind {
         case .cause: kind = "Part of System Data"; sentence = nil
         case .other: kind = "Named files"; sentence = "Files oort clean names that fit no cause here."
-        case .unexplained: kind = "Not explained"; sentence = nil
+        case .onlyMacOS, .needsAccess: kind = ""; sentence = b.sentence
         }
         return DetailInfo(id: b.id, name: b.title, kind: kind, sentence: sentence, size: Format.bytes(b.bytes),
-                          chip: tone(b.kind), hatched: b.kind == .unexplained)
+                          chip: tone(b.kind), hatched: b.kind == .needsAccess)
     }
 }
 
