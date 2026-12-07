@@ -785,7 +785,8 @@ and its receipt is deleted when nothing stays held. The removal engine and Tune 
   held items, and `journal` said the run did not finish. Known limit: the one item being moved at the moment of the
   kill was in the holding folder but in neither the journal nor the receipt. That window is the engine's (the move
   comes before the receipt is written), and an items folder holding something its receipt does not list is never
-  freed (rule 8), so that clean stays in Recently removed until the person puts it back. Who it affects: a person
+  freed (rule 8): the app never frees that clean, and nothing in the app can put that one item back. How Recently
+  removed shows such a clean was not looked at (not confirmed). Who it affects: a person
   whose app is killed or crashes mid-clean. Close by: before testers (suggested).
 
 An example run, with made-up paths:
