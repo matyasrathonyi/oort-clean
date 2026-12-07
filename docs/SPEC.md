@@ -56,17 +56,17 @@ memory with its pressure, CPU, battery and network, reads only, and hands every 
   "macOS reports this and no app can see inside".
 - Each named part says where it can be dealt with, or that it cannot.
 
-- Tune up (built 2026-12-05; the owner chose to add the tasks that need an administrator too). A row at the top of
-  Details opens it as a state of the Overview's pane: a short list, each task its title, one true sentence and one
-  quiet button, in three boxes: what runs as the person (restart the Finder, restart the Dock, reset Quick Look,
+- Tune up (built 2026-12-05; the owner chose to add the tasks that need an administrator too). A quiet chip at the top
+  of Details opens it as a state of the Overview's pane: a grid of tiles (2026-12-07; before, a list of rows with a
+  button each), each task its mark, its title and one true sentence, the whole tile its button, in three bands: what runs as the person (restart the Finder, restart the Dock, reset Quick Look,
   clear the person's font caches, verify the startup disk, read only), what asks for an administrator's password
   (flush the DNS cache, empty the disk cache with `purge`, rebuild the Spotlight index of the data volume with `mdutil -E /System/Volumes/Data`), and what
   opens macOS's own place (Disk Utility for First Aid, Spotlight settings, Login Items). Which tasks need a password
   was checked in a macOS 27.2 guest: `diskutil verifyVolume` does not, also for a standard user. Nothing is read or
-  run until a person presses a button in the window; the command-line tool, the MCP server, an `oortclean://` link and
+  run until a person presses a task's tile in the window; the command-line tool, the MCP server, an `oortclean://` link and
   the menu bar part have no way to start a task (`TuneUpHasNoOtherWayIn`). One task runs at a time; a task goes on
-  when the person leaves the page, and its row then says how it ended, as a state of the row. Cancel in the password
-  dialog puts the row back at rest. The words are data (`maintenance.json`, `docs/RULES.md`); the commands are code.
+  when the person leaves the page, and its tile then says how it ended, as a state of the tile (a check or the attention mark, and the words in the sentence's place). A task that asks for the password carries a lock on its tile. Cancel in the password
+  dialog puts the tile back at rest. The words are data (`maintenance.json`, `docs/RULES.md`); the commands are code.
   The three ask from inside the app (NSAppleScript in the app's own process, since 2026-12-05; before, a separate
   `osascript`). macOS 27.2's dialog, seen in a guest on 2026-12-05 with an ad-hoc signed build, reads "Allow
   administrator access for "oort clean"?", says "oort clean" may access and modify the person's data, and says Apple

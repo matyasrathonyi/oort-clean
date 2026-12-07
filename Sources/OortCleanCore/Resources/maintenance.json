@@ -1,79 +1,79 @@
 {
   "schemaVersion": 1,
-  "listVersion": "2026-12-05",
+  "listVersion": "2026-12-07",
   "tasks": [
     {
       "id": "restart-finder",
       "title": "Restart the Finder",
-      "sentence": "Quits the Finder and opens it again, which closes its windows; it helps when the Finder stops answering or shows a folder out of date.",
+      "sentence": "Helps a hung Finder, and may close its windows.",
       "button": "Restart",
       "done": "The Finder started again."
     },
     {
       "id": "restart-dock",
       "title": "Restart the Dock",
-      "sentence": "Quits the Dock and opens it again; it helps when the Dock or Mission Control stops answering.",
+      "sentence": "Helps when the Dock or Mission Control hangs.",
       "button": "Restart",
       "done": "The Dock started again."
     },
     {
       "id": "reset-quick-look",
       "title": "Reset Quick Look",
-      "sentence": "Makes Quick Look reload its list of preview plug-ins; it helps when a kind of file shows no preview after you installed the app for it.",
+      "sentence": "Helps when a file shows no preview.",
       "button": "Reset",
       "done": "Quick Look reloaded its plug-ins."
     },
     {
       "id": "clear-font-caches",
       "title": "Clear your font caches",
-      "sentence": "Removes your font caches for macOS to build again; it helps when text looks garbled, takes full effect after you log out, and fonts you turned on or off by hand may need it again.",
+      "sentence": "Helps when text looks garbled.",
       "button": "Clear",
-      "done": "Cleared. Log out and in for the full effect."
+      "done": "Cleared. Log out and in for the full effect. Fonts you turned on or off by hand may need it again."
     },
     {
       "id": "verify-disk",
       "title": "Verify the startup disk",
-      "sentence": "Checks the startup disk for errors and changes nothing; it helps when files go missing or the Mac stopped unexpectedly, and can take minutes.",
+      "sentence": "Helps after a crash, can take minutes, changes nothing.",
       "button": "Verify",
       "done": "No problems found."
     },
     {
       "id": "flush-dns",
       "title": "Flush the DNS cache",
-      "sentence": "Makes this Mac forget the addresses it remembered for site names; it helps only after a site or a network changed them.",
+      "sentence": "Helps only after a site or a network changed addresses.",
       "button": "Flush…",
       "done": "Flushed. Names are looked up again."
     },
     {
       "id": "empty-disk-cache",
       "title": "Empty the disk cache",
-      "sentence": "Empties the disk cache, so apps read their files from the disk again; it is meant for measuring and rarely makes a Mac faster.",
+      "sentence": "Meant for measuring, and rarely makes a Mac faster.",
       "button": "Empty…",
       "done": "Emptied. Apps read from the disk again for a while."
     },
     {
       "id": "rebuild-spotlight",
       "title": "Rebuild the search index",
-      "sentence": "Erases Spotlight's index of the startup disk and builds it again; search is incomplete until it finishes, which can take hours, so it helps only when search misses files.",
+      "sentence": "Helps only if search misses files, and can take hours.",
       "button": "Rebuild…",
       "done": "Rebuilding. Search fills in over the next hours."
     },
     {
       "id": "open-disk-utility",
       "title": "First Aid",
-      "sentence": "Disk Utility's First Aid checks the disk and repairs it; it is the way to repair what Verify finds.",
+      "sentence": "Disk Utility's First Aid, which repairs what Verify finds.",
       "button": "Open Disk Utility"
     },
     {
       "id": "open-spotlight-settings",
       "title": "Spotlight",
-      "sentence": "Spotlight's settings choose what search shows and which folders it keeps out of its index.",
+      "sentence": "Choose what search shows and which folders it skips.",
       "button": "Open Spotlight"
     },
     {
       "id": "open-login-items",
       "title": "Login Items & Extensions",
-      "sentence": "macOS's own list of what opens at login and runs in the background, where each can be turned off.",
+      "sentence": "Turn off what opens at login or runs in the background.",
       "button": "Open Login Items"
     }
   ]

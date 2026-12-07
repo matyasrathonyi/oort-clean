@@ -109,7 +109,7 @@ final class RecordingRunner: CommandRunner, @unchecked Sendable {
         for t in try MaintenanceLoader.loadBundled().tasks {
             #expect(t.sentence.hasSuffix("."))
             #expect(!t.sentence.contains("\u{2014}"))
-            if t.kind != .guide { #expect(t.sentence.contains("help") || t.sentence.contains("meant for"), "\(t.id.rawValue)") }
+            if t.kind != .guide { #expect(t.sentence.lowercased().contains("help") || t.sentence.lowercased().contains("meant for"), "\(t.id.rawValue)") }
         }
     }
 }
