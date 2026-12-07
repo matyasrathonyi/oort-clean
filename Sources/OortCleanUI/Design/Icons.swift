@@ -72,7 +72,7 @@ public struct Icon: View {
     }
 
     /// The side of the view for a text size.
-    public static func box(_ size: CGFloat) -> CGFloat { (size * 1.4).rounded() }
+    public static func box(_ size: CGFloat) -> CGFloat { MarkBesideText.box(size) }
 
     public var body: some View {
         let layers = icon.layers
@@ -83,7 +83,9 @@ public struct Icon: View {
             }
         }
         .frame(width: box, height: box)
-        .offset(x: (0.5 - ink.midX) * box)
+        // The ink's centre on the frame's centre, across and down: a mark whose ink is not centred on its grid is
+        // still centred by its frame, so it sits on the capitals' middle beside text (MarkText.swift).
+        .offset(x: (0.5 - ink.midX) * box, y: (0.5 - ink.midY) * box)
         .frame(width: (ink.width * box).rounded(), height: size)
     }
 }

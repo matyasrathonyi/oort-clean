@@ -51,6 +51,9 @@ public struct TextFace: Sendable, Equatable {
         return NSFont.systemFont(ofSize: size, weight: w) as CTFont
     }
 
+    /// The face a row's chevron is drawn for: two points under its text, so it reads as a pointer, not a word.
+    public var chevron: TextFace { TextFace(size: size - 2) }
+
     /// How far above the baseline the middle of the capitals is.
     public var capMiddle: CGFloat { MarkBesideText.capMiddle(ctFont) }
     /// The gap between a mark's ink and these words.
@@ -68,13 +71,18 @@ public struct MarkText<Mark: View, Words: View>: View {
     var mark: Mark
     var words: Words
 
-    public init(face: TextFace, column: CGFloat? = nil, @ViewBuilder mark: () -> Mark, @ViewBuilder words: () -> Words) {
-        self.face = face; self.column = column; self.mark = mark(); self.words = words()
+    var columnAlignment: HorizontalAlignment = .center
+    var site: String
+
+    public init(face: TextFace, column: CGFloat? = nil, columnAlignment: HorizontalAlignment = .center,
+                file: String = #fileID, line: Int = #line, @ViewBuilder mark: () -> Mark, @ViewBuilder words: () -> Words) {
+        self.face = face; self.column = column; self.columnAlignment = columnAlignment; self.mark = mark(); self.words = words()
+        site = "\(file):\(line)"
     }
 
     public var body: some View {
         TextLine(face: face, spacing: face.gap) {
-            mark.markBeside(face, column: column)
+            mark.markBeside(face, column: column, columnAlignment: columnAlignment, file: site, line: 0)
             words
         }
     }
@@ -82,15 +90,17 @@ public struct MarkText<Mark: View, Words: View>: View {
 
 extension MarkText where Mark == MarkGlyph {
     /// A mark of the set, in `tone` (nil: the words' own colour), and its words.
-    public init(_ icon: OortIcon, face: TextFace, tone: Tone? = nil, column: CGFloat? = nil, @ViewBuilder words: () -> Words) {
-        self.init(face: face, column: column, mark: { MarkGlyph(icon: icon, face: face, tone: tone) }, words: words)
+    public init(_ icon: OortIcon, face: TextFace, tone: Tone? = nil, column: CGFloat? = nil,
+                file: String = #fileID, line: Int = #line, @ViewBuilder words: () -> Words) {
+        self.init(face: face, column: column, file: file, line: line, mark: { MarkGlyph(icon: icon, face: face, tone: tone) }, words: words)
     }
 }
 
 extension MarkText where Mark == MarkGlyph, Words == Text {
     /// A mark of the set and one text in the face.
-    public init(_ icon: OortIcon, _ text: String, face: TextFace, tone: Tone? = nil, column: CGFloat? = nil) {
-        self.init(icon, face: face, tone: tone, column: column) { Text(text) }
+    public init(_ icon: OortIcon, _ text: String, face: TextFace, tone: Tone? = nil, column: CGFloat? = nil,
+                file: String = #fileID, line: Int = #line) {
+        self.init(icon, face: face, tone: tone, column: column, file: file, line: line) { Text(text) }
     }
 }
 
@@ -125,24 +135,43 @@ public struct TextLine<Content: View>: View {
     }
 }
 
+extension VerticalAlignment {
+    /// The middle of the capitals of a text's first line (`capsCentred`). A view without text: its centre.
+    enum CapMiddle: AlignmentID {
+        static func defaultValue(in d: ViewDimensions) -> CGFloat { d[VerticalAlignment.center] }
+    }
+    static let capMiddle = VerticalAlignment(CapMiddle.self)
+}
+
 extension View {
+    /// Centres this text's capitals, not its line box, in a shape `height` high: a button's or a chip's label, a
+    /// sidebar row's name. The line box of the system font is taller below the capitals than above them, so centring
+    /// the box leaves the capitals a third of a point high at 13 pt and more at larger sizes.
+    public func capsCentred(_ face: TextFace, height: CGFloat, horizontal: HorizontalAlignment = .center) -> some View {
+        self.alignmentGuide(.capMiddle) { d in d[.firstTextBaseline] - face.capMiddle }
+            .frame(height: height, alignment: Alignment(horizontal: horizontal, vertical: .capMiddle))
+    }
+
     /// Places this mark in a `TextLine` (or `MarkText`) of `face`: its centre on the middle of the capitals, laid out
     /// at the text's size in height so it never makes the line taller. A mark of the set centres its own ink in its
     /// frame (`Icon`); any other mark (a tick box, a swatch, an app's icon) fills its frame.
-    public func markBeside(_ face: TextFace, column: CGFloat? = nil) -> some View {
-        modifier(MarkBeside(face: face, column: column))
+    public func markBeside(_ face: TextFace, column: CGFloat? = nil, columnAlignment: HorizontalAlignment = .center,
+                           file: String = #fileID, line: Int = #line) -> some View {
+        modifier(MarkBeside(face: face, column: column, columnAlignment: columnAlignment, site: "\(file.split(separator: "/").last ?? ""):\(line)"))
     }
 }
 
 struct MarkBeside: ViewModifier {
     var face: TextFace
     var column: CGFloat?
+    var columnAlignment: HorizontalAlignment = .center
+    var site = ""
     @Environment(\.stageProbe) private var probe
 
     func body(content: Content) -> some View {
         content
-            .modifier(MarkProbe(probe: probe, capMiddle: face.capMiddle, size: face.size))
-            .frame(width: column, height: face.size)
+            .modifier(MarkProbe(probe: probe, capMiddle: face.capMiddle, size: face.size, column: column, site: site))
+            .frame(width: column, height: face.size, alignment: Alignment(horizontal: columnAlignment, vertical: .center))
             .alignmentGuide(.firstTextBaseline) { d in d[VerticalAlignment.center] + face.capMiddle }
     }
 }
@@ -153,17 +182,27 @@ public struct MarkSample: Sendable {
     public var frame: CGRect
     public var capMiddle: CGFloat
     public var textSize: CGFloat
-    public init(frame: CGRect, capMiddle: CGFloat, textSize: CGFloat) { self.frame = frame; self.capMiddle = capMiddle; self.textSize = textSize }
+    /// Where the mark was placed: file and line.
+    public var site: String
+    public init(frame: CGRect, capMiddle: CGFloat, textSize: CGFloat, site: String = "") {
+        self.frame = frame; self.capMiddle = capMiddle; self.textSize = textSize; self.site = site
+    }
 }
 
 private struct MarkProbe: ViewModifier {
     var probe: StageProbe?
     var capMiddle: CGFloat
     var size: CGFloat
+    /// The column the mark is placed in: a turned mark's ink can reach past its own frame, never past the column.
+    var column: CGFloat?
+    var site: String
+    @State private var key = UUID()
     func body(content: Content) -> some View {
         if let probe {
             content.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { r in
-                MainActor.assumeIsolated { probe.recordMark(MarkSample(frame: r, capMiddle: capMiddle, textSize: size)) }
+                let w = max(r.width, column ?? 0)
+                let f = CGRect(x: r.midX - w / 2, y: r.minY, width: w, height: r.height)
+                MainActor.assumeIsolated { probe.recordMark(key, MarkSample(frame: f, capMiddle: capMiddle, textSize: size, site: site)) }
             }
         } else {
             content
@@ -173,10 +212,11 @@ private struct MarkProbe: ViewModifier {
 
 private struct LineProbe: ViewModifier {
     var probe: StageProbe?
+    @State private var key = UUID()
     func body(content: Content) -> some View {
         if let probe {
             content.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { r in
-                MainActor.assumeIsolated { probe.recordLine(r) }
+                MainActor.assumeIsolated { probe.recordLine(key, r) }
             }
         } else {
             content

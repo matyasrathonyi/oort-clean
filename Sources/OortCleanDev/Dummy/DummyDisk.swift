@@ -339,7 +339,7 @@ public final class DummyDisk: @unchecked Sendable {
             let b = AppBundle(path: bundle.path, bundleId: a.bundleId, name: a.name, version: a.version, teamId: "SAMPLE", groupIds: [],
                               nestedIds: [], executables: [a.name], fromAppStore: false, hasSystemExtension: false, movable: true,
                               moveBlock: nil, identity: bundle.identity)
-            return AppEntry(bundle: b, parts: parts, running: a.running, notRemovable: nil)
+            return AppEntry(bundle: b, parts: parts, running: a.running, notRemovable: a.notRemovable)
         }.sorted { $0.trueSize > $1.trueSize }
         let leftovers = scenario.leftovers.compactMap { l -> Leftover? in
             let parts = l.parts.compactMap { part($0, id: l.bundleId) }

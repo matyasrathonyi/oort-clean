@@ -106,24 +106,26 @@ struct Stage<Picture: View, Quiet: View, Filled: View>: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: Space.xxs) {
-            HStack(spacing: Space.xs) {
+            TextLine(face: .heading, spacing: Space.xs) {
                 if let titleImage {
                     titleImage.resizable().interpolation(.high).aspectRatio(contentMode: .fit)
                         .frame(width: StageMetrics.titleImageSide, height: StageMetrics.titleImageSide)
+                        .markBeside(.heading)
                         .accessibilityHidden(true)
                 }
-                Text(title).font(TypeStyle.heading).foregroundStyle(Palette.secondaryText)
+                Text(title).foregroundStyle(Palette.secondaryText)
                     .accessibilityAddTraits(.isHeader)
                 if let settle {
-                    Icon(.done, size: TypeStyle.headingSize)
-                        .foregroundStyle(Palette.safe)
+                    MarkGlyph(icon: .done, face: .heading, tone: Palette.safe)
                         .opacity(settle)
                         .scaleEffect(0.7 + 0.3 * settle)
+                        .markBeside(.heading)
                         .accessibilityHidden(true)
                 }
             }
             if let figure {
-                HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
+                // The figure and its caption on one baseline.
+                TextLine(face: .figure, spacing: Space.xs) {
                     figureText(figure)
                     if !figure.qualifier.isEmpty {
                         Text(figure.qualifier).font(TypeStyle.sentence).monospacedDigit().foregroundStyle(Palette.secondaryText)
@@ -171,15 +173,20 @@ struct Stage<Picture: View, Quiet: View, Filled: View>: View {
     /// Every tick row's press target, by the row's id: the area a click reaches.
     public private(set) var targets: [String: CGRect] = [:]
     /// Every mark placed beside text, and every line of text and marks (MarkText.swift), in window points.
-    public private(set) var marks: [MarkSample] = []
-    public private(set) var lines: [CGRect] = []
+    public var marks: [MarkSample] { markOrder.compactMap { markByKey[$0] } }
+    public var lines: [CGRect] { lineOrder.compactMap { lineByKey[$0] } }
+    // By the view that recorded it: a view's last frame replaces the ones its layout passed through.
+    private var markByKey: [UUID: MarkSample] = [:], markOrder: [UUID] = []
+    private var lineByKey: [UUID: CGRect] = [:], lineOrder: [UUID] = []
     public init() {}
     func record(_ p: Part, _ r: CGRect) { frames[p] = r }
     func recordRow(_ id: String, _ r: CGRect, enabled: Bool) { rows[id] = (r, enabled) }
     func recordTarget(_ id: String, _ r: CGRect) { targets[id] = r }
-    func recordMark(_ m: MarkSample) { marks.append(m) }
-    func recordLine(_ r: CGRect) { lines.append(r) }
-    public func reset() { frames = [:]; rows = [:]; targets = [:]; marks = []; lines = [] }
+    func recordMark(_ key: UUID, _ m: MarkSample) { if markByKey.updateValue(m, forKey: key) == nil { markOrder.append(key) } }
+    func recordLine(_ key: UUID, _ r: CGRect) { if lineByKey.updateValue(r, forKey: key) == nil { lineOrder.append(key) } }
+    public func reset() {
+        frames = [:]; rows = [:]; targets = [:]; markByKey = [:]; markOrder = []; lineByKey = [:]; lineOrder = []
+    }
 }
 
 extension EnvironmentValues {

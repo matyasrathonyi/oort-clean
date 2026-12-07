@@ -14,17 +14,22 @@ public struct StageState: Sendable, CustomStringConvertible {
     public var kind: DummyScenario.Kind = .typical256
     /// Whether the disk has been read, as after launch. False: the first moments of a first launch, before any read.
     public var read = true
+    /// A change to the dummy Mac before it is read, for a state the scenario alone does not show.
+    public var edit: (@Sendable (inout DummyScenario) -> Void)? = nil
     public var setup: @MainActor @Sendable (AppModel) async -> Void
     public var description: String { name }
 
     public init(name: String, kind: DummyScenario.Kind = .typical256, read: Bool = true,
+                edit: (@Sendable (inout DummyScenario) -> Void)? = nil,
                 setup: @escaping @MainActor @Sendable (AppModel) async -> Void) {
-        self.name = name; self.kind = kind; self.read = read; self.setup = setup
+        self.name = name; self.kind = kind; self.read = read; self.edit = edit; self.setup = setup
     }
 
     /// A fresh dummy Mac in this state, with its Overview and Map read as the app has them after launch.
     @MainActor public func model() async -> AppModel {
-        let d = DummyDisk(DummyScenario.make(kind), clock: DummyClock(.instant))
+        var scenario = DummyScenario.make(kind)
+        edit?(&scenario)
+        let d = DummyDisk(scenario, clock: DummyClock(.instant))
         let s = d.services()
         let m: AppModel
         if !read {
@@ -149,6 +154,12 @@ public struct StageState: Sendable, CustomStringConvertible {
         StageState(name: "apps") { m in m.tab = .apps; await m.apps.appear() },
         StageState(name: "apps details") { m in m.tab = .apps; await m.apps.appear(); m.apps.detail = true },
         StageState(name: "app page") { m in
+            m.tab = .apps; await m.apps.appear(); if let a = m.apps.apps.first { await m.apps.openPage(a) }
+        },
+        // An app nothing of which can go: the caution line under its bar, with its mark.
+        StageState(name: "app page made by Apple", edit: { s in
+            for i in s.apps.indices { s.apps[i].notRemovable = "Made by Apple. oort clean leaves Apple's apps alone." }
+        }) { m in
             m.tab = .apps; await m.apps.appear(); if let a = m.apps.apps.first { await m.apps.openPage(a) }
         },
         StageState(name: "app review") { m in

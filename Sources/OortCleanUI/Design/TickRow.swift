@@ -271,7 +271,6 @@ struct TickRow<Content: View>: View {
     var revealButton = false
     /// More choices for the context menu, after Tick and before Show in Finder.
     var more: [RowChoice] = []
-    var alignment: VerticalAlignment = .center
     /// A Settings row: a switch at the row's end instead of a tick at its start. The row is the target all the same.
     var switchStyle = false
     var toggle: () -> Void
@@ -288,16 +287,17 @@ struct TickRow<Content: View>: View {
     private var enabled: Bool { refusal == nil && mark }
 
     var body: some View {
-        HStack(alignment: alignment, spacing: Space.xs) {
-            HStack(alignment: alignment, spacing: Space.xs) {
+        HStack(spacing: Space.xs) {
+            // The tick (or the switch) is centred on the capitals of the content's first line (MarkText.swift).
+            TextLine(face: .body, spacing: Space.xs) {
                 if switchStyle {
                     content.frame(maxWidth: .infinity, alignment: .leading)
-                    SwitchMark(on: state == .on, enabled: enabled)
+                    SwitchMark(on: state == .on, enabled: enabled).markBeside(.body)
                 } else {
                     if mark {
-                        CheckMark(state: state, enabled: enabled)
+                        CheckMark(state: state, enabled: enabled).markBeside(.body)
                     } else {
-                        Color.clear.frame(width: Size.icon, height: Size.icon)
+                        Color.clear.frame(width: Size.icon, height: Size.icon).markBeside(.body)
                     }
                     content.frame(maxWidth: .infinity, alignment: .leading)
                 }

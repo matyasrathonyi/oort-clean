@@ -69,12 +69,13 @@ public struct InkBitmap {
         return (p, d.map { $0.map { $0 / top } })
     }
 
-    /// The bounds of the ink in `r` in points: the first and last rows and columns at least half covered.
-    public func inkBounds(_ r: CGRect, ground: (Int, Int, Int)? = nil, excluding: [CGRect] = [],
+    /// The bounds of the ink in `r` in points: the first and last rows and columns covered at least `threshold`.
+    /// A mark's second tone is drawn at 0.45, so a mark is read at 0.25.
+    public func inkBounds(_ r: CGRect, ground: (Int, Int, Int)? = nil, excluding: [CGRect] = [], threshold: Double = 0.5,
                           match: ((Int, Int, Int)) -> Bool = { _ in true }) -> CGRect? {
         guard let g = ground ?? self.ground(r), let (p, cov) = coverage(r, ground: g, excluding: excluding, match: match) else { return nil }
         var minX = Int.max, maxX = -1, minY = Int.max, maxY = -1
-        for (yy, row) in cov.enumerated() { for (xx, v) in row.enumerated() where v >= 0.5 {
+        for (yy, row) in cov.enumerated() { for (xx, v) in row.enumerated() where v >= threshold {
             minX = min(minX, xx); maxX = max(maxX, xx); minY = min(minY, yy); maxY = max(maxY, yy)
         } }
         guard maxX >= 0 else { return nil }
@@ -87,11 +88,19 @@ public struct InkBitmap {
     public func baseline(_ r: CGRect, ground: (Int, Int, Int)? = nil, excluding: [CGRect] = [],
                          match: ((Int, Int, Int)) -> Bool = { _ in true }) -> CGFloat? {
         guard let g = ground ?? self.ground(r), let (p, cov) = coverage(r, ground: g, excluding: excluding, match: match) else { return nil }
-        var ends: [Int: Int] = [:]
+        var lasts = [Int](repeating: -1, count: p.x1 - p.x0)
         for xx in 0..<(p.x1 - p.x0) {
-            var last = -1
-            for yy in 0..<cov.count where cov[yy][xx] >= 0.5 { last = yy }
-            if last >= 0 { ends[last, default: 0] += 1 }
+            for yy in 0..<cov.count where cov[yy][xx] >= 0.5 { lasts[xx] = yy }
+        }
+        // A bar or a rule ends on one row for longer than any letter does: such runs are not text.
+        let longest = Int(ceil(Double(cov.count) * 0.5))
+        var ends: [Int: Int] = [:]
+        var i = 0
+        while i < lasts.count {
+            var j = i
+            while j + 1 < lasts.count && lasts[j + 1] == lasts[i] { j += 1 }
+            if lasts[i] >= 0 && j - i + 1 <= longest { ends[lasts[i], default: 0] += j - i + 1 }
+            i = j + 1
         }
         guard let row = ends.max(by: { $0.value < $1.value || ($0.value == $1.value && $0.key > $1.key) })?.key else { return nil }
         return CGFloat(p.y0 + row + 1) / scale
@@ -121,12 +130,36 @@ public struct MarkMeasure: Sendable {
         // The text's first line: the band around the mark's line, without any mark.
         let firstLine = CGRect(x: line.minX - 2, y: m.frame.midY - lineH * 0.75 - slack, width: line.width + 4, height: lineH * 1.25 + 2 * slack)
         let ground = b.ground(line.insetBy(dx: -2, dy: -2))
-        guard let ink = b.inkBounds(markRegion, ground: ground),
-              let base = b.baseline(firstLine, ground: ground, excluding: [m.frame.insetBy(dx: -2, dy: -40)] + others.map { $0.insetBy(dx: -2, dy: -40) })
-        else { return nil }
-        let textInk = b.inkBounds(CGRect(x: ink.maxX + 0.5, y: firstLine.minY, width: max(0, line.maxX - ink.maxX), height: firstLine.height), ground: ground,
-                                  excluding: others.map { $0.insetBy(dx: -2, dy: -40) })
+        guard let ink = b.inkBounds(markRegion, ground: ground, threshold: 0.25) else { return nil }
+        // The words next to the mark, not a bar or a figure far along the line: ten text sizes from the mark, on the
+        // side the words are.
+        // The words start past the mark's frame and its ink, whichever reaches further (a switch's track, a turned
+        // chevron).
+        let reach = 10 * m.textSize
+        let right = max(ink.maxX, m.frame.maxX) + 0.5, left = min(ink.minX, m.frame.minX) - 0.5
+        let after = CGRect(x: right, y: firstLine.minY, width: max(0, min(line.maxX + 2, right + reach) - right), height: firstLine.height)
+        // A mark at a line's end (a switch, a check) reads the words before it, however far.
+        let before = CGRect(x: line.minX - 2, y: firstLine.minY, width: max(0, left - line.minX + 2), height: firstLine.height)
+        let kept = others.map { $0.insetBy(dx: -2, dy: -40) }
+        guard let base = b.baseline(after, ground: ground, excluding: kept) ?? b.baseline(before, ground: ground, excluding: kept) else { return nil }
+        let textInk = b.inkBounds(after, ground: ground, excluding: kept)
         return MarkMeasure(ink: ink, baseline: base, capMiddle: base - m.capMiddle, gap: textInk.map { $0.minX - ink.maxX })
+    }
+
+    /// Whether the mark and its first line are wholly on one side of every clip edge (`edges`, window y) and inside
+    /// `window`: a row cut by a scroll view's edge, or out of the window, cannot be read.
+    public static func readable(_ m: MarkSample, window: CGRect, picture: CGRect?) -> Bool {
+        let over = max(0, (MarkBesideTextBox.box(m.textSize) - m.frame.height) / 2)
+        let lineH = ceil(m.textSize * 1.25) + 2
+        let top = m.frame.midY - lineH * 0.75 - over, bottom = m.frame.midY + lineH * 0.5 + over
+        // Nothing with a mark is drawn under the picture's room: what is there is a list cut by its edge.
+        if let p = picture, m.frame.midX > p.minX, m.frame.midX < p.maxX, m.frame.midY > p.minY, bottom > p.maxY { return false }
+        return top >= window.minY && bottom <= window.maxY && m.frame.minX >= window.minX && m.frame.maxX <= window.maxX
+    }
+
+    /// The room a stage's middle scrolls in.
+    @MainActor public static func picture(_ probe: StageProbe) -> CGRect? {
+        probe.frames[.picture]
     }
 }
 

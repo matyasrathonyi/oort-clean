@@ -401,4 +401,12 @@ struct NameAndBar: Layout {
         guard subviews.count > 1 else { return }
         subviews[1].place(at: CGPoint(x: r.maxX - b, y: r.midY), anchor: .leading, proposal: ProposedViewSize(width: b, height: Size.thinBar))
     }
+
+    /// The name's baselines are the row's, so the row's mark and size sit on its text (MarkText.swift).
+    func explicitAlignment(of guide: VerticalAlignment, in r: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGFloat? {
+        guard guide == .firstTextBaseline || guide == .lastTextBaseline, let name = subviews.first else { return nil }
+        let b = bar(r.width)
+        let d = name.dimensions(in: ProposedViewSize(width: max(0, r.width - (b > 0 ? b + Space.m : 0)), height: r.height))
+        return r.minY + (r.height - d.height) / 2 + d[guide]
+    }
 }

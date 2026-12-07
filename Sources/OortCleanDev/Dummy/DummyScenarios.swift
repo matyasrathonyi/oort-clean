@@ -66,6 +66,8 @@ public struct DummyApp: Sendable {
     public var version: String = "1.0"
     public var running = false
     public var parts: [Part]
+    /// Why nothing of it can go (Apple's, running, protected), as the app's reader says it. Nil: it can go.
+    public var notRemovable: String? = nil
 }
 
 /// A made-up Mac: its disk, its Junk, its chosen folders and what goes wrong.
