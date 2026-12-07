@@ -3,12 +3,11 @@
 
 // Marks beside text (docs/DESIGN.md section 11): the one place that says where a mark sits beside a line of text.
 // A mark's ink centre is on the cap-height midpoint of the text's first line, half the font's cap height above its
-// baseline; the gap from the mark's ink to the text is one token per text size. The app's SwiftUI component
+// baseline; the gap from the mark's ink to the text is one token per text size. The app's view component
 // (`MarkText`) and the menu bar panel (AppKit and Core Graphics) both place marks with these numbers, from the font's
 // own metrics, so no call site writes an offset of its own.
 
-import CoreGraphics
-import CoreText
+import AppKit
 import Foundation
 
 public enum MarkBesideText {
