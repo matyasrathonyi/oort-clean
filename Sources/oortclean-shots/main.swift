@@ -105,6 +105,12 @@ try FileManager.default.createDirectory(atPath: outDir, withIntermediateDirector
 try forbidCloudDownloads()
 raiseOpenFileLimit()
 Fonts.register()
+// The app's own icon for the pictures that show it (the first-launch row picture), as the built app has it from its
+// bundle. This tool has no bundle, so macOS would give it a generic icon.
+if let icon = NSImage(contentsOfFile: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+    .appendingPathComponent("../../icons/app/AppIcon.icns").standardizedFileURL.path) {
+    NSApplication.shared.applicationIconImage = icon
+}
 print("Funnel Display registered: \(Fonts.displayAvailable)")
 if args.contains("--window-pass") {
     // Dummy Macs only: nothing on this Mac is read.

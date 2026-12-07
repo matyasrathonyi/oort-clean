@@ -12,11 +12,14 @@ import OortCleanUI
 public struct StageState: Sendable, CustomStringConvertible {
     public var name: String
     public var kind: DummyScenario.Kind = .typical256
+    /// Whether the disk has been read, as after launch. False: the first moments of a first launch, before any read.
+    public var read = true
     public var setup: @MainActor @Sendable (AppModel) async -> Void
     public var description: String { name }
 
-    public init(name: String, kind: DummyScenario.Kind = .typical256, setup: @escaping @MainActor @Sendable (AppModel) async -> Void) {
-        self.name = name; self.kind = kind; self.setup = setup
+    public init(name: String, kind: DummyScenario.Kind = .typical256, read: Bool = true,
+                setup: @escaping @MainActor @Sendable (AppModel) async -> Void) {
+        self.name = name; self.kind = kind; self.read = read; self.setup = setup
     }
 
     /// A fresh dummy Mac in this state, with its Overview and Map read as the app has them after launch.
@@ -24,6 +27,11 @@ public struct StageState: Sendable, CustomStringConvertible {
         let d = DummyDisk(DummyScenario.make(kind), clock: DummyClock(.instant))
         let s = d.services()
         let m: AppModel
+        if !read {
+            m = AppModel(services: s)
+            await setup(m)
+            return m
+        }
         if let (o, f) = try? s.overviewWithFolders?() ?? (try s.overview(), nil) {
             m = AppModel(overview: OverviewModel(services: s, overview: o, folders: f), junk: JunkModel(services: s))
         } else {
@@ -43,6 +51,7 @@ public struct StageState: Sendable, CustomStringConvertible {
     public static let all: [StageState] = [
         StageState(name: "access choice", kind: .accessChoice) { _ in },
         StageState(name: "access waiting", kind: .accessChoice) { m in m.access.chooseFull() },
+        StageState(name: "overview reading", kind: .firstLaunch, read: false) { _ in },
         StageState(name: "overview") { m in await m.junk.scan(); await m.refreshMap() },
         StageState(name: "overview details") { m in await m.junk.scan(); await m.refreshMap(); m.overview.detail = true },
         StageState(name: "system data") { m in await m.refreshMap(); m.systemData.open() },
@@ -60,6 +69,7 @@ public struct StageState: Sendable, CustomStringConvertible {
             if let inner = m.map.tree?.children.first(where: { !$0.children.isEmpty }) { m.map.zoom(to: inner.id) }
         },
         StageState(name: "junk reading") { m in m.tab = .junk },
+        StageState(name: "junk nothing left", kind: .nothingLeft) { m in m.tab = .junk; await m.junk.scan() },
         StageState(name: "junk pile") { m in m.tab = .junk; await junkReady(m) },
         StageState(name: "junk review list") { m in m.tab = .junk; await junkReady(m); m.junk.detail = true },
         StageState(name: "junk rule") { m in
@@ -78,6 +88,7 @@ public struct StageState: Sendable, CustomStringConvertible {
         StageState(name: "junk freed") { m in
             m.tab = .junk; await junkReady(m); m.junk.askToClean(); await m.junk.confirmClean(); await m.junk.freeNowAfterClean()
         },
+        StageState(name: "files chooser", kind: .firstLaunch) { m in m.tab = .files; await m.files.appear() },
         StageState(name: "files map") { m in m.tab = .files; await m.files.appear() },
         StageState(name: "files details") { m in m.tab = .files; await m.files.appear(); m.files.detail = true },
         StageState(name: "files selection") { m in
