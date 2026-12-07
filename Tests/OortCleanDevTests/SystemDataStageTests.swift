@@ -20,9 +20,10 @@ final class URLBox: @unchecked Sendable {
 }
 
 @MainActor @Suite struct SystemDataStageTests {
-    func app(_ k: DummyScenario.Kind, opened: URLBox? = nil) throws -> (AppModel, SystemDataReport) {
+    func app(_ k: DummyScenario.Kind, opened: URLBox? = nil, access: AccessRecord? = nil) throws -> (AppModel, SystemDataReport) {
         let disk = DummyDisk(DummyScenario.make(k), clock: DummyClock(.instant))
         var s = disk.services()
+        if let access { s.access = AccessStore(load: { access }, save: { _ in }) }
         if let opened { s.openSettings = { opened.add($0) }; s.openURL = { opened.add($0) } }
         let (o, f) = try s.overviewWithFolders!()
         let m = AppModel(overview: OverviewModel(services: s, overview: o, folders: f), junk: JunkModel(services: s), tab: .overview)
@@ -54,6 +55,8 @@ final class URLBox: @unchecked Sendable {
     /// else a part of "macOS and system". System Data names it the same way.
     @Test(arguments: DummyScenario.Kind.allCases) func everyDummyMapAddsUpWithTheUnnamedSpaceInOnePlace(_ k: DummyScenario.Kind) async throws {
         let (m, r) = try app(k)
+        // As the app does at launch: what a clean holds is read, so the Map has its held block.
+        await m.junk.loadHeld()
         await m.refreshMap()
         let o = try #require(m.overview.overview)
         let tree = try #require(m.map.tree)
@@ -75,7 +78,8 @@ final class URLBox: @unchecked Sendable {
 
     /// Without Full Disk Access the hatched block opens the access choice, as the access line's "See more" does.
     @Test func theHatchedBlockOpensTheAccessChoice() throws {
-        let (m, r) = try app(.systemUnexplained)
+        // The person chose full access at first launch and it is off in System Settings now.
+        let (m, r) = try app(.systemUnexplained, access: AccessRecord(choice: .full))
         #expect(r.needsFullDiskAccess && m.access.screen == .none)
         #expect(m.map.onPick?(MapAdapter.remainderID) == true)
         #expect(m.access.screen == .choice && !m.systemData.isOpen)
