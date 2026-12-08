@@ -27,6 +27,9 @@ import SwiftUI
     private var figure: String?
     private var rollFrom: String?
     private var rollAt = 0.0
+    private var bar = ScanBarTrack()
+    private var barAt = 0.0
+    private var barState = ScanReading.idle
 
     /// The room the pile and the Map were found to have (`probe`), for a film of another version on the same room.
     public var probed: (pile: CGSize, map: CGSize) { (pileSize, mapSize) }
@@ -40,9 +43,10 @@ import SwiftUI
     /// The press: a read rule by rule begins. Returns its number.
     public func beginJunkRead() -> Int { app.junk.beginRead() }
 
-    /// Groups the read matched since the last delivery, each with what its items free.
-    public func deliver(_ found: [(group: JunkGroup, sizes: [String: PrivateSize.Reading?])], read: Int) {
-        app.junk.absorb(found.map { JunkModel.Found(group: $0.group, sizes: $0.sizes) }, read: read)
+    /// Groups the read matched since the last delivery, each with what its items free and how far the read was with
+    /// it: the rules started, this one included, out of the rules it reads.
+    public func deliver(_ found: [(group: JunkGroup, sizes: [String: PrivateSize.Reading?], done: Int, of: Int)], read: Int) {
+        app.junk.absorb(found.map { JunkModel.Found(group: $0.group, sizes: $0.sizes, done: $0.done, of: $0.of) }, read: read)
     }
 
     /// The rule the line names now, as its title.
@@ -108,6 +112,13 @@ import SwiftUI
             animator.apply(l, snap: instant, arrival: first && app.map.arrival == .biggestFirst ? .biggestFirst : .together)
             mapVersion = app.map.version
         }
+        // The scan's indicator, as `ScanBar` retargets it.
+        let s = shownScan()
+        if s != barState {
+            bar = bar.toward(s, at: t - barAt, reduceMotion: false)
+            barAt = t
+            barState = s
+        }
         // The headline.
         let now = shownFigure()
         if now != figure {
@@ -122,6 +133,11 @@ import SwiftUI
             _ = animator.step(1.0 / 120)
             mapClock += 1.0 / 120
         }
+    }
+
+    /// What the shown page's indicator shows now, as its stage asks it.
+    private func shownScan() -> ScanReading {
+        app.tab == .junk ? ScanReading.junk(app.junk) : app.overviewScan
     }
 
     /// The text of the headline the page shows now.
@@ -144,12 +160,13 @@ import SwiftUI
         return RootView(model: app)
             .environment(\.junkStill, JunkStill(from: nil, t: t - tracksAt, tracks: tracks))
             .environment(\.stageRoll, roll.flatMap { $0.rolled < 1 ? $0 : nil })
+            .environment(\.scanBarStill, ScanBarStill(track: bar, t: t - barAt))
             .environment(\.colorScheme, dark ? .dark : .light)
             .drawnOffscreen()
     }
 
     /// The app's one ease-out curve, cubic-bezier(.16, 1, .3, 1) (`Motion.curve`), at `x` from 0 to 1.
-    static func ease(_ x: Double) -> Double {
+    nonisolated static func ease(_ x: Double) -> Double {
         guard x > 0 else { return 0 }
         guard x < 1 else { return 1 }
         let (x1, y1, x2, y2) = (0.16, 1.0, 0.3, 1.0)

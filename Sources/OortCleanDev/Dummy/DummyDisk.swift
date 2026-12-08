@@ -342,6 +342,7 @@ public final class DummyDisk: @unchecked Sendable {
         let fda = fullAccess
         lock.unlock()
         var groups: [JunkGroup] = []
+        onEvent?(.starts(rules: DummyRules.all.count))
         for r in DummyRules.all {
             onEvent?(.reading(ruleId: r.id, title: r.title))
             wait?(Self.readShare(r.id))

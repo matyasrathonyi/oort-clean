@@ -63,7 +63,9 @@ struct OverviewView: View {
                   : failed.map { "The disk could not be read. \($0)" } ?? headlineLine,
               note: active ? parts.note : lens != nil ? OverviewLens.note(files) : headlineNote,
               noteTone: parts.problem ? Palette.problem : Palette.secondaryText,
-              settle: parts.settle) {
+              settle: parts.settle,
+              // A view of the Details reads its own files; the indicator is the Overview's scan.
+              scan: active || lens != nil ? nil : { [app] in app.overviewScan }) {
             VStack(alignment: .leading, spacing: Space.m) {
                 // Details: Everything, Largest, Old and Duplicates. Not on the simple page, and not before a scan.
                 let detail = model.detail && model.overview != nil

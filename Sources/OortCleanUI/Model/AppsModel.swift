@@ -81,6 +81,10 @@ public final class AppsModel: CleanFlow {
     public private(set) var filling = false
     /// The true sizes known while filling, by app path. Each is final: every part of that app is sized.
     public private(set) var sizesIn: [String: Int64] = [:]
+    /// How far a read is (docs/DESIGN.md section 4, "A scan"): the apps whose size is final out of the apps listed. Both
+    /// zero until the apps are listed, and when no read runs.
+    public private(set) var appsSized = 0
+    public private(set) var appsListed = 0
     /// When the apps shown were read in this run, for what is saved. Nil for an earlier run's read.
     private var readAt: Date?
     /// The read running now, so a second call waits for it instead of reading twice.
@@ -127,16 +131,29 @@ public final class AppsModel: CleanFlow {
 
     private func read() async {
         phase = .scanning
+        appsSized = 0; appsListed = 0
         let result: Result<AppsReport, Error>
         if let reading = services.appsReading {
             // The first read of this run with nothing to show: the apps by name at once, each size as it is final.
             let fills = report == nil
-            let (stream, feed) = AsyncStream.makeStream(of: AppsReader.Progress.self, bufferingPolicy: .unbounded)
+            let (stream, feed) = AsyncStream.makeStream(of: Heard.self, bufferingPolicy: .unbounded)
+            let count = HowFar()
             let work = Task.detached(priority: .userInitiated) { () -> Result<AppsReport, Error> in
                 defer { feed.finish() }
-                return Result { try reading { p in if fills { feed.yield(p) } } }
+                return Result {
+                    try reading { p in
+                        // The grid that fills hears every app, as before; a read behind a grid already shown hears only
+                        // how far it is, in fiftieths, so the page hears it at most about 50 times (no timer).
+                        if fills { feed.yield(.event(p)) } else if let c = count.step(p) { feed.yield(.howFar(sized: c.sized, listed: c.listed)) }
+                    }
+                }
             }
-            for await p in stream { heard(p) }
+            for await h in stream {
+                switch h {
+                case .event(let p): heard(p)
+                case .howFar(let sized, let listed): appsSized = sized; appsListed = listed
+                }
+            }
             result = await work.value
         } else {
             let read = services.appsReport
@@ -145,6 +162,7 @@ public final class AppsModel: CleanFlow {
         let listedOnly = filling
         filling = false
         sizesIn = [:]
+        appsSized = 0; appsListed = 0
         switch result {
         case .success(let r):
             apply(r)
@@ -181,9 +199,46 @@ public final class AppsModel: CleanFlow {
             }.sorted { $0.bundle.name.localizedStandardCompare($1.bundle.name) == .orderedAscending }
             report = AppsReport(rulesVersion: "", home: home, apps: apps, leftovers: [], unseen: [], fullDiskAccess: false, seconds: 0)
             filling = true
+            appsListed = apps.count
         case .sized(let path, let bytes):
-            if filling { sizesIn[path] = bytes }
+            if filling {
+                sizesIn[path] = bytes
+                appsSized = min(appsListed, sizesIn.count)
+            }
         }
+    }
+
+    /// What a read hands the page: an event for the grid that fills, or only how far a read behind a shown grid is.
+    enum Heard: Sendable {
+        case event(AppsReader.Progress)
+        case howFar(sized: Int, listed: Int)
+    }
+
+    /// Counts a read behind a shown grid on the read's own threads, and says how far it is only when that moved by a
+    /// fiftieth or reached the end.
+    final class HowFar: @unchecked Sendable {
+        private let lock = NSLock()
+        private var listed = 0, sized = 0, told = -1
+        func step(_ p: AppsReader.Progress) -> (sized: Int, listed: Int)? {
+            lock.lock(); defer { lock.unlock() }
+            switch p {
+            case .listed(let b): listed = b.count
+            case .sized: sized = min(listed, sized + 1)
+            }
+            guard listed > 0 else { return nil }
+            let fiftieth = sized * 50 / listed
+            guard fiftieth != told else { return nil }
+            told = fiftieth
+            return (sized, listed)
+        }
+    }
+
+    /// How far a read of the apps is, from 0 to 1: the apps whose size is final out of the apps listed. Nil when no
+    /// read runs (docs/DESIGN.md section 4, "A scan").
+    public var readFraction: Double? {
+        guard phase == .scanning else { return nil }
+        guard appsListed > 0 else { return 0 }
+        return min(1, Double(appsSized) / Double(appsListed))
     }
 
     /// A whole read is shown, with what it offers (Details, "Runs in the background"): a read of this run, or an

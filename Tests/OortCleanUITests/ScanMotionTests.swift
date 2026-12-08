@@ -46,6 +46,9 @@ func streaming(_ t: TempHome, pause: Double = 0) throws -> Services {
         let told = m.report { events.append($0) }
         let plain = m.report()
         #expect(told.groups == plain.groups)
+        // First how many rules it reads (ScanProgressTests), then each rule and its group.
+        guard case .starts(let n) = events.first, n == told.groups.count else { Issue.record("no count first"); return }
+        events.removeFirst()
         #expect(events.count == 2 * told.groups.count)
         for (k, g) in told.groups.enumerated() {
             guard case .reading(let id, _) = events[2 * k], case .matched(let mg) = events[2 * k + 1] else {

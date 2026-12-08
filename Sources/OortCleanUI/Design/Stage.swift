@@ -58,6 +58,8 @@ struct Stage<Picture: View, Quiet: View, Filled: View>: View {
     var settle: Double? = nil
     /// An image before the title, when the stage is one thing's own (an app's page: its icon).
     var titleImage: Image? = nil
+    /// How far the page's scan is, for the indicator under the header (`ScanBar`). Nil: a stage that never scans.
+    var scan: (@MainActor () -> ScanReading)? = nil
     @ViewBuilder var picture: Picture
     @ViewBuilder var quiet: Quiet
     @ViewBuilder var filled: Filled
@@ -69,6 +71,20 @@ struct Stage<Picture: View, Quiet: View, Filled: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
+                // The scan's indicator in the gap under the header's last line: it takes no room, so nothing moves when
+                // it comes or goes (docs/DESIGN.md section 4, "A scan").
+                .overlay(alignment: .bottomLeading) {
+                    if let scan {
+                        // A line of no height on the header's foot, and the bar hung from it, the gap below.
+                        Color.clear.frame(height: 0)
+                            .overlay(alignment: .topLeading) {
+                                ScanBar(state: scan)
+                                    .probed(probe, .scanBar)
+                                    .padding(.top, ScanBarMetrics.gap)
+                                    .fixedSize()
+                            }
+                    }
+                }
                 // Words only, nothing to press: a press on them is the title bar's.
                 .allowsHitTesting(false)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -167,7 +183,7 @@ struct Stage<Picture: View, Quiet: View, Filled: View>: View {
 @MainActor public final class StageProbe {
     /// The header, the anchored button row, the middle's room, what the middle's content took of it, and the detail
     /// line under the picture.
-    public enum Part: Sendable { case header, buttons, picture, pictureContent, detail }
+    public enum Part: Sendable { case header, buttons, picture, pictureContent, detail, scanBar }
     public private(set) var frames: [Part: CGRect] = [:]
     /// Every tick row drawn, by its id: its frame, and whether it can be ticked (TickRow.swift).
     public private(set) var rows: [String: (frame: CGRect, enabled: Bool)] = [:]

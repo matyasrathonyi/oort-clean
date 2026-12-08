@@ -372,6 +372,10 @@ public final class JunkModel {
     public struct Running: Equatable {
         /// The rules read so far in this read, those that found nothing included.
         public var read: Set<String> = []
+        /// How far the read is (docs/DESIGN.md section 4, "A scan"): the rules done out of the rules it reads, as the
+        /// matcher counts them (`JunkScanEvent.starts`). Both zero until the first rule is done.
+        public var rulesDone = 0
+        public var rulesToRead = 0
         /// The pile shown when the read began, one block per rule: a block of a rule not read yet stays on the pile as
         /// an outline at its earlier size, and its fresh block takes its place when its rule is read.
         var earlier: [PileItem] = []
@@ -385,10 +389,13 @@ public final class JunkModel {
         var bytes: Int64
     }
 
-    /// One thing the read hands over: a rule's group as matched, with what each of its items frees.
+    /// One thing the read hands over: a rule's group as matched, with what each of its items frees, and how far the
+    /// read is with it: the rules started so far, this one included and done, out of the rules it reads.
     struct Found: Sendable {
         var group: JunkGroup
         var sizes: [String: PrivateSize.Reading?]
+        var done = 0
+        var of = 0
     }
 
     public private(set) var running: Running?
@@ -410,7 +417,7 @@ public final class JunkModel {
         guard let reading = services.junkReading else { return }
         let sizes = services.freesReadings
         let number = beginRead()
-        final class All: @unchecked Sendable { var sizes: [String: PrivateSize.Reading?] = [:] }
+        final class All: @unchecked Sendable { var sizes: [String: PrivateSize.Reading?] = [:]; var started = 0; var rules = 0 }
         let result = await Task.detached(priority: .userInitiated) { [weak self] () -> Result<(JunkReport, [String: PrivateSize.Reading?]), Error> in
             let found = ThrottledFeed<Found>(interval: Self.feedInterval) { batch in
                 Task { @MainActor in self?.absorb(batch, read: number) }
@@ -424,13 +431,17 @@ public final class JunkModel {
             return Result {
                 let r = try reading { event in
                     switch event {
+                    case .starts(let n):
+                        all.rules = n
                     case .reading(_, let title):
+                        all.started += 1
                         line.add(Self.readingWords(title))
                     case .matched(let g):
                         // The private size is read only for items a person may remove (SPEC section 4).
                         let s = sizes(g.items.filter { $0.blockers.isEmpty }.map(\.path))
                         all.sizes.merge(s) { a, _ in a }
-                        found.add(Found(group: g, sizes: s))
+                        // How far the read is rides with what it found: no other hand-over, no other timer.
+                        found.add(Found(group: g, sizes: s, done: all.started, of: all.rules))
                     }
                 }
                 return (r, all.sizes)
@@ -509,9 +520,19 @@ public final class JunkModel {
             ticked.formUnion(g.items.filter { tickedByDefault($0) }.map(Self.key))
             if g.command?.ticked == true { tickedCommands.insert(g.ruleId) }
             run.read.insert(g.ruleId)
+            run.rulesToRead = max(run.rulesToRead, f.of)
+            run.rulesDone = max(run.rulesDone, min(f.done, run.rulesToRead))
         }
         report = JunkReport(rulesVersion: r.rulesVersion, denyListVersion: r.denyListVersion, home: r.home, groups: r.groups)
         running = run
+    }
+
+    /// How far a running read of the rules is, from 0 to 1: the rules done out of the rules it reads. It only rises
+    /// while the read runs. Nil when no read rule by rule runs (docs/DESIGN.md section 4, "A scan").
+    public var readFraction: Double? {
+        guard let run = running else { return nil }
+        guard run.rulesToRead > 0 else { return 0 }
+        return min(1, Double(run.rulesDone) / Double(run.rulesToRead))
     }
 
     func showLine(_ words: String, read: Int) {
