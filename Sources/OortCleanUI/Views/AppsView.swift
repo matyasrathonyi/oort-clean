@@ -125,16 +125,12 @@ struct AppsView: View {
                     if model.phase == .ready || !model.shown.isEmpty || notScanned {
                         HStack(spacing: Space.l) {
                             if model.shown.isEmpty { Spacer(minLength: 0) } else { AppsDetailLine(model: model) }
-                            if model.showsRead { HStack(spacing: Space.xs) {
-                                // Details' "Look again" sits beside it, so the two are one row, not two.
-                                if model.detail {
-                                    QuietButton(title: "Look again") { Task { await model.scan() } }.fixedSize()
-                                }
+                            if model.showsRead {
                                 QuietButton(title: "Runs in the background") {
                                     withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { Task { await model.openBackground() } }
                                 }
                                 .fixedSize()
-                            } }
+                            }
                         }
                         .frame(height: DetailLineMetrics.height)
                     }
@@ -147,6 +143,10 @@ struct AppsView: View {
                 QuietButton(title: model.detail ? "Hide details" : "Details") {
                     withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.detail.toggle() }
                 }
+                // The apps read again, on every result, Details open or not; while a read or a removal runs it waits in
+                // its place, so the row never moves (2026-12-08). "Look again", the word the app page and a running
+                // app's line use.
+                lookAgain
                 // Under 1 MB what removed apps left is nearly nothing: it is offered quietly, not as the page's action.
                 if !model.leftovers.isEmpty && model.leftoverBytes < LeftoversPane.small {
                     QuietButton(title: "Review leftovers \(Format.bytes(model.leftoverBytes))") {
@@ -154,7 +154,7 @@ struct AppsView: View {
                     }
                 }
             } else if case .failed = model.phase {
-                QuietButton(title: "Look again") { Task { await model.scan() } }
+                lookAgain
             }
         } filled: {
             if active {
@@ -168,6 +168,10 @@ struct AppsView: View {
                 }
             }
         }
+    }
+
+    private var lookAgain: some View {
+        QuietButton(title: "Look again", enabled: model.canLookAgain) { Task { await model.scan() } }
     }
 
     private func scroll<C: View>(@ViewBuilder _ c: () -> C) -> some View { StageScroll(content: c()) }

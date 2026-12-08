@@ -21,11 +21,14 @@ extension AppModel {
         // Before a scan, or on an earlier run's result, it is the page's Scan: one scan for every tab.
         if needsScan(tab) { return !isScanning && junk.step == .none && apps.step == .none && files.step == .none }
         return switch tab {
-        case .overview: !isScanning && junk.step == .none && files.step == .none
-        case .junk: junk.phase != .scanning && junk.step == .none
-        case .apps: apps.phase != .scanning && apps.step == .none
+        case .overview: canScanAgainOverview
+        case .junk: junk.canScanAgain
+        case .apps: apps.canLookAgain
         }
     }
+
+    /// Whether the Overview's "Scan again" can read now: not while anything reads, nor while a clean or a removal runs.
+    public var canScanAgainOverview: Bool { !isScanning && junk.step == .none && files.step == .none }
 
     /// True when a tab shows its state before a scan, or the result of an earlier run: its Scan reads every tab.
     public func needsScan(_ t: Tab) -> Bool {

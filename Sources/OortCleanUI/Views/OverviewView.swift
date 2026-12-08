@@ -120,9 +120,10 @@ struct OverviewView: View {
                         model.detail.toggle()
                     }
                 }
+                // The whole disk afresh, with Junk and Apps: one scan, as one press. On every result, Details open or
+                // not; while a scan or a clean runs it waits in its place, so the row never moves (2026-12-08).
+                QuietButton(title: "Scan again", enabled: app.canScanAgainOverview) { Task { await app.scanAgain() } }
                 if model.detail {
-                    // The whole disk afresh, with Junk and Apps: one scan, as one press.
-                    QuietButton(title: "Scan again", enabled: !app.isScanning) { Task { await app.scanAgain() } }
                     if model.overview?.systemData != nil {
                         QuietButton(title: "What is in System Data") {
                             withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { app.systemData.open() }

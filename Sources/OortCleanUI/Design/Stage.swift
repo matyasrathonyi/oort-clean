@@ -176,17 +176,24 @@ struct Stage<Picture: View, Quiet: View, Filled: View>: View {
     /// Every mark placed beside text, and every line of text and marks (MarkText.swift), in window points.
     public var marks: [MarkSample] { markOrder.compactMap { markByKey[$0] } }
     public var lines: [CGRect] { lineOrder.compactMap { lineByKey[$0] } }
+    /// Every quiet button drawn (Controls.swift): its title, its frame in window points and whether it can be pressed.
+    public var quietButtons: [QuietButtonSample] { buttonOrder.compactMap { buttonByKey[$0] } }
     // By the view that recorded it: a view's last frame replaces the ones its layout passed through.
     private var markByKey: [UUID: MarkSample] = [:], markOrder: [UUID] = []
     private var lineByKey: [UUID: CGRect] = [:], lineOrder: [UUID] = []
+    private var buttonByKey: [UUID: QuietButtonSample] = [:], buttonOrder: [UUID] = []
     public init() {}
     func record(_ p: Part, _ r: CGRect) { frames[p] = r }
     func recordRow(_ id: String, _ r: CGRect, enabled: Bool) { rows[id] = (r, enabled) }
     func recordTarget(_ id: String, _ r: CGRect) { targets[id] = r }
     func recordMark(_ key: UUID, _ m: MarkSample) { if markByKey.updateValue(m, forKey: key) == nil { markOrder.append(key) } }
     func recordLine(_ key: UUID, _ r: CGRect) { if lineByKey.updateValue(r, forKey: key) == nil { lineOrder.append(key) } }
+    func recordButton(_ key: UUID, _ b: QuietButtonSample) { if buttonByKey.updateValue(b, forKey: key) == nil { buttonOrder.append(key) } }
+    /// Forgets a quiet button that left the window, so `quietButtons` lists only what is drawn.
+    func forgetButton(_ key: UUID) { buttonByKey[key] = nil; buttonOrder.removeAll { $0 == key } }
     public func reset() {
         frames = [:]; rows = [:]; targets = [:]; markByKey = [:]; markOrder = []; lineByKey = [:]; lineOrder = []
+        buttonByKey = [:]; buttonOrder = []
     }
 }
 
