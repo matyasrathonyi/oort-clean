@@ -191,6 +191,15 @@ final class FlatGainEngine: CleanEngine, @unchecked Sendable {
     private var t0 = 0.0
     private var times: [Double] = []
     private var states: [(Double, String)] = []
+    /// Moments when Core Animation played animations of its own in the window, and how many.
+    private var animated: [(Double, Int)] = []
+    /// Read the presentation layers instead of the view (`--presentation`).
+    nonisolated(unsafe) static var presentation = false
+
+    static func animations(_ l: CALayer?) -> Int {
+        guard let l else { return 0 }
+        return (l.animationKeys()?.count ?? 0) + (l.sublayers ?? []).reduce(0) { $0 + animations($1) }
+    }
     let slow: Double
     let state: () -> String
     private let queue = DispatchQueue(label: "film-writer")
@@ -218,7 +227,18 @@ final class FlatGainEngine: CleanEngine, @unchecked Sendable {
                                          bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
                                          colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return }
         rep.size = b.size
-        host.cacheDisplay(in: b, to: rep)
+        if Self.presentation, let layer = host.layer, let ctx = NSGraphicsContext(bitmapImageRep: rep) {
+            // What the screen shows: the layers as Core Animation draws them now, animations included. Reading the
+            // view back (`cacheDisplay`) draws the layers' final values, so a fade Core Animation plays is not seen.
+            let cg = ctx.cgContext
+            cg.scaleBy(x: 2, y: 2)
+            if !layer.isGeometryFlipped { cg.translateBy(x: 0, y: b.height); cg.scaleBy(x: 1, y: -1) }
+            (layer.presentation() ?? layer).render(in: cg)
+        } else {
+            host.cacheDisplay(in: b, to: rep)
+        }
+        let n = Self.animations(host.layer)
+        if n > 0 { animated.append((t, n)) }
         let i = times.count
         times.append(t)
         let path = folder + String(format: "/%05d.png", i)
@@ -238,6 +258,7 @@ final class FlatGainEngine: CleanEngine, @unchecked Sendable {
         for (i, t) in times.enumerated() { tsv += String(format: "%05d\t%.4f\n", i, t) }
         for (l, t) in marks { tsv += String(format: "#press\t%@\t%.4f\n", l, t) }
         for (t, s) in states { tsv += String(format: "#state\t%@\t%.4f\n", s, t) }
+        for (t, n) in animated { tsv += String(format: "#ca\t%d\t%.4f\n", n, t) }
         try? tsv.write(toFile: folder + "/frames.tsv", atomically: true, encoding: .utf8)
     }
 
