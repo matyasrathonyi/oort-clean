@@ -23,8 +23,8 @@ import Testing
     func sample(_ m: AppModel, _ scan: @escaping @MainActor () async -> Void) async throws -> (junk: [Double], overview: [Double]) {
         var junk: [Double] = [], overview: [Double] = []
         let task = Task { await scan() }
-        // The press starts the reads at once.
-        try await Task.sleep(for: .milliseconds(20))
+        // The press starts the reads; under a loaded test run that can take a while.
+        for _ in 0..<1000 where !m.isScanning { try await Task.sleep(for: .milliseconds(2)) }
         while m.isScanning {
             if let f = reading(ScanReading.junk(m.junk)), junk.last != f { junk.append(f) }
             if let f = reading(m.overviewScan), overview.last != f { overview.append(f) }
