@@ -301,8 +301,9 @@ white. Folders alternate 16 % and 30 % toward white with depth (30 % and 55 % in
 
 Decided 2026-12-08 (the owner: "i still dont like the scan animation its just that static looking"). Other cleaners
 play a loop while they scan; here the picture is the data, so a scan is the result building itself in front of the
-person. Nothing new animates: blocks move on the stage's spring, figures roll, text cross-fades. No progress bar, no
-percentage (the rules do not know their total), no time promise, nothing added on top of the page.
+person. Nothing new animates: blocks move on the stage's spring, figures roll, text cross-fades. No percentage, no time
+promise, nothing added on top of the page. A progress indicator, first left out, was added the same day (the owner,
+2026-12-08: "also the scan should have a progress bar or a progress visualiser like cleanmymac"), below.
 
 - Junk reads its rules one by one (`Matcher.report(onEvent:)`, `Services.junkReading`). Each rule's group, with what
   its items free, is final when it is matched, so its block arrives at its final size and never changes again while
@@ -332,6 +333,20 @@ percentage (the rules do not know their total), no time promise, nothing added o
 - The line under the headline names the rule read now: "Reading app caches…", the rule's short name, its first word in
   lower case when it is a plain word. It changes at most twice a second (`JunkModel.lineInterval`), so it can be read.
   On the Overview it takes the place of the free-space line while the rules are read.
+- The progress indicator (`Design/ScanBar.swift`, 2026-12-08): one slim track, 240 by 4 pt, 8 pt under the header's
+  last line, in the header's own gap above the picture, so it takes no room and nothing moves when it comes or goes.
+  The same place and size on Junk, the Overview and Apps. Its fill is the press colour, its track the box's tone; both
+  are pills. The fill is how far the scan is, a count of what is done out of what there is, never a time and never a
+  number on screen: Junk, the rules read out of the rules to read (`JunkScanEvent.starts` gives the count, each matched
+  rule is one); Apps, the apps whose size is final out of the apps listed; the Overview, the bytes its walk of the
+  disk has read out of the volume's used bytes (the quantity "Not read yet" shows shrinking), with Junk's rules and
+  Apps' read, when they read beside it, as equal shares (`ScanMeter`). A read that ends first keeps its whole share
+  until the scan is over. A Scan over a saved Map brings it up to date with no sizes on the way, so the walk's share
+  is empty until it is done, in a moment. Scan again and Look again use the same measures, from nothing. The fill
+  moves on the Map's spring, retargeted at each hand-over of the feed the scan already has (no timer of its own); it
+  never moves back, and a total that grows holds it where it is. At the end it fills and fades in 200 ms, in the step
+  "so far" goes; a failed read fades where it is. The timeline runs only while it moves. Reduce Motion: the fill steps
+  and the indicator fades. VoiceOver: one element, "Scan", its value in tens of percent, not announced as it changes.
 - The Overview: its headline is Junk's figure, so it counts with it. The Map's orange follows the read rule by rule:
   what the earlier read marked stays orange until its rule is read again. A first-ever walk of the disk (or one with no
   saved Map) draws the Map from its first sizes, six times a second (`OverviewSession.pageInterval`), with "Not read

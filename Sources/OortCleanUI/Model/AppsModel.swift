@@ -144,7 +144,7 @@ public final class AppsModel: CleanFlow {
                     try reading { p in
                         // The grid that fills hears every app, as before; a read behind a grid already shown hears only
                         // how far it is, in fiftieths, so the page hears it at most about 50 times (no timer).
-                        if fills { feed.yield(.event(p)) } else if let c = count.step(p) { feed.yield(.howFar(c.sized, c.listed)) }
+                        if fills { feed.yield(.event(p)) } else if let c = count.step(p) { feed.yield(.howFar(sized: c.sized, listed: c.listed)) }
                     }
                 }
             }

@@ -166,7 +166,7 @@ import SwiftUI
     }
 
     /// The app's one ease-out curve, cubic-bezier(.16, 1, .3, 1) (`Motion.curve`), at `x` from 0 to 1.
-    static func ease(_ x: Double) -> Double {
+    nonisolated static func ease(_ x: Double) -> Double {
         guard x > 0 else { return 0 }
         guard x < 1 else { return 1 }
         let (x1, y1, x2, y2) = (0.16, 1.0, 0.3, 1.0)
