@@ -73,7 +73,9 @@ import Testing
             let right = try #require(tiles.map(\.frame.maxX).max())
             let buttons = try #require(h.probe.frames[.buttons])
             #expect(abs(right - buttons.maxX) <= 1, "\(size): the tiles end at \(right), the button row at \(buttons.maxX)")
-            let mid = try #require(tiles.first.map { CGPoint(x: $0.frame.midX, y: $0.frame.midY) })
+            // The top left tile, which is in view whatever scrolls.
+            let first = try #require(tiles.min { ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX) })
+            let mid = CGPoint(x: first.frame.midX, y: first.frame.midY)
             let sv = try #require(Self.scrollViews(in: h.host).first { Self.windowRect($0, in: h.host).contains(mid) },
                                   "\(size): no scroll view holds the tiles")
             for style in [NSScroller.Style.overlay, .legacy] {
