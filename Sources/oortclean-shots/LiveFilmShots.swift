@@ -71,17 +71,34 @@ import SwiftUI
         m.junk.tickedCommands = [g.ruleId]
     }
 
-    static func run(outDir: String, dark: Bool, only: String?, reduceMotion: Bool) async {
+    /// `slow`: the frames are read with every animation that many times slower (`Motion.slowdown`), so reading a frame
+    /// back, which takes longer than a display frame, still sees each moment; their times are told in the film's time.
+    /// The engine's own work is not slowed. The main thread is measured at normal speed.
+    static func run(outDir: String, dark: Bool, only: String?, reduceMotion: Bool, slow: Double) async {
         NSApplication.shared.setActivationPolicy(.accessory)
         for film in films() where only == nil || film.name == only {
             let tag = "\(film.name)-\(dark ? "dark" : "light")\(reduceMotion ? "-rm" : "")"
-            await play(film, folder: outDir + "/" + tag, dark: dark, capture: true, reduceMotion: reduceMotion)
-            await play(film, folder: outDir + "/" + tag, dark: dark, capture: false, reduceMotion: reduceMotion)
+            await play(film, folder: outDir + "/" + tag, dark: dark, capture: true, reduceMotion: reduceMotion, slow: slow)
+            await play(film, folder: outDir + "/" + tag, dark: dark, capture: false, reduceMotion: reduceMotion, slow: 1)
         }
     }
 
+    /// What the page is doing now, for the film's notes: the clean's step, Junk's read, the shown place.
+    static func state(_ m: AppModel) -> String {
+        let step: String = switch m.junk.step {
+        case .none: "none"
+        case .confirming: "confirming"
+        case .cleaning: "cleaning"
+        case .cleaned: "cleaned"
+        case .freeing: "freeing"
+        case .freed: "freed"
+        case .failed: "failed"
+        }
+        return "step \(step), junk \(m.junk.phase == .scanning ? "scanning" : m.junk.phase == .ready ? "ready" : "other"), \(m.place)"
+    }
+
     /// One run of a film: with `capture`, every frame read back into `folder`; without, the main thread measured.
-    static func play(_ film: Film, folder: String, dark: Bool, capture: Bool, reduceMotion: Bool) async {
+    static func play(_ film: Film, folder: String, dark: Bool, capture: Bool, reduceMotion: Bool, slow: Double) async {
         var scenario = DummyScenario.make(.typical256)
         scenario.savedMap = true
         let disk = DummyDisk(scenario, clock: DummyClock(.realistic))
@@ -111,7 +128,9 @@ import SwiftUI
             try? FileManager.default.removeItem(atPath: folder + "/raw")
             try? FileManager.default.createDirectory(atPath: folder + "/raw", withIntermediateDirectories: true)
         }
-        let recorder = capture ? FrameRecorder(host: host, folder: folder + "/raw") : nil
+        Motion.slowdown = slow
+        defer { Motion.slowdown = 1 }
+        let recorder = capture ? FrameRecorder(host: host, folder: folder + "/raw", slow: slow, state: { state(app) }) : nil
         let meter = capture ? nil : StallMeter(view: host)
         let t0 = CACurrentMediaTime()
         recorder?.start(t0)
@@ -119,9 +138,9 @@ import SwiftUI
         var marks: [(String, Double)] = []
         try? await Task.sleep(for: .milliseconds(300))
         for step in film.steps {
-            marks.append((step.label, CACurrentMediaTime() - t0))
+            marks.append((step.label, (CACurrentMediaTime() - t0) / slow))
             step.press(app)
-            try? await Task.sleep(for: .seconds(step.hold))
+            try? await Task.sleep(for: .seconds(step.hold * slow))
         }
         recorder?.stop()
         meter?.stop()
@@ -160,11 +179,16 @@ final class FlatGainEngine: CleanEngine, @unchecked Sendable {
     private var link: CADisplayLink?
     private var t0 = 0.0
     private var times: [Double] = []
+    private var states: [(Double, String)] = []
+    let slow: Double
+    let state: () -> String
     private let queue = DispatchQueue(label: "film-writer")
     private let group = DispatchGroup()
     var count: Int { times.count }
 
-    init(host: NSView, folder: String) { self.host = host; self.folder = folder }
+    init(host: NSView, folder: String, slow: Double, state: @escaping () -> String) {
+        self.host = host; self.folder = folder; self.slow = slow; self.state = state
+    }
 
     func start(_ t0: Double) {
         self.t0 = t0
@@ -174,9 +198,16 @@ final class FlatGainEngine: CleanEngine, @unchecked Sendable {
     }
 
     @objc func tick(_ l: CADisplayLink) {
-        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
-        host.cacheDisplay(in: host.bounds, to: rep)
-        let t = CACurrentMediaTime() - t0
+        let t = (CACurrentMediaTime() - t0) / slow
+        let now = state()
+        if states.last?.1 != now { states.append((t, now)) }
+        // At 2x, whatever the screen's scale.
+        let b = host.bounds
+        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(b.width * 2), pixelsHigh: Int(b.height * 2),
+                                         bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                         colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return }
+        rep.size = b.size
+        host.cacheDisplay(in: b, to: rep)
         let i = times.count
         times.append(t)
         let path = folder + String(format: "/%05d.png", i)
@@ -195,6 +226,7 @@ final class FlatGainEngine: CleanEngine, @unchecked Sendable {
         var tsv = "frame\tseconds\n"
         for (i, t) in times.enumerated() { tsv += String(format: "%05d\t%.4f\n", i, t) }
         for (l, t) in marks { tsv += String(format: "#press\t%@\t%.4f\n", l, t) }
+        for (t, s) in states { tsv += String(format: "#state\t%@\t%.4f\n", s, t) }
         try? tsv.write(toFile: folder + "/frames.tsv", atomically: true, encoding: .utf8)
     }
 
