@@ -67,7 +67,11 @@ import SwiftUI
         } else {
             print("  no scroll view holds the grid")
         }
-        if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+        // At 2x whatever the screen: a window never shown takes no screen's scale.
+        if let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2),
+                                      bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                      colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) {
+            rep.size = size
             host.cacheDisplay(in: host.bounds, to: rep)
             if let cg = rep.cgImage { writePNG(cg, "live-\(tag)") }
         }
