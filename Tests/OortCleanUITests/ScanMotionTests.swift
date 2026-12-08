@@ -169,7 +169,7 @@ func streaming(_ t: TempHome, pause: Double = 0) throws -> Services {
         let before = PileItem.items(m)
         #expect(before.count >= 2)
         let n = m.beginRead()
-        #expect(PileItem.items(m).allSatisfy(\.unread))
+        #expect(PileItem.items(m).allSatisfy { $0.unread })
         #expect(Set(PileItem.items(m).map(\.id)) == Set(before.map(\.id)))
         let first = try #require(report.groups.first { g in before.contains { $0.id == g.ruleId } })
         let upTo = try #require(report.groups.firstIndex { $0.ruleId == first.ruleId })
@@ -178,11 +178,11 @@ func streaming(_ t: TempHome, pause: Double = 0) throws -> Services {
         }
         let items = PileItem.items(m)
         #expect(items.first { $0.id == first.ruleId }?.unread == false)
-        #expect(items.filter(\.unread).count == before.count - 1)
+        #expect(items.filter { $0.unread }.count == before.count - 1)
         let layout = JunkScene.layout(model: m, phase: JunkScenePhase(m), meter: nil, size: CGSize(width: 800, height: 400))
         #expect(layout.blocks.allSatisfy { $0.content.opens == nil })
-        #expect(layout.blocks.filter(\.content.unread).allSatisfy { $0.content.figure.isEmpty })
-        #expect(layout.pile?.chips.contains(where: \.unread) == false)
+        #expect(layout.blocks.filter { $0.content.unread }.allSatisfy { $0.content.figure.isEmpty })
+        #expect(layout.pile?.chips.contains { $0.unread } == false)
     }
 
     /// The line under the headline names the rule read now, in plain words, and every rule has one.

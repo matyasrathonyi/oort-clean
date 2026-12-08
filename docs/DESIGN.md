@@ -255,7 +255,10 @@ white. Folders alternate 16 % and 30 % toward white with depth (30 % and 55 % in
   arrives, while the rest reflow. A put-back unfolds them from the held block back to their places: the same path the
   other way.
 - A first-ever scan's blocks arrive biggest first: each top block starts 18 ms after the one before, at most 140 ms
-  after the first; children follow their top block.
+  after the first; children follow their top block. While that walk runs, the used space it has not read yet is one
+  block, "Not read yet", drawn as an outline (no fill, a 1 pt edge in the calm outlines' quiet edge colour, its name and
+  size in the quiet text colour), always last in the order, so the Map's whole is the used space from the first frame:
+  a block only grows and the outline gives way (2026-12-08, "A scan" below).
 - Labels: a new figure cross-fades in 200 ms on the GPU, never switches at once. A label shows only on a block whose
   size is within 10 % of its size at rest (gone past 30 %), so the labels of a parent and the children growing out of
   it never meet mid-zoom.
@@ -287,11 +290,62 @@ white. Folders alternate 16 % and 30 % toward white with depth (30 % and 55 % in
 - The first-launch screen changes between its choice and its waiting state as states of one pane, with the reveal
   (a glide, or a fade with Reduce Motion), and fades into the app when the choice is made. Its waiting dot breathes
   in opacity only, 0.9 s each way; it is still with Reduce Motion. The calm outlines (`StageCalm`) breathe the same
-  way while something is read, each block 0.18 s after the one before (2026-12-07); still with Reduce Motion. Other
-  calm states draw no outlines. These are the only repeating motions in the app.
+  way while Apps is read, each block 0.18 s after the one before (2026-12-07); still with Reduce Motion. A scan on the
+  Overview and Junk draws no breathing outlines since 2026-12-08: its picture is the result building itself ("A scan"
+  below). Other calm states draw no outlines. These are the only repeating motions in the app.
 - Reduce Motion: nothing moves or resizes; a tab change and the stage's blocks only fade. The old picture fades out
   over the new one in 200 ms. Figures change in
   place with a fade, and still end on the exact number.
+
+### A scan
+
+Decided 2026-12-08 (the owner: "i still dont like the scan animation its just that static looking"). Other cleaners
+play a loop while they scan; here the picture is the data, so a scan is the result building itself in front of the
+person. Nothing new animates: blocks move on the stage's spring, figures roll, text cross-fades. No progress bar, no
+percentage (the rules do not know their total), no time promise, nothing added on top of the page.
+
+- Junk reads its rules one by one (`Matcher.report(onEvent:)`, `Services.junkReading`). Each rule's group, with what
+  its items free, is final when it is matched, so its block arrives at its final size and never changes again while
+  the read runs. The findings reach the page through `ThrottledFeed` at most six times a second
+  (`JunkModel.feedInterval`, 1/6 s); a finding that comes just after a delivery waits at most that long. Nothing is
+  delivered once the read ends, and the end is the same `apply` as a whole read's, so the page's last state while it
+  ran is its result.
+- The pile: a block arrives growing out of its centre in its real colour (ticked, or the quiet step), and the blocks
+  already there give way on the spring, biggest first within one delivery, 18 ms apart. Over an earlier result (a
+  launch with a saved read, or Scan again) every block of that result turns into an outline the moment Scan is
+  pressed: its fill fades out in 200 ms and a 1 pt quiet edge stays, with its name and no figure. When its rule is
+  read, its fresh block takes the outline's place: the fill fades back in and the block moves and resizes from the
+  outline's place on the spring. A rule that finds nothing now takes its outline away (shrinks to its centre and
+  fades). An outline too small to be a block is left out, never a chip. Before the first block or outline the box
+  shows the search mark and "Looking for what rebuilds by itself." with no outlines; it keeps the detail line's room,
+  so the pile arriving moves nothing. While the read runs no block or chip can be pressed and Review waits, disabled.
+- The headline is what can go of what was read so far, with "can go so far" beside it, rolling up with the figure's
+  roll; "Looking…" until something that can go is found. It never falls during a read: each rule adds its own bytes
+  and nothing else changes them. The sidebar's Junk figure and the Clean button's say the same figure. When the read
+  ends "so far" goes; the figure and the blocks are already where the result draws them, and the buttons enable.
+- The line under the headline names the rule read now: "Reading app caches…", the rule's short name, its first word in
+  lower case when it is a plain word. It changes at most twice a second (`JunkModel.lineInterval`), so it can be read.
+  On the Overview it takes the place of the free-space line while the rules are read.
+- The Overview: its headline is Junk's figure, so it counts with it. The Map's orange follows the read rule by rule:
+  what the earlier read marked stays orange until its rule is read again. A first-ever walk of the disk (or one with no
+  saved Map) draws the Map from its first sizes, six times a second (`OverviewSession.pageInterval`), with "Not read
+  yet" as the outline described under "Motion" above, last in the order. At its end the walk's tree gains its depth
+  and the used space no scan could add up: children grow into their blocks, "Not read yet" leaves, and the remainder
+  ("Only macOS can read") grows in. This is the one hand-over that moves, because the depth is known only at the end.
+  A Scan over a saved Map brings it up to date in a moment and eases blocks to their new sizes, as before.
+- Cost: findings reach the main thread at most six times a second; each delivery lays the pile out once (a few dozen
+  blocks) and the Map once, off the main thread, as a new scan's result always did. Nothing runs after the read.
+  Measured with `oortclean-shots --scan-bench` (docs/PERFORMANCE.md, "The scan's motion").
+- Reduce Motion: nothing moves or resizes. Each delivery's blocks fade in at their size so far, outlines fade, and the
+  figure changes in place with a fade.
+- A read with nothing found ends on "Nothing left that rebuilds by itself."; a failed read shows the failed state and
+  no figure or orange of what it had found; without Full Disk Access the rules that cannot look say so in Review, as
+  before; while macOS asks about a folder (the first-launch choice folder by folder) the rules read on beside the
+  question, as before, and the line goes on naming them.
+- Films: `oortclean-shots <folder> --scan-film-only` draws every frame of a scan at 30 frames a second, 2x, dark, at
+  the window's default size, for Junk and the Overview, from a first scan and over an earlier result
+  (`film-scan-junk-first-dark`, `-junk-again-`, `-overview-first-`, `-overview-again-`), on a dummy Mac with a fixed
+  timeline (`ScanFilmShots.swift`), through the same model code the app runs (`ScanFilm`).
 
 ### Touch
 
