@@ -700,6 +700,29 @@ over at most six times a second (`ThrottledFeed`, `JunkModel.feedInterval`), and
 twice a second. The walk's sizes reach the page six times a second (`OverviewSession.pageInterval`) instead of ten,
 so a full scan rebuilds the Map about a third less often. A rebuild is bounded by the tree's size, as before.
 
+### With the progress indicator (measured 2026-12-08)
+
+The same bench, release builds, before (scan-motion at 3209ccc) and after (the indicator) alternated in one session on
+the server iMac, its own home folder, 1-minute load 2.8 to 8.2 (other jobs ran before it). Junk: 3 rounds of 2 runs per
+build. Full scan: 2 rounds of 2 runs. Medians, with the range.
+
+| Case | Wall, before | after | CPU, before | after | Map rebuilds, before | after |
+|---|---|---|---|---|---|---|
+| Junk alone, 6 runs | 2.95 s (2.93 to 3.46) | 2.95 s (2.92 to 3.02) | 2.81 s (2.76 to 3.39) | 2.78 s (2.75 to 2.79) | 4 (4 to 5) | 4 (4 to 5) |
+| Full scan, 4 runs | 13.54 s (13.44 to 13.58) | 13.65 s (13.48 to 13.73) | 27.87 s (27.78 to 28.12) | 28.22 s (27.98 to 28.33) | 83.5 (83 to 85) | 84.5 (84 to 85) |
+
+Junk is not slower. The full scan's medians are 0.11 s and 0.35 s of CPU higher, inside the overlap of the two ranges
+over four runs each: no difference this bench can tell apart from its noise, and not proven to be none. The main
+thread's longest stall stayed 3 to 4 ms and the CPU in the two seconds after the last result 0.08 to 0.13 s in both:
+nothing runs after the scan ends. Junk's found and can-go figures were the same in every run of both builds.
+
+What the indicator adds while a scan runs: the counts ride on the hand-overs that were already there (a rule's count
+with its group, the walk's bytes with its sizes), so no new hand-over to the main thread for Junk and the Overview.
+A read of the apps behind a grid already shown now tells the page how far it is in fiftieths, at most about 50 times a
+read; the first read of a run already told it every app. The bench is headless: it does not draw the bar, so the
+bar's own drawing (one 240 by 4 pt view on a timeline that runs about 0.3 s after each hand-over) is not in these
+figures.
+
 ## Not measured
 
 - SwiftUI's cost per update, and the app's peak memory during a first-ever scan.

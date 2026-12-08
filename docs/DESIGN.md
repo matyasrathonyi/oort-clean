@@ -366,7 +366,8 @@ promise, nothing added on top of the page. A progress indicator, first left out,
 - Films: `oortclean-shots <folder> --scan-film-only` draws every frame of a scan at 30 frames a second, 2x, dark, at
   the window's default size, for Junk and the Overview, from a first scan and over an earlier result
   (`film-scan-junk-first-dark`, `-junk-again-`, `-overview-first-`, `-overview-again-`), on a dummy Mac with a fixed
-  timeline (`ScanFilmShots.swift`), through the same model code the app runs (`ScanFilm`).
+  timeline (`ScanFilmShots.swift`), through the same model code the app runs (`ScanFilm`). The films draw the progress
+  indicator from the same closed form the app plays (`ScanBarTrack`).
 
 ### Touch
 
