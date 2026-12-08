@@ -88,9 +88,11 @@ extension JunkReport {
     }
 }
 
-/// What a running read of the rules has reached (`Matcher.report(onEvent:)`): a rule it starts, and a rule's group once
-/// it is matched. A matched group is final: it is the group the report will hold.
+/// What a running read of the rules has reached (`Matcher.report(onEvent:)`): how many rules it reads, before the first;
+/// a rule it starts; and a rule's group once it is matched. A matched group is final: it is the group the report will
+/// hold. Every rule it reads is matched once, so the rules matched out of `starts`' count is how far the read is.
 public enum JunkScanEvent: Sendable {
+    case starts(rules: Int)
     case reading(ruleId: String, title: String)
     case matched(JunkGroup)
 }
@@ -132,7 +134,9 @@ public struct Matcher: Sendable {
     public func report(onEvent: ((JunkScanEvent) -> Void)? = nil) -> JunkReport {
         var groups: [JunkGroup] = []
         // A person's own files are listed by the Overview's Largest and Old, never by Junk.
-        for r in rules.rules where (only?.contains(r.id) ?? true) && r.target.kind != .chosenFiles {
+        let read = rules.rules.filter { (only?.contains($0.id) ?? true) && $0.target.kind != .chosenFiles }
+        onEvent?(.starts(rules: read.count))
+        for r in read {
             onEvent?(.reading(ruleId: r.id, title: r.title))
             let g = match(r)
             groups.append(g)

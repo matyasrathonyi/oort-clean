@@ -83,7 +83,8 @@ struct AppsView: View {
         return Stage(title: active ? parts.title : "Apps", figure: active ? parts.figure : figure,
                      sentence: active ? parts.sentence : notScanned ? CanGo.beforeScan : model.report == nil ? nil : age,
                      note: active ? parts.note : nil,
-                     noteTone: parts.problem ? Palette.problem : Palette.secondaryText, settle: parts.settle) {
+                     noteTone: parts.problem ? Palette.problem : Palette.secondaryText, settle: parts.settle,
+                     scan: active ? nil : { [model] in ScanState.apps(model) }) {
             if active {
                 VStack(alignment: .leading, spacing: Space.m) {
                     foldingTile

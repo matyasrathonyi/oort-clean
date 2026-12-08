@@ -51,7 +51,7 @@ import SwiftUI
 
     enum Event {
         case begin
-        case found([(group: JunkGroup, sizes: [String: PrivateSize.Reading?])])
+        case found([(group: JunkGroup, sizes: [String: PrivateSize.Reading?], done: Int, of: Int)])
         case line(String)
         case junkEnd
         case overviewStarts
@@ -83,23 +83,27 @@ import SwiftUI
         var sizes: [String: PrivateSize.Reading?] = [:]
         var timed: [(Double, Event)] = [(press, .begin)]
         var at = press
-        var matched: [(Double, JunkGroup, [String: PrivateSize.Reading?])] = []
+        var matched: [(Double, JunkGroup, [String: PrivateSize.Reading?], Int)] = []
         var lines: [(Double, String)] = []
+        var rules = 0, started = 0
         for e in g.events {
             switch e {
+            case .starts(let n):
+                rules = n
             case .reading(let id, let title):
+                started += 1
                 lines.append((at, title))
                 at += junkRead * DummyDisk.readShare(id)
             case .matched(let grp):
                 let sz = s.freesReadings(grp.items.filter { $0.blockers.isEmpty }.map(\.path))
                 sizes.merge(sz) { a, _ in a }
-                matched.append((at, grp, sz))
+                matched.append((at, grp, sz, started))
             }
         }
         let end = press + junkRead + 0.05
         let dm = deliveries(matched.map(\.0), interval: 1.0 / 6, end: end)
-        var byTime: [Double: [(group: JunkGroup, sizes: [String: PrivateSize.Reading?])]] = [:]
-        for (k, d) in dm.enumerated() { if let d { byTime[d, default: []].append((matched[k].1, matched[k].2)) } }
+        var byTime: [Double: [(group: JunkGroup, sizes: [String: PrivateSize.Reading?], done: Int, of: Int)]] = [:]
+        for (k, d) in dm.enumerated() { if let d { byTime[d, default: []].append((matched[k].1, matched[k].2, matched[k].3, rules)) } }
         for (t, f) in byTime { timed.append((t, .found(f))) }
         let dl = deliveries(lines.map(\.0), interval: 0.5, end: end)
         var lastLine: [Double: String] = [:]

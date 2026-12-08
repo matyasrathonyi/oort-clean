@@ -285,6 +285,8 @@ public final class AppModel {
 
     /// Builds the Map from what the Overview and Junk know now.
     public func refreshMap() async {
+        // The Overview's scan notes a read that joins it while another page shows (`overviewScan`).
+        _ = overviewScan
         await map.rebuild(overview: overview, junk: junk)
         await map.readFree()
     }
@@ -325,6 +327,21 @@ public final class AppModel {
 
     /// True while the Overview, Junk or Apps read the disk.
     public var isScanning: Bool { overview.isScanning || junk.phase == .scanning || apps.phase == .scanning }
+
+    /// The Overview's scan, for its progress indicator (docs/DESIGN.md section 4, "A scan"): the walk of the disk and
+    /// Junk's rules, the two reads the page draws, and Apps' read as a share of the same scan when it runs beside
+    /// them. Apps read alone is Apps' own, not the Overview's.
+    public var overviewScan: ScanState {
+        var running: [ScanMeter.Part: Double] = [:]
+        if let f = overview.walkFraction { running[.walk] = f }
+        if let f = junk.readFraction { running[.rules] = f }
+        if let f = apps.readFraction, !running.isEmpty || !scanMeter.joined.isEmpty { running[.apps] = f }
+        if let f = scanMeter.take(running) { return .reading(f) }
+        if case .failed = overview.phase { return .failed }
+        return .done
+    }
+    /// Which reads the Overview's scan running now is made of. Kept from one look to the next; not observed.
+    @ObservationIgnored var scanMeter = ScanMeter()
 
     /// The person's Scan, from the state before a scan or from an earlier run's result on any tab: one scan feeds the
     /// Overview, Junk and Apps, as one press. The Overview brings its saved scan up to date when it can (as a launch did

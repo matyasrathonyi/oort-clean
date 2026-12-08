@@ -67,6 +67,17 @@ public final class OverviewModel {
         return false
     }
 
+    /// How far a walk of the whole disk is, from 0 to 1: the bytes it has read out of the volume's used bytes, the
+    /// quantity the Map's "Not read yet" outline shows shrinking (docs/DESIGN.md section 4, "A scan"). Zero while the
+    /// saved index is brought up to date, which tells no sizes until it is done. Nil when nothing is read.
+    public var walkFraction: Double? {
+        guard isScanning else { return nil }
+        guard let p = progress else { return 0 }
+        let used = p.volume.volumeUsed ?? p.volume.containerUsed
+        guard used > 0 else { return 0 }
+        return min(1, max(0, Double(p.namedSoFar) / Double(used)))
+    }
+
     /// Shows the saved Overview and Map at once when there are any, then the fresh ones, then changes while the
     /// app runs. Without a session in the services, one full read.
     /// Starts reading at once, before the window is built: the saved Overview and Map are read and turned into
