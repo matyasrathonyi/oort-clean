@@ -115,7 +115,6 @@ import Testing
                 guard let s = probe.switches[id] else { Issue.record("\(id): no switch in the row \(row.frame)"); continue }
                 seen.insert(id)
                 let right = plate.maxX - s.maxX, top = s.minY - plate.minY, bottom = plate.maxY - s.maxY
-                print("switch room \(id): top \(top), right \(right), bottom \(bottom), plate \(plate.height)")
                 #expect(abs(right - Space.xs) < 0.5, "\(id): the switch is \(right) pt from the plate's right edge")
                 #expect(abs(top - bottom) <= 0.5, "\(id): the switch is not in the plate's middle: \(top) pt over it, \(bottom) pt under it")
                 #expect(min(top, bottom) >= right - 0.25, "\(id): the switch has \(min(top, bottom)) pt over or under it, \(right) pt to its right")
