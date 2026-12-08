@@ -193,8 +193,9 @@ final class FlatGainEngine: CleanEngine, @unchecked Sendable {
     private var states: [(Double, String)] = []
     /// Moments when Core Animation played animations of its own in the window, and how many.
     private var animated: [(Double, Int)] = []
-    /// Read the presentation layers instead of the view (`--presentation`).
-    nonisolated(unsafe) static var presentation = false
+    /// Read the frames from the window server (the default), or by drawing the view again (`--read-back`), which
+    /// misses some of SwiftUI's fades: it drew a tab change's old page whole until it went.
+    nonisolated(unsafe) static var presentation = true
 
     /// `CGWindowListCreateImage`, looked up at run time: the SDK no longer declares it for Swift.
     static func windowImage(_ id: CGWindowID) -> CGImage? {
@@ -240,12 +241,10 @@ final class FlatGainEngine: CleanEngine, @unchecked Sendable {
             // What the window server composited for this window: what the screen shows, whatever draws it. A process
             // may read its own windows without the screen recording permission.
             if let ctx = NSGraphicsContext(bitmapImageRep: rep) {
-                let cg = ctx.cgContext
-                let content = host.convert(b, to: nil)
+                // The context is in points (the rep's size); the content view fills the window (full size content).
                 let frame = host.window?.frame.size ?? b.size
-                // The window's image has its title bar area; the content view fills it here (full size content).
-                cg.interpolationQuality = .high
-                cg.draw(image, in: CGRect(x: -content.minX * 2, y: -content.minY * 2, width: frame.width * 2, height: frame.height * 2))
+                ctx.cgContext.interpolationQuality = .high
+                ctx.cgContext.draw(image, in: CGRect(x: 0, y: 0, width: frame.width, height: frame.height))
             }
         } else {
             host.cacheDisplay(in: b, to: rep)
