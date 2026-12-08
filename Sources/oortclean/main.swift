@@ -215,11 +215,13 @@ case "system-data":
         print("      \(c.reclaims) \(c.action.kind == .none ? c.action.label : "Do: " + c.action.label + ".")")
         if !c.needs.isEmpty { print("      Needs: \(c.needs.map(\.rawValue).joined(separator: ", ")). Source: \(c.source)") }
         if let b = c.yourFilesBlocksUpTo {
-            print("      Up to \(bytes(b)) of your files' blocks are also held by a snapshot. They are counted in the unexplained part, not in your files.")
+            print("      Up to \(bytes(b)) of your files' blocks are also held by a snapshot. They are counted in \"\(UnaddedSpace.name(needsFullDiskAccess: r.needsFullDiskAccess))\", not in your files.")
         }
     }
     print("  \(bytes(r.other).padding(toLength: 18, withPad: " ", startingAt: 0)) Other app and system files, named, in no cause.")
-    print("  \(bytes(r.unexplained).padding(toLength: 18, withPad: " ", startingAt: 0)) Unexplained: not looked at, local snapshots, and space no app can see.")
+    let snapshotsListed = (r.causes.first { $0.id == SystemDataCatalog.snapshotsId }?.count ?? 0) > 0
+    print("  \(bytes(r.unexplained).padding(toLength: 18, withPad: " ", startingAt: 0)) \(UnaddedSpace.name(needsFullDiskAccess: r.needsFullDiskAccess)). "
+          + (r.needsFullDiskAccess ? UnaddedSpace.needsAccessSentence : UnaddedSpace.onlyMacOSSentence(snapshots: snapshotsListed)))
     let counts = r.notLookedAtCounts.sorted { $0.key < $1.key }.map { "\($0.value) \($0.key)" }.joined(separator: ", ")
     if !counts.isEmpty { print("      Places not looked at: \(counts).") }
     if let mine = r.yourFilesNotLookedAt, !mine.isEmpty {

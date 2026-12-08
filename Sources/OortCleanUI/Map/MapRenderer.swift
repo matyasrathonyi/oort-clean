@@ -10,7 +10,7 @@ import CoreText
 import SwiftUI
 
 /// The Map's colours: the category fills of `Category`, a step lighter or darker with depth, so a block stands out
-/// from the block it sits in, and a hatch over what no app can see inside.
+/// from the block it sits in, and a hatch over the used space that needs Full Disk Access.
 public enum MapTones {
     /// `shade` is the block's depth from the whole disk: the groups (depth 1) have their category's own colour, and
     /// each level inside alternates with a step.

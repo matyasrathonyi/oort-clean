@@ -146,7 +146,7 @@ def question():
 
 @icon('unknown')
 def unknown():
-    # not known, not explained: a question mark cut out of the state coin
+    # not known: a question mark cut out of the state coin
     return coin(question())
 
 

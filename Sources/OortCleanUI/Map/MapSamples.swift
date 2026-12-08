@@ -95,7 +95,7 @@ public enum MapSamples {
         }
         var groups: [MapNode] = []
         for g in 0..<8 { groups.append(node("g\(g)", 0, kinds[g % kinds.count])) }
-        groups.append(MapNode(id: mapID("remainder"), name: "Not visible", bytes: groups.reduce(0) { $0 + $1.bytes } / 8, kind: .notVisible))
+        groups.append(MapNode(id: mapID("remainder"), name: MapFolders.groupName(.notVisible), bytes: groups.reduce(0) { $0 + $1.bytes } / 8, kind: .notVisible))
         return MapNode(id: MapAdapter.rootID, name: "Whole disk", bytes: groups.reduce(0) { $0 + $1.bytes }, kind: .system, children: groups)
     }
 

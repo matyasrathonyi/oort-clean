@@ -74,7 +74,7 @@ NEW = {
     'sleep': 'Sleep: the moon',
     'terminal': 'A terminal, hidden folders',
     'tools': 'Tune up: a wrench',
-    'unknown': 'Not explained: the state coin with a question mark',
+    'unknown': 'Not known: the state coin with a question mark',
 }
 # The marks the menu bar part's panel draws (docs/MENU-BAR.md), copied into its own module, which links nothing of
 # the app's. Only these: every mark there is bytes in a small login item.

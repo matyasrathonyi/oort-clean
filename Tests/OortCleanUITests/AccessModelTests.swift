@@ -50,7 +50,7 @@ final class FakeMacOS: @unchecked Sendable {
         let mac = FakeMacOS()
         let m = AccessModel(services: services(mac, store: .memory(AccessRecord(choice: .full))))
         #expect(m.screen == .none && !m.fullAccess)
-        #expect(m.mapLine == "The hatched part is not looked at.")
+        #expect(m.mapLine == "The hatched part needs Full Disk Access.")
         // Never chosen, but macOS gives it: no screen, and the choice is recorded as full.
         mac.full = true
         let store = AccessStore.memory()
@@ -79,7 +79,7 @@ final class FakeMacOS: @unchecked Sendable {
         #expect(await m.askRemaining())
         #expect(mac.asked == ["Desktop", "Documents", "Downloads"])
         #expect(m.record.allowed == AccessModel.folders)
-        #expect(m.mapLine == "The hatched part is not looked at.")
+        #expect(m.mapLine == "The hatched part needs Full Disk Access.")
     }
 
     @Test func aRefusalIsNeverAskedAgain() async {

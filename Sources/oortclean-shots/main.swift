@@ -12,6 +12,7 @@
 //        oortclean-shots <output folder> --hover-only   hover on every picture, light and dark, and a pointer film
 //        oortclean-shots <output folder> --align-only [--only <state>] [--sizes min,default]   marks beside text, measured
 //        oortclean-shots --align-compare <before> <after>   the same marks on earlier renders
+//        oortclean-shots <output folder> --fold-only [--scale 2]   the used space no scan could add up, with and without access
 //        oortclean-shots <output folder> --snapshots-only   Junk, Overview and System Data while a local snapshot holds part of Junk
 
 import AppKit
@@ -624,6 +625,12 @@ if args.contains("--not-deleted-only") {
                               render: { v, name, dark in render(v, name, dark: dark, height: Size.window.height, width: Size.window.width) })
     exit(0)
 }
+if args.contains("--fold-only") {
+    // Dummy Macs: the used space no scan could add up, with and without Full Disk Access. Nothing on this Mac is read.
+    try await FoldShots.run { v, name, size, dark in render(v, name, dark: dark, height: size.height, scale: scale, width: size.width) }
+    exit(0)
+}
+
 if args.contains("--leftovers-only") {
     // Dummy Macs with sample leftovers: nothing on this Mac is read.
     await LeftoverShots.run { v, name, size, dark in render(v, name, dark: dark, height: size.height, scale: 1, width: size.width) }
@@ -1694,7 +1701,7 @@ func resolved(_ p: String) -> String {
                     kind: "Developer and tools", sentence: "Build leftovers are in Junk.", size: "1.24 GB", chip: chip), "long name"),
         (DetailInfo(id: "c", name: "Movies", kind: "Folder", sentence: nil, size: "120.4 GB",
                     chip: Tone(Category.fill(.yourFiles, step: 1, dark: false), Category.fill(.yourFiles, step: 1, dark: true))), "no sentence"),
-        (DetailInfo(id: "d", name: "Not visible to this scan", kind: "Not visible to this scan", sentence: "Press it to see what is in System Data.",
+        (DetailInfo(id: "d", name: UnaddedSpace.needsAccess, kind: UnaddedSpace.needsAccess, sentence: UnaddedSpace.needsAccessHover,
                     size: "31.2 GB", chip: Tone(Category.fill(.notVisible, step: 1, dark: false), Category.fill(.notVisible, step: 1, dark: true)), hatched: true), "hatched"),
         (nil, "nothing pointed at"),
     ]

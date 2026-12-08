@@ -524,7 +524,7 @@ final class Opened: @unchecked Sendable {
         #expect(await m.access.askRemaining())
         #expect(m.access.record.allowed == ["Desktop", "Downloads"])
         #expect(m.access.refused == ["Documents"])
-        #expect(m.access.mapLine == "Documents and the hatched part are not looked at.")
+        #expect(m.access.mapLine == "Documents and the hatched part need Full Disk Access.")
         let parts = d.overview().0.bands[0].parts.map(\.path)
         #expect(parts.contains(DummyDisk.home + "/Downloads") && !parts.contains(DummyDisk.home + "/Documents"))
         // Never asked again.

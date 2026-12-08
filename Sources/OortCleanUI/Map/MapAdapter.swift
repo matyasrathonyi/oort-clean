@@ -45,7 +45,7 @@ public struct MapFolders: Sendable {
         case .system: "macOS and system"
         case .canGo: "Can go"
         case .held: "Held for undo"
-        case .notVisible: "Not visible to this scan"
+        case .notVisible: UnaddedSpace.needsAccess
         }
     }
     /// The detail line's sentence for a block of each category: where to deal with it, in words a person reads once.
@@ -57,7 +57,7 @@ public struct MapFolders: Sendable {
         case .system: "macOS manages most of this. Caches and logs are in Junk."
         case .canGo: "It rebuilds by itself. Clean it in Junk."
         case .held: "Put it back or free the space in Junk."
-        case .notVisible: "Press it to see what is in System Data."
+        case .notVisible: UnaddedSpace.needsAccessHover
         }
     }
 
@@ -249,14 +249,18 @@ public enum MapAdapter {
     /// Labels the adapter writes itself. Everything else in a node's name came from the file system.
     public static let labels: Set<String> = Set(MapFolders.groupOrder.map(MapFolders.groupName))
         .union([MapFolders.groupName(.canGo), MapFolders.groupName(.held), MapFolders.groupName(.notVisible),
-                "Smaller items", "Rebuilds by itself", MapPlaceNames.otherVolumes, "Loose files", "Whole disk"])
+                UnaddedSpace.onlyMacOS, "Smaller items", "Rebuilds by itself", MapPlaceNames.otherVolumes, "Loose files", "Whole disk"])
 
     public static let rootID = mapID("root")
 
-    /// The Map's tree: the volume's used space, in five groups, with what can go in blue and what no app can see
-    /// hatched. Free space is not drawn.
-    /// The hatched block of what no scan could name. Pressing it opens "What is in System Data".
+    /// The block of the used space no scan could name (`Overview.remainder`; the owner, 2026-12-07). Without Full
+    /// Disk Access, while places that need it were refused, it is its own hatched group, "Needs Full Disk Access", and
+    /// pressing it opens the access choice. Otherwise it is a plain part of "macOS and system", "Only macOS can read",
+    /// in that group's colour, and pressing it opens "What is in System Data".
     public static let remainderID = mapID("remainder")
+
+    /// The Map's tree: the volume's used space, in groups, with what can go in orange. Free space is not drawn. The
+    /// groups add up to the used space the volume and macOS's other volumes report (`MapTests`).
 
     public static func tree(overview o: Overview, folders: MapFolders?, facts: MapFacts) -> MapNode {
         var groups: [MapNode] = []
@@ -290,8 +294,22 @@ public enum MapAdapter {
                                   place: MapFolders.place(.held)))
         }
         if o.remainder > 0 {
-            groups.append(MapNode(id: remainderID, name: MapFolders.groupName(.notVisible), bytes: o.remainder, kind: .notVisible,
-                                  place: MapFolders.place(.notVisible)))
+            if o.remainderNeedsFullDiskAccess {
+                groups.append(MapNode(id: remainderID, name: MapFolders.groupName(.notVisible), bytes: o.remainder, kind: .notVisible,
+                                      place: MapFolders.place(.notVisible)))
+            } else {
+                // Its name says what it is, so the detail line does not add the group's name as its kind.
+                let part = MapNode(id: remainderID, name: UnaddedSpace.onlyMacOS, bytes: o.remainder, kind: .system,
+                                   place: UnaddedSpace.onlyMacOSHover(snapshots: !o.snapshots.names.isEmpty),
+                                   label: UnaddedSpace.onlyMacOS)
+                if let i = groups.firstIndex(where: { $0.kind == .system && $0.id == mapID("group:\(MapKind.system)") }) {
+                    groups[i].children.append(part)
+                    groups[i].bytes += part.bytes
+                } else {
+                    groups.append(MapNode(id: mapID("group:\(MapKind.system)"), name: MapFolders.groupName(.system), bytes: part.bytes,
+                                          kind: .system, place: MapFolders.place(.system), children: [part]))
+                }
+            }
         }
         return MapNode(id: rootID, name: "Whole disk", bytes: groups.reduce(0) { $0 + $1.bytes }, kind: .system, children: groups)
     }

@@ -17,7 +17,7 @@ import Testing
             MapNode(id: 2, name: "Apps", bytes: apps, kind: .apps),
             MapNode(id: 3, name: "Developer", bytes: developer, kind: .developer),
             MapNode(id: 4, name: "System", bytes: system, kind: .system),
-            MapNode(id: 5, name: "Not visible", bytes: hidden, kind: .notVisible),
+            MapNode(id: 5, name: UnaddedSpace.needsAccess, bytes: hidden, kind: .notVisible),
         ].filter { $0.bytes > 0 }
         return MapNode(id: MapAdapter.rootID, name: "Whole disk", bytes: groups.reduce(0) { $0 + $1.bytes }, kind: .system,
                        children: groups)

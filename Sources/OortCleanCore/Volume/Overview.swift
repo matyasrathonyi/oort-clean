@@ -60,6 +60,11 @@ public struct Overview: Codable, Sendable {
     public var storageSettingsNote: String
     /// System Data by cause (`SystemDataReport`). Nil in an Overview saved before it was built.
     public var systemData: SystemDataReport?
+
+    /// True when the remainder holds places only Full Disk Access would let the scan read, so the Map shows it as its
+    /// own hatched block, "Needs Full Disk Access". False, or in an Overview saved without System Data: the remainder
+    /// is a part of "macOS and system" (the owner, 2026-12-07).
+    public var remainderNeedsFullDiskAccess: Bool { systemData?.needsFullDiskAccess ?? false }
 }
 
 /// Builds the Overview from facts that are read elsewhere, so the arithmetic can be tested with fixed numbers.

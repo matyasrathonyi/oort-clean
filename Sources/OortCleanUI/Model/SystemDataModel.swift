@@ -14,7 +14,7 @@ import Observation
 public final class SystemDataModel {
     /// True while the Overview's stage shows System Data instead of the Map.
     public private(set) var isOpen = false
-    /// The block pressed: a cause's id, `otherID` or `unexplainedID`. Nil: none.
+    /// The block pressed: a cause's id, `otherID` or `unexplainedID` (the space the scan could not name). Nil: none.
     public var selected: String?
     /// The block under the pointer (or focused, or rested on), for the detail line under the picture. Set only when
     /// it changes, so the line is drawn again only then.
@@ -36,21 +36,30 @@ public final class SystemDataModel {
 
     /// One block of the picture.
     public struct Block: Equatable, Identifiable, Sendable {
-        public enum Kind: Equatable, Sendable { case cause, other, unexplained }
+        /// `onlyMacOS` and `needsAccess` are the space the scan could not name (`UnaddedSpace`): a plain block in the
+        /// system colour with access, hatched in the unseen grey while Full Disk Access would let the scan read part of it.
+        public enum Kind: Equatable, Sendable { case cause, other, onlyMacOS, needsAccess }
         public var id: String
         public var title: String
         public var glyph: OortIcon
         public var bytes: Int64
         public var kind: Kind
+        /// The detail line's sentence, when the block has one of its own.
+        public var sentence: String? = nil
     }
 
-    /// The blocks, largest first: each cause measured above zero, the other named files, and the unexplained part.
-    /// Together they add up to the headline figure (`SystemDataModelTests`).
+    /// The blocks, largest first: each cause measured above zero, the other named files, and the space the scan could
+    /// not name. Together they add up to the headline figure (`SystemDataModelTests`).
     public static func blocks(_ r: SystemDataReport) -> [Block] {
         var out = r.measured.map { Block(id: $0.id, title: $0.name, glyph: glyph($0.id), bytes: $0.bytes ?? 0, kind: .cause) }
         if r.other > 0 { out.append(Block(id: otherID, title: "Other system files", glyph: .more, bytes: r.other, kind: .other)) }
         if r.unexplained > 0 {
-            out.append(Block(id: unexplainedID, title: "Not explained", glyph: .unknown, bytes: r.unexplained, kind: .unexplained))
+            let snapshots = (r.causes.first { $0.id == SystemDataCatalog.snapshotsId }?.count ?? 0) > 0
+            out.append(r.needsFullDiskAccess
+                ? Block(id: unexplainedID, title: UnaddedSpace.needsAccess, glyph: .privacy, bytes: r.unexplained, kind: .needsAccess,
+                        sentence: UnaddedSpace.needsAccessHover)
+                : Block(id: unexplainedID, title: UnaddedSpace.onlyMacOS, glyph: .system, bytes: r.unexplained, kind: .onlyMacOS,
+                        sentence: UnaddedSpace.onlyMacOSHover(snapshots: snapshots)))
         }
         return out.sorted { $0.bytes != $1.bytes ? $0.bytes > $1.bytes : $0.id < $1.id }
     }
@@ -90,12 +99,14 @@ public final class SystemDataModel {
                 let named = missing.count > 3 ? Array(missing.prefix(3)) + ["more"] : missing
                 return "Without Full Disk Access, oort clean could not look inside \(Self.list(named))."
             }
-            return "Used space no app can see: local snapshots, and what macOS keeps where only it can read."
+            let snapshots = (r.causes.first { $0.id == SystemDataCatalog.snapshotsId }?.count ?? 0) > 0
+            return UnaddedSpace.onlyMacOSSentence(snapshots: snapshots)
         default: return r.causes.first { $0.id == s }?.what ?? ""
         }
     }
 
-    /// The quiet note under the sentence: whether macOS gives the space back, or what is inside the unexplained part.
+    /// The quiet note under the sentence: whether macOS gives the space back, or what is inside the space the scan
+    /// could not name.
     public func note(_ r: SystemDataReport) -> String? {
         guard let s = selected else { return nil }
         switch s {
@@ -108,7 +119,7 @@ public final class SystemDataModel {
                 // Large files whose blocks a snapshot also holds are counted by their own part only (SPEC section 4).
                 return c?.yourFilesBlocksUpTo.map { line + " " + Self.snapshotShareLine($0) } ?? line
             }
-            return "macOS reports it as used. No app can see inside."
+            return nil
         default:
             guard let c = r.causes.first(where: { $0.id == s }) else { return nil }
             return c.action.kind == .none ? c.reclaims + " " + c.action.label : c.reclaims

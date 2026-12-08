@@ -37,9 +37,19 @@ memory with its pressure, CPU, battery and network, reads only, and hands every 
 
 ### Overview
 
-- The Map: the volume's used space as blocks, bigger block for more space, orange for what Junk's ticks would remove,
-  hatched for what no app can see inside. Free space is not drawn. Decided by the owner 2026-12-04; how it looks and
-  moves is in `docs/DESIGN.md`.
+- The Map: the volume's used space as blocks, bigger block for more space, orange for what Junk's ticks would remove.
+  Free space is not drawn. Decided by the owner 2026-12-04; how it looks and moves is in `docs/DESIGN.md`.
+- The used space the scan could not add up (the owner, 2026-12-07; it replaces the hatched block named "Not visible to
+  this scan" or "Not explained" in every state). With Full Disk Access it is no block of its own: it is one part of
+  "macOS and system", named "Only macOS can read", in that block's colour, not hatched. It holds folders only an
+  administrator can read and the file system's own bookkeeping (and the space of local snapshots, while there is
+  one), and oort clean never asks for an administrator password to read them; its hover line and "What is in System
+  Data" say so. Without Full Disk Access, while places that need it were not looked at, it stays a hatched block named
+  for its cause, "Needs Full Disk Access", with its size; pressing it opens the access choice, as the access line's
+  "See more" does. The scan reads neither those folders nor the administrator's, so it cannot tell how much of that
+  block Full Disk Access would open: the whole remainder is the hatched block, and its sentence says that a part of
+  it only macOS can read. The legend names the hatch only while the hatched block is on the Map. Either way the Map's
+  parts add up to the used space (`MapTests`).
 - The Clean button cleans what Junk ticked, the orange blocks of the Map, in one press (the owner, 2026-12-05; it
   replaces the rule that it first shows Junk's exact list). The steps of a clean and their results are states of the
   pane, never an element on top of it (decided by the owner 2026-12-04; `docs/DESIGN.md` section 5). Each tab shows
@@ -119,7 +129,8 @@ sources: `docs/SYSTEM-DATA.md`.
 - What it explains: the used space of the volume that holds the home folder, minus the person's files (the visible
   folders of the home folder, its loose files, the Trash) and apps (`/Applications`, `~/Applications`, without the
   macOS installers). The rest is split into causes, "other app and system files" (named, in no cause) and the
-  unexplained part. Your files + apps + the measured causes + other + unexplained = the volume's used space, to the
+  unexplained part (shown as "Only macOS can read", or "Needs Full Disk Access" without that access; section 2, "The
+  Map"). Your files + apps + the measured causes + other + unexplained = the volume's used space, to the
   byte, unless the scan named more than the volume reports used, which is then said (`SystemDataReport.addsUp`).
 - Each cause has a plain name, its true size by the rules of section 4 (allocated bytes, hard links and clones once,
   large files that share blocks by their private size), one sentence on what it is, whether macOS gives the space
@@ -139,7 +150,8 @@ sources: `docs/SYSTEM-DATA.md`.
   since 2026-12-07: it returns the app's saved Junk read with its time; `junk`, `apps`, `background_items` and
   `duplicates` say in their description that a call reads the disk now.
 - In the app (2026-12-05): "What is in System Data" is a state of the Overview's stage, opened by pressing the Map's
-  hatched block or from Details; no new tab. How it looks: `docs/DESIGN.md` section 7.
+  "Only macOS can read" or from Details; no new tab (2026-12-07: the hatched "Needs Full Disk Access" opens the access
+  choice instead). How it looks: `docs/DESIGN.md` section 7.
 - The report also names the person's own folders the scan did not look at (Desktop, Documents and Downloads without
   access; their bytes are in the unexplained part and so in the figure), and how many bytes of large files share
   blocks beyond what the scan counted (at most that much of the unexplained part is large files).

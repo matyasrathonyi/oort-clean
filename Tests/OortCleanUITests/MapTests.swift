@@ -151,9 +151,17 @@ import Testing
 
         let plain = MapAdapter.tree(overview: o, folders: folders, facts: MapFacts())
         let kinds = Set(plain.children.map(\.kind))
-        #expect(kinds.isSuperset(of: [.yourFiles, .developer, .system, .notVisible]))
-        #expect(plain.children.first { $0.kind == .notVisible }?.bytes == o.remainder)
+        #expect(kinds.isSuperset(of: [.yourFiles, .developer, .system]))
+        // Nothing here needs Full Disk Access: what the scan could not name is a part of "macOS and system", not a
+        // hatched block of its own (the owner, 2026-12-07).
+        #expect(!o.remainderNeedsFullDiskAccess && o.remainder > 0)
+        #expect(plain.bytes(of: .notVisible) == 0)
+        let system = try #require(plain.children.first { $0.kind == .system })
+        let folded = try #require(system.children.first { $0.id == MapAdapter.remainderID })
+        #expect(folded.bytes == o.remainder && folded.kind == .system && folded.name == UnaddedSpace.onlyMacOS)
         #expect(plain.bytes == plain.children.reduce(0) { $0 + $1.bytes })
+        // The parts add up to the used space: the volume's, and macOS's other volumes as "macOS itself".
+        #expect(plain.bytes == o.used + max(0, o.volume.containerUsed - o.used))
         for g in plain.children where !g.children.isEmpty { #expect(g.bytes == g.children.reduce(0) { $0 + $1.bytes }) }
 
         let size = index.totalAllocated[try #require(index.id(of: cacheFolder, children: index.childLists()))]

@@ -102,7 +102,7 @@ public enum OortIcon: String, CaseIterable, Sendable {
     case tools = "tools"
     /// The Trash
     case trash = "trash"
-    /// Not explained: the state coin with a question mark (drawn for oort clean)
+    /// Not known: the state coin with a question mark (drawn for oort clean)
     case unknown = "unknown"
 
     /// The marks drawn for oort clean; the rest are the set's own, unchanged.

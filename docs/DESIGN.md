@@ -70,7 +70,20 @@ Every picture (the Map, Junk's pile, the Apps grid, System Data, a view's Map) d
 
 - Bigger block, more space. Free space is not drawn; the header says how much is free.
 - One colour per category (section 2, Colour). What can go is orange wherever it sits. What a clean moved and holds
-  for undo is a lighter step of that orange. What no app can see inside is hatched. No gradient, no shading, no 3D.
+  for undo is a lighter step of that orange. No gradient, no shading, no 3D.
+- The used space the scan could not add up (the owner, 2026-12-07; SPEC section 2, "The Map"; it replaces the hatched
+  block named "Not visible to this scan" or "Not explained"). With Full Disk Access it is a child of "macOS and
+  system" named "Only macOS can read": the system colour at its depth's step like any other child, no hatch, and the
+  group's figure grows by it. Its hover line names no kind (its name says it) and says, short enough to fit at 960
+  points, what it holds and that no password is asked ("Admin-only folders and disk bookkeeping. No password
+  asked."; with a local snapshot, "Local snapshots, admin-only folders and disk bookkeeping."). System Data, pressed,
+  says it whole. Pressing it opens System Data. Without Full Disk Access, while places that need it were refused, it is
+  its own top block, hatched in the unseen grey, named "Needs Full Disk Access" with its size; its hover line is
+  "Folders macOS keeps closed until Full Disk Access is on."; pressing it opens the access choice. The hatch is drawn
+  only on that block. At 800 points the detail line drops these sentences as it drops any that does not fit.
+- A block too small for its label keeps its name and size: the pointer on it lights it and the detail line names it
+  (`MapHit`: a block with no labelled block around it is its own target), and the legend names every colour of a
+  top block on the Map ("Held" and "Needs access" only while their block is there).
 - Children inside a block are a lighter or darker step of their parent's colour, alternating with depth. A block
   keeps its colour when the Map zooms, because the step comes from its depth from the whole disk, not from the zoom.
 - At least two levels show at once. A block draws its children only when its label fits above them, so no block is
@@ -136,7 +149,7 @@ The Map is colourful (the owner, 2026-12-04). The fills come from the oort websi
 | categoryDeveloper | #F2C94C | #F2C94C | #1D1D1F | developer and agent data |
 | categorySystem | #8EA6F0 | #8EA6F0 | #1D1D1F | macOS and system |
 | canGo | #FF5C1A | #FF5C1A | #1D1D1F | what a clean would remove |
-| unseen | #8A8D94 with a hatch | same | #1D1D1F | what no app can see inside |
+| unseen | #8A8D94 with a hatch | same | #1D1D1F | used space that needs Full Disk Access to read |
 
 - These fill Map blocks, bar parts and legend swatches only. Never a text colour, a box ground or a button. The one
   filled button of a screen stays `Palette.press`.
@@ -378,7 +391,7 @@ CleanMyMac's (the content area itself becomes the result, the sidebar stays, a q
   blocks in true proportion, with the Map's 3 pt gap and its continuous 10 pt corners (at most a third of the shorter
   side), filling the stage's frame like the Map and the pile. Left to right a person reads: what is on the disk, what
   was just given back, what was already free. The used part is the Overview's category colours (your files, apps,
-  developer, system, not visible), from the Map's own reading, in true proportion of the used space the volume
+  developer, system, and the hatched part that needs Full Disk Access when the Map has it), from the Map's own reading, in true proportion of the used space the volume
   reports. With "Keep removed things for 7 days" on, what is held is its own block in the held step, labelled "Held",
   between the used part and what is given back. The block given back is canGo at its true width, never under 4 pt so
   it always shows. The free space is open ground: the box colour with a quiet 1 pt edge, labelled "Free" while the
@@ -491,13 +504,15 @@ remainder and the sentence about Storage settings, and the four bands with the F
 
 What is in System Data (built 2026-12-05; SPEC section 2, "System Data by cause"), 25 words by default in
 `docs/shots/system-data-snapshots-light.png`, the same as Apps (`SystemDataStageTests`): a state of the
-Overview's stage, not a tab. Pressing the Map's hatched block opens it, and so does a quiet "What is in System Data"
-in the Overview's Details. The title, the figure (what is neither the person's files nor apps) with "not your files
+Overview's stage, not a tab. Pressing the Map's "Only macOS can read" opens it, and so does a quiet "What is in System
+Data" in the Overview's Details. The title, the figure (what is neither the person's files nor apps) with "not your files
 or apps", no sentence until a block is pressed (2026-12-07), the picture and a quiet "Back" (Escape). Every block
 carries its name and its figure in one size, and its mark in one size, whatever the block's size.
 The picture is the block language: one block per cause measured above zero, sized by its true size and packed by
-Junk's pile layout, in categorySystem; the other named files in its step; the unexplained part in the unseen grey
-with the Map's hatch. A cause too small for its name and figure is a chip under the picture. Pressing a block keeps
+Junk's pile layout, in categorySystem; the other named files in its step; the space the scan could not name in that
+step too, named "Only macOS can read", or, without Full Disk Access while places that need it were refused, in the
+unseen grey with the Map's hatch, named "Needs Full Disk Access" (the owner, 2026-12-07; it replaces "Not
+explained"). A cause too small for its name and figure is a chip under the picture. Pressing a block keeps
 it and quiets the others (38 %); the sentence becomes what it is, the note whether macOS gives the space back, and
 its one safe action is the filled button (Software Update, Finder, Mail, Messages, Full Disk Access settings, or
 Junk or Apps, which close the state and change the tab). A cause whose answer is "nothing to do" has no button and
@@ -614,8 +629,10 @@ and "Ask me folder by folder". Neither is filled, because neither is the default
 oort clean's row, its real icon and its switch on, between two faint rows that stand for other apps; no numbered
 steps. One button row: "Back" and "Open System Settings" at the left, and at the right "Waiting for full access" with
 the dot. When macOS may need the app to open again, the dot and its words become "macOS may need oort clean to open
-again." and "Open again", the one filled button, at the lower right. Under the Map, while part of the disk is not looked at: one line ("Documents and the hatched part are
-not looked at.") and a quiet "See more" that returns to the choice; while macOS asks, the line names the folder it
+again." and "Open again", the one filled button, at the lower right. Under the Map, while part of the disk is not looked at: one line ("The hatched part needs Full
+Disk Access.", or "Documents and the hatched part need Full Disk Access."; 2026-12-08, named for the cause like the
+hatched block, it replaces "... not looked at.") and a quiet "See more" that returns to the choice, the same label as
+the line under a view's Map; while macOS asks, the line names the folder it
 asks about. In a test guest the same screens are in `docs/shots/guest-first-*.png`.
 
 ## 8. The stage
