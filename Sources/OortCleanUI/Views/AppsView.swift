@@ -527,7 +527,7 @@ struct AppTile: View {
     /// their size and no name, and whole rows a few points lower than the next lost every name).
     enum Words { case nameAndSize, none, filling }
 
-    static func words(width: CGFloat, height: CGFloat) -> Words {
+    nonisolated static func words(width: CGFloat, height: CGFloat) -> Words {
         height >= nameTall && width >= nameWide ? .nameAndSize : .none
     }
 
@@ -563,7 +563,7 @@ struct AppTile: View {
     private var shownLines: [String] { Self.nameLines(app.bundle.name, room: Self.nameRoom(width: side)) ?? [] }
 
     /// The width a tile gives its name's lines: across the tile under the icon, less its padding.
-    static func nameRoom(width: CGFloat) -> CGFloat { width - 2 * Space.xs }
+    nonisolated static func nameRoom(width: CGFloat) -> CGFloat { width - 2 * Space.xs }
 
     /// A name set on at most two lines of `room`, broken between words, each line whole: the lines, or nil when it
     /// does not fit (a word wider than the room, or more than two lines). Every tile with words has the height for two
