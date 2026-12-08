@@ -76,10 +76,40 @@ struct AppsView: View {
         .onChange(of: model.step) { _, s in if s == .none && model.leftovers.isEmpty { model.leftoversOpen = false } }
     }
 
-    /// The grid on the stage, and a removal's steps around the app's tile.
+    /// The grid on the stage, and a removal's steps around the app's tile. The pane's width says whether "Runs in the
+    /// background" has room in the button row (`backgroundInRow`).
     private var stage: some View {
+        GeometryReader { g in stage(row: g.size.width - 2 * Space.xxl) }
+    }
+
+    private var detailTitle: String { model.detail ? "Hide details" : "Details" }
+    private var leftoversTitle: String { "Review leftovers \(Format.bytes(model.leftoverBytes))" }
+    /// What removed apps left, offered as the page's filled action; under 1 MB it is a quiet button instead.
+    private var leftoversFilled: Bool { !model.leftovers.isEmpty && model.leftoverBytes >= LeftoversPane.small }
+    private var leftoversQuiet: Bool { !model.leftovers.isEmpty && model.leftoverBytes < LeftoversPane.small }
+
+    /// "Runs in the background" is in the button row whenever every label of the row fits whole in its width (the owner,
+    /// 2026-12-08: "why is this on a different line"): at the row's trailing end, or beside the other quiet buttons when
+    /// the filled "Review leftovers" holds that end. Only when the row cannot hold it whole does it sit at the end of the
+    /// detail line, so no label is ever cut (2026-12-07, the least window with Details open).
+    private func backgroundInRow(_ width: CGFloat) -> Bool {
+        let quiet = [detailTitle, "Look again"] + (leftoversQuiet ? [leftoversTitle] : []) + [Self.backgroundTitle]
+        return ButtonRowFit.fits(quiet: quiet, filled: leftoversFilled ? leftoversTitle : nil, in: width)
+    }
+
+    static let backgroundTitle = "Runs in the background"
+
+    private var backgroundButton: some View {
+        QuietButton(title: Self.backgroundTitle) {
+            withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { Task { await model.openBackground() } }
+        }
+        .fixedSize()
+    }
+
+    private func stage(row width: CGFloat) -> some View {
         let active = paneState.isActive
         let parts = CleanParts(flow: model, step: model.step, progress: still ?? progress)
+        let inRow = model.showsRead && backgroundInRow(width)
         return Stage(title: active ? parts.title : "Apps", figure: active ? parts.figure : figure,
                      sentence: active ? parts.sentence : notScanned ? CanGo.beforeScan : model.report == nil ? nil : age,
                      note: active ? parts.note : nil,
@@ -119,18 +149,12 @@ struct AppsView: View {
                         }
                     }
                     // The detail line under the tiles: the app pointed at. Its room stays when nothing is. At its end the
-                    // quiet "Runs in the background", out of the button row so no label there is cut in the smallest
-                    // window with Details open (2026-12-07).
+                    // quiet "Runs in the background" only when the button row has no room for it whole.
                     // Before a scan its room stays too, so the box sits as on the Overview and Junk.
                     if model.phase == .ready || !model.shown.isEmpty || notScanned {
                         HStack(spacing: Space.l) {
                             if model.shown.isEmpty { Spacer(minLength: 0) } else { AppsDetailLine(model: model) }
-                            if model.showsRead {
-                                QuietButton(title: "Runs in the background") {
-                                    withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { Task { await model.openBackground() } }
-                                }
-                                .fixedSize()
-                            }
+                            if model.showsRead && !inRow { backgroundButton }
                         }
                         .frame(height: DetailLineMetrics.height)
                     }
@@ -140,7 +164,7 @@ struct AppsView: View {
             if active {
                 CleanQuiet(parts: parts, showList: $showList)
             } else if model.showsRead {
-                QuietButton(title: model.detail ? "Hide details" : "Details") {
+                QuietButton(title: detailTitle) {
                     withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.detail.toggle() }
                 }
                 // The apps read again, on every result, Details open or not; while a read or a removal runs it waits in
@@ -148,11 +172,14 @@ struct AppsView: View {
                 // app's line use.
                 lookAgain
                 // Under 1 MB what removed apps left is nearly nothing: it is offered quietly, not as the page's action.
-                if !model.leftovers.isEmpty && model.leftoverBytes < LeftoversPane.small {
-                    QuietButton(title: "Review leftovers \(Format.bytes(model.leftoverBytes))") {
+                if leftoversQuiet {
+                    QuietButton(title: leftoversTitle) {
                         withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.leftoversOpen = true }
                     }
                 }
+                // Beside the other quiet buttons when the filled action holds the row's end, as the Overview orders its
+                // own after "Scan again".
+                if inRow && leftoversFilled { backgroundButton }
             } else if case .failed = model.phase {
                 lookAgain
             }
@@ -162,10 +189,13 @@ struct AppsView: View {
             } else if notScanned, let scan {
                 // Where the page's filled button sits, so it never moves.
                 FilledButton(title: "Scan", action: scan)
-            } else if !model.leftovers.isEmpty && model.leftoverBytes >= LeftoversPane.small {
-                FilledButton(title: "Review leftovers \(Format.bytes(model.leftoverBytes))") {
+            } else if leftoversFilled {
+                FilledButton(title: leftoversTitle) {
                     withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.leftoversOpen = true }
                 }
+            } else if inRow {
+                // No filled action: the row's trailing end, where the page's one action would sit.
+                backgroundButton
             }
         }
     }
@@ -1102,6 +1132,31 @@ struct LeftoversStage: View {
             FilledButton(title: model.leftoverTickedShown > 0 ? "Remove \(Format.bytes(model.leftoverTickedShown))" : "Remove",
                          enabled: !model.leftoverTicked.isEmpty) { Task { await model.askToRemoveLeftovers() } }
         }
+    }
+}
+
+/// Whether a stage's button row (Stage.swift) holds every label whole in a width: each button as wide as its label
+/// and its padding (Controls.swift), the gaps between them, and the least room between the quiet and the filled ones.
+enum ButtonRowFit {
+    static func quietWidth(_ title: String) -> CGFloat {
+        label(title, NSFont.systemFont(ofSize: TypeStyle.bodySize)) + 2 * Space.s
+    }
+
+    static func filledWidth(_ title: String) -> CGFloat {
+        label(title, NSFont.monospacedDigitSystemFont(ofSize: TypeStyle.bodySize, weight: .semibold)) + 2 * Space.m
+    }
+
+    /// `quiet` in order, then the trailing `filled` when there is one; a quiet button at the row's end counts as quiet.
+    static func fits(quiet: [String], filled: String?, in width: CGFloat) -> Bool {
+        let buttons = quiet.map(quietWidth) + (filled.map { [filledWidth($0)] } ?? [])
+        // One gap after each button but the last, one more for the spacer, and the spacer's least room.
+        return buttons.reduce(0, +) + CGFloat(buttons.count) * Space.xs + Space.m <= width
+    }
+
+    /// A label's width as the row draws it, rounded up to the point with one point to spare, so a label that fits
+    /// here is never cut there.
+    private static func label(_ s: String, _ font: NSFont) -> CGFloat {
+        ceil((s as NSString).size(withAttributes: [.font: font]).width) + 1
     }
 }
 

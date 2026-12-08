@@ -76,6 +76,23 @@ public struct StageState: Sendable, CustomStringConvertible {
         await m.openLensAndWait(l)
     }
 
+    /// One removed app's leftovers, 244 KB in all: its two folders keep that much, the rest of their bytes stay on the
+    /// disk as smaller items of the folder above, so the disk adds up as before.
+    static let smallLeftovers: @Sendable (inout DummyScenario) -> Void = { s in
+        s.leftovers = Array(s.leftovers.prefix(1))
+        let parts = s.leftovers.flatMap { $0.parts.map(\.path) }
+        for i in s.leaves.indices {
+            guard let part = parts.first(where: { s.leaves[i].path.hasPrefix($0 + "/") }) else { continue }
+            let keep: Int64 = 122_000
+            let rest = s.leaves[i].bytes - keep
+            s.leaves[i].bytes = keep
+            if rest > 0 {
+                let above = (part as NSString).deletingLastPathComponent
+                s.leaves.append(DummyLeaf(path: above + "/(smaller items)", bytes: rest, role: .filler))
+            }
+        }
+    }
+
     /// The first folder of the Overview's Map whose context menu may remove it: a folder inside one of the person's
     /// folders. Its id and path.
     @MainActor public static func removableBlock(_ m: AppModel) -> (MapID, String)? {
@@ -254,6 +271,11 @@ public struct StageState: Sendable, CustomStringConvertible {
         StageState(name: "apps old result", read: false) { m in await launched(m); m.tab = .apps },
         StageState(name: "apps") { m in m.tab = .apps; await m.apps.appear() },
         StageState(name: "apps details") { m in m.tab = .apps; await m.apps.appear(); m.apps.detail = true },
+        // Removed apps left under 1 MB: "Review leftovers" is quiet, so the row's trailing end has no filled action.
+        StageState(name: "apps small leftovers", edit: smallLeftovers) { m in m.tab = .apps; await m.apps.appear() },
+        StageState(name: "apps small leftovers details", edit: smallLeftovers) { m in
+            m.tab = .apps; await m.apps.appear(); m.apps.detail = true
+        },
         StageState(name: "app page") { m in
             m.tab = .apps; await m.apps.appear(); if let a = m.apps.apps.first { await m.apps.openPage(a) }
         },
