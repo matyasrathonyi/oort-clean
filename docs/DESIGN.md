@@ -495,7 +495,7 @@ the line under it. Junk and Apps before a scan are the same family (2026-12-07):
 "Looking…" is, never the free space, which is about the disk; the same sentence; the box in the same place and size,
 the detail line's room kept under it, with the page's mark and "Press Scan to find what can go." or "Press Scan to
 list your apps."; their Scan reads all three tabs. On Apps the box moves up one line when the tiles arrive, since
-Apps has no sentence after a read. The sidebar shows Junk's figure from an earlier run's read too; the page says its age. When the person's own files are the largest part of the disk and little can be cleaned, one quiet line under the Map
+Apps has no sentence after a read of this run; an earlier run's read keeps the line for its age. The sidebar shows Junk's figure from an earlier run's read too; the page says its age. When the person's own files are the largest part of the disk and little can be cleaned, one quiet line under the Map
 offers oort (SPEC section 7; 17 more words, the figure and its unit counted as two, in `docs/shots/overview-offer-light.png`, moved out of Details on
 2026-12-05 because it never showed there).
 The trail shows only once the Map is inside a block. Details adds "Scan again", the trail, the "Tune up" chip in the row under the Map, the
@@ -738,8 +738,25 @@ the box says "Press Scan to …" with the tab's mark and no outlines, since noth
   `AppTile.words`; before, a tile's shape chose, and some tiles showed a size and no name beside a tile of the same
   size with both): at least 112 pt high and 96 pt wide, the name and size under the icon; else at least 64 pt high
   and 144 pt wide, the name and size beside a 48 pt icon; else at least 72 pt high and 84 pt wide, the size under the
-  icon; else the icon alone. A larger tile never says less. The size is one line and never wraps; a long name ends
-  in an ellipsis. The name is always in the detail line on hover and in what VoiceOver reads. Hover outlines the tile; the detail line under the tiles gives the name, the true size and "Last
+  icon; else the icon alone. A larger tile never says less. The size is one line and never wraps. A name is shown
+  only whole, never cut (the owner, 2026-12-07; before, a mid-sized tile cut it to "Harbor Da…"): a tile's size
+  gives its name a room, the tile's width less its padding under the icon, or what the 48 pt icon leaves beside it,
+  and the name shows when its width in the tile's face fits that room (`AppTile.nameFits`), else the tile shows no
+  name. So "depends only on the size" holds for everything but the name itself: where the icon and the size sit
+  follows from the tile's size alone, and a tile whose name does not fit keeps the name's line empty at its foot (or,
+  beside the icon, puts the size where the two lines would centre), so its icon sits where its neighbours' do. The
+  name is always in the detail line on hover and in what VoiceOver reads.
+- Apps, the first read of a run (2026-12-08): the apps show by name at once, from their Info.plists, before any size;
+  every tile is one size, about 136 pt wide and 136 pt high, as many to a row as fit, in name order, and shows its
+  icon, its name on up to two lines (broken between words, each line whole; only a name that cannot fit two lines is
+  left out) and under it the size line, its room kept empty until the size is in (the lead, 2026-12-08: a filling
+  grid of blank icons and a name or a size but not both read as broken). Each tile's size comes in when that app's
+  is final (every part of it sized, the figure the whole read gives it), in the same place, so nothing moves; the
+  figure is "Looking…" (a sum so far is not the apps' size) and no tile can be pressed until the read is whole. Then
+  the grid settles once into size order, on the glide that moves tiles when the order changes. A read again (Look
+  again, Scan, after a removal) keeps the grid it shows until the new read is whole, Details and the quiet buttons
+  included. At launch the last read shows at once, with its age as the sentence ("Scanned 2 hours ago.", "Updating."
+  while it is read again), as on Junk; a removal pressed on it reads the apps again first. Hover outlines the tile; the detail line under the tiles gives the name, the true size and "Last
   opened" with Spotlight's date only when Spotlight knows it (section 1, "Hover"); with nothing pointed at it is empty,
   its room kept so nothing moves.
 - Not built yet, kept for later: Junk's rules arriving one by one while the read runs (the read returns all rules at

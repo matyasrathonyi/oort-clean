@@ -302,6 +302,9 @@ public final class AppModel {
         await map.readFree()
         await access.waitUntilChosen()
         await access.refresh()
+        // The apps of the last read, at once with their age; with "Scan when oort clean opens" on, the Apps tab reads
+        // them again behind it when it is shown.
+        apps.showSaved()
         guard scansAtOpen else {
             junk.showSaved()
             async let b: Void = overview.start(savedOnly: true)
@@ -442,7 +445,7 @@ public struct RootView: View {
                      age: CanGo.age(model, of: model.junk.savedAt), scan: { [model] in Task { await model.scan() } })
         case .apps:
             AppsView(model: model.apps, capacity: CanGo.capacity(model), bands: DiskBand.from(model.map.tree),
-                     scan: { [model] in Task { await model.scan() } })
+                     age: CanGo.age(model, of: model.apps.savedAt), scan: { [model] in Task { await model.scan() } })
         }
     }
 }

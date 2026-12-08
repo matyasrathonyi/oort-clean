@@ -7,6 +7,7 @@
 // shows the exact list, folds its tile away and ends in the result, all states of the pane (section 5).
 
 import AppKit
+import CoreText
 import OortCleanCore
 import SwiftUI
 
@@ -36,6 +37,8 @@ struct AppsView: View {
     var capacity: Int64? = nil
     /// The Map's categories, for the disk's used part.
     var bands: [DiskBand] = []
+    /// The age of a read saved by an earlier run, in words ("Scanned 2 hours ago."), as the page's sentence.
+    var age: String? = nil
     /// The page's Scan before any read: one scan for every tab (`AppModel.scan`). Nil: none offered.
     var scan: (() -> Void)? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -78,7 +81,8 @@ struct AppsView: View {
         let active = paneState.isActive
         let parts = CleanParts(flow: model, step: model.step, progress: still ?? progress)
         return Stage(title: active ? parts.title : "Apps", figure: active ? parts.figure : figure,
-                     sentence: active ? parts.sentence : notScanned ? CanGo.beforeScan : nil, note: active ? parts.note : nil,
+                     sentence: active ? parts.sentence : notScanned ? CanGo.beforeScan : model.report == nil ? nil : age,
+                     note: active ? parts.note : nil,
                      noteTone: parts.problem ? Palette.problem : Palette.secondaryText, settle: parts.settle) {
             if active {
                 VStack(alignment: .leading, spacing: Space.m) {
@@ -108,9 +112,9 @@ struct AppsView: View {
                     GeometryReader { g in
                         scroll {
                             VStack(alignment: .leading, spacing: Space.l) {
-                                if model.detail && model.phase == .ready { controls }
+                                if model.detail && model.showsRead { controls }
                                 grid(room: CGSize(width: g.size.width, height: max(StageMetrics.listLeast, g.size.height - detailsHeight)))
-                                if model.detail && model.phase == .ready { details }
+                                if model.detail && model.showsRead { details }
                             }
                         }
                     }
@@ -121,7 +125,7 @@ struct AppsView: View {
                     if model.phase == .ready || !model.shown.isEmpty || notScanned {
                         HStack(spacing: Space.l) {
                             if model.shown.isEmpty { Spacer(minLength: 0) } else { AppsDetailLine(model: model) }
-                            if model.phase == .ready { HStack(spacing: Space.xs) {
+                            if model.showsRead { HStack(spacing: Space.xs) {
                                 // Details' "Look again" sits beside it, so the two are one row, not two.
                                 if model.detail {
                                     QuietButton(title: "Look again") { Task { await model.scan() } }.fixedSize()
@@ -139,7 +143,7 @@ struct AppsView: View {
         } quiet: {
             if active {
                 CleanQuiet(parts: parts, showList: $showList)
-            } else if model.phase == .ready {
+            } else if model.showsRead {
                 QuietButton(title: model.detail ? "Hide details" : "Details") {
                     withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.detail.toggle() }
                 }
@@ -171,7 +175,7 @@ struct AppsView: View {
     /// What Details puts above and under the tiles, so the tiles leave it room and it shows without a scroll when the
     /// window has the room: the search and order, what was not looked at and Recently removed.
     private var detailsHeight: CGFloat {
-        guard model.detail && model.phase == .ready else { return 0 }
+        guard model.detail && model.showsRead else { return 0 }
         var h = Size.control + Space.l
         if model.report?.unseen.isEmpty == false { h += Size.row + 2 * Space.s + Space.l }
         if !model.held.isEmpty {
@@ -208,10 +212,14 @@ struct AppsView: View {
     }
 
     @ViewBuilder private func tiles(room: CGSize) -> some View {
-        let largest = model.apps.first?.trueSize ?? 1
-        let sides = model.shown.map { AppTile.side($0.trueSize, largest: largest) }
-        let sizeOrder = !model.detail || model.sort == .size
-        if let l = AppsTreemap.layout(sides, in: room, gap: Space.xs, sizeOrder: sizeOrder) {
+        // While the first read fills the grid, every tile is one size, in name order, in full rows; once every size is
+        // in, the grid settles into size order once.
+        let largest = model.filling ? 0 : model.apps.first?.trueSize ?? 1
+        let sides = model.shown.map { AppTile.side(model.filling ? 0 : $0.trueSize, largest: largest) }
+        let sizeOrder = !model.filling && (!model.detail || model.sort == .size)
+        let laid = model.filling ? AppsTreemap.filling(sides.count, width: room.width, room: room.height, gap: Space.xs)
+            : AppsTreemap.layout(sides, in: room, gap: Space.xs, sizeOrder: sizeOrder)
+        if let l = laid {
             ZStack(alignment: .topLeading) {
                 ForEach(Array(model.shown.enumerated()), id: \.element.id) { i, a in
                     tile(a, rank: i, width: l.rects[i].width, height: l.rects[i].height)
@@ -232,8 +240,9 @@ struct AppsView: View {
     }
 
     private func tile(_ a: AppEntry, rank i: Int, width: CGFloat, height: CGFloat) -> some View {
-        AppTile(app: a, side: width, height: height, lastUsed: model.lastUsed[a.bundle.path],
-                action: { Task { await model.openPage(a) } },
+        // A filling tile is not pressed: its app's parts are not read yet.
+        AppTile(app: a, side: width, height: height, reading: model.filling, size: model.knownSize(a), lastUsed: model.lastUsed[a.bundle.path],
+                action: model.filling ? nil : { Task { await model.openPage(a) } },
                 hovering: { inside in HoverTarget.update(&model.hovered, id: a.bundle.path, inside: inside) })
         .transition(reduceMotion ? .opacity
                     : .scale(scale: 0.2).combined(with: .opacity)
@@ -247,6 +256,8 @@ struct AppsView: View {
         // Before a scan, words, as on Junk: no figure of the apps until they are read (the free space is the Overview's).
         if notScanned { return CanGo.notScanned }
         if model.report == nil { return StageFigure(text: " ", value: 0) }
+        // While the grid fills, no total: a sum of the sizes in so far is not the apps' size.
+        if model.filling { return StageFigure(text: "Looking\u{2026}", value: 0) }
         return StageFigure(text: Format.bytes(model.total), value: Double(model.total), qualifier: "in \(Format.count(model.apps.count, "app", "apps"))")
     }
 
@@ -346,6 +357,9 @@ struct AppTile: View {
     /// The tile's width; its height too unless `height` is set (a tile of the treemap).
     var side: CGFloat
     var height: CGFloat? = nil
+    /// True while the grid fills (`AppsModel.filling`): the tile shows `size`, nil until that app's size is in.
+    var reading = false
+    var size: Int64? = nil
     /// When Spotlight saw the app last opened, if it knows. Said by the detail line and VoiceOver.
     var lastUsed: Date? = nil
     var action: (() -> Void)?
@@ -383,16 +397,42 @@ struct AppTile: View {
         let lit = action != nil && (hover || focused || feedback.peeking || (stillHover != nil && stillHover == app.bundle.path))
         let tile = ZStack {
             RoundedRectangle(cornerRadius: Self.radius, style: .continuous).fill(Self.fill)
-            // What the tile says follows from its size alone (`words`), so tiles of one size look alike; the name is
-            // in the detail line on hover and in what VoiceOver reads whatever the tile shows.
+            // How a tile lays out its icon and size follows from its size alone (`words`), so tiles of one size look
+            // alike. The name is the one thing a tile adds, and only whole: when it fits the room its size gives a name
+            // (`nameFits`), never cut (the owner, 2026-12-07). The whole name is in the detail line on hover and in
+            // what VoiceOver reads whatever the tile shows.
+            let named = Self.nameFits(app.bundle.name, width: side, height: tall)
             switch words {
+            case .filling:
+                // While the grid fills: the name on up to two lines, then the size where a settled tile puts it, its
+                // line's room kept from the start so nothing moves when it arrives. The room a name does not take stays
+                // at the foot, so every icon of the grid sits in one place.
+                // Every filling tile stacks the same three parts, so its icon sits where its neighbours' do: the icon,
+                // the name's lines (one blank line when the name does not fit two), then the size line with the
+                // lines the name did not take under it.
+                let lines = Self.nameLines(app.bundle.name, room: side - 2 * Space.xs) ?? []
+                VStack(spacing: Space.xxs) {
+                    icon
+                    VStack(spacing: 0) {
+                        if lines.isEmpty { Text(verbatim: " ").font(TypeStyle.medium).hidden() }
+                        ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
+                            Text(verbatim: l).font(TypeStyle.medium).lineLimit(1).fixedSize()
+                        }
+                    }
+                    VStack(spacing: 0) {
+                        sizeLine
+                        ForEach(0..<(2 - max(1, lines.count)), id: \.self) { _ in Text(verbatim: " ").font(TypeStyle.medium).hidden() }
+                    }
+                }
+                .padding(.horizontal, Space.xs)
             case .beside:
-                // A wide, low tile: the icon at the left of its name and size, so the words keep their room.
+                // A wide, low tile: the icon at the left of its name and size, so the words keep their room. Without
+                // the name the size is the words' one line, beside the icon where the two lines would centre.
                 HStack(spacing: Space.s) {
                     icon
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(app.bundle.name).font(TypeStyle.medium).lineLimit(1).truncationMode(.tail)
-                        size
+                        if named { name }
+                        sizeLine
                     }
                     Spacer(minLength: 0)
                 }
@@ -400,10 +440,11 @@ struct AppTile: View {
             case .nameAndSize, .size, .none:
                 VStack(spacing: Space.xxs) {
                     icon
-                    if words == .nameAndSize {
-                        Text(app.bundle.name).font(TypeStyle.medium).lineLimit(1).truncationMode(.tail)
-                    }
-                    if words != .none { size }
+                    if words == .nameAndSize && named { name }
+                    if words != .none { sizeLine }
+                    // Without its name a tile keeps the name's line at its foot, so its icon sits where its
+                    // neighbours' do.
+                    if words == .nameAndSize && !named { Text(verbatim: " ").font(TypeStyle.medium).hidden() }
                 }
                 .padding(.horizontal, Space.xs)
             }
@@ -412,7 +453,7 @@ struct AppTile: View {
         .frame(width: side, height: tall)
         .blockHighlight(lit, radius: Self.radius, ink: Self.label)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Self.detail(app, lastUsed: lastUsed).accessibilityLabel)
+        .accessibilityLabel(shownSize == nil ? app.bundle.name : Self.detail(app, lastUsed: lastUsed).accessibilityLabel)
         .accessibilityHint(Self.detail(app, lastUsed: lastUsed).accessibilityHelp)
         if let action {
             // A press gives (PressStyle), inward, so it is never clipped either.
@@ -443,7 +484,7 @@ struct AppTile: View {
 
     /// What a tile says, by its size alone: its name and size under the icon when it is tall enough, beside the icon
     /// when it is wide enough, else its size under the icon, else the icon alone. A larger tile never says less.
-    enum Words { case nameAndSize, beside, size, none }
+    enum Words { case nameAndSize, beside, size, none, filling }
 
     static func words(width: CGFloat, height: CGFloat) -> Words {
         if height >= 112 && width >= 96 { return .nameAndSize }
@@ -452,7 +493,10 @@ struct AppTile: View {
         return .none
     }
 
-    private var words: Words { Self.words(width: side, height: tall) }
+    private var words: Words { reading ? .filling : Self.words(width: side, height: tall) }
+
+    /// The icon of a tile while the grid fills: one size, leaving two name lines and the size line their room.
+    static let fillingIcon: CGFloat = 64 // off-scale
 
     /// The least room a size takes on one line ("999.9 MB"), and the name beside it.
     static let wordsLeast: CGFloat = 60 // off-scale
@@ -461,9 +505,66 @@ struct AppTile: View {
     /// A line of words under the icon, with its gap.
     static let line: CGFloat = 20 // off-scale
 
-    /// The size never wraps: one line, whole.
-    private var size: some View {
-        Text(Format.bytes(app.trueSize)).font(TypeStyle.amount).monospacedDigit().lineLimit(1).fixedSize()
+    /// The size the tile shows: final, or nil while the grid fills and it is not in yet.
+    private var shownSize: Int64? { reading ? size : app.trueSize }
+
+    /// The size never wraps: one line, whole. While it is not in, its line keeps its room empty, so nothing moves
+    /// when it arrives.
+    @ViewBuilder private var sizeLine: some View {
+        if let b = shownSize {
+            Text(Format.bytes(b)).font(TypeStyle.amount).monospacedDigit().lineLimit(1).fixedSize()
+        } else {
+            Text(verbatim: " ").font(TypeStyle.amount).hidden()
+        }
+    }
+
+    /// The name, whole: shown only where `nameFits`, so it is never cut.
+    private var name: some View {
+        Text(app.bundle.name).font(TypeStyle.medium).lineLimit(1).fixedSize()
+    }
+
+    /// The width a tile of this size gives its name: across the tile under the icon, or beside the 48 pt icon. Nil
+    /// where a tile of this size shows no name.
+    static func nameRoom(width: CGFloat, height: CGFloat) -> CGFloat? {
+        switch words(width: width, height: height) {
+        case .nameAndSize: return width - 2 * Space.xs
+        case .beside: return width - 2 * Space.s - besideIcon - Space.s
+        case .size, .none, .filling: return nil
+        }
+    }
+
+    /// Whether a name fits whole in the room a tile of this size gives it, set as the tile sets it.
+    static func nameFits(_ name: String, width: CGFloat, height: CGFloat) -> Bool {
+        guard let room = nameRoom(width: width, height: height) else { return false }
+        return nameWidth(name) <= room
+    }
+
+    /// A name set on at most two lines of `room`, broken between words, each line whole: the lines, or nil when it
+    /// does not fit (a word wider than the room, or more than two lines). Used while the grid fills, where every tile
+    /// has the height for two lines; the lines are drawn as given, so the view never cuts or wraps them again.
+    @MainActor static func nameLines(_ name: String, room: CGFloat) -> [String]? {
+        var lines: [String] = []
+        var line = ""
+        for word in name.split(separator: " ", omittingEmptySubsequences: true).map(String.init) {
+            guard nameWidth(word) <= room else { return nil }
+            let joined = line.isEmpty ? word : line + " " + word
+            if nameWidth(joined) <= room { line = joined; continue }
+            lines.append(line)
+            line = word
+        }
+        if !line.isEmpty { lines.append(line) }
+        return lines.isEmpty || lines.count > 2 ? nil : lines
+    }
+
+    @MainActor private static var widths: [String: CGFloat] = [:]
+
+    /// A name's width in the tile's face (`TextFace.medium`), from the face's own metrics, rounded up.
+    @MainActor static func nameWidth(_ name: String) -> CGFloat {
+        if let w = widths[name] { return w }
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: name, attributes: [.font: TextFace.medium.ctFont]))
+        let w = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)).rounded(.up)
+        widths[name] = w
+        return w
     }
 
     @ViewBuilder private var icon: some View {
@@ -479,6 +580,7 @@ struct AppTile: View {
         let short = min(side, tall)
         switch words {
         case .beside: return Self.besideIcon
+        case .filling: return min(Self.fillingIcon, short * 0.56).rounded()
         case .nameAndSize: return min(Self.iconMost, short * 0.56, tall - 2 * Self.line - 2 * Space.xs).rounded()
         case .size: return min(Self.iconMost, short * 0.56, tall - Self.line - 2 * Space.xs).rounded()
         case .none: return min(Self.iconMost, short * 0.74).rounded()
@@ -607,6 +709,22 @@ enum AppsTreemap {
             return (best.rects, max(room.height, best.height))
         }
         return nil
+    }
+
+    /// The grid while the first read fills it: tiles of one size, as many to a row as fit at `fillingWidth`, each
+    /// `fillingHeight` high, in the apps' order. Each has room for its icon, a name on two lines and the size line.
+    static let fillingWidth: CGFloat = 136 // off-scale: two lines of about fifteen letters each
+    static let fillingHeight: CGFloat = 136 // off-scale: the icon, two name lines and the size line
+    static func filling(_ count: Int, width: CGFloat, room: CGFloat, gap: CGFloat) -> (rects: [CGRect], height: CGFloat)? {
+        guard count > 0, width >= AppTile.minSide else { return nil }
+        let columns = max(1, Int((width + gap) / (fillingWidth + gap)))
+        let w = (width - gap * CGFloat(columns - 1)) / CGFloat(columns)
+        let h = fillingHeight
+        let rects = (0..<count).map { i in
+            CGRect(x: CGFloat(i % columns) * (w + gap), y: CGFloat(i / columns) * (h + gap), width: w, height: h)
+        }
+        let rows = (count + columns - 1) / columns
+        return (rects, max(room, CGFloat(rows) * h + CGFloat(rows - 1) * gap))
     }
 
     /// Every tile shows its icon whole and none is stretched past `stretch`.

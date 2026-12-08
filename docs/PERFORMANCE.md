@@ -476,6 +476,41 @@ takes 0.004 to 0.006 ms; laying out and drawing the whole grid of 300 tiles at 2
 (median of 10). The second figure is a full redraw of every tile into one image, not a frame on screen, where the
 tiles are composited and only the visible rows draw. A frame time on a real screen with 300 apps was not measured.
 
+### The Apps page, from the press to the tiles (measured 2026-12-08, night)
+
+`oortclean-shots --apps-page-bench <scan|alone|again|launch> [--tree PATH]` (Sources/oortclean-shots/AppsPageBench.swift)
+times the page, not the read: from the press to (a) the first app tile drawn and (b) the full list with its final
+sizes drawn, through the app's own models, headless, the window drawn once at 2x before the press. `scan` is Scan
+pressed with the Apps page shown (the Overview walks the whole disk and Junk reads its rules at the same time),
+`alone` the Apps read alone, `again` a read with this run's read shown, `launch` a launch with the last run's read
+then Scan. One run per process. Release builds, before (main with the bench) and after alternated, medians of 5 or
+7 runs, on the server iMac (8 cores), 1-minute load 4.6 to 25 (other jobs ran there).
+
+| Case | (a) first tile, before | after | (b) full list, before | after |
+|---|---|---|---|---|
+| Scan, the iMac's own 10 apps | 2.07 s (1.61 to 2.85) | 0.08 s (0.06 to 0.13) | 2.07 s | 2.09 s (1.73 to 2.54) |
+| Scan, 200 generated apps (`mkapps.py`) | 3.06 s (2.98 to 3.21) | 0.39 s (0.34 to 0.40) | 3.06 s | 3.02 s (2.88 to 3.19) |
+| The read alone, 200 generated apps | 2.83 s (2.80 to 2.90) | 0.20 s (0.19 to 0.21) | 2.83 s | 2.82 s (2.80 to 2.85) |
+| Launch with the last read, then Scan, 200 generated apps | 0.62 s (the page showed nothing before Scan; this is the read again) | 0.17 s, the last read with its age | 0.62 s | 0.64 s |
+| A read again with this run's read shown, 200 generated apps | 0.10 s | 0.11 s | 0.10 s | 0.11 s |
+
+Where the wait was: the page showed nothing until the whole read was in. The Apps read did not wait for the whole
+disk; it ran beside it from the press, and that disk walk made it about 0.2 to 0.3 s slower. The read itself was
+about 2 s of walking folders on a first read of a process (0.1 to 0.3 s with sizes kept). Reading Info.plists took
+0.002 to 0.05 s, signatures 0.02 s for 10 real apps, Spotlight's last-opened dates 0.02 s (10 apps) to 0.12 s (200),
+all after the tiles or beside them. Icons cost 0.03 to 0.07 s for every app when the system's icon cache held them,
+and 8.1 s for 200 generated bundles the first time it did not (40 ms each, on the main thread). Drawing the first
+frame of 200 tiles took 0.16 to 0.32 s on the main thread, the longest stall measured.
+
+What changed: the read tells what it found as it goes (`AppsReader.Progress`): the apps from their Info.plists
+first, signatures after, then each app's true size once every part of it is sized. The page lists the apps by name
+at once and fills in each final size (docs/DESIGN.md section 8, "Apps, the first read of a run"). The full list takes
+as long as before: the walk is the same. The last read is saved beside Junk's and shown at launch with its age
+(SPEC section 2). Two reads asked at once read once.
+
+Not measured: the owner's MacBook (no builds or benches there tonight), the M1 server (load 60 to 75), a frame on a
+real screen, and icons on a Mac whose icon cache is cold for real apps.
+
 ### The Apps read, round 2 (measured 2026-12-07, night)
 
 `oortclean bench --only apps` (Benchmarks/speed/README.md): the tab's whole read, first in a new process, then again,

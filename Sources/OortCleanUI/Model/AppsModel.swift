@@ -72,25 +72,129 @@ public final class AppsModel: CleanFlow {
     /// once the person asked for a scan. Off (the default), the tab shows its state before a scan until then.
     public var readsWhenShown = true
 
+    /// Set while the read shown is the one saved by an earlier run (`SavedAppsRead`): shown with its age, never
+    /// removed from (a removal reads the apps again first). Nil once the apps were read in this run.
+    public private(set) var savedAt: Date?
+    /// True while the first read of this run lists the apps before their sizes are in: the grid shows them by name,
+    /// each tile's size coming in when that app's is final (`knownSize`), and settles into size order once when the
+    /// read ends. Nothing on a filling grid can be pressed or removed.
+    public private(set) var filling = false
+    /// The true sizes known while filling, by app path. Each is final: every part of that app is sized.
+    public private(set) var sizesIn: [String: Int64] = [:]
+    /// When the apps shown were read in this run, for what is saved. Nil for an earlier run's read.
+    private var readAt: Date?
+    /// The read running now, so a second call waits for it instead of reading twice.
+    private var reading: Task<Void, Never>?
+
     public func appear() async {
-        if phase == .idle && readsWhenShown { await scan() }
+        guard readsWhenShown, phase != .scanning else { return }
+        // Nothing read in this run yet: nothing at all, or only an earlier run's read, which is read again behind it.
+        if phase == .idle || savedAt != nil { await scan() }
+    }
+
+    /// At launch: the Apps read saved by an earlier run, shown at once with its age (`AppModel.start`). Reads nothing
+    /// of the disk. What the keep list now holds is shown kept; what the skip list holds is left out.
+    public func showSaved() {
+        guard phase == .idle, report == nil, let saved = services.savedApps(), let lists = try? services.personalLists.load() else { return }
+        var r = saved.report
+        func now(_ p: AppPart) -> AppPart? {
+            if lists.isSkipped(p.path) { return nil }
+            var p = p
+            if lists.protecting(p.path) != nil { p.removable = false; p.tickedByDefault = false; p.note = "On your keep list." }
+            return p
+        }
+        r.apps = r.apps.compactMap { a in
+            var a = a
+            guard let b = a.parts.first.flatMap(now) else { return nil }
+            a.parts = [b] + a.parts.dropFirst().compactMap(now)
+            return a
+        }
+        r.leftovers = r.leftovers.compactMap { l in var l = l; l.parts = l.parts.compactMap(now); return l.parts.isEmpty ? nil : l }
+        apply(r)
+        savedAt = Date(timeIntervalSince1970: saved.scannedAt)
     }
 
     public func scan() async {
+        if let r = reading { await r.value; return }
+        let t = Task { await read() }
+        reading = t
+        await t.value
+        reading = nil
+    }
+
+    private func read() async {
         phase = .scanning
-        let read = services.appsReport
-        let result = await Task.detached(priority: .userInitiated) { Result { try read() } }.value
-        switch result {
-        case .success(let r): apply(r)
-        case .failure(let e): phase = .failed("\(e)")
+        let result: Result<AppsReport, Error>
+        if let reading = services.appsReading {
+            // The first read of this run with nothing to show: the apps by name at once, each size as it is final.
+            let fills = report == nil
+            let (stream, feed) = AsyncStream.makeStream(of: AppsReader.Progress.self, bufferingPolicy: .unbounded)
+            let work = Task.detached(priority: .userInitiated) { () -> Result<AppsReport, Error> in
+                defer { feed.finish() }
+                return Result { try reading { p in if fills { feed.yield(p) } } }
+            }
+            for await p in stream { heard(p) }
+            result = await work.value
+        } else {
+            let read = services.appsReport
+            result = await Task.detached(priority: .userInitiated) { Result { try read() } }.value
         }
-        // Read again only when it was read before: its apps and leftovers follow the new read.
-        if background != nil { await readBackground() }
-        await loadHeld()
+        let listedOnly = filling
+        filling = false
+        sizesIn = [:]
+        switch result {
+        case .success(let r):
+            apply(r)
+            savedAt = nil
+            readAt = services.now()
+            save()
+        case .failure(let e):
+            // A failed read shows no figure from an earlier run's, and no list without its sizes.
+            if savedAt != nil || listedOnly { report = nil; savedAt = nil }
+            phase = .failed("\(e)")
+        }
+        // The rest is read side by side; the grid already shows the read.
         let paths = report?.apps.map(\.bundle.path) ?? []
         let last = services.lastOpened
-        let dates = await Task.detached { Dictionary(uniqueKeysWithValues: paths.compactMap { p in last(p).map { (p, $0) } }) }.value
-        lastUsed = dates
+        async let dates = Task.detached { Dictionary(uniqueKeysWithValues: paths.compactMap { p in last(p).map { (p, $0) } }) }.value
+        async let bg: Void = backgroundAgain()
+        async let held: Void = loadHeld()
+        lastUsed = await dates
+        _ = await (bg, held)
+    }
+
+    /// Reads what runs in the background again only when it was read before: its apps and leftovers follow the read.
+    private func backgroundAgain() async { if background != nil { await readBackground() } }
+
+    /// What the read in progress tells, while the grid fills.
+    private func heard(_ p: AppsReader.Progress) {
+        guard phase == .scanning else { return }
+        switch p {
+        case .listed(let bundles):
+            guard report == nil else { return }
+            let apps = bundles.map { b in
+                AppEntry(bundle: b, parts: [], running: false, notRemovable: nil)
+            }.sorted { $0.bundle.name.localizedStandardCompare($1.bundle.name) == .orderedAscending }
+            report = AppsReport(rulesVersion: "", home: home, apps: apps, leftovers: [], unseen: [], fullDiskAccess: false, seconds: 0)
+            filling = true
+        case .sized(let path, let bytes):
+            if filling { sizesIn[path] = bytes }
+        }
+    }
+
+    /// A whole read is shown, with what it offers (Details, "Runs in the background"): a read of this run, or an
+    /// earlier one while it is read again behind it. Not while the first read fills the grid.
+    public var showsRead: Bool { phase == .ready || (phase == .scanning && report != nil && !filling) }
+
+    /// An app's true size as the grid may show it: final, or nil while the grid fills and its size is not in yet.
+    public func knownSize(_ a: AppEntry) -> Int64? { filling ? sizesIn[a.bundle.path] : a.trueSize }
+
+    /// Saves the read shown for the next launch (`Services.saveApps`), off the main thread.
+    private func save() {
+        guard let r = report, let at = readAt else { return }
+        let saved = SavedAppsRead(scannedAt: at.timeIntervalSince1970, report: r)
+        let write = services.saveApps
+        Task.detached(priority: .utility) { write(saved) }
     }
 
     /// Sets a report directly. Used by `scan`, tests and the offscreen renderer.
@@ -263,6 +367,8 @@ public final class AppsModel: CleanFlow {
 
     /// Opens an app's page in the pane, with what is ticked by default, and reads what each part would free.
     public func openPage(_ a: AppEntry) async {
+        // A filling grid lists the apps without their parts yet.
+        guard !filling else { return }
         message = nil
         open = a.id
         ticked = Set(a.parts.filter(\.tickedByDefault).map(\.id))
@@ -359,7 +465,13 @@ public final class AppsModel: CleanFlow {
 
     /// The exact list for the open app, before anything moves (SPEC rule 7).
     public func askToRemoveApp() {
-        guard let a = openApp, a.notRemovable == nil else { return }
+        // An earlier run's read is never a basis for a removal: the apps are read again first, and the list is made
+        // from what that read still ties to the app, of what is ticked (`apply` keeps the ticks that still apply).
+        if savedAt != nil {
+            Task { await scan(); if savedAt == nil, openApp != nil { askToRemoveApp() } }
+            return
+        }
+        guard !filling, let a = openApp, a.notRemovable == nil else { return }
         let items = withSizes(AppsRemoval.items(app: a, ticked: ticked))
         guard !items.isEmpty else { return }
         removing = a
@@ -368,6 +480,8 @@ public final class AppsModel: CleanFlow {
 
     /// The exact list for the ticked leftovers.
     public func askToRemoveLeftovers() async {
+        // As for an app: from an earlier run's read, the apps are read again first.
+        if savedAt != nil { await scan(); guard savedAt == nil else { return } }
         let items = AppsRemoval.items(leftovers: leftovers, ticked: leftoverTicked)
         guard !items.isEmpty else { return }
         let missing = items.map(\.path).filter { privateBytes[$0] == nil }
@@ -478,6 +592,8 @@ public final class AppsModel: CleanFlow {
                 }
                 report = r
                 leftoverTicked = leftoverTicked.filter { id in r.leftovers.contains { $0.parts.contains { $0.id == id } } }
+                // The next launch does not show what left.
+                save()
             }
         }
         await loadHeld()

@@ -78,7 +78,12 @@ memory with its pressure, CPU, battery and network, reads only, and hands every 
   same figure as Junk's page from an earlier run's read too; the page says its age. Junk's saved read is never a basis for a removal: a Clean
   pressed on it reads the rules again first, and cleans only what that fresh read finds of what was ticked; the
   removal engine then checks every item again as for any clean (section 3, rules 1, 2, 4 to 7 and 11). What the keep
-  and skip lists hold is left out of a saved read when it is shown. Apps keeps no read between launches.
+  and skip lists hold is left out of a saved read when it is shown. Apps keeps its last read between launches too
+  (2026-12-08, from the lead's brief for an Apps page that shows something at once; it replaces "Apps keeps no
+  read between launches"): it is shown at once with its age, under the same switch and in the same folder as Junk's, and is never a basis for a
+  removal: a removal pressed on it reads the apps again first, and lists only what that fresh read ties to the app,
+  of what was ticked; the engine then checks every item again. What the keep list holds shows kept; what the skip
+  list holds is left out.
 - It opens simple (`docs/DESIGN.md` section 7): the Map, what can go as the figure ("12.45 GB can go"), the free space
   as the quiet line under it, and the Clean button (2026-12-07, the owner: the figure was the free space, with what can
   go as the sentence). The figure is the Clean button's and the sidebar's, in every state (`CanGo`;

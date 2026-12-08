@@ -32,7 +32,7 @@ extension AppModel {
         switch t {
         case .overview: !scanAsked
         case .junk: junk.phase == .idle || junk.savedAt != nil
-        case .apps: apps.phase == .idle
+        case .apps: apps.phase == .idle || apps.savedAt != nil
         }
     }
 
