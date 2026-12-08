@@ -14,7 +14,7 @@ import OortCleanDev
 import OortCleanUI
 import SwiftUI
 
-@MainActor func appTilesPass() async {
+@MainActor func appTilesPass(write writePNG: (CGImage, String) -> Void) async {
     let sizes: [(CGSize, String)] = [(Size.windowMin, "min"), (Size.window, "default"), (CGSize(width: 1600, height: 1000), "wide")]
     for (size, tag) in sizes {
         let still = await AppsStillStates.mixed()
