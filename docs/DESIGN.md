@@ -838,8 +838,9 @@ the box says "Press Scan to …" with the tab's mark and no outlines, since noth
   what rebuilds by itself."), nothing left ("Nothing left that rebuilds by itself.", with "Scan again"), the rules
   could not run; the Overview before the disk is read; Apps reading, failing (with "Look again"), with no apps ("No apps in
   Applications.") or no match for a search, the calm block filling the room the tiles would.
-- Apps: the tile is a quiet tint and the real icon is large (56 % of the tile's shorter side, 74 % on a tile with no
-  words, at most 200 pt). What a tile says follows from its size alone, so tiles of one size look alike: at least
+- Apps: the tile is a quiet tint and the real icon is large (56 % of the tile's height on a tile with words, less the
+  three lines under it, so the tiles of one row have one icon and their names start on one line; 74 % of the shorter
+  side on a tile with no words; at most 200 pt). What a tile says follows from its size alone, so tiles of one size look alike: at least
   120 pt high and 128 pt wide, its name and size under the icon; else the icon alone (2026-12-08, the owner: "why do
   only some apps have names"; replaces, from 2026-12-07, a size and no name on tiles 72 to 112 pt high, the name and
   size beside the icon on wide low tiles, and a name shown only when it fit one line). No tile shows a size without

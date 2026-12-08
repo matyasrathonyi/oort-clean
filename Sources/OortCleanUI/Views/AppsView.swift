@@ -600,15 +600,16 @@ struct AppTile: View {
         }
     }
 
-    /// The icon takes a share of the tile's shorter side, more of it when no words are under it, and leaves the words
-    /// under it their lines.
+    /// The icon takes a share of the tile, more of it when no words are under it, and leaves the words under it their
+    /// lines. Under words it follows the tile's height alone (its width only caps it), so the tiles of one row have one
+    /// icon and their names start on one line.
     private var iconSide: CGFloat {
         let short = min(side, tall)
         // Under the icon: three lines of words with their two gaps (`line` holds a line and a gap), and the padding.
         let words = tall - 3 * Self.line + Space.xxs - 2 * Space.xs
         switch self.words {
         case .filling: return min(Self.fillingIcon, short * 0.56).rounded()
-        case .nameAndSize: return min(Self.iconMost, short * 0.56, words).rounded()
+        case .nameAndSize: return min(Self.iconMost, tall * 0.56, words, side - 2 * Space.xs).rounded()
         case .none: return min(Self.iconMost, short * 0.74).rounded()
         }
     }
