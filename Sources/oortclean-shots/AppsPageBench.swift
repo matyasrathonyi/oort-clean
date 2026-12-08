@@ -95,7 +95,8 @@ import SwiftUI
         var firstData: Double?, firstDrawn: Double?, firstDraw = 0.0
         var finalData: Double?, finalDrawn: Double?, finalDraw = 0.0
         var tilesAtFirst = 0
-        func whole() -> Bool { m.apps.phase == .ready || { if case .failed = m.apps.phase { return true }; return false }() }
+        // The full list is this run's read: an earlier run's shown at launch is (a), not (b).
+        func whole() -> Bool { (m.apps.phase == .ready && readThisRun(m)) || { if case .failed = m.apps.phase { return true }; return false }() }
         while finalDrawn == nil {
             // Both looked at before any draw, so a list that arrives whole is one moment for (a) and (b).
             let shown = !m.apps.shown.isEmpty, done = whole()
@@ -177,6 +178,9 @@ extension AppsPageBench {
     /// What a launch shows of an earlier run's Apps read before Scan is pressed: that read, with its age
     /// (`AppModel.start`).
     static func showKept(_ m: AppModel) { m.apps.showSaved() }
+
+    /// The apps shown were read in this run, not saved by an earlier one.
+    static func readThisRun(_ m: AppModel) -> Bool { m.apps.savedAt == nil }
 
     /// The page while the first read fills the grid: every app listed, a third of the sizes in, and what lets that
     /// read end (`AppsPageShots`).
