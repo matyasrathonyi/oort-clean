@@ -31,7 +31,7 @@ import Testing
         probe.quietButtons.filter { $0.title == Self.title(tab) }
     }
 
-    static let results = ["overview", "overview details", "overview nothing left", "overview old result",
+    nonisolated static let results = ["overview", "overview details", "overview nothing left", "overview old result",
                           "junk pile", "junk review list", "junk nothing left", "junk old result",
                           "apps", "apps details", "apps old result"]
 
