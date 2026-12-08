@@ -766,10 +766,14 @@ not: no gradient, glass, 3D object or glow. The stage is `Design/Stage.swift`.
   filled under half the width with four apps): each tile's area is its square's (section 2), scaled so the tiles cover
   the room. In size order the squarified treemap, strips across or along the room and full rows are tried, and the
   layout whose most stretched tile is the least stretched is drawn; in name or least-used order, full rows that read
-  in that order (`AppsTreemap`). Every tile keeps its icon whole (at least 64 pt) and is never more than four times
-  as long as it is wide; a wide, low tile puts its name and size beside its icon. When the room cannot hold that (many
-  apps, a small window), full rows about 112 pt high run past the room's foot and scroll, each tile's width following
-  its side; only a room too small for one row falls back to squares in rows. `oortclean-shots <folder>
+  in that order (`AppsTreemap`). A layout is drawn only when every tile in it has the room for its name and size
+  (2026-12-08, below) and is never more than four times as long as it is wide. When the room cannot hold that (many
+  apps, a small window), full rows run past the room's foot and scroll: the least app's tile as wide as a name needs
+  (128 pt), each point of a larger app's side adding 1.25 pt, each row then scaled to the room's width with its tiles'
+  areas kept, and the breaks between rows chosen together, as a justified gallery sets its rows, so every row is as
+  near 136 pt high (the filling grid's tiles) as it can be and none is lower than a name needs (before, rows were
+  closed one by one, about 112 pt high, and every second row came out a few points too low and lost all its names).
+  Only a room too small for one row falls back to squares in rows. `oortclean-shots <folder>
   --apps-fill-only` draws 0, 1, 4, 12 and 60 apps, reading, failed, a search with no match and Details with Recently
   removed at the window pass's sizes. Dummy Macs and renders show sample icons, a glyph on a continuous plate in
   palette tints (`SampleAppIcons.swift`); the app shows each app's own icon.
@@ -799,7 +803,10 @@ not: no gradient, glass, 3D object or glow. The stage is `Design/Stage.swift`.
   "Whole disk", set "This Mac's disk", the bands and "Recently removed" on the cards' edge (`inset: 0`); Junk and
   Apps, whose headings all stand over boxes, keep them in line with the rows' words. A list that goes on below the stage's middle fades out over 16 pt
   above the button row instead of being cut flat, and ends with 16 pt of room, so at its end nothing of it is faded
-  (`StageScroll`).
+  (`StageScroll`). Its scroller runs in the stage's margin, in a 16 pt lane past the list's right edge, never over what
+  scrolls; the list keeps the width of the header and the button row (the owner, 2026-12-08: "looks weird that the
+  scrollbar is covering it"; the Apps tiles ran under it). Every list on the stage scrolls this way: Junk's review,
+  Settings, Apps, the Overview's Details (`AppTileNamesTests`).
 - The figure rolls its digits when it changes (`numericText` in the app; `RollingText` for the result's count-up).
   Zeros in front of a number are not drawn while it rolls: "38 GB" starts at "0 GB", never "00 GB".
 - Every picture is made of the same thing: blocks that stand for real bytes, sized by true size, with continuous
@@ -831,19 +838,22 @@ the box says "Press Scan to …" with the tab's mark and no outlines, since noth
   what rebuilds by itself."), nothing left ("Nothing left that rebuilds by itself.", with "Scan again"), the rules
   could not run; the Overview before the disk is read; Apps reading, failing (with "Look again"), with no apps ("No apps in
   Applications.") or no match for a search, the calm block filling the room the tiles would.
-- Apps: the tile is a quiet tint and the real icon is large (56 % of the tile's shorter side, 74 % on the smallest,
-  at most 200 pt). What a tile says follows from its size alone, so tiles of one size look alike (2026-12-07,
-  `AppTile.words`; before, a tile's shape chose, and some tiles showed a size and no name beside a tile of the same
-  size with both): at least 112 pt high and 96 pt wide, the name and size under the icon; else at least 64 pt high
-  and 144 pt wide, the name and size beside a 48 pt icon; else at least 72 pt high and 84 pt wide, the size under the
-  icon; else the icon alone. A larger tile never says less. The size is one line and never wraps. A name is shown
-  only whole, never cut (the owner, 2026-12-07; before, a mid-sized tile cut it to "Harbor Da…"): a tile's size
-  gives its name a room, the tile's width less its padding under the icon, or what the 48 pt icon leaves beside it,
-  and the name shows when its width in the tile's face fits that room (`AppTile.nameFits`), else the tile shows no
-  name. So "depends only on the size" holds for everything but the name itself: where the icon and the size sit
-  follows from the tile's size alone, and a tile whose name does not fit keeps the name's line empty at its foot (or,
-  beside the icon, puts the size where the two lines would centre), so its icon sits where its neighbours' do. The
-  name is always in the detail line on hover and in what VoiceOver reads.
+- Apps: the tile is a quiet tint and the real icon is large (56 % of the tile's shorter side, 74 % on a tile with no
+  words, at most 200 pt). What a tile says follows from its size alone, so tiles of one size look alike: at least
+  120 pt high and 128 pt wide, its name and size under the icon; else the icon alone (2026-12-08, the owner: "why do
+  only some apps have names"; replaces, from 2026-12-07, a size and no name on tiles 72 to 112 pt high, the name and
+  size beside the icon on wide low tiles, and a name shown only when it fit one line). No tile shows a size without
+  the room for its name, and the layouts above keep every tile at least that large, so in practice every tile has its
+  name and size. Every tile with words stacks the same three lines under its icon, as the filling grid does: the
+  name on up to two lines, broken between words, each line whole, then the size, and the lines the name did not take
+  at its foot, so its icon sits where its neighbours' do. A name is never cut (the owner, 2026-12-07; before, a
+  mid-sized tile cut it to "Harbor Da…"): a name that cannot be set on two whole lines of the tile's room (one word
+  wider than it, or more than two lines) leaves its line blank and its size in its place; with 128 pt that is a
+  name of three long words or one word of about eighteen letters, and only on the narrowest tiles
+  (`AppTileNamesTests`). The size is one line and never wraps. The name is always in the detail line on hover and in
+  what VoiceOver reads. `oortclean-shots <folder> --app-tiles-only` draws 36 apps of invented names, one word to
+  four, at the least, the default and a wide window, offscreen and hosted with the scroller shown, and prints which
+  tiles show a size and no name.
 - Apps, the first read of a run (2026-12-08): the apps show by name at once, from their Info.plists, before any size;
   every tile is one size, about 136 pt wide and 136 pt high, as many to a row as fit, in name order, and shows its
   icon, its name on up to two lines (broken between words, each line whole; only a name that cannot fit two lines is

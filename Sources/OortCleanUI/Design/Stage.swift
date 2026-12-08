@@ -412,22 +412,32 @@ struct StageScroll<Content: View>: View {
     /// Content that goes on below the stage's middle fades out over this height above the button row, instead of being
     /// cut flat; the content ends with the same room, so scrolled to its end nothing of it is faded.
     static var fade: CGFloat { Space.m }
+    /// The scroller's lane: the scroll view reaches this far into the stage's margin, past the content's right edge,
+    /// and the content keeps its width, so the scroller runs beside what scrolls and never over it, and the content
+    /// stays in line with the header and the button row (the owner, 2026-12-08: "looks weird that the scrollbar is
+    /// covering it"; an overlay scroller is at most about 15 pt wide).
+    static var gutter: CGFloat { Space.m }
 
     var body: some View {
         Group {
             if live {
-                ScrollView { content.padding(.bottom, Self.fade) }.scrollIndicators(.automatic)
+                ScrollView { content.padding(.bottom, Self.fade).padding(.trailing, Self.gutter) }
+                    .scrollIndicators(.automatic)
+                    .mask { fadeMask }
+                    .padding(.trailing, -Self.gutter)
             } else {
                 GeometryReader { _ in content.padding(.bottom, Self.fade).frame(maxWidth: .infinity, alignment: .topLeading) }.clipped()
-            }
-        }
-        .mask {
-            VStack(spacing: 0) {
-                Color.black
-                LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: Self.fade)
+                    .mask { fadeMask }
             }
         }
         .frame(minHeight: StageMetrics.listLeast)
+    }
+
+    private var fadeMask: some View {
+        VStack(spacing: 0) {
+            Color.black
+            LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: Self.fade)
+        }
     }
 }
 
