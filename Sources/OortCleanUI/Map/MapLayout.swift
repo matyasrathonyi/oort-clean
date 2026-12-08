@@ -144,7 +144,15 @@ public enum MapLayoutEngine {
 
     /// Children in a stable order: the order of the last layout, unless sizes changed so much that a child is now
     /// more than twice the size of the one before it. New children join by size.
+    /// The used space a walk has not read yet (`MapNode.unread`) always comes last, whatever its size: the blocks read
+    /// so far keep their places at the start and grow into it, instead of trading places with it as it shrinks.
     static func ordered(_ n: MapNode, _ order: inout [MapID: [MapID]]) -> [MapNode] {
+        let unread = n.children.filter { $0.unread && $0.bytes > 0 }
+        guard unread.isEmpty else {
+            var rest = n
+            rest.children.removeAll(where: \.unread)
+            return ordered(rest, &order) + unread
+        }
         let kids = n.children.filter { $0.bytes > 0 }
         let bySize = kids.sorted { $0.bytes != $1.bytes ? $0.bytes > $1.bytes : $0.id < $1.id }
         guard let prev = order[n.id] else {

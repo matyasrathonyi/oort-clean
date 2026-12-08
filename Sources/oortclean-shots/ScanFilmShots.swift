@@ -137,6 +137,7 @@ import SwiftUI
         try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
         let f = ScanFilm(app: app, dark: dark, size: Size.window)
         f.probe()
+        print("\(name): pile \(f.probed.pile), map \(f.probed.map)")
         f.settle()
         await f.changed(at: 0)
         var read = 0

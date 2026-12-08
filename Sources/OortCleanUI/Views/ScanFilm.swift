@@ -28,6 +28,9 @@ import SwiftUI
     private var rollFrom: String?
     private var rollAt = 0.0
 
+    /// The room the pile and the Map were found to have (`probe`), for a film of another version on the same room.
+    public var probed: (pile: CGSize, map: CGSize) { (pileSize, mapSize) }
+
     public init(app: AppModel, dark: Bool, size: CGSize) {
         self.app = app; self.dark = dark; self.size = size
     }
