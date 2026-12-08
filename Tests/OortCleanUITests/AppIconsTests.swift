@@ -107,7 +107,7 @@ import Testing
         for (n, width) in [(1, CGFloat(632)), (12, 632), (40, 632), (120, 472), (7, 70)] {
             let l = try #require(AppsTreemap.filling(n, width: width, room: 403, gap: 8))
             #expect(l.rects.count == n)
-            #expect(Set(l.rects.map(\.size)).count == 1)
+            #expect(l.rects.allSatisfy { $0.size == l.rects[0].size })
             for r in l.rects {
                 #expect(AppTile.words(width: r.width, height: r.height) == .nameAndSize || width < 96, "\(n) in \(width)")
                 #expect(r.maxX <= width + 0.5)
