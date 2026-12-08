@@ -100,7 +100,7 @@ import SwiftUI
         w.titleVisibility = .hidden
         w.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         w.isReleasedWhenClosed = false
-        let host = WindowShell.host(AppRoot(model: app).environment(\.accessibilityReduceMotion, reduceMotion))
+        let host = WindowShell.host(AppRoot(model: app).environment(\._accessibilityReduceMotion, reduceMotion))
         w.contentView = host
         w.setContentSize(Size.window)
         if let screen = NSScreen.main { w.setFrameOrigin(NSPoint(x: screen.visibleFrame.minX + 40, y: screen.visibleFrame.minY + 40)) }
