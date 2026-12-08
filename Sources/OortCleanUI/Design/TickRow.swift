@@ -322,12 +322,18 @@ struct TickRow<Content: View>: View {
         .accessibilityIdentifier("tick-row")
     }
 
-    /// The row's line inside the plate. A tick row: 4 pt above and below. A switch row: the switch has the same room
-    /// to the plate's top as to its right (8 pt), still on the capitals of the first line, and the words have as much
-    /// room under them as over them (`SwitchRowLayout`).
+    /// The row's line inside the plate. A tick row: 4 pt above and below. A switch row: the switch in the middle of
+    /// the plate, 8 pt from its right, and the words centred by their ink with at least 4 pt above and below
+    /// (`SwitchRowLayout`).
     @ViewBuilder private var inset: some View {
         if switchStyle {
-            SwitchRowLayout { line.padding(.horizontal, Space.xs) }
+            SwitchRowLayout {
+                content.frame(maxWidth: .infinity, alignment: .leading)
+                SwitchMark(on: state == .on, enabled: enabled).modifier(SwitchProbe(probe: probe, id: id))
+            }
+            .padding(.horizontal, Space.xs)
+            .allowsHitTesting(false)
+            .environment(\.rowHovered, still.map { $0.hover == id } ?? hover)
         } else {
             line.padding(.horizontal, Space.xs).padding(.vertical, Space.xxs)
         }
@@ -335,19 +341,14 @@ struct TickRow<Content: View>: View {
 
     private var line: some View {
         HStack(spacing: Space.xs) {
-            // The tick (or the switch) is centred on the capitals of the content's first line (MarkText.swift).
+            // The tick is centred on the capitals of the content's first line (MarkText.swift).
             TextLine(face: .body, spacing: Space.xs) {
-                if switchStyle {
-                    content.frame(maxWidth: .infinity, alignment: .leading)
-                    SwitchMark(on: state == .on, enabled: enabled).markBeside(.body)
+                if mark {
+                    CheckMark(state: state, enabled: enabled).markBeside(.body)
                 } else {
-                    if mark {
-                        CheckMark(state: state, enabled: enabled).markBeside(.body)
-                    } else {
-                        Color.clear.frame(width: Size.icon, height: Size.icon).markBeside(.body)
-                    }
-                    content.frame(maxWidth: .infinity, alignment: .leading)
+                    Color.clear.frame(width: Size.icon, height: Size.icon).markBeside(.body)
                 }
+                content.frame(maxWidth: .infinity, alignment: .leading)
             }
             .allowsHitTesting(false)
             // The row's text shows its place while the pointer is on the row (ItemRow).
@@ -405,32 +406,48 @@ struct TickRow<Content: View>: View {
     }
 }
 
-/// A switch row's line inside its plate (docs/DESIGN.md section 10). The switch is 24 pt high on a 13 pt line, centred
-/// on the capitals of the first line, so it reaches past the line's box: the line is placed so that the capitals'
-/// middle is the switch's half height plus 8 pt under the plate's top, the room the switch has to the plate's right.
-/// Under the last line the words get the room they have over the first. A row of one line is then the switch's
-/// height plus 8 pt above and below, with the capitals on its middle.
+/// A switch row inside its plate (docs/DESIGN.md section 10, the owner, 2026-12-08: the switch "in the middle"). The
+/// switch is in the middle of the plate, 8 pt from its right edge. The words are centred by their ink, from the first
+/// line's capitals to the last line's baseline, as a picture beside a block of lines is (MarkText.swift, `MarkBlock`),
+/// with at least 4 pt over and under their box, as in a tick row. The plate is at least the switch's height plus 8 pt
+/// above and below, in whole points, so the plate and the row it is drawn behind snap to the same pixels.
 struct SwitchRowLayout: Layout {
-    /// How far under the plate's top the capitals of the first line sit: the switch's top is then 8 pt in.
-    static let capsDown = Space.xs + SwitchMark.height / 2
+    static let least = SwitchMark.height + 2 * Space.xs
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        guard let line = subviews.first else { return .zero }
-        let d = line.dimensions(in: ProposedViewSize(width: proposal.width, height: nil))
-        let top = Self.top(d)
-        // Whole points, so the plate and the row it is drawn behind snap to the same pixels.
-        return CGSize(width: d.width, height: max(SwitchMark.height + 2 * Space.xs, (d.height + 2 * top).rounded(.up)))
+        guard subviews.count == 2 else { return .zero }
+        let d = subviews[0].dimensions(in: Self.wordsProposal(proposal.width))
+        return CGSize(width: d.width + Space.xs + SwitchMark.width, height: max(Self.least, (d.height + 2 * Space.xxs).rounded(.up)))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        guard let line = subviews.first else { return }
-        let p = ProposedViewSize(width: bounds.width, height: nil)
-        line.place(at: CGPoint(x: bounds.minX, y: bounds.minY + Self.top(line.dimensions(in: p))), anchor: .topLeading, proposal: p)
+        guard subviews.count == 2 else { return }
+        let p = Self.wordsProposal(bounds.width)
+        let d = subviews[0].dimensions(in: p)
+        let ink = (d[.firstTextBaseline] - 2 * TextFace.body.capMiddle + d[.lastTextBaseline]) / 2
+        subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY - ink), anchor: .topLeading, proposal: p)
+        subviews[1].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing,
+                          proposal: ProposedViewSize(width: SwitchMark.width, height: SwitchMark.height))
     }
 
-    /// The room over the line's box, read from the line's own first baseline and the face's capitals.
-    private static func top(_ d: ViewDimensions) -> CGFloat {
-        capsDown - (d[.firstTextBaseline] - TextFace.body.capMiddle)
+    /// The words get the row's width less the switch and the gap before it.
+    private static func wordsProposal(_ width: CGFloat?) -> ProposedViewSize {
+        ProposedViewSize(width: width.map { max(0, $0 - Space.xs - SwitchMark.width) }, height: nil)
+    }
+}
+
+/// Reports a switch's frame to the tests' probe (`SwitchRoomInThePlate`). Nothing in the app.
+private struct SwitchProbe: ViewModifier {
+    var probe: StageProbe?
+    var id: String
+    func body(content: Content) -> some View {
+        if let probe {
+            content.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { r in
+                MainActor.assumeIsolated { probe.recordSwitch(id, r) }
+            }
+        } else {
+            content
+        }
     }
 }
 
