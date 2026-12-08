@@ -933,13 +933,14 @@ with circular corners; the corner rule here has no such exception), the stage's 
   Off". The switch is a 40 by 24 pt pill with a 20 pt circle (the corner rule's allowed exception), the press colour
   when on, the off edge colour at 60 % when off. It slides 240 ms on the ease-out curve; with Reduce Motion it switches
   at once.
-- The switch has as much room to the hover plate's top as to its right: 8 pt (`SwitchRowLayout` in `TickRow.swift`,
-  2026-12-08). It stays on the capitals of the name's first line; the line is placed so those capitals sit 20 pt under
-  the plate's top, and under the last line the words have the room they have over the first. A row of one line is
-  40 pt high with its capitals and its switch on the row's middle. Before, a 24 pt switch on a 13 pt line with 4 pt of
-  padding came to 0.42 pt of the plate's top in a row with a clause, and to 6.42 pt over and 5.58 pt under it in a row
-  of one line. `SwitchRoomInThePlate` measures every switch
-  row; `--settings-only` draws a hovered row of each kind at 2x (`settings-switch-hover-*`).
+- The switch is in the middle of the row's plate, 8 pt from its right edge, with the same room over and under it and
+  never less than 8 pt (`SwitchRowLayout` in `TickRow.swift`; the owner, 2026-12-08: "why isnt it in the middle"). The
+  words are centred by their ink, from the first line's capitals to the last line's baseline, as a picture beside a
+  block of lines is (section 11), with at least 4 pt over and under their box as in a tick row. The plate is at least
+  40 pt high, in whole points: a row of one line is 40 pt with 8 pt over and under the switch, a row with a clause
+  42 pt with 9 pt. The switch is not a mark on the first line's capitals; first it sat there and came to 0.42 pt of
+  the plate's top, then with 8 pt over it, it sat high in a row with a clause. `SwitchRoomInThePlate` measures every
+  switch row at 2x; `--settings-only` draws a hovered row of each kind at 2x (`settings-switch-hover-*`).
 - A fact row (`SettingsFactRow`): the name, a clause under it where one is needed, and its controls or value at the
   row's end. At least a row (36 pt) high, rows 4 pt apart. A name alone keeps its own width; a name with a clause
   keeps at least 200 pt. Where that does not fit beside the controls, the controls go under the words, so neither is
@@ -983,6 +984,8 @@ A rule of the oort suite. Anything that sits in a row with text (a mark of the i
 swatch, a chevron, a switch, an app's icon, a bar beside its figure) is centred on the middle of the capitals of the
 text's first line: its ink centre is half the font's cap height above the baseline, within half a point, measured on
 the render at 2x. Not on the line box, not on the x-height, not by eye, never with an offset at the call site.
+The one exception: a Settings switch sits in the middle of its row and its words are centred by their ink beside it
+(section 10).
 
 ### Why it goes wrong
 
@@ -1015,7 +1018,7 @@ bar panel (AppKit) all place marks with it.
   whatever the line box. The mark is laid out the text's size high, so a line with a mark and a line without one have
   the same height and baseline: a mark appearing moves nothing. When the words wrap, the mark stays with the first
   line.
-- `TextLine(face) { ... }`: a line that mixes texts and marks (a size at the end, a chevron, a switch); texts of two
+- `TextLine(face) { ... }`: a line that mixes texts and marks (a size at the end, a chevron); texts of two
   sizes on it (a figure and its caption) share the baseline. `.markBeside(face)` places a mark inside it.
 - `MarkBlock(face) { picture } words: { two lines }`: a picture that stands for a block of lines (a tile's app icon
   beside a name and what it is, a file's kind beside its name and folder) is centred on the block's ink, from the
