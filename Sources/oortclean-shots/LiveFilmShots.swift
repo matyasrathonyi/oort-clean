@@ -196,6 +196,15 @@ final class FlatGainEngine: CleanEngine, @unchecked Sendable {
     /// Read the presentation layers instead of the view (`--presentation`).
     nonisolated(unsafe) static var presentation = false
 
+    /// `CGWindowListCreateImage`, looked up at run time: the SDK no longer declares it for Swift.
+    static func windowImage(_ id: CGWindowID) -> CGImage? {
+        typealias Make = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+        guard let f = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
+        let make = unsafeBitCast(f, to: Make.self)
+        // kCGWindowListOptionIncludingWindow, kCGWindowImageBoundsIgnoreFraming | kCGWindowImageBestResolution.
+        return make(.null, 1 << 3, id, (1 << 0) | (1 << 3))?.takeRetainedValue()
+    }
+
     static func animations(_ l: CALayer?) -> Int {
         guard let l else { return 0 }
         return (l.animationKeys()?.count ?? 0) + (l.sublayers ?? []).reduce(0) { $0 + animations($1) }
@@ -227,13 +236,17 @@ final class FlatGainEngine: CleanEngine, @unchecked Sendable {
                                          bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
                                          colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return }
         rep.size = b.size
-        if Self.presentation, let layer = host.layer, let ctx = NSGraphicsContext(bitmapImageRep: rep) {
-            // What the screen shows: the layers as Core Animation draws them now, animations included. Reading the
-            // view back (`cacheDisplay`) draws the layers' final values, so a fade Core Animation plays is not seen.
-            let cg = ctx.cgContext
-            cg.scaleBy(x: 2, y: 2)
-            if !layer.isGeometryFlipped { cg.translateBy(x: 0, y: b.height); cg.scaleBy(x: 1, y: -1) }
-            (layer.presentation() ?? layer).render(in: cg)
+        if Self.presentation, let wid = host.window?.windowNumber, let image = Self.windowImage(CGWindowID(wid)) {
+            // What the window server composited for this window: what the screen shows, whatever draws it. A process
+            // may read its own windows without the screen recording permission.
+            if let ctx = NSGraphicsContext(bitmapImageRep: rep) {
+                let cg = ctx.cgContext
+                let content = host.convert(b, to: nil)
+                let frame = host.window?.frame.size ?? b.size
+                // The window's image has its title bar area; the content view fills it here (full size content).
+                cg.interpolationQuality = .high
+                cg.draw(image, in: CGRect(x: -content.minX * 2, y: -content.minY * 2, width: frame.width * 2, height: frame.height * 2))
+            }
         } else {
             host.cacheDisplay(in: b, to: rep)
         }
