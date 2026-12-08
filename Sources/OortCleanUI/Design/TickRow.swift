@@ -46,8 +46,8 @@ struct SwitchMark: View {
     var on: Bool
     var enabled = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    static let width: CGFloat = 40 // off-scale: the switch's track
-    static let height: CGFloat = 24 // off-scale: the track's height, a control's line
+    nonisolated static let width: CGFloat = 40 // off-scale: the switch's track
+    nonisolated static let height: CGFloat = 24 // off-scale: the track's height, a control's line
     static let knobInset: CGFloat = 2 // off-scale: the knob inside the track
 
     var body: some View {
@@ -291,30 +291,7 @@ struct TickRow<Content: View>: View {
     private var enabled: Bool { refusal == nil && mark }
 
     var body: some View {
-        HStack(spacing: Space.xs) {
-            // The tick (or the switch) is centred on the capitals of the content's first line (MarkText.swift).
-            TextLine(face: .body, spacing: Space.xs) {
-                if switchStyle {
-                    content.frame(maxWidth: .infinity, alignment: .leading)
-                    SwitchMark(on: state == .on, enabled: enabled).markBeside(.body)
-                } else {
-                    if mark {
-                        CheckMark(state: state, enabled: enabled).markBeside(.body)
-                    } else {
-                        Color.clear.frame(width: Size.icon, height: Size.icon).markBeside(.body)
-                    }
-                    content.frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-            .allowsHitTesting(false)
-            // The row's text shows its place while the pointer is on the row (ItemRow).
-            .environment(\.rowHovered, still.map { $0.hover == id } ?? hover)
-            if revealButton, let reveal {
-                QuietButton(title: "Show in Finder", action: reveal)
-            }
-        }
-        .padding(.horizontal, Space.xs)
-        .padding(.vertical, Space.xxs)
+        inset
         .frame(maxWidth: .infinity, minHeight: Size.row, alignment: .leading)
         .background { target }
         .modifier(RowProbe(probe: probe, id: id, enabled: enabled))
@@ -343,6 +320,42 @@ struct TickRow<Content: View>: View {
         // Only a row with a place offers "Show in Finder"; a switch offers only its own action.
         .accessibilityActions { if let reveal { Button("Show in Finder", action: reveal) } }
         .accessibilityIdentifier("tick-row")
+    }
+
+    /// The row's line inside the plate. A tick row: 4 pt above and below. A switch row: the switch has the same room
+    /// to the plate's top as to its right (8 pt), still on the capitals of the first line, and the words have as much
+    /// room under them as over them (`SwitchRowLayout`).
+    @ViewBuilder private var inset: some View {
+        if switchStyle {
+            SwitchRowLayout { line.padding(.horizontal, Space.xs) }
+        } else {
+            line.padding(.horizontal, Space.xs).padding(.vertical, Space.xxs)
+        }
+    }
+
+    private var line: some View {
+        HStack(spacing: Space.xs) {
+            // The tick (or the switch) is centred on the capitals of the content's first line (MarkText.swift).
+            TextLine(face: .body, spacing: Space.xs) {
+                if switchStyle {
+                    content.frame(maxWidth: .infinity, alignment: .leading)
+                    SwitchMark(on: state == .on, enabled: enabled).markBeside(.body)
+                } else {
+                    if mark {
+                        CheckMark(state: state, enabled: enabled).markBeside(.body)
+                    } else {
+                        Color.clear.frame(width: Size.icon, height: Size.icon).markBeside(.body)
+                    }
+                    content.frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .allowsHitTesting(false)
+            // The row's text shows its place while the pointer is on the row (ItemRow).
+            .environment(\.rowHovered, still.map { $0.hover == id } ?? hover)
+            if revealButton, let reveal {
+                QuietButton(title: "Show in Finder", action: reveal)
+            }
+        }
     }
 
     private var ring: Bool { still.map { $0.focus == id } ?? (focused && (list?.keyboard ?? keyed)) }
@@ -389,6 +402,35 @@ struct TickRow<Content: View>: View {
             toggle()
         }
         if !keyboard { focused = true }
+    }
+}
+
+/// A switch row's line inside its plate (docs/DESIGN.md section 10). The switch is 24 pt high on a 13 pt line, centred
+/// on the capitals of the first line, so it reaches past the line's box: the line is placed so that the capitals'
+/// middle is the switch's half height plus 8 pt under the plate's top, the room the switch has to the plate's right.
+/// Under the last line the words get the room they have over the first. A row of one line is then the switch's
+/// height plus 8 pt above and below, with the capitals on its middle.
+struct SwitchRowLayout: Layout {
+    /// How far under the plate's top the capitals of the first line sit: the switch's top is then 8 pt in.
+    static let capsDown = Space.xs + SwitchMark.height / 2
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let line = subviews.first else { return .zero }
+        let d = line.dimensions(in: ProposedViewSize(width: proposal.width, height: nil))
+        let top = Self.top(d)
+        // Whole points, so the plate and the row it is drawn behind snap to the same pixels.
+        return CGSize(width: d.width, height: max(SwitchMark.height + 2 * Space.xs, (d.height + 2 * top).rounded(.up)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let line = subviews.first else { return }
+        let p = ProposedViewSize(width: bounds.width, height: nil)
+        line.place(at: CGPoint(x: bounds.minX, y: bounds.minY + Self.top(line.dimensions(in: p))), anchor: .topLeading, proposal: p)
+    }
+
+    /// The room over the line's box, read from the line's own first baseline and the face's capitals.
+    private static func top(_ d: ViewDimensions) -> CGFloat {
+        capsDown - (d[.firstTextBaseline] - TextFace.body.capMiddle)
     }
 }
 
