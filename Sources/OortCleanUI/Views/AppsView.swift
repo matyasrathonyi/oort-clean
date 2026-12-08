@@ -390,6 +390,16 @@ struct AppsView: View {
 
 // MARK: the tile
 
+/// An app tile as the tests' probe sees it: its frame in window points, whether it shows a size, the name's lines it
+/// draws (empty: no name) and the width those lines have.
+public struct AppTileSample: Sendable {
+    public var name: String
+    public var frame: CGRect
+    public var showsSize: Bool
+    public var lines: [String]
+    public var room: CGFloat
+}
+
 /// One app as a tile: the category colour of apps, the app's own icon, and where it fits, its name and true size.
 /// The tile's side grows with the square root of the true size, so its area follows the size.
 struct AppTile: View {
@@ -408,6 +418,7 @@ struct AppTile: View {
     @Environment(\.appIcons) private var icons
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.stillHover) private var stillHover
+    @Environment(\.stageProbe) private var probe
     @State private var hover = false
     @FocusState private var focused: Bool
     @State private var feedback = PressFeedback()
@@ -487,6 +498,7 @@ struct AppTile: View {
         }
         .foregroundStyle(Self.label)
         .frame(width: side, height: tall)
+        .background { if let probe { probeReport(probe) } }
         .blockHighlight(lit, radius: Self.radius, ink: Self.label)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(shownSize == nil ? app.bundle.name : Self.detail(app, lastUsed: lastUsed).accessibilityLabel)
@@ -517,6 +529,22 @@ struct AppTile: View {
     }
 
     private var tall: CGFloat { height ?? side }
+
+    /// Tells the tests' probe what this tile draws. Nothing in the app.
+    private func probeReport(_ probe: StageProbe) -> some View {
+        let room = side - 2 * Space.xs
+        let lines: [String]
+        switch words {
+        case .filling: lines = Self.nameLines(app.bundle.name, room: room) ?? []
+        case .nameAndSize: lines = Self.nameFits(app.bundle.name, width: side, height: tall) ? [app.bundle.name] : []
+        case .beside, .size, .none: lines = []
+        }
+        let sample = { (f: CGRect) in AppTileSample(name: app.bundle.name, frame: f, showsSize: words != .none, lines: lines, room: room) }
+        let id = app.bundle.path
+        return Color.clear.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { f in
+            MainActor.assumeIsolated { probe.recordAppTile(id, sample(f)) }
+        }
+    }
 
     /// What a tile says, by its size alone: its name and size under the icon when it is tall enough, else its size
     /// under the icon, else, in a tile too low for a line under the icon, its size beside it where the tile is wide

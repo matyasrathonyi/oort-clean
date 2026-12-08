@@ -150,6 +150,12 @@ if args.contains("--apps-fill-only") {
     await appsFillPass()
     exit(0)
 }
+if args.contains("--app-tiles-only") {
+    // The Apps grid with 36 apps of mixed names at three window sizes, offscreen and hosted (AppTileShots.swift).
+    // Dummy Macs only: nothing on this Mac is read.
+    await appTilesPass()
+    exit(0)
+}
 if args.contains("--window-pass") {
     // Dummy Macs only: nothing on this Mac is read.
     await windowPass()

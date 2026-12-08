@@ -13,14 +13,25 @@ import SwiftUI
                         "Quillworks Drafts 2", "Paper Browser", "Fernhill Ledger", "Tempo Pro", "Brushworks Pro",
                         "Hail", "1Safehold", "Memos"]
 
-    static func sample(_ n: Int) -> [AppEntry] {
+    /// A Mac's worth of invented names, one word to four, with one long single word, for the renders of how tiles
+    /// carry names (`oortclean-shots <folder> --app-tiles-only`).
+    public static let mixedNames = [
+        "Harbor Darkroom Classic", "Lantern Code (Preview)", "Stillwater Audio Workstation", "Cobaltworks Spreadsheet Creator",
+        "Reel Trim Pro", "Marigold Photo Library", "Bright Source Text", "Fernhill Slide Maker Studio", "Paper Browser",
+        "Quillworks Drafts 2", "Photocalibratorium", "Copperline Mail", "Tempo Pro", "Northfold Terminal", "Brushworks Pro",
+        "Hail", "Paperclip Clipboard History", "Orbitty", "Fernhill Ledger", "Gramophone", "Kettle", "Tideline Notes",
+        "Doodlepad Lite", "Wren", "Ferryman VPN", "Driftwood", "Atlasview Maps", "Moth", "Hearthside Recipes", "Signalbox",
+        "Quietude Focus Timer", "Bramble Archive Utility", "Glasshouse", "1Safehold", "Memos", "Pinewhistle",
+    ]
+
+    static func sample(_ n: Int, names: [String] = names) -> [AppEntry] {
         var out: [AppEntry] = []
         var seed: UInt64 = 7
         for i in 0..<n {
             seed = seed &* 6364136223846793005 &+ 1442695040888963407
             let size = Int64(1 << 20) + Int64(seed >> 33) % Int64(4 << 30) / Int64(i + 1)
             let id = ItemIdentity(device: 1, inode: UInt64(i + 1), type: .directory, size: 0, mtimeNanos: 0)
-            let name = i < Self.names.count ? Self.names[i] : "\(Self.names[i % Self.names.count]) \(i / Self.names.count + 1)"
+            let name = i < names.count ? names[i] : "\(names[i % names.count]) \(i / names.count + 1)"
             let b = AppBundle(path: "/Applications/\(name).app", bundleId: "com.sample.app\(i)", name: name, version: "1.0",
                               teamId: "SAMPLE", groupIds: [], nestedIds: [], executables: [], fromAppStore: false,
                               hasSystemExtension: false, movable: true, moveBlock: nil, identity: id)
@@ -33,8 +44,8 @@ import SwiftUI
     }
 
     /// A report of `n` synthetic apps and no leftovers, for the renders of the tiles at every count.
-    public static func report(_ n: Int, home: String) -> AppsReport {
-        AppsReport(rulesVersion: "", home: home, apps: sample(n), leftovers: [], unseen: [], fullDiskAccess: true, seconds: 0)
+    public static func report(_ n: Int, home: String, names: [String] = names) -> AppsReport {
+        AppsReport(rulesVersion: "", home: home, apps: sample(n, names: names), leftovers: [], unseen: [], fullDiskAccess: true, seconds: 0)
     }
 
     public static func run(apps n: Int, frames: Int = 60) -> String {

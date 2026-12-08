@@ -200,6 +200,8 @@ struct Stage<Picture: View, Quiet: View, Filled: View>: View {
     private var markByKey: [UUID: MarkSample] = [:], markOrder: [UUID] = []
     private var lineByKey: [UUID: CGRect] = [:], lineOrder: [UUID] = []
     private var buttonByKey: [UUID: QuietButtonSample] = [:], buttonOrder: [UUID] = []
+    /// Every app tile drawn, by its app's path (AppsView.swift): its frame, whether it shows a size, and its name's lines.
+    public private(set) var appTiles: [String: AppTileSample] = [:]
     public init() {}
     func record(_ p: Part, _ r: CGRect) { frames[p] = r }
     func recordRow(_ id: String, _ r: CGRect, enabled: Bool) { rows[id] = (r, enabled) }
@@ -207,12 +209,13 @@ struct Stage<Picture: View, Quiet: View, Filled: View>: View {
     func recordSwitch(_ id: String, _ r: CGRect) { switches[id] = r }
     func recordMark(_ key: UUID, _ m: MarkSample) { if markByKey.updateValue(m, forKey: key) == nil { markOrder.append(key) } }
     func recordLine(_ key: UUID, _ r: CGRect) { if lineByKey.updateValue(r, forKey: key) == nil { lineOrder.append(key) } }
+    func recordAppTile(_ id: String, _ t: AppTileSample) { appTiles[id] = t }
     func recordButton(_ key: UUID, _ b: QuietButtonSample) { if buttonByKey.updateValue(b, forKey: key) == nil { buttonOrder.append(key) } }
     /// Forgets a quiet button that left the window, so `quietButtons` lists only what is drawn.
     func forgetButton(_ key: UUID) { buttonByKey[key] = nil; buttonOrder.removeAll { $0 == key } }
     public func reset() {
         frames = [:]; rows = [:]; targets = [:]; switches = [:]; markByKey = [:]; markOrder = []; lineByKey = [:]; lineOrder = []
-        buttonByKey = [:]; buttonOrder = []
+        buttonByKey = [:]; buttonOrder = []; appTiles = [:]
     }
 }
 
