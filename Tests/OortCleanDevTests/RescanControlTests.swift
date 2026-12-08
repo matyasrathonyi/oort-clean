@@ -33,7 +33,8 @@ import Testing
 
     nonisolated static let results = ["overview", "overview details", "overview nothing left", "overview old result",
                           "junk pile", "junk review list", "junk nothing left", "junk old result",
-                          "apps", "apps details", "apps old result"]
+                          "apps", "apps details"]
+    // "apps old result" is left out: the dummy Mac keeps no saved read of the apps, so that state is Apps before a scan.
 
     @Test(arguments: results)
     func aResultHasOneRescanAndItCanBePressed(_ name: String) async throws {
