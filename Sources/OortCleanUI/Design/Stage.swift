@@ -415,8 +415,8 @@ struct StageScroll<Content: View>: View {
     /// The scroller's lane: the scroll view reaches this far into the stage's margin, past the content's right edge,
     /// and the content keeps its width, so the scroller runs beside what scrolls and never over it, and the content
     /// stays in line with the header and the button row (the owner, 2026-12-08: "looks weird that the scrollbar is
-    /// covering it"; an overlay scroller is at most about 15 pt wide).
-    static var gutter: CGFloat { Space.m }
+    /// covering it"). The scroller measures 17 pt in a hosted window, overlay or legacy (`AppTileNamesTests`).
+    static var gutter: CGFloat { Space.l }
 
     var body: some View {
         Group {
