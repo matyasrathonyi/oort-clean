@@ -144,6 +144,16 @@ if args.contains("--scan-film-only") {
     await ScanFilmShots.run(outDir: outDir, dark: !args.contains("--light"))
     exit(0)
 }
+if args.contains("--live-films-only") {
+    // Page changes as the app plays them, in a window on this Mac's screen (LiveFilmShots.swift). Dummy Macs only.
+    let only = args.firstIndex(of: "--only").flatMap { args.indices.contains($0 + 1) ? args[$0 + 1] : nil }
+    let dark = !args.contains("--light"), rm = args.contains("--reduce-motion")
+    Task { @MainActor in
+        await LiveFilmShots.run(outDir: outDir, dark: dark, only: only, reduceMotion: rm)
+        exit(0)
+    }
+    NSApplication.shared.run()
+}
 if args.contains("--apps-fill-only") {
     // The Apps tiles with 1, 4, 12 and 60 synthetic apps, none, still reading, and a read that failed, at the window
     // pass's sizes. Dummy Macs only: nothing on this Mac is read.
