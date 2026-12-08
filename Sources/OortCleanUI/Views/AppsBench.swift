@@ -9,7 +9,7 @@ import SwiftUI
 @MainActor public enum AppsBench {
     /// Invented app names from short to very long, so the renders show how a tile treats a name that does not fit.
     /// Sample data names no real product or company.
-    static let names = ["Harbor Darkroom Classic", "Fernhill Slide Maker", "Bright Source Text", "Reel Trim Pro",
+    public static let names = ["Harbor Darkroom Classic", "Fernhill Slide Maker", "Bright Source Text", "Reel Trim Pro",
                         "Quillworks Drafts 2", "Paper Browser", "Fernhill Ledger", "Tempo Pro", "Brushworks Pro",
                         "Hail", "1Safehold", "Memos"]
 
