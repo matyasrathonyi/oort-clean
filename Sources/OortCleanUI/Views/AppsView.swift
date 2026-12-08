@@ -256,6 +256,8 @@ struct AppsView: View {
     private var figure: StageFigure? {
         // Before a scan, words, as on Junk: no figure of the apps until they are read (the free space is the Overview's).
         if notScanned { return CanGo.notScanned }
+        // While the first read runs, before any app is listed, the figure says so, as Junk and the Overview do.
+        if model.report == nil && model.phase == .scanning { return StageFigure(text: "Looking\u{2026}", value: 0) }
         if model.report == nil { return StageFigure(text: " ", value: 0) }
         // While the grid fills, no total: a sum of the sizes in so far is not the apps' size.
         if model.filling { return StageFigure(text: "Looking\u{2026}", value: 0) }

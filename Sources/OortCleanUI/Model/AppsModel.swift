@@ -112,6 +112,9 @@ public final class AppsModel: CleanFlow {
         r.leftovers = r.leftovers.compactMap { l in var l = l; l.parts = l.parts.compactMap(now); return l.parts.isEmpty ? nil : l }
         apply(r)
         savedAt = Date(timeIntervalSince1970: saved.scannedAt)
+        // What the fresh read showed of each app, kept with it: the tiles' help says the same before and after a relaunch.
+        let paths = Set(r.apps.map(\.bundle.path))
+        lastUsed = (saved.lastUsed ?? [:]).filter { paths.contains($0.key) }.mapValues { Date(timeIntervalSince1970: $0) }
     }
 
     public func scan() async {
@@ -147,7 +150,6 @@ public final class AppsModel: CleanFlow {
             apply(r)
             savedAt = nil
             readAt = services.now()
-            save()
         case .failure(let e):
             // A failed read shows no figure from an earlier run's, and no list without its sizes.
             if savedAt != nil || listedOnly { report = nil; savedAt = nil }
@@ -160,6 +162,8 @@ public final class AppsModel: CleanFlow {
         async let bg: Void = backgroundAgain()
         async let held: Void = loadHeld()
         lastUsed = await dates
+        // Saved once the read is whole, with when each app was last opened (`SavedAppsRead.lastUsed`).
+        if case .success = result { save() }
         _ = await (bg, held)
     }
 
@@ -192,7 +196,7 @@ public final class AppsModel: CleanFlow {
     /// Saves the read shown for the next launch (`Services.saveApps`), off the main thread.
     private func save() {
         guard let r = report, let at = readAt else { return }
-        let saved = SavedAppsRead(scannedAt: at.timeIntervalSince1970, report: r)
+        let saved = SavedAppsRead(scannedAt: at.timeIntervalSince1970, report: r, lastUsed: lastUsed.mapValues(\.timeIntervalSince1970))
         let write = services.saveApps
         Task.detached(priority: .utility) { write(saved) }
     }

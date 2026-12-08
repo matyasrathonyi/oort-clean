@@ -29,7 +29,11 @@ import Testing
         #expect(Format.bytes(33_792) == Format.bytes(34_000))
         #expect(Format.bytes(29_696) == Format.bytes(30_000))
         #expect(Format.bytes(Format.total([33_792, 29_696])) == Format.bytes(64_000))
+        #expect(Format.bytes(Format.total([33_792, 0])) == Format.bytes(34_000))
         #expect(Format.total([]) == 0)
+        // Rows in mixed units: the bytes' total, the figure the app's tile and the result say (40.9 MB, not 41 MB).
+        let app: [Int64] = [31_500_000, 950_000, 3_800_000, 4_650_000, 4_000, 12_000]
+        #expect(Format.total(app) == app.reduce(0, +))
     }
 
     static func part(_ id: String, _ place: String, _ title: String, _ bytes: Int64, home: String, n: Int) -> AppPart {
@@ -137,6 +141,37 @@ import Testing
                                      given: 41_000_000, bands: [], progress: 1)
         #expect(g.blocks.contains { $0.role == .used && $0.rect.width > 100 })
         #expect(!g.blocks.contains { $0.role == .band(.notVisible) })
+    }
+
+    // MARK: a kept read
+
+    /// The read kept for the next launch carries what the fresh one shows: a tile's help says "Last opened ..." the
+    /// same after a relaunch, though the kept read asks Spotlight nothing.
+    @Test func aKeptReadGivesTheSameTileHelpAsAFreshOne() async throws {
+        final class Box: @unchecked Sendable { var saved: SavedAppsRead? }
+        let box = Box()
+        let opened = Date(timeIntervalSince1970: 1_780_000_000)
+        var s = DummyDisk(DummyScenario.make(.typical256), clock: DummyClock(.instant)).services()
+        s.savedApps = { box.saved }
+        s.saveApps = { box.saved = $0 }
+        s.lastOpened = { _ in opened }
+        let fresh = AppsModel(services: s)
+        await fresh.scan()
+        for _ in 0..<2000 where box.saved == nil { await Task.yield() }
+        let saved = try #require(box.saved)
+        #expect(!fresh.apps.isEmpty)
+        // A relaunch: the kept read shows at once, and nothing is asked of Spotlight.
+        s.lastOpened = { _ in nil }
+        let kept = AppsModel(services: s)
+        kept.showSaved()
+        #expect(kept.savedAt == Date(timeIntervalSince1970: saved.scannedAt))
+        for a in fresh.apps {
+            let b = try #require(kept.apps.first { $0.bundle.path == a.bundle.path })
+            let now = AppTile.detail(a, lastUsed: fresh.lastUsed[a.bundle.path])
+            let then = AppTile.detail(b, lastUsed: kept.lastUsed[b.bundle.path])
+            #expect(now == then, "\(a.bundle.name)")
+            #expect(then.sentence == "Last opened \(Format.day(opened)).")
+        }
     }
 
     // MARK: the render tool's states

@@ -16,8 +16,13 @@ public struct SavedAppsRead: Codable, Sendable {
     /// When the read was made, seconds since 1970.
     public var scannedAt: Double
     public var report: AppsReport
+    /// When each app was last opened, as the read knew it (seconds since 1970, by app path), so the kept read shows
+    /// what the fresh one showed ("Last opened 3 December"). Nil in a file written before 2026-12-08.
+    public var lastUsed: [String: Double]?
 
-    public init(scannedAt: Double, report: AppsReport) { self.scannedAt = scannedAt; self.report = report }
+    public init(scannedAt: Double, report: AppsReport, lastUsed: [String: Double]? = nil) {
+        self.scannedAt = scannedAt; self.report = report; self.lastUsed = lastUsed
+    }
 
     /// The read saved in an index folder, or nil. Reads only that one small file, never a link.
     public static func load(indexFolder: String) -> SavedAppsRead? {

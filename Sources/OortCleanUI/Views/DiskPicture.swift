@@ -70,7 +70,7 @@ struct DiskPicture: View, Animatable {
     /// What a block of the row stands for.
     enum Role: Equatable {
         case band(MapKind)
-        /// The used space when the Map has not read the disk: one plain block, "Used", in the system's colour. It
+        /// The used space when the Map has not read the disk: one plain block, "Used", in the grey of what is not read. It
         /// names no category it does not know (2026-12-08: it was the hatched kind, "Needs access", with access on).
         case used
         case held
@@ -278,7 +278,7 @@ struct DiskPicture: View, Animatable {
             ctx.stroke(Path(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), cornerRadius: max(0, radius - 0.5), style: .continuous),
                        with: .color(Palette.quietEdgeWindow.color(scheme)), lineWidth: 1)
         case .band(let k): ctx.fill(path, with: .color(MapTones.swatch(k).color(scheme)))
-        case .used: ctx.fill(path, with: .color(MapTones.swatch(.system).color(scheme)))
+        case .used: ctx.fill(path, with: .color(MapTones.swatch(.notVisible).color(scheme)))
         case .held: ctx.fill(path, with: .color(MapTones.swatch(.held).color(scheme)))
         case .given: ctx.fill(path, with: .color(MapTones.swatch(.canGo).color(scheme)))
         }
@@ -310,7 +310,7 @@ struct DiskPicture: View, Animatable {
         switch role {
         case .free: return Palette.text
         case .band(let k): return Self.ink(k)
-        case .used: return Self.ink(.system)
+        case .used: return Self.ink(.notVisible)
         case .held: return Self.ink(.held)
         case .given: return Self.ink(.canGo)
         }
