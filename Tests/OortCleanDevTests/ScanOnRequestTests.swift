@@ -31,6 +31,8 @@ final class ReadCount: @unchecked Sendable {
         let n = ReadCount()
         let junk = s.junkReport, apps = s.appsReport, session = s.session
         s.junkReport = { n.add("junk"); return try junk() }
+        // A scan reads Junk rule by rule (`Services.junkReading`); that is the same one read.
+        if let reading = s.junkReading { s.junkReading = { event in n.add("junk"); return try reading(event) } }
         s.appsReport = { n.add("apps"); return try apps() }
         s.session = { savedOnly in n.add(savedOnly ? "saved" : "scan"); return session!(savedOnly) }
         return (AppModel(services: s), n, d)
