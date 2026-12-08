@@ -324,13 +324,28 @@ public final class DummyDisk: @unchecked Sendable {
 
     // MARK: Junk
 
-    func junkReport() -> JunkReport {
+    /// The share of Junk's read each rule takes, as on a real home folder: the app caches and the project folders take
+    /// the most (not measured per rule; the whole read is, about 1.5 s).
+    static func readShare(_ rule: String) -> Double {
+        switch rule {
+        case "user-caches": 0.3
+        case "project-artifacts": 0.25
+        default: 0.45 / Double(max(1, DummyRules.all.count - 2))
+        }
+    }
+
+    /// Junk's read. `onEvent` hears each rule as it starts and its group once matched, as `Matcher.report(onEvent:)`
+    /// tells it; `wait` is given each rule's share of the read's time, between the two.
+    func junkReport(onEvent: ((JunkScanEvent) -> Void)? = nil, wait: ((Double) -> Void)? = nil) -> JunkReport {
         lock.lock()
         let all = inPlace()
         let fda = fullAccess
         lock.unlock()
         var groups: [JunkGroup] = []
         for r in DummyRules.all {
+            onEvent?(.reading(ruleId: r.id, title: r.title))
+            wait?(Self.readShare(r.id))
+            defer { if let g = groups.last, g.ruleId == r.id { onEvent?(.matched(g)) } }
             let found = all.filter { $0.role == .junk(rule: r.id) }.sorted { $0.bytes > $1.bytes }
             let items = found.map { l -> JunkItem in
                 let blockers = scenario.blocked[l.path].map { [Finding("ownerRunning", "Its app is running.", data: [$0])] } ?? []

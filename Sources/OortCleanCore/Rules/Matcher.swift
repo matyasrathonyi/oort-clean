@@ -78,6 +78,23 @@ public struct JunkReport: Codable, Sendable {
     public var processesNotInspected: Int?
 }
 
+extension JunkReport {
+    /// A report of `groups`, with its totals added up from them.
+    public init(rulesVersion: String, denyListVersion: String, home: String, groups: [JunkGroup], processesNotInspected: Int? = nil) {
+        self.rulesVersion = rulesVersion; self.denyListVersion = denyListVersion; self.home = home; self.groups = groups
+        allocated = groups.reduce(0) { $0 + $1.allocated }
+        tickedAllocated = groups.reduce(0) { $0 + $1.tickedAllocated }
+        self.processesNotInspected = processesNotInspected
+    }
+}
+
+/// What a running read of the rules has reached (`Matcher.report(onEvent:)`): a rule it starts, and a rule's group once
+/// it is matched. A matched group is final: it is the group the report will hold.
+public enum JunkScanEvent: Sendable {
+    case reading(ruleId: String, title: String)
+    case matched(JunkGroup)
+}
+
 /// Matches the rules against the disk. Read-only. It runs no tool except read-only checks through the runner
 /// it is given (`xcode-select -p`, and `git check-ignore` as `GitIgnoreCheck` runs it).
 public struct Matcher: Sendable {
@@ -110,17 +127,19 @@ public struct Matcher: Sendable {
     static let bundleIdPattern = "^[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+$"
     static let ignoredNames: Set<String> = [".DS_Store", ".localized"]
 
-    public func report() -> JunkReport {
+    /// `onEvent`, when given, hears each rule as it starts and its group as soon as it is matched, on the calling thread
+    /// and in the rules' order. The report is the same with or without it.
+    public func report(onEvent: ((JunkScanEvent) -> Void)? = nil) -> JunkReport {
         var groups: [JunkGroup] = []
         // A person's own files are listed by the Overview's Largest and Old, never by Junk.
         for r in rules.rules where (only?.contains(r.id) ?? true) && r.target.kind != .chosenFiles {
-            groups.append(match(r))
+            onEvent?(.reading(ruleId: r.id, title: r.title))
+            let g = match(r)
+            groups.append(g)
+            onEvent?(.matched(g))
         }
-        let total = groups.reduce(Int64(0)) { $0 + $1.allocated }
-        let ticked = groups.reduce(Int64(0)) { $0 + $1.tickedAllocated }
         return JunkReport(rulesVersion: rules.rulesVersion, denyListVersion: denyList.listVersion, home: home,
-                          groups: groups, allocated: total, tickedAllocated: ticked,
-                          processesNotInspected: (liveState as? ProcessSnapshot)?.uninspected)
+                          groups: groups, processesNotInspected: (liveState as? ProcessSnapshot)?.uninspected)
     }
 
     public func match(_ r: Rule) -> JunkGroup {

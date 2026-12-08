@@ -273,11 +273,14 @@ public final class AppModel {
         var junkReady: Bool
         var held: [String]
         var freed: Int
+        /// The rules read so far while Junk reads: a rule read again that now finds nothing takes its orange away.
+        var junkRead = -1
     }
 
     var mapInputs: MapInputs {
         MapInputs(revision: overview.revision, scannedAt: overview.scannedAt, ticked: junk.ticked, junkReady: junk.phase == .ready,
-                  held: junk.held.map { $0.folder + "/\($0.entries.count)" }, freed: junk.freedThisSession.count)
+                  held: junk.held.map { $0.folder + "/\($0.entries.count)" }, freed: junk.freedThisSession.count,
+                  junkRead: junk.running?.read.count ?? -1)
     }
 
     /// Builds the Map from what the Overview and Junk know now.

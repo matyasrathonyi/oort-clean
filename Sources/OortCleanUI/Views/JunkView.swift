@@ -112,6 +112,8 @@ struct JunkView: View {
     }
 
     private func sentence(_ phase: JunkScenePhase) -> String? {
+        // While the rules are read: what is read now, in the place the result's sentence takes after.
+        if let line = CanGo.readingLine(model) { return line }
         switch phase {
         case .notScanned: return CanGo.beforeScan
         case .reading: return nil
@@ -145,7 +147,10 @@ struct JunkView: View {
             QuietButton(title: "Hide") { withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.detail = false } }
             QuietButton(title: "Scan again", enabled: model.phase != .scanning) { Task { await model.scan() } }
         case .pile:
-            QuietButton(title: "Review") { withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.detail = true } }
+            // While the rules are read the button is there and waits: it opens the list once the read is whole.
+            QuietButton(title: "Review", enabled: model.running == nil) {
+                withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.detail = true }
+            }
         case .empty, .failed:
             QuietButton(title: "Scan again", enabled: model.phase != .scanning) { Task { await model.scan() } }
             if !model.held.isEmpty {

@@ -205,6 +205,8 @@ struct OverviewView: View {
         if case .failed = j.phase {
             return ["The rules could not run, so nothing is marked to go.", age].compactMap { $0 }.joined(separator: " ")
         }
+        // While the rules are read: what is read now, as Junk says it.
+        if let line = CanGo.readingLine(j) { return line }
         // The first read of Junk: the words the Overview has always said while it looks.
         if j.phase == .scanning && !CanGo.hasResult(j) { return "Finding what can go." }
         let free = CanGo.hasResult(j) ? CanGo.freeLine(app) : nil
