@@ -88,3 +88,40 @@ import Testing
         }
     }
 }
+
+/// A switch sits inside its row's hover plate with at least as much room above it and below it as it has to the
+/// plate's right edge (docs/DESIGN.md section 10). The fault this holds: a 24 pt switch centred on the capitals of a
+/// 13 pt line, in a row with 4 pt of padding, reached to about 2 pt of the plate's top while it had 8 pt to its right.
+/// Measured on the layout of every switch row of every section, with and without a clause, with the row hovered.
+@MainActor @Suite struct SwitchRoomInThePlate {
+    @Test func everySwitchHasEvenRoomInsideItsPlate() async throws {
+        let st = try #require(StageStates.all.first { $0.name == "settings" })
+        var seen: Set<String> = []
+        for section in [nil] + SettingsSection.allCases.map(Optional.some) {
+            let m = await st.model()
+            let probe = StageProbe()
+            let (w, h) = (Size.window.width, Size.window.height)
+            let view = AppRoot(model: m).drawnOffscreen().environment(\.appIcons, SampleAppIcons.source)
+                .environment(\.settingsScrolledTo, section).environment(\.stageProbe, probe)
+                .environment(\.rowStill, RowStill(hover: "settings-keep")).environment(\.colorScheme, .dark)
+                .frame(width: w, height: h)
+            let r = ImageRenderer(content: view)
+            r.proposedSize = ProposedViewSize(width: w, height: h)
+            _ = r.cgImage
+            let switches = probe.marks.filter { $0.site.hasPrefix("TickRow.swift") && abs($0.frame.width - SwitchMark.width) < 0.5 }
+            for (id, row) in probe.rows where id.hasPrefix("settings-") && !seen.contains(id) {
+                let plate = try #require(probe.targets[id], "\(id): no plate")
+                guard let s = switches.first(where: { plate.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }) else {
+                    Issue.record("\(id): no switch in the row \(row.frame)"); continue
+                }
+                seen.insert(id)
+                let right = plate.maxX - s.frame.maxX, top = s.frame.minY - plate.minY, bottom = plate.maxY - s.frame.maxY
+                #expect(abs(right - Space.xs) < 0.5, "\(id): the switch is \(right) pt from the plate's right edge")
+                #expect(top >= right - 0.25, "\(id): the switch is \(top) pt under the plate's top, \(right) pt from its right")
+                #expect(bottom >= right - 0.25, "\(id): the switch is \(bottom) pt over the plate's foot, \(right) pt from its right")
+            }
+        }
+        // A row with a clause and a row of one line are both among them.
+        #expect(seen.contains("settings-keep") && seen.contains("settings-scan-open"), "measured \(seen.sorted())")
+    }
+}

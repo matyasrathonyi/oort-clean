@@ -1549,6 +1549,35 @@ func resolved(_ p: String) -> String {
         }
     }
     sheet(cells, columns: 4, "sheet-settings", k: 0.4)
+    // A switch row with the pointer on it, at 2x, light and dark: the switch's room inside the hover plate (DESIGN.md
+    // section 10). A row with a clause under its name and a row of one line, each as the window and cut to the row.
+    let hovered: [(String, SettingsSection?, String)] = [("switch-hover-two-lines", nil, "settings-keep"),
+                                                         ("switch-hover-one-line", .scanning, "settings-scan-open")]
+    for (name, section, id) in hovered {
+        for dark in [false, true] {
+            let m = await st.model()
+            let probe = StageProbe()
+            let (w, h) = (Size.window.width, Size.window.height)
+            let view = AppRoot(model: m).drawnOffscreen().environment(\.appIcons, SampleAppIcons.source)
+                .environment(\.settingsScrolledTo, section).environment(\.stageProbe, probe)
+                .environment(\.rowStill, RowStill(hover: id)).environment(\.colorScheme, dark ? .dark : .light)
+                .frame(width: w, height: h)
+            let r = ImageRenderer(content: view)
+            r.scale = 2
+            r.proposedSize = ProposedViewSize(width: w, height: h)
+            guard let cg = r.cgImage else { print("could not draw settings \(name)"); continue }
+            let tag = "\(name)-\(dark ? "dark" : "light")"
+            writePNG(cg, "settings-\(tag)")
+            if let plate = probe.targets[id] {
+                let cut = plate.insetBy(dx: -Space.m, dy: -Space.m)
+                if let c = cg.cropping(to: CGRect(x: cut.minX * 2, y: cut.minY * 2, width: cut.width * 2, height: cut.height * 2)) {
+                    writePNG(c, "settings-\(tag)-row")
+                }
+            } else {
+                print("no row \(id) in settings \(name)")
+            }
+        }
+    }
 }
 
 @MainActor func rowsPass() async {
