@@ -96,7 +96,13 @@ import SwiftUI
 /// top and left edges (the owner, 2026-12-05: "the traffic lights should be inside the inner thing"). They stay the
 /// system's own buttons, only moved: hover shows their symbols, they dim when the window is not key, full screen
 /// takes them away as usual, and they mirror in a right-to-left layout. AppKit lays them out again on a resize, a key
-/// change, full screen and an appearance change; each time they are put back, before the frame is drawn.
+/// change, full screen, an appearance change and a change of the window's title; each time they are put back, before
+/// the frame is drawn.
+///
+/// A title change runs AppKit's own placing of the three buttons twice, one button after the other, and a button
+/// moved back from inside that pass can be moved again by it: on macOS 27.2 the zoom button, the last one AppKit
+/// places, kept AppKit's place (11 pt higher, 5 pt left) until the next key change. So a move made by AppKit is
+/// answered twice: at once, and once more when AppKit's pass has returned.
 @MainActor public enum TrafficLights {
     /// The sidebar panel's inset from the window's edges (RootView's padding around the sidebar).
     public static let panelInset: CGFloat = Space.xs
@@ -115,7 +121,11 @@ import SwiftUI
 
     /// Moves the buttons into the panel. Nothing in full screen, where the system shows them in the menu bar's strip.
     public static func place(_ w: NSWindow) {
-        guard !w.styleMask.contains(.fullScreen) else { return }
+        // Moving a button posts its frame change, which calls this again: one placing at a time.
+        let id = ObjectIdentifier(w)
+        guard !w.styleMask.contains(.fullScreen), !placing.contains(id) else { return }
+        placing.insert(id)
+        defer { placing.remove(id) }
         let buttons = kinds.compactMap { w.standardWindowButton($0) }
         guard let first = buttons.first, let bar = first.superview, let container = bar.superview else { return }
         let size = first.frame.size
@@ -134,6 +144,25 @@ import SwiftUI
             let origin = NSPoint(x: x, y: bar.isFlipped ? top : bar.bounds.height - top - size.height)
             if b.frame.origin != origin { b.setFrameOrigin(origin) }
         }
+    }
+
+    private static var placing: Set<ObjectIdentifier> = []
+    private static var soon: Set<ObjectIdentifier> = []
+
+    /// Places the buttons once more when the code that runs now has returned: after AppKit's own pass, before the run
+    /// loop draws the window. One such placing at a time per window.
+    static func placeSoon(_ w: NSWindow) {
+        let id = ObjectIdentifier(w)
+        guard soon.insert(id).inserted else { return }
+        // A run loop block, not the main queue: it runs in this turn of the run loop, before the window is drawn.
+        let main = CFRunLoopGetMain()
+        CFRunLoopPerformBlock(main, CFRunLoopMode.commonModes.rawValue) { [weak w] in
+            MainActor.assumeIsolated {
+                soon.remove(id)
+                if let w { place(w) }
+            }
+        }
+        CFRunLoopWakeUp(main)
     }
 
     /// Keeps the buttons in the panel for the window's life.
@@ -159,13 +188,22 @@ import SwiftUI
             let names: [Notification.Name] = [NSWindow.didResizeNotification, NSWindow.didEndLiveResizeNotification,
                                               NSWindow.didExitFullScreenNotification, NSWindow.didBecomeKeyNotification,
                                               NSWindow.didResignKeyNotification, NSWindow.didBecomeMainNotification,
-                                              NSWindow.didResignMainNotification, NSWindow.didChangeScreenNotification]
+                                              NSWindow.didResignMainNotification, NSWindow.didChangeScreenNotification,
+                                              NSWindow.didChangeOcclusionStateNotification]
             tokens = names.map { nc.addObserver(forName: $0, object: window, queue: nil, using: again) }
-            // AppKit lays the buttons out again by itself (a title bar layout pass): put them back as soon as one moves.
+            // AppKit lays the buttons out again by itself (a title change, a title bar layout pass): put them back as
+            // soon as one moves, and once more when AppKit's pass is over, which may move them after the first answer.
+            let moved: @Sendable (Notification) -> Void = { [weak window] _ in
+                MainActor.assumeIsolated {
+                    guard let window else { return }
+                    TrafficLights.place(window)
+                    TrafficLights.placeSoon(window)
+                }
+            }
             for k in TrafficLights.kinds {
                 guard let b = window.standardWindowButton(k) else { continue }
                 b.postsFrameChangedNotifications = true
-                tokens.append(nc.addObserver(forName: NSView.frameDidChangeNotification, object: b, queue: nil, using: again))
+                tokens.append(nc.addObserver(forName: NSView.frameDidChangeNotification, object: b, queue: nil, using: moved))
             }
             appearance = window.observe(\.effectiveAppearance) { w, _ in
                 MainActor.assumeIsolated { TrafficLights.place(w) }
