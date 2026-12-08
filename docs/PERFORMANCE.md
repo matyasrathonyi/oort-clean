@@ -678,6 +678,28 @@ OORTCLEAN_KILL_TEST=$D OORTCLEAN_KILL_PER_KIND=20 swift test --filter KillRecove
 cat $D/kill-results.txt; chflags -R 0 $D; rm -rf $D
 ```
 
+## The scan's motion (measured 2026-12-08)
+
+`oortclean-shots --scan-bench <junk|full> [--runs N]` (Sources/oortclean-shots/ScanBench.swift) times the person's
+Scan through the app's own models, headless, with the Map rebuilt whenever its inputs change, as the window does.
+`junk` is Junk's read alone, `full` the Overview's walk of the whole disk with Junk beside it. Release builds, before
+(main with the bench) and after alternated in one session, on the server iMac (8 cores), its own home folder, 1-minute
+load 1.8 to 3.4. Medians, with the range.
+
+| Case | Wall, before | after | CPU, before | after | Map rebuilds, before | after |
+|---|---|---|---|---|---|---|
+| Junk alone, 5 runs | 5.22 s (4.72 to 8.29) | 5.02 s (4.74 to 8.42) | 3.77 s (3.59 to 4.99) | 3.74 s (3.66 to 5.16) | 2 | 5 (4 to 5) |
+| Full scan, 3 runs | 14.06 s (14.03 to 14.14) | 13.90 s (13.80 to 14.19) | 32.20 s (31.94 to 32.35) | 30.56 s (30.39 to 30.90) | 139 (138 to 139) | 87 (85 to 87) |
+
+The scan is not slower. The main thread's longest stall stayed 1 to 4 ms, and the CPU used in the two seconds after
+the last result stayed 0.08 to 0.10 s in both: nothing runs after the scan ends. Junk's found figure was the same in
+every run of both builds.
+
+What changed: Junk's rules reach the page as each is read (`Matcher.report(onEvent:)`), through a feed that hands
+over at most six times a second (`ThrottledFeed`, `JunkModel.feedInterval`), and the line naming the rule at most
+twice a second. The walk's sizes reach the page six times a second (`OverviewSession.pageInterval`) instead of ten,
+so a full scan rebuilds the Map about a third less often. A rebuild is bounded by the tree's size, as before.
+
 ## Not measured
 
 - SwiftUI's cost per update, and the app's peak memory during a first-ever scan.
