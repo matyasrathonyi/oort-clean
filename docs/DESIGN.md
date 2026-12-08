@@ -640,10 +640,14 @@ Apps, by default (the owner, 2026-12-07: "i want every surface to be visual and 
 app is sized with what belongs to it." and the resting hint "Point at an app to see what it is", which explained the
 interface): the tab's name, the figure of every app with what belongs to it, "in 18 apps", no sentence, the filled
 "Review leftovers" when removed apps left something (a quiet one when it is under 1 MB, 2026-12-07), a quiet
-"Details" and "Look again", over the tiles. The quiet "Runs in the background" sits at the end of the detail line
-under the tiles (2026-12-07; before, it was in the button row, where at 800 pt with Details open its label was cut).
+"Details" and "Look again", over the tiles. The quiet "Runs in the background" is in the button row whenever the row
+holds every label whole (the owner, 2026-12-08: "why is this on a different line"): at the row's trailing end, or
+after "Look again" when the filled "Review leftovers" holds that end, as the Overview orders its own quiet buttons
+after "Scan again". The width the row has decides it, not a fixed size (`ButtonRowFit`). Only when the row cannot hold
+it whole (at 800 pt with Details open) does it sit at the end of the detail line under the tiles; no label is ever
+cut. From 2026-12-07 it sat on that line at every width, which left the row's right half empty in a wide window.
 "Look again" moved from that line, where only Details showed it, to the button row on 2026-12-08 (section 4, "A
-scan"); at 800 pt with Details open no label of the row is cut (`RescanControlTests`). The tiles add up to the figure. Details adds search, the order as one segmented control
+scan"); at 800 pt with Details open no label of the row is cut (`RescanControlTests`, `AppsButtonRowTests`). The tiles add up to the figure. Details adds search, the order as one segmented control
 (largest, name, least used; where an order's dates come from is said on hover of "Least used"), what was not looked
 at as one row with its mark and "Open settings", and Recently removed; the tiles leave them room.
 Recently removed says once per removal when it is deleted for good ("Kept until December 14, then deleted", with
