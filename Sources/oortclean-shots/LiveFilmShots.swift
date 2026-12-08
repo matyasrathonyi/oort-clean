@@ -64,6 +64,9 @@ import SwiftUI
         await m.start()
         await m.scan()
         for _ in 0..<200 where m.overview.isScanning { try? await Task.sleep(for: .milliseconds(20)) }
+        // Read in this run, as after a Scan: a read saved by an earlier run is read again before a clean (SPEC
+        // section 2), which is another change than the one filmed.
+        if m.junk.savedAt != nil { await m.junk.scan() }
         await m.refreshMap()
         m.select(.junk)
         guard onlyTool else { return }
@@ -122,7 +125,13 @@ import SwiftUI
         let host = WindowShell.host(AppRoot(model: app).environment(\._accessibilityReduceMotion, reduceMotion))
         w.contentView = host
         w.setContentSize(Size.window)
-        if let screen = NSScreen.main { w.setFrameOrigin(NSPoint(x: screen.visibleFrame.minX + 40, y: screen.visibleFrame.minY + 40)) }
+        // Where the pointer is not, so no block is drawn pointed at.
+        if let screen = NSScreen.main {
+            let v = screen.visibleFrame, p = NSEvent.mouseLocation
+            let x = p.x < v.midX ? v.maxX - Size.window.width - 40 : v.minX + 40
+            let y = p.y < v.midY ? v.maxY - Size.window.height - 60 : v.minY + 40
+            w.setFrameOrigin(NSPoint(x: x, y: y))
+        }
         w.orderFrontRegardless()
         try? await Task.sleep(for: .milliseconds(1200))
 
