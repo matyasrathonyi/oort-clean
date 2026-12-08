@@ -125,6 +125,13 @@ public final class OverviewModel {
         if session === s { updating = false }
     }
 
+    /// What `start` sets before it takes the session's first update: the Map is updating. For the offscreen films of a
+    /// scan (`ScanFilm`), which hand the updates over themselves.
+    func filmStarts() {
+        updating = true
+        if overview == nil { phase = .scanning }
+    }
+
     /// Decoding the saved folders, and the saved Map's tree, happen off the main thread; the main thread only
     /// assigns.
     static func received(_ stream: AsyncStream<OverviewUpdate>, home: String, first: FirstUpdate? = nil) -> AsyncStream<Received> {

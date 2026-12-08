@@ -22,8 +22,10 @@ struct MapSection: View {
             ZStack(alignment: .topLeading) {
                 if map.tree == nil {
                     // Before a scan, the quiet box the Map will fill, its size kept so nothing moves when the Map arrives.
+                    // While the disk is read the Map comes at its first sizes, a sixth of a second in, with the used space
+                    // not read yet as an outline: the box shows no breathing outlines before it (docs/DESIGN.md section 4).
                     StageCalm(symbol: .drive, line: app.overview.isScanning ? "Reading the disk."
-                              : app.overview.overview == nil ? CanGo.Press.overview : "Nothing to draw.")
+                              : app.overview.overview == nil ? CanGo.Press.overview : "Nothing to draw.", blocks: false)
                 }
                 MapCanvas(model: map)
             }

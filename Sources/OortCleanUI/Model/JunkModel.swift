@@ -409,19 +409,7 @@ public final class JunkModel {
     func scanRuleByRule() async {
         guard let reading = services.junkReading else { return }
         let sizes = services.freesReadings
-        readNumber += 1
-        let number = readNumber
-        // The read shown before: its blocks stay as outlines until their rule is read, and its orange on the Map.
-        let before = report == nil ? [] : PileItem.items(self).filter { !$0.unread }
-        let earlierCanGo = (report?.groups ?? []).flatMap { g in
-            g.items.filter(isTicked).map { CanGoPart(rule: g.ruleId, path: $0.path, bytes: $0.allocated) }
-        }
-        phase = .scanning
-        // The figure counts from nothing: the read shown before is no longer the page's figure, and its age goes.
-        savedAt = nil
-        startPartial()
-        running = Running(earlier: before, earlierCanGo: earlierCanGo)
-        readingLine = nil
+        let number = beginRead()
         final class All: @unchecked Sendable { var sizes: [String: PrivateSize.Reading?] = [:] }
         let result = await Task.detached(priority: .userInitiated) { [weak self] () -> Result<(JunkReport, [String: PrivateSize.Reading?]), Error> in
             let found = ThrottledFeed<Found>(interval: Self.feedInterval) { batch in
@@ -448,6 +436,30 @@ public final class JunkModel {
                 return (r, all.sizes)
             }
         }.value
+        endRead(number, result)
+    }
+
+    /// The start of a read rule by rule: the read shown before becomes outlines and the figure counts from nothing.
+    /// Returns the read's number, which its findings carry.
+    func beginRead() -> Int {
+        readNumber += 1
+        // The read shown before: its blocks stay as outlines until their rule is read, and its orange on the Map.
+        let before = report == nil ? [] : PileItem.items(self).filter { !$0.unread }
+        let earlierCanGo = (report?.groups ?? []).flatMap { g in
+            g.items.filter(isTicked).map { CanGoPart(rule: g.ruleId, path: $0.path, bytes: $0.allocated) }
+        }
+        phase = .scanning
+        // The figure counts from nothing: the read shown before is no longer the page's figure, and its age goes.
+        savedAt = nil
+        startPartial()
+        running = Running(earlier: before, earlierCanGo: earlierCanGo)
+        readingLine = nil
+        return readNumber
+    }
+
+    /// The end of a read rule by rule: the whole report, as a whole read applies it, so the page's last state while it
+    /// ran is its result. Nothing of the read arrives after this.
+    func endRead(_ number: Int, _ result: Result<(JunkReport, [String: PrivateSize.Reading?]), Error>) {
         guard number == readNumber else { return }
         running = nil
         readingLine = nil
@@ -502,7 +514,7 @@ public final class JunkModel {
         running = run
     }
 
-    private func showLine(_ words: String, read: Int) {
+    func showLine(_ words: String, read: Int) {
         guard read == readNumber, running != nil else { return }
         readingLine = words
     }

@@ -64,6 +64,7 @@ struct Stage<Picture: View, Quiet: View, Filled: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.stageProbe) private var probe
     @Environment(\.live) private var live
+    @Environment(\.stageRoll) private var roll
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -149,7 +150,7 @@ struct Stage<Picture: View, Quiet: View, Filled: View>: View {
 
     @ViewBuilder private func figureText(_ f: StageFigure) -> some View {
         let font = Fonts.display(size: StageMetrics.figureSize).monospacedDigit()
-        if let from = f.rollFrom, let p = f.rolled {
+        if let from = f.rollFrom ?? roll?.from, let p = f.rolled ?? roll?.rolled {
             RollingText(from: from, to: f.text, progress: p, font: font, lineHeight: StageMetrics.figureLine)
                 .foregroundStyle(Palette.text)
         } else {
@@ -191,6 +192,14 @@ struct Stage<Picture: View, Quiet: View, Filled: View>: View {
 
 extension EnvironmentValues {
     @Entry public var stageProbe: StageProbe? = nil
+    /// An offscreen film's moment of the headline's roll, for a figure that changes many times in a row (`ScanFilm`).
+    @Entry var stageRoll: StageRoll? = nil
+}
+
+/// The text the headline rolls from and how far it has rolled, 0 to 1.
+struct StageRoll: Equatable {
+    var from: String
+    var rolled: Double
 }
 
 extension View {

@@ -139,6 +139,11 @@ if let icon = NSImage(contentsOfFile: URL(fileURLWithPath: #filePath).deletingLa
     NSApplication.shared.applicationIconImage = icon
 }
 print("Funnel Display registered: \(Fonts.displayAvailable)")
+if args.contains("--scan-film-only") {
+    // A whole scan from the press to the result, frame by frame (ScanFilmShots.swift). Reads nothing of this Mac.
+    await ScanFilmShots.run(outDir: outDir, dark: !args.contains("--light"))
+    exit(0)
+}
 if args.contains("--apps-fill-only") {
     // The Apps tiles with 1, 4, 12 and 60 synthetic apps, none, still reading, and a read that failed, at the window
     // pass's sizes. Dummy Macs only: nothing on this Mac is read.

@@ -52,8 +52,11 @@ struct JunkView: View {
                 }
                 // The detail line under the pile, always there while the pile is the picture.
                 if !active && phase == .pile { PileDetailLine(model: model) }
-                // Before a scan the detail line's room stays, so the box is the size the pile takes and nothing moves.
-                if !active && phase == .notScanned { Color.clear.frame(height: DetailLineMetrics.height).accessibilityHidden(true) }
+                // Before a scan and until the first block of a read, the detail line's room stays, so the box is the size the
+                // pile takes and nothing moves when it arrives.
+                if !active && (phase == .notScanned || phase == .reading) {
+                    Color.clear.frame(height: DetailLineMetrics.height).accessibilityHidden(true)
+                }
                 below(phase, parts)
             }
         } quiet: {

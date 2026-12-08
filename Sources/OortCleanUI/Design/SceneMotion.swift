@@ -162,6 +162,9 @@ struct ScenePlayer<C: Equatable, Block: View>: View {
     var stillContent: ((String) -> C?)? = nil
     /// A fixed moment for the offscreen renders. Nil in the app, where it plays.
     var still: SceneStill? = nil
+    /// Tracks planned elsewhere and the time since they began, for an offscreen film of many changes in a row (a scan's
+    /// findings arriving): the film plans each change from where the blocks are, as `retarget` does. Nil in the app.
+    var fixed: (tracks: [SceneTrack<C>], t: Double)? = nil
     @ViewBuilder var draw: (SceneBlock<C>, CGSize, Double) -> Block
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.live) private var live
@@ -170,7 +173,9 @@ struct ScenePlayer<C: Equatable, Block: View>: View {
     @State private var clock = SceneClock()
 
     var body: some View {
-        if let still {
+        if let fixed {
+            frame(fixed.tracks, t: fixed.t)
+        } else if let still {
             frame(stillTracks(still), t: still.t)
         } else if !live {
             // Drawn off screen with no moment: the stage at rest.

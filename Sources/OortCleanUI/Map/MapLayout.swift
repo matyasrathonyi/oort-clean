@@ -64,6 +64,8 @@ public struct PlacedBlock: Sendable {
     /// zero the block carries the orange mark, so what can go stays visible at any scale. Not to scale; the block's
     /// label and the detail line give the true figure.
     public var mark: Int64 = 0
+    /// The used space a running walk has not read yet (`MapNode.unread`): an outline, no fill.
+    public var unread = false
 }
 
 public struct MapLayout: Sendable {
@@ -121,6 +123,7 @@ public enum MapLayoutEngine {
                                        drawsChildren: canNest))
                 let at = out.count - 1
                 out[at].tint = k.tint
+                out[at].unread = k.unread
                 out[at].label = k.label
                 var hidden = k.kind == .canGo ? 0 : inside
                 if canNest {

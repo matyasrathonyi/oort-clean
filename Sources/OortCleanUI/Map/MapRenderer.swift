@@ -23,14 +23,24 @@ public enum MapTones {
         Category.label(on: fill(k, shade: shade, dark: dark, tint: tint))
     }
 
-    /// The colour key of a block: kind, tint, the parity of its depth, and light or dark.
+    /// The colour key of a block: kind, tint, the parity of its depth, light or dark, and whether it is an outline.
     static func key(_ b: PlacedBlock, dark: Bool) -> Int {
-        Int(b.kind.rawValue) << 2 | (b.depth & 1) << 1 | (dark ? 1 : 0) | Int(b.tint) << 8
+        Int(b.kind.rawValue) << 2 | (b.depth & 1) << 1 | (dark ? 1 : 0) | Int(b.tint) << 8 | (b.unread ? 1 << 20 : 0)
     }
+
+    /// The text colour of a block's label: by contrast on its fill, or the quiet text colour on an outline, which has
+    /// none (`PlacedBlock.unread`).
+    static func ink(_ b: PlacedBlock, dark: Bool) -> UInt32 {
+        b.unread ? (dark ? 0xA1A1A6 : 0x636366) : label(b.kind, shade: b.depth, dark: dark, tint: b.tint)
+    }
+
+    /// The edge of an outline: the quiet edge of the stage's calm outlines (`Palette.quietEdgeBox`).
+    static func unreadEdge(dark: Bool) -> CGColor { dark ? color(0xFFFFFF, 0.1) : color(0x1D1D1F, 0.14) }
+    static let unreadEdgeWidth: CGFloat = 1
 
     /// The highlight's colour on a block: the block's own text colour, at reduced strength.
     static func outline(_ b: PlacedBlock, dark: Bool) -> CGColor {
-        color(label(b.kind, shade: b.depth, dark: dark, tint: b.tint), DetailLineMetrics.highlightOpacity)
+        color(ink(b, dark: dark), DetailLineMetrics.highlightOpacity)
     }
 
     static func stripe(dark: Bool) -> CGColor { CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.32) }
@@ -129,6 +139,7 @@ public final class MapRenderer {
         var batches: [Int: (CGColor, CGMutablePath)] = [:]
         var single: [Int] = []
         var hatched: [Int] = []
+        var outlined: [Int] = []
         var withLabel: [Int] = []
         for i in blocks.indices {
             let b = blocks[i]
@@ -138,7 +149,9 @@ public final class MapRenderer {
             let r = align(b.rect, s.scale)
             if r.width < 1 || r.height < 1 { continue }
             lastDrawn += 1
-            if a < 0.995 {
+            if b.block.unread {
+                outlined.append(i)
+            } else if a < 0.995 {
                 single.append(i)
             } else {
                 let key = MapTones.key(b.block, dark: false)
@@ -165,6 +178,16 @@ public final class MapRenderer {
             ctx.fillPath()
         }
         for i in hatched { hatch(blocks[i], ctx, s) }
+        for i in outlined {
+            let b = blocks[i]
+            let w = MapTones.unreadEdgeWidth
+            let r = align(b.rect, s.scale).insetBy(dx: w / 2, dy: w / 2)
+            let rad = max(0, min(b.r.value, r.width / 2, r.height / 2) - w / 2)
+            ctx.setStrokeColor(MapTones.unreadEdge(dark: s.dark).copy(alpha: MapTones.unreadEdge(dark: s.dark).alpha * b.opacity)!)
+            ctx.setLineWidth(w)
+            ctx.addPath(blockPath(r, rad))
+            ctx.strokePath()
+        }
         for i in blocks.indices where include(blocks[i]) && blocks[i].block.mark > 0 && blocks[i].opacity >= 0.01 {
             let b = blocks[i]
             guard let m = MapMark.rect(in: align(b.rect, s.scale), nested: b.block.nested) else { continue }
@@ -180,8 +203,7 @@ public final class MapRenderer {
             let r = align(b.rect, s.scale)
             let w = DetailLineMetrics.highlightWidth, inset = DetailLineMetrics.highlightInset
             let rad = max(0, min(b.r.value, r.width / 2, r.height / 2))
-            ctx.setStrokeColor(MapTones.color(MapTones.label(b.block.kind, shade: b.block.depth, dark: s.dark, tint: b.block.tint),
-                                              DetailLineMetrics.highlightOpacity * b.opacity))
+            ctx.setStrokeColor(MapTones.color(MapTones.ink(b.block, dark: s.dark), DetailLineMetrics.highlightOpacity * b.opacity))
             ctx.setLineWidth(w)
             // Inside the edge by the inset, concentric with the block's corner: the radius less the inset and half the line.
             ctx.addPath(blockPath(r.insetBy(dx: inset + w / 2, dy: inset + w / 2), max(0, rad - inset - w / 2)))
@@ -255,7 +277,7 @@ public final class MapRenderer {
     }
 
     private func attrs(_ font: CTFont, _ b: PlacedBlock, _ dark: Bool, _ alpha: CGFloat) -> [NSAttributedString.Key: Any] {
-        let c = MapTones.color(MapTones.label(b.kind, shade: b.depth, dark: dark, tint: b.tint), alpha)
+        let c = MapTones.color(MapTones.ink(b, dark: dark), alpha)
         return [NSAttributedString.Key(kCTFontAttributeName as String): font,
                 NSAttributedString.Key(kCTForegroundColorAttributeName as String): c]
     }

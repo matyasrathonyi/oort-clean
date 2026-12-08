@@ -37,7 +37,7 @@ public enum MapLabels {
         let r = b.rect
         let available = r.width - 2 * MapRenderer.labelInset
         guard r.width >= MapRenderer.minLabelWidth, r.height >= MapRenderer.sizeOnlyHeight else { return nil }
-        let labelHex = MapTones.label(b.kind, shade: b.depth, dark: dark, tint: b.tint)
+        let labelHex = MapTones.ink(b, dark: dark)
         let c = MapTones.color(labelHex)
         let size = line(b.sizeText, sizeFont, c)
         let sizeW = width(size)
@@ -210,7 +210,15 @@ public final class MapLayers {
             if abs(a - x.opacity) > 0.004 || (a == 0) != (x.opacity == 0) { x.layer.opacity = Float(a); x.opacity = a; sets += 1 }
             let ck = MapTones.key(b.block, dark: dark)
             if ck != x.colour {
-                x.layer.backgroundColor = MapTones.color(MapTones.fill(b.block.kind, shade: b.block.depth, dark: dark, tint: b.block.tint))
+                if b.block.unread {
+                    // The used space not read yet: an outline only, the layer's own continuous corner for its edge.
+                    x.layer.backgroundColor = nil
+                    x.layer.borderWidth = MapTones.unreadEdgeWidth
+                    x.layer.borderColor = MapTones.unreadEdge(dark: dark)
+                } else {
+                    x.layer.backgroundColor = MapTones.color(MapTones.fill(b.block.kind, shade: b.block.depth, dark: dark, tint: b.block.tint))
+                    x.layer.borderWidth = 0
+                }
                 x.colour = ck
                 setHatch(x, b.block.kind == .notVisible, dark: dark)
                 sets += 1

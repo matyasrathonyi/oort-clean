@@ -288,7 +288,7 @@ public final class DummyDisk: @unchecked Sendable {
     }
 
     /// A first-ever scan's running sizes after `fraction` of it: the biggest top folders first.
-    func progress(_ fraction: Double, seconds: Double) -> OverviewProgress {
+    public func progress(_ fraction: Double, seconds: Double) -> OverviewProgress {
         let (o, _) = overview()
         let parts = o.bands[0].parts
         let shown = max(1, Int((Double(parts.count) * min(1, fraction * 1.4)).rounded(.up)))
@@ -326,7 +326,7 @@ public final class DummyDisk: @unchecked Sendable {
 
     /// The share of Junk's read each rule takes, as on a real home folder: the app caches and the project folders take
     /// the most (not measured per rule; the whole read is, about 1.5 s).
-    static func readShare(_ rule: String) -> Double {
+    public static func readShare(_ rule: String) -> Double {
         switch rule {
         case "user-caches": 0.3
         case "project-artifacts": 0.25

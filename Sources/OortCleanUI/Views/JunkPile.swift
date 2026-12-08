@@ -464,6 +464,7 @@ struct JunkScene: View {
     /// How far the figures have rolled, 0 to 1.
     var progress: Double
     @Environment(\.junkStill) private var junkStill
+    @Environment(\.sceneSizeProbe) private var sizeProbe
 
     var body: some View {
         GeometryReader { geo in
@@ -477,8 +478,10 @@ struct JunkScene: View {
                         .frame(width: size.width, height: size.height)
                         .transition(.opacity)
                 }
+                let _ = sizeProbe?(size)
                 ScenePlayer(target: layout.blocks, stillContent: { id in Self.stillContent(model, id) },
-                            still: junkStill.map { stillFrom($0, size: size) }) { b, s, a in
+                            still: junkStill.flatMap { $0.tracks == nil ? stillFrom($0, size: size) : nil },
+                            fixed: junkStill.flatMap { j in j.tracks.map { ($0, j.t) } }) { b, s, a in
                     PileBlockView(content: b.content, size: s, labelAlpha: a, press: { opens in open(opens) },
                                   hovering: b.content.opens.map { id in { inside in HoverTarget.update(&model.hovered, id: id, inside: inside) } })
                 }
@@ -492,7 +495,10 @@ struct JunkScene: View {
                     // The same quiet box as when nothing is left, its size kept so nothing moves when the pile arrives.
                     StageCalm(symbol: .clean, line: CanGo.Press.junk, blocks: false).transition(.opacity)
                 } else if phase == .reading {
-                    StageCalm(symbol: .search, line: "Looking for what rebuilds by itself.").transition(.opacity)
+                    // Until the first block arrives (docs/DESIGN.md section 4, "A scan"): the mark and the line, no
+                    // breathing outlines, since the pile itself shows what is read.
+                    StageCalm(symbol: .search, line: "Looking for what rebuilds by itself.", blocks: model.running == nil && model.services.junkReading == nil)
+                        .transition(.opacity)
                 } else if phase == .empty {
                     StageCalm(symbol: .check, line: "Nothing left that rebuilds by itself.").transition(.opacity)
                 } else if phase == .failed {
@@ -586,6 +592,8 @@ struct JunkScene: View {
         /// The pile: what is ticked heads for the held block when a clean moves it; the rest is set aside in place.
         func pile(_ shown: [PileItem]) -> Layout {
             let a = PileArrangement.make(droppingOutlineChips: shown, in: rect)
+            // While a read runs nothing is cleaned: a block that leaves shrinks to its own centre.
+            if model.running != nil { return Layout(blocks: blocks(a), pile: a) }
             let target: CGRect
             if model.willFree, let m = meter {
                 // A clean that frees at once: what goes leaves straight into the disk, where its space is.
@@ -661,10 +669,15 @@ struct JunkScene: View {
 struct JunkStill {
     var from: JunkScenePhase?
     var t: Double
+    /// A film of many changes in a row: the tracks as the film planned them, `t` seconds in (`ScanFilm`).
+    var tracks: [SceneTrack<PileContent>]? = nil
 }
 
 extension EnvironmentValues {
     @Entry var junkStill: JunkStill? = nil
+    /// Told the size of Junk's scene and of the Map when they are drawn off screen, so a film plans its motion in the
+    /// room the page gives them (`ScanFilm`). Nil in the app.
+    @Entry var sceneSizeProbe: ((CGSize) -> Void)? = nil
 }
 
 /// Frames of the stage for the offscreen films: the whole window at one moment of a change. Draws only.
