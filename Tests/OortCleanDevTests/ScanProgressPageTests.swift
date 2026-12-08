@@ -78,7 +78,8 @@ import Testing
         await Hosted.settle(w)
         let header = try #require(probe.frames[.header]), picture = try #require(probe.frames[.picture])
         let bar = try #require(probe.frames[.scanBar])
-        #expect(abs(bar.minY - (header.maxY + ScanBarMetrics.gap)) < 0.5, "the bar at \(bar), the header at \(header)")
+        // The header's frame holds its gap to the picture (Space.l); its words end that far above its foot.
+        #expect(abs(bar.minY - (header.maxY - Space.l + ScanBarMetrics.gap)) < 0.5, "the bar at \(bar), the header at \(header)")
         #expect(bar.height == ScanBarMetrics.height && bar.width == ScanBarMetrics.width)
         #expect(bar.maxY < picture.minY, "the bar at \(bar), the picture at \(picture)")
         #expect(abs(bar.minX - header.minX) < 0.5)
