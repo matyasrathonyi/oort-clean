@@ -79,11 +79,16 @@ import SwiftUI
     /// `slow`: the frames are read with every animation that many times slower (`Motion.slowdown`), so reading a frame
     /// back, which takes longer than a display frame, still sees each moment; their times are told in the film's time.
     /// The engine's own work is not slowed. The main thread is measured at normal speed.
+    /// Only the run that measures the main thread (`--stall-only`), for a profiler to sample.
+    nonisolated(unsafe) static var stallOnly = false
+
     static func run(outDir: String, dark: Bool, only: String?, reduceMotion: Bool, slow: Double) async {
         NSApplication.shared.setActivationPolicy(.accessory)
         for film in films() where only == nil || film.name == only {
             let tag = "\(film.name)-\(dark ? "dark" : "light")\(reduceMotion ? "-rm" : "")"
-            await play(film, folder: outDir + "/" + tag, dark: dark, capture: true, reduceMotion: reduceMotion, slow: slow)
+            if !stallOnly {
+                await play(film, folder: outDir + "/" + tag, dark: dark, capture: true, reduceMotion: reduceMotion, slow: slow)
+            }
             await play(film, folder: outDir + "/" + tag, dark: dark, capture: false, reduceMotion: reduceMotion, slow: 1)
         }
     }

@@ -478,8 +478,9 @@ struct JunkScene: View {
                                 progress: phase == .freed ? progress : 0, after: phase == .freed ? d.after : nil,
                                 drawHeld: phase == .freed, fromHeld: !model.freesAtOnce)
                         .frame(width: size.width, height: size.height)
-                        // The disk takes the pile's place, and the pile the disk's, as a step of the page (`Swap`).
-                        .transition(.swap)
+                        // The disk takes the pile's place, and the pile the disk's, as a tab change's pages do: what
+                        // goes flies into it while what stays leaves in half a glide (`AnyTransition.picture`).
+                        .transition(.picture)
                 }
                 let _ = sizeProbe?(size)
                 ScenePlayer(target: layout.blocks, stillContent: { id in Self.stillContent(model, id) },

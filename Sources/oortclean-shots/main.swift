@@ -150,6 +150,7 @@ if args.contains("--live-films-only") {
     let dark = !args.contains("--light"), rm = args.contains("--reduce-motion")
     Task { @MainActor in
         FrameRecorder.presentation = !args.contains("--read-back")
+        LiveFilmShots.stallOnly = args.contains("--stall-only")
         let slow = args.firstIndex(of: "--slow").flatMap { args.indices.contains($0 + 1) ? Double(args[$0 + 1]) : nil } ?? 4
         await LiveFilmShots.run(outDir: outDir, dark: dark, only: only, reduceMotion: rm, slow: slow)
         exit(0)

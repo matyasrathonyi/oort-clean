@@ -33,6 +33,12 @@ extension AnyTransition {
     static var swap: AnyTransition {
         .asymmetric(insertion: .opacity.animation(SwapTiming.in), removal: .opacity.animation(SwapTiming.out))
     }
+
+    /// A picture that takes another's place, as a tab change's pages do: the new one comes in at once on the glide,
+    /// so the blocks that leave into it have it to land in; the old one leaves in half a glide.
+    static var picture: AnyTransition {
+        .asymmetric(insertion: .opacity.animation(Motion.curve(Motion.glide)), removal: .opacity.animation(SwapTiming.out))
+    }
 }
 
 /// Shows `value`, and when it changes to one of another `key`, the old one fades out over the new one as `SwapTiming`
@@ -57,20 +63,24 @@ struct Swap<Value: Equatable, Content: View>: View {
     var body: some View {
         let now = live ? (shown ?? value) : value
         // A new key is a new view, so nothing of the old one morphs into it; it comes in with no transition of its own.
-        content(now)
-            .id(key(now))
-            .transition(.identity)
-            .opacity(live && !newIn ? 0 : 1)
-            .overlay(alignment: .topLeading) {
-                if live, let old {
-                    content(old)
-                        .id(key(old))
-                        .transition(.identity)
-                        .opacity(oldGone ? 0 : 1)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
+        // Both are offered the same room; only the new one's size counts (`SwapStack`), so the old one keeps its own
+        // lines and width while it goes.
+        SwapStack {
+            content(now)
+                .id(key(now))
+                .transition(.identity)
+                .opacity(live && !newIn ? 0 : 1)
+            if live, let old {
+                content(old)
+                    .id(key(old))
+                    .transition(.identity)
+                    .opacity(oldGone ? 0 : 1)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
+        }
+            // What is shown is held from the first appearance, so the first change, too, starts from it.
+            .onAppear { if shown == nil { shown = value } }
             .onChange(of: value) { before, v in take(from: shown ?? before, to: v) }
     }
 
@@ -95,6 +105,26 @@ struct Swap<Value: Equatable, Content: View>: View {
         withAnimation(SwapTiming.in) { newIn = true } completion: {
             if generation == g { old = nil }
         }
+    }
+}
+
+/// Lays its first view out as usual and the others over it, from the same corner with the same offer: the size is
+/// the first one's alone.
+struct SwapStack: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.first?.sizeThatFits(proposal) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for s in subviews { s.place(at: bounds.origin, anchor: .topLeading, proposal: proposal) }
+    }
+
+    /// The first view's baselines, so a swapping text sits on its line like a text.
+    func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews,
+                           cache: inout ()) -> CGFloat? {
+        guard let first = subviews.first else { return nil }
+        let d = first.dimensions(in: proposal)
+        return bounds.minY + d[guide]
     }
 }
 
