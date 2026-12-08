@@ -48,7 +48,7 @@ public enum MapLabels {
         if r.height >= MapRenderer.minLabelHeight {
             let ink = MapTones.color(labelHex, 1)
             names = nameLines(attributed(b.name, nameFont, ink), first: first, available: available,
-                              two: r.height >= MapRenderer.minLabelHeight + nameGap, ellipsis: line("\u{2026}", nameFont, ink))
+                              two: !b.drawsChildren && r.height >= MapRenderer.minLabelHeight + nameGap, ellipsis: line("\u{2026}", nameFont, ink))
         }
         // A size alone is the first line: beside the mark, or no label.
         guard !names.isEmpty || sizeW <= first else { return nil }

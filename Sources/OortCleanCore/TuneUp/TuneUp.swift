@@ -288,7 +288,7 @@ public struct TuneUpRunner: TuneUpRunning {
     /// sure. Emptying the disk cache is one call that either runs or not; the others may have done part of their work.
     public static func notFinished(_ t: TuneUpTask) -> String {
         switch t {
-        case .emptyDiskCache: "The disk cache was not emptied. Nothing was changed."
+        case .emptyDiskCache: "The disk cache was not emptied."
         default: "It did not finish."
         }
     }

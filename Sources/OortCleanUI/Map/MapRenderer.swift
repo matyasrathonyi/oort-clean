@@ -220,7 +220,7 @@ public final class MapRenderer {
         let first = available - (mark ? MapLabels.markRoom : 0)
         var names: [CTLine] = []
         if r.height >= Self.minLabelHeight {
-            let two = r.height >= Self.minLabelHeight + MapLabels.nameGap
+            let two = !b.block.drawsChildren && r.height >= Self.minLabelHeight + MapLabels.nameGap
             let bucket = Int(available / 6)
             let key = bucket * 4 + (two ? 2 : 0) + (mark ? 1 : 0)
             if let f = l.fitted, f.key == key { names = f.lines }

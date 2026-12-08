@@ -92,9 +92,10 @@ Every picture (the Map, Junk's pile, the Apps grid, System Data, a view's Map) d
   shows; below 24 pt, nothing. A label is never clipped. A name too long is cut in the middle while 10 characters or
   more stay, else the block shows its size alone: a name never ends in a stump (2026-12-07, `MapLabels.fitted`).
   Before it is cut, a name too long for one line takes two, broken between words, when the block is 14 pt taller than
-  a one-line label needs (56 pt) and each line fits whole (2026-12-08, `MapLabels.nameLines`). A block with the
-  can-go mark keeps its label's first line clear of it; a size alone that does not fit beside the mark is not shown.
-  A pile tile follows the same order: two lines where the tile has room, then the cut.
+  a one-line label needs (56 pt) and each line fits whole (2026-12-08, `MapLabels.nameLines`). A block that draws its
+  children inside keeps one line: its children start under a one-line label. A block with the can-go mark keeps its
+  label's first line clear of it; a size alone that does not fit beside the mark is not shown. A pile tile follows the
+  same order: two lines where the tile has room, then the cut.
 - Names (2026-12-07, `MapPlaceNames` in `Map/MapAdapter.swift`): a place macOS or apps keep has a plain name from one
   table ("App data" for `~/Library/Application Support`, "App sandboxes", "Shared app data", "Xcode and simulators",
   "macOS working files" for `/private`, "App data, all users" for `/Library`, "macOS itself" for the system volume

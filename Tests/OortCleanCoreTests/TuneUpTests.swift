@@ -309,7 +309,7 @@ final class RecordingAsker: ElevationAsking, @unchecked Sendable {
         var held = TuneUpRunner(runner: RecordingRunner())
         held.asker = a
         let tuneUp = held
-        #expect(await Task.detached { tuneUp.run(.emptyDiskCache) }.value == .failed("The disk cache was not emptied. Nothing was changed."))
+        #expect(await Task.detached { tuneUp.run(.emptyDiskCache) }.value == .failed("The disk cache was not emptied."))
         #expect(await Task.detached { tuneUp.run(.flushDNS) }.value == .failed("It did not finish."))
         let r = RecordingRunner()
         r.answer = { _ in CommandResult(status: 3, stdout: "", stderr: "qlmanage: internal error 0x1f\n") }
