@@ -407,16 +407,22 @@ struct AppTile: View {
                 // While the grid fills: the name on up to two lines, then the size where a settled tile puts it, its
                 // line's room kept from the start so nothing moves when it arrives. The room a name does not take stays
                 // at the foot, so every icon of the grid sits in one place.
+                // Every filling tile stacks the same three parts, so its icon sits where its neighbours' do: the icon,
+                // the name's lines (one blank line when the name does not fit two), then the size line with the
+                // lines the name did not take under it.
                 let lines = Self.nameLines(app.bundle.name, room: side - 2 * Space.xs) ?? []
                 VStack(spacing: Space.xxs) {
                     icon
                     VStack(spacing: 0) {
+                        if lines.isEmpty { Text(verbatim: " ").font(TypeStyle.medium).hidden() }
                         ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
                             Text(verbatim: l).font(TypeStyle.medium).lineLimit(1).fixedSize()
                         }
                     }
-                    sizeLine
-                    ForEach(0..<(2 - lines.count), id: \.self) { _ in Text(verbatim: " ").font(TypeStyle.medium).hidden() }
+                    VStack(spacing: 0) {
+                        sizeLine
+                        ForEach(0..<(2 - max(1, lines.count)), id: \.self) { _ in Text(verbatim: " ").font(TypeStyle.medium).hidden() }
+                    }
                 }
                 .padding(.horizontal, Space.xs)
             case .beside:
