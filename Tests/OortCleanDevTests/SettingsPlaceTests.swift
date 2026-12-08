@@ -88,3 +88,40 @@ import Testing
         }
     }
 }
+
+/// A switch sits in the middle of its row's hover plate, 8 pt from its right edge, with as much room over it as under
+/// it and never less than that 8 pt (docs/DESIGN.md section 10). The faults this holds: a 24 pt switch centred on the
+/// capitals of a 13 pt line, in a row with 4 pt of padding, came to 0.42 pt of the plate's top; then, on the first
+/// line with 8 pt over it, it sat high in a row with a clause (the owner: "why isnt it in the middle"). Measured on
+/// the layout of every switch row of every section, with and without a clause, at 2x.
+@MainActor @Suite struct SwitchRoomInThePlate {
+    @Test func everySwitchHasEvenRoomInsideItsPlate() async throws {
+        let st = try #require(StageStates.all.first { $0.name == "settings" })
+        var seen: Set<String> = []
+        for section in [nil] + SettingsSection.allCases.map(Optional.some) {
+            let m = await st.model()
+            let probe = StageProbe()
+            let (w, h) = (Size.window.width, Size.window.height)
+            let view = AppRoot(model: m).drawnOffscreen().environment(\.appIcons, SampleAppIcons.source)
+                .environment(\.settingsScrolledTo, section).environment(\.stageProbe, probe)
+                .environment(\.rowStill, RowStill(hover: "settings-keep")).environment(\.colorScheme, .dark)
+                .frame(width: w, height: h)
+            let r = ImageRenderer(content: view)
+            r.scale = 2 // as the alignment rule measures: at 2x, within half a point
+            r.proposedSize = ProposedViewSize(width: w, height: h)
+            _ = r.cgImage
+            for (id, row) in probe.rows where id.hasPrefix("settings-") && !seen.contains(id) {
+                let plate = try #require(probe.targets[id], "\(id): no plate")
+                guard let s = probe.switches[id] else { Issue.record("\(id): no switch in the row \(row.frame)"); continue }
+                seen.insert(id)
+                let right = plate.maxX - s.maxX, top = s.minY - plate.minY, bottom = plate.maxY - s.maxY
+                #expect(abs(right - Space.xs) < 0.5, "\(id): the switch is \(right) pt from the plate's right edge")
+                #expect(abs(top - bottom) <= 0.5, "\(id): the switch is not in the plate's middle: \(top) pt over it, \(bottom) pt under it")
+                #expect(min(top, bottom) >= right - 0.25, "\(id): the switch has \(min(top, bottom)) pt over or under it, \(right) pt to its right")
+                #expect(plate.height == plate.height.rounded(), "\(id): the plate is \(plate.height) pt high, not whole points")
+            }
+        }
+        // A row with a clause and a row of one line are both among them.
+        #expect(seen.contains("settings-keep") && seen.contains("settings-scan-open"), "measured \(seen.sorted())")
+    }
+}

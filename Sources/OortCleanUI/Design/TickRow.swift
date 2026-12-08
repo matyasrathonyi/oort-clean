@@ -46,8 +46,8 @@ struct SwitchMark: View {
     var on: Bool
     var enabled = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    static let width: CGFloat = 40 // off-scale: the switch's track
-    static let height: CGFloat = 24 // off-scale: the track's height, a control's line
+    nonisolated static let width: CGFloat = 40 // off-scale: the switch's track
+    nonisolated static let height: CGFloat = 24 // off-scale: the track's height, a control's line
     static let knobInset: CGFloat = 2 // off-scale: the knob inside the track
 
     var body: some View {
@@ -291,30 +291,7 @@ struct TickRow<Content: View>: View {
     private var enabled: Bool { refusal == nil && mark }
 
     var body: some View {
-        HStack(spacing: Space.xs) {
-            // The tick (or the switch) is centred on the capitals of the content's first line (MarkText.swift).
-            TextLine(face: .body, spacing: Space.xs) {
-                if switchStyle {
-                    content.frame(maxWidth: .infinity, alignment: .leading)
-                    SwitchMark(on: state == .on, enabled: enabled).markBeside(.body)
-                } else {
-                    if mark {
-                        CheckMark(state: state, enabled: enabled).markBeside(.body)
-                    } else {
-                        Color.clear.frame(width: Size.icon, height: Size.icon).markBeside(.body)
-                    }
-                    content.frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-            .allowsHitTesting(false)
-            // The row's text shows its place while the pointer is on the row (ItemRow).
-            .environment(\.rowHovered, still.map { $0.hover == id } ?? hover)
-            if revealButton, let reveal {
-                QuietButton(title: "Show in Finder", action: reveal)
-            }
-        }
-        .padding(.horizontal, Space.xs)
-        .padding(.vertical, Space.xxs)
+        inset
         .frame(maxWidth: .infinity, minHeight: Size.row, alignment: .leading)
         .background { target }
         .modifier(RowProbe(probe: probe, id: id, enabled: enabled))
@@ -343,6 +320,43 @@ struct TickRow<Content: View>: View {
         // Only a row with a place offers "Show in Finder"; a switch offers only its own action.
         .accessibilityActions { if let reveal { Button("Show in Finder", action: reveal) } }
         .accessibilityIdentifier("tick-row")
+    }
+
+    /// The row's line inside the plate. A tick row: 4 pt above and below. A switch row: the switch in the middle of
+    /// the plate, 8 pt from its right, and the words centred by their ink with at least 4 pt above and below
+    /// (`SwitchRowLayout`).
+    @ViewBuilder private var inset: some View {
+        if switchStyle {
+            SwitchRowLayout {
+                content.frame(maxWidth: .infinity, alignment: .leading)
+                SwitchMark(on: state == .on, enabled: enabled).modifier(SwitchProbe(probe: probe, id: id))
+            }
+            .padding(.horizontal, Space.xs)
+            .allowsHitTesting(false)
+            .environment(\.rowHovered, still.map { $0.hover == id } ?? hover)
+        } else {
+            line.padding(.horizontal, Space.xs).padding(.vertical, Space.xxs)
+        }
+    }
+
+    private var line: some View {
+        HStack(spacing: Space.xs) {
+            // The tick is centred on the capitals of the content's first line (MarkText.swift).
+            TextLine(face: .body, spacing: Space.xs) {
+                if mark {
+                    CheckMark(state: state, enabled: enabled).markBeside(.body)
+                } else {
+                    Color.clear.frame(width: Size.icon, height: Size.icon).markBeside(.body)
+                }
+                content.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .allowsHitTesting(false)
+            // The row's text shows its place while the pointer is on the row (ItemRow).
+            .environment(\.rowHovered, still.map { $0.hover == id } ?? hover)
+            if revealButton, let reveal {
+                QuietButton(title: "Show in Finder", action: reveal)
+            }
+        }
     }
 
     private var ring: Bool { still.map { $0.focus == id } ?? (focused && (list?.keyboard ?? keyed)) }
@@ -389,6 +403,51 @@ struct TickRow<Content: View>: View {
             toggle()
         }
         if !keyboard { focused = true }
+    }
+}
+
+/// A switch row inside its plate (docs/DESIGN.md section 10, the owner, 2026-12-08: the switch "in the middle"). The
+/// switch is in the middle of the plate, 8 pt from its right edge. The words are centred by their ink, from the first
+/// line's capitals to the last line's baseline, as a picture beside a block of lines is (MarkText.swift, `MarkBlock`),
+/// with at least 4 pt over and under their box, as in a tick row. The plate is at least the switch's height plus 8 pt
+/// above and below, in whole points, so the plate and the row it is drawn behind snap to the same pixels.
+struct SwitchRowLayout: Layout {
+    static let least = SwitchMark.height + 2 * Space.xs
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard subviews.count == 2 else { return .zero }
+        let d = subviews[0].dimensions(in: Self.wordsProposal(proposal.width))
+        return CGSize(width: d.width + Space.xs + SwitchMark.width, height: max(Self.least, (d.height + 2 * Space.xxs).rounded(.up)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 2 else { return }
+        let p = Self.wordsProposal(bounds.width)
+        let d = subviews[0].dimensions(in: p)
+        let ink = (d[.firstTextBaseline] - 2 * TextFace.body.capMiddle + d[.lastTextBaseline]) / 2
+        subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY - ink), anchor: .topLeading, proposal: p)
+        subviews[1].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing,
+                          proposal: ProposedViewSize(width: SwitchMark.width, height: SwitchMark.height))
+    }
+
+    /// The words get the row's width less the switch and the gap before it.
+    private static func wordsProposal(_ width: CGFloat?) -> ProposedViewSize {
+        ProposedViewSize(width: width.map { max(0, $0 - Space.xs - SwitchMark.width) }, height: nil)
+    }
+}
+
+/// Reports a switch's frame to the tests' probe (`SwitchRoomInThePlate`). Nothing in the app.
+private struct SwitchProbe: ViewModifier {
+    var probe: StageProbe?
+    var id: String
+    func body(content: Content) -> some View {
+        if let probe {
+            content.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { r in
+                MainActor.assumeIsolated { probe.recordSwitch(id, r) }
+            }
+        } else {
+            content
+        }
     }
 }
 
