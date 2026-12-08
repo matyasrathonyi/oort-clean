@@ -13,6 +13,26 @@ public enum Format {
         b.map(bytes) ?? unknown
     }
 
+    /// The bytes a size stands for as `bytes` shows it: rounded as the Finder rounds it (powers of 1000, whole
+    /// kilobytes, megabytes to one place, larger units to two), so `bytes(shown(b)) == bytes(b)`.
+    public static func shown(_ b: Int64) -> Int64 {
+        let b = max(0, b)
+        // Under a kilobyte the Finder says the bytes themselves; nothing at all is "Zero KB".
+        if b < 1000 { return b }
+        let units: [(size: Double, places: Double)] = [(1e3, 1), (1e6, 10), (1e9, 100), (1e12, 100), (1e15, 100)]
+        var i = 0
+        while i + 1 < units.count && Double(b) >= units[i + 1].size { i += 1 }
+        var u = units[i]
+        var v = (Double(b) / u.size * u.places).rounded() / u.places
+        // 999.6 KB reads "1 MB": a figure that rounds up to the next unit is said in that unit.
+        if v >= 1000, i + 1 < units.count { i += 1; u = units[i]; v = (Double(b) / u.size * u.places).rounded() / u.places }
+        return Int64((v * u.size).rounded())
+    }
+
+    /// A total as the sum of its parts as they are shown, so the figure is what a person adds up from the rows that
+    /// show the parts (34 KB and 30 KB make 64 KB, though the bytes make 63.5 KB).
+    public static func total(_ parts: [Int64]) -> Int64 { parts.reduce(0) { $0 + shown($1) } }
+
     /// The data volume's mount prefix, which macOS hides in the Finder.
     static let dataVolume = "/System/Volumes/Data"
 

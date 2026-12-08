@@ -161,10 +161,10 @@ public struct BackgroundItem: Codable, Sendable, Equatable, Identifiable {
         case .yourAgent, .everyUserAgent:
             if turnedOff == true { return "Turned off" }
             if disabledInPlist { return "Turned off in its plist" }
-            return startsByItself ? "Starts at login" : "Runs when asked"
+            return startsByItself ? "Starts at login" : "Starts when asked"
         case .daemon:
             if disabledInPlist { return "Turned off in its plist" }
-            return startsByItself ? "Starts with the Mac" : "Runs when asked"
+            return startsByItself ? "Starts with the Mac" : "Starts when asked"
         }
     }
 

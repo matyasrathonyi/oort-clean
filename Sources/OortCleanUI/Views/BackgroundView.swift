@@ -54,7 +54,8 @@ struct BackgroundGroupView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.xs) {
-            SectionHeading(title: group.title) {
+            // The blocks carry their words on their own fill: the heading and its count line up with their edges.
+            SectionHeading(title: group.title, inset: 0) {
                 Text("\(group.items.count)").font(TypeStyle.amount).foregroundStyle(Palette.secondaryText)
             }
             BlockColumns(least: BackgroundBlock.width, height: BackgroundBlock.height, spacing: Space.xs) {
@@ -186,15 +187,16 @@ struct BackgroundBlock: View {
         }
     }
 
-    /// Who made it, in a few words: the signer, a macOS tool, or what is known.
+    /// Who made it, in a few words, as the item page's Signed tile says it: the signer, a macOS tool, or what is
+    /// known. It ends the detail line where an app's size would, so it starts with a capital like a name.
     static func who(_ i: BackgroundItem) -> String {
         if let n = i.signer?.name { return n }
-        if i.runsMacOSTool { return "runs a macOS tool" }
+        if i.runsMacOSTool { return "A macOS tool" }
         switch i.programState {
-        case .missing: return "program gone"
-        case .present: return "not signed"
-        case .notRead: return "program not read"
-        case .notChecked, .none: return "signer unknown"
+        case .missing: return "Program gone"
+        case .present: return "Not signed"
+        case .notRead: return "Program not read"
+        case .notChecked, .none: return "Signer not known"
         }
     }
 
@@ -378,8 +380,13 @@ struct BackgroundItemPage: View {
     static func raw(_ i: BackgroundItem, part: BackgroundMark.Part?, home: String) -> String {
         switch part {
         case .program:
-            if let r = i.runs { return r }
-            return i.program.map { Format.path($0, home: home) } ?? Format.path(i.path, home: home)
+            // The raw command: the program's whole path with what it is given. The tile says it short (`sh -c ...`).
+            let path = i.program.map { Format.path($0, home: home) }
+            if let r = i.runs, let p = path {
+                let given = r.split(separator: " ", maxSplits: 1).dropFirst().first.map { " " + $0 } ?? ""
+                return p + given
+            }
+            return path ?? Format.path(i.path, home: home)
         case .signed:
             if let t = i.signer?.teamId { return "Team \(t)" }
             return i.runs ?? i.program.map { Format.path($0, home: home) } ?? Format.path(i.path, home: home)

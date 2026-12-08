@@ -75,7 +75,7 @@ final class BackgroundSandbox {
         let byLabel = Dictionary(uniqueKeysWithValues: rep.items.map { ($0.label ?? $0.name, $0) })
         #expect(rep.items.count == 7)
         #expect(byLabel["com.example.mine"]?.kind == .yourAgent && byLabel["com.example.mine"]?.how == "Starts at login")
-        #expect(byLabel["com.example.when"]?.how == "Runs when asked")
+        #expect(byLabel["com.example.when"]?.how == "Starts when asked")
         #expect(byLabel["com.example.all"]?.kind == .everyUserAgent && byLabel["com.example.all"]?.startsByItself == true)
         #expect(byLabel["com.example.daemon"]?.kind == .daemon && byLabel["com.example.daemon"]?.how == "Starts with the Mac")
         #expect(byLabel["com.example.helperapp.login"]?.kind == .appLoginItem && byLabel["com.example.helperapp.login"]?.how == "Login item")

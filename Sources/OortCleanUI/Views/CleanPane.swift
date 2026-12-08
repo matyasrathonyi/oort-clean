@@ -47,11 +47,19 @@ extension View {
     func commandTitle(_ c: PlanCommand) -> String?
     /// The group a row of a clean's list sits under: its rule's name and mark in Junk. Nil: its folder.
     func listGroup(ruleId: String) -> (title: String, mark: OortIcon)?
+    /// A row's own name and mark, when the flow showed the item under a name before the review (an app's parts:
+    /// "Container", "Saved windows"), so the review and the result say it the same way. Nil: its readable name.
+    func rowLook(path: String) -> (name: String, mark: OortIcon)?
+    /// The review's figure and its button's: what the plan frees. Apps say it as the sum of the rows as shown, so the
+    /// figure is what a person adds up from the list.
+    func reviewFigure(of plan: CleanPlan) -> Int64
 }
 
 extension CleanFlow {
     func commandTitle(_ c: PlanCommand) -> String? { nil }
     func listGroup(ruleId: String) -> (title: String, mark: OortIcon)? { nil }
+    func rowLook(path: String) -> (name: String, mark: OortIcon)? { nil }
+    func reviewFigure(of plan: CleanPlan) -> Int64 { bytes(of: plan) }
     /// True when a clean started now frees at once: what the review says before the press.
     var willFree: Bool { !services.keepsRemoved }
 }
@@ -140,7 +148,7 @@ enum CleanPaneState: Equatable {
         }
         switch step {
         case .confirming(let p):
-            let b = flow.bytes(of: p)
+            let b = flow.reviewFigure(of: p)
             // Only tools' own cleanups: their folders' size as the scan measured it, not "Zero KB".
             let tools = p.commands.compactMap(\.folderBytes).reduce(0, +)
             if p.items.isEmpty && tools > 0 {
@@ -251,8 +259,10 @@ enum CleanPaneState: Equatable {
         let home = flow.home, apps = flow.services.appURL
         func row(_ path: String, rule: String?, line: String?, bytes: Int64, kind: ObjectType?) -> CleanRow {
             let group = rule.flatMap { flow.listGroup(ruleId: $0) }
-            let mark: OortIcon? = group?.mark ?? kind.map { $0 == .directory ? .folder : .file }
-            return CleanRow(id: path, name: ReadableName.of(path, appURL: apps), line: line, place: Format.path(path, home: home),
+            let own = flow.rowLook(path: path)
+            let mark: OortIcon? = own?.mark ?? group?.mark ?? kind.map { $0 == .directory ? .folder : .file }
+            let name = own.map { ReadableName(name: $0.name) } ?? ReadableName.of(path, appURL: apps)
+            return CleanRow(id: path, name: name, line: line, place: Format.path(path, home: home),
                             folder: Format.folder(path, home: home), bytes: bytes, group: group.map { "rule\u{0}" + $0.title },
                             groupTitle: group?.title, mark: mark)
         }
@@ -373,7 +383,7 @@ struct CleanFilled: View {
         switch parts.step {
         case .confirming(let p):
             // Named by what it does: the verb and what moves; just the verb when only a tool's own cleanup runs.
-            let b = parts.flow.bytes(of: p)
+            let b = parts.flow.reviewFigure(of: p)
             FilledButton(title: b > 0 ? "\(parts.flow.cleanVerb) \(Format.bytes(b))" : parts.flow.cleanVerb) { Task { await parts.flow.confirmClean() } }
                 .keyboardShortcut(.defaultAction)
         case .cleaning, .freeing:

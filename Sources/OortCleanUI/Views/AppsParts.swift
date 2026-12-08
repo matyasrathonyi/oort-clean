@@ -134,8 +134,9 @@ struct ShareBar: View {
     static let gap: CGFloat = 2 // off-scale: the seam between two parts, the track showing through
     static let least: CGFloat = 3 // off-scale: below this a part joins the last block
 
-    /// The blocks drawn for a width: their widths and chosen shares, the thin ones joined at the end.
-    static func blocks(_ parts: [Part], width: CGFloat) -> [(id: String, width: CGFloat, chosen: Double)] {
+    /// The blocks drawn for a width: their widths and chosen shares, the thin ones joined at the end. Largest first,
+    /// or with `inOrder` in the parts' own order (the list's under the bar), the thin ones still joined at the end.
+    static func blocks(_ parts: [Part], width: CGFloat, inOrder: Bool = false) -> [(id: String, width: CGFloat, chosen: Double)] {
         let shown = parts.filter { $0.bytes > 0 }.sorted { $0.bytes > $1.bytes }
         let total = shown.reduce(Int64(0)) { $0 + $1.bytes }
         guard total > 0, width > 0 else { return [] }
@@ -149,9 +150,14 @@ struct ShareBar: View {
             keep -= 1
         }
         let room = width - gap * CGFloat(keep - 1)
+        // The blocks that draw on their own, in the order asked for; the thin rest as one block at the end.
+        let alone = keep == shown.count ? shown : Array(shown[..<(keep - 1)])
+        let rest = keep == shown.count ? [] : Array(shown[(keep - 1)...])
+        let ids = Set(alone.map(\.id))
+        let ordered = inOrder ? parts.filter { ids.contains($0.id) } : alone
+        let groups = ordered.map { [$0] } + (rest.isEmpty ? [] : [rest])
         var out: [(String, CGFloat, Double)] = []
-        for i in 0..<keep {
-            let group = i == keep - 1 ? Array(shown[i...]) : [shown[i]]
+        for group in groups {
             let b = group.reduce(Int64(0)) { $0 + $1.bytes }, c = group.reduce(Int64(0)) { $0 + min($1.chosen, $1.bytes) }
             out.append((group.count == 1 ? group[0].id : "rest", room * CGFloat(Double(b) / Double(total)), Double(c) / Double(b)))
         }
@@ -184,12 +190,12 @@ struct ShareBar: View {
 
 // MARK: blocks as a bar
 
-/// A whole as one calm bar of blocks, largest first, each as wide as its share, what is chosen filling in with the
+/// A whole as one calm bar of blocks, in the order of the list under it, each as wide as its share, what is chosen filling in with the
 /// colour of what can go, the rest in the apps tint, with the same seams as the bar of a list (`ShareBar.blocks`:
 /// blocks too thin to draw join at the end). One fixed height at every window size (2026-12-07; before, the blocks
 /// took the room the list left and filled most of a tall window), so the list under it, the control, keeps the room.
-/// A block says its mark, name and size on one line where they fit whole, else its mark and size, else its mark, else
-/// nothing. An app's page draws its parts with it, the leftovers page each removed app. Nothing to press: the rows
+/// A block says its mark, name and size on one line where they fit whole, else its mark and size, else its size, else
+/// its mark, else nothing: the size shows wherever it fits, and a block too small for a mark is plain. An app's page draws its parts with it, the leftovers page each removed app. Nothing to press: the rows
 /// below are the controls.
 struct BlockRow: View {
     struct Item: Identifiable, Equatable {
@@ -209,7 +215,7 @@ struct BlockRow: View {
     var body: some View {
         GeometryReader { g in
             let shares = items.map { ShareBar.Part(id: $0.id, bytes: $0.bytes, chosen: $0.chosen) }
-            let blocks = ShareBar.blocks(shares, width: g.size.width)
+            let blocks = ShareBar.blocks(shares, width: g.size.width, inOrder: true)
             let h = g.size.height
             let radius = min(Radius.small, h / 2)
             HStack(spacing: ShareBar.gap) {
@@ -227,6 +233,7 @@ struct BlockRow: View {
                                 }
                                 .fixedSize()
                                 amount(item).fixedSize()
+                                Text(Format.bytes(item.bytes)).font(TypeStyle.amount).lineLimit(1).fixedSize()
                                 Icon(item.mark, size: TypeStyle.bodySize).fixedSize() // alone: the block's only mark, centred in it
                                 Color.clear.frame(width: 0, height: 0)
                             }

@@ -213,12 +213,13 @@ struct AppsView: View {
 
     @ViewBuilder private func tiles(room: CGSize) -> some View {
         // While the first read fills the grid, every tile is one size, in name order, in full rows; once every size is
-        // in, the grid settles into size order once.
+        // in, the grid settles into size order once. In another order (Details' Name or Least used) the tiles are one
+        // size too, in that order: a tile's size then says nothing, and equal tiles read as a list.
         let largest = model.filling ? 0 : model.apps.first?.trueSize ?? 1
         let sides = model.shown.map { AppTile.side(model.filling ? 0 : $0.trueSize, largest: largest) }
         let sizeOrder = !model.filling && (!model.detail || model.sort == .size)
-        let laid = model.filling ? AppsTreemap.filling(sides.count, width: room.width, room: room.height, gap: Space.xs)
-            : AppsTreemap.layout(sides, in: room, gap: Space.xs, sizeOrder: sizeOrder)
+        let laid = !sizeOrder ? AppsTreemap.filling(sides.count, width: room.width, room: room.height, gap: Space.xs)
+            : AppsTreemap.layout(sides, in: room, gap: Space.xs, sizeOrder: true)
         if let l = laid {
             ZStack(alignment: .topLeading) {
                 ForEach(Array(model.shown.enumerated()), id: \.element.id) { i, a in
@@ -258,6 +259,8 @@ struct AppsView: View {
         if model.report == nil { return StageFigure(text: " ", value: 0) }
         // While the grid fills, no total: a sum of the sizes in so far is not the apps' size.
         if model.filling { return StageFigure(text: "Looking\u{2026}", value: 0) }
+        // No apps: words, as Junk's "Nothing left", never a large "Zero KB".
+        if model.apps.isEmpty { return StageFigure(text: "No apps", value: 0) }
         return StageFigure(text: Format.bytes(model.total), value: Double(model.total), qualifier: "in \(Format.count(model.apps.count, "app", "apps"))")
     }
 
@@ -426,14 +429,10 @@ struct AppTile: View {
                 }
                 .padding(.horizontal, Space.xs)
             case .beside:
-                // A wide, low tile: the icon at the left of its name and size, so the words keep their room. Without
-                // the name the size is the words' one line, beside the icon where the two lines would centre.
+                // A wide tile too low for a line under its icon: the size at the right of the icon.
                 HStack(spacing: Space.s) {
                     icon
-                    VStack(alignment: .leading, spacing: 0) {
-                        if named { name }
-                        sizeLine
-                    }
+                    sizeLine
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, Space.s)
@@ -482,14 +481,17 @@ struct AppTile: View {
 
     private var tall: CGFloat { height ?? side }
 
-    /// What a tile says, by its size alone: its name and size under the icon when it is tall enough, beside the icon
-    /// when it is wide enough, else its size under the icon, else the icon alone. A larger tile never says less.
+    /// What a tile says, by its size alone: its name and size under the icon when it is tall enough, else its size
+    /// under the icon, else, in a tile too low for a line under the icon, its size beside it where the tile is wide
+    /// enough, else the icon alone. A larger tile never says less. Every tile with room for a line under its icon puts
+    /// its words there, so two neighbours of nearly one size never set their words two ways (2026-12-08: a column of
+    /// wide tiles with the words beside sat next to a column of narrower ones with the words under).
     enum Words { case nameAndSize, beside, size, none, filling }
 
     static func words(width: CGFloat, height: CGFloat) -> Words {
         if height >= 112 && width >= 96 { return .nameAndSize }
-        if height >= 64 && width >= besideIcon + 3 * Space.s + wordsLeast { return .beside }
         if height >= 72 && width >= 84 { return .size }
+        if height >= 64 && width >= besideIcon + 3 * Space.s + wordsLeast { return .beside }
         return .none
     }
 
@@ -523,13 +525,12 @@ struct AppTile: View {
         Text(app.bundle.name).font(TypeStyle.medium).lineLimit(1).fixedSize()
     }
 
-    /// The width a tile of this size gives its name: across the tile under the icon, or beside the 48 pt icon. Nil
-    /// where a tile of this size shows no name.
+    /// The width a tile of this size gives its name: across the tile under the icon. Nil where a tile of this size
+    /// shows no name.
     static func nameRoom(width: CGFloat, height: CGFloat) -> CGFloat? {
         switch words(width: width, height: height) {
         case .nameAndSize: return width - 2 * Space.xs
-        case .beside: return width - 2 * Space.s - besideIcon - Space.s
-        case .size, .none, .filling: return nil
+        case .beside, .size, .none, .filling: return nil
         }
     }
 
@@ -901,7 +902,7 @@ struct AppPageStage: View {
     @Environment(\.appIcons) private var icons
 
     var body: some View {
-        let frees = app.notRemovable == nil ? model.tickedFrees : app.trueSize
+        let frees = app.notRemovable == nil ? model.tickedShown : app.trueSize
         // "can go" when a local snapshot holds part of it, as Junk's total: each part's line says what comes at once.
         let verb = app.notRemovable != nil ? "with what belongs to it" : model.tickedLater > 0 ? "can go" : "frees"
         Stage(title: app.bundle.name, figure: StageFigure(text: Format.bytes(frees), value: Double(frees), qualifier: verb),
@@ -912,7 +913,7 @@ struct AppPageStage: View {
             // oort clean never quits an app: the person quits it, then looks again.
             if app.running { QuietButton(title: "Look again") { Task { await model.scan() } } }
         } filled: {
-            FilledButton(title: model.tickedFrees > 0 ? "Remove \(Format.bytes(model.tickedFrees))" : "Remove",
+            FilledButton(title: app.notRemovable == nil && model.tickedShown > 0 ? "Remove \(Format.bytes(model.tickedShown))" : "Remove",
                          enabled: app.notRemovable == nil && !model.ticked.isEmpty) { model.askToRemoveApp() }
         }
     }
@@ -929,10 +930,10 @@ struct AppPage: View {
             AppsGridLayout(spacing: Space.m, lineSpacing: Space.xxs) {
                 ForEach(marks, id: \.text) { m in AppMark(mark: m) }
             }
-            // The app and what belongs to it, part by part, largest first, as one calm bar; what is ticked fills in.
+            // The app and what belongs to it, part by part in the order of the list, as one calm bar; what is ticked fills in.
             // The list under it keeps the rest of the room and scrolls past that.
             BlockRow(items: app.parts.filter { $0.evidence != .nameHint }.map {
-                BlockRow.Item(id: $0.id, bytes: $0.allocated, chosen: model.ticked.contains($0.id) ? $0.allocated : 0,
+                BlockRow.Item(id: $0.id, bytes: $0.allocated, chosen: chosen($0) ? $0.allocated : 0,
                               mark: PartLook.mark($0), name: PartRow.name($0))
             })
             .frame(height: BlockRow.height)
@@ -952,15 +953,19 @@ struct AppPage: View {
         Box {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(app.parts) { p in
-                    PartRow(part: p, ticked: model.ticked.contains(p.id), frees: model.upTo(p), home: model.home,
+                    PartRow(part: p, ticked: chosen(p), frees: model.upTo(p), home: model.home,
                             freesNote: model.freesNote(p), reveal: { model.services.reveal($0) }, appRefusal: app.notRemovable) { model.toggle(p) }
                 }
             }
-            .tickList(ids: { app.parts.map(\.id) }, isTicked: { model.ticked.contains($0) },
-                      canTick: { id in app.parts.first { $0.id == id }?.removable == true },
+            .tickList(ids: { app.parts.map(\.id) }, isTicked: { id in app.notRemovable == nil && model.ticked.contains(id) },
+                      canTick: { id in app.notRemovable == nil && app.parts.first { $0.id == id }?.removable == true },
                       toggle: { id in if let p = app.parts.first(where: { $0.id == id }) { model.toggle(p) } })
         }
     }
+
+    /// A part shows as chosen only when it is ticked and the app can be removed: an app oort clean leaves alone
+    /// (Apple's, running, protected) shows nothing chosen, its bar and rows in the colour of what stays.
+    private func chosen(_ p: AppPart) -> Bool { app.notRemovable == nil && model.ticked.contains(p.id) }
 
     /// What the app is, as marks: its version, who signed it, where it is, when it was last opened, and whether it
     /// starts at login or runs in the background. Each says the rest on hover.
@@ -977,7 +982,8 @@ struct AppPage: View {
         let folder = Format.folder(app.bundle.path, home: model.home)
         out.append(.init(icon: .folder, text: folder, help: Format.path(app.bundle.path, home: model.home)))
         if let d = model.lastUsed[app.bundle.path] { out.append(.init(icon: .clock, text: "Opened \(Format.day(d))", help: "Last opened \(Format.day(d))")) }
-        if let line = model.backgroundLine(app) { out.append(.init(icon: .reload, text: line, help: line, strong: true)) }
+        // The clock: the mark the part's row and the background page give what starts by itself.
+        if let line = model.backgroundLine(app) { out.append(.init(icon: .clock, text: line, help: line, strong: true)) }
         return out
     }
 }
@@ -1087,7 +1093,7 @@ struct LeftoversStage: View {
         } quiet: {
             QuietButton(title: "Back") { back() }
         } filled: {
-            FilledButton(title: model.leftoverTickedFrees > 0 ? "Remove \(Format.bytes(model.leftoverTickedFrees))" : "Remove",
+            FilledButton(title: model.leftoverTickedShown > 0 ? "Remove \(Format.bytes(model.leftoverTickedShown))" : "Remove",
                          enabled: !model.leftoverTicked.isEmpty) { Task { await model.askToRemoveLeftovers() } }
         }
     }
