@@ -66,9 +66,11 @@ import SwiftUI
         for _ in 0..<200 where m.overview.isScanning { try? await Task.sleep(for: .milliseconds(20)) }
         await m.refreshMap()
         m.select(.junk)
-        guard onlyTool, let g = m.junk.report?.groups.first(where: { $0.command?.blockers.isEmpty == true }) else { return }
+        guard onlyTool else { return }
+        // Every tool that can run, as on the owner's Mac, so the sentence names two and takes two lines.
+        let tools = (m.junk.report?.groups ?? []).filter { $0.command?.blockers.isEmpty == true }.map(\.ruleId)
         m.junk.ticked = []
-        m.junk.tickedCommands = [g.ruleId]
+        m.junk.tickedCommands = Set(tools)
     }
 
     /// `slow`: the frames are read with every animation that many times slower (`Motion.slowdown`), so reading a frame

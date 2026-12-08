@@ -39,6 +39,9 @@ enum SceneMotion {
     static let duration = 0.30 + maxStagger
     /// Reduce Motion's crossfade.
     static let fade = 0.200
+    /// A block set aside leaves in half a glide, eased out, as the old stage of a tab change and a page's step
+    /// (`SwapTiming`): it is gone before what takes its place is read.
+    static let setAside = 0.120
 
     /// A critically damped spring from `x0` with speed `v0` toward `to`, after `t` seconds: position and speed.
     static func spring(_ x0: Double, _ v0: Double, _ to: Double, _ t: Double) -> (Double, Double) {
@@ -71,9 +74,10 @@ struct SceneTrack<Content: Equatable>: Identifiable, Equatable {
 
     func frame(at t: Double, reduceMotion: Bool) -> Frame {
         if reduceMotion || fadeOnly {
-            // Nothing moves or resizes; the opacity crossfades.
-            let k = min(1, max(0, t / SceneMotion.fade))
-            let o = fromOpacity + (toOpacity - fromOpacity) * k
+            // Nothing moves or resizes; the opacity crossfades. A block set aside leaves quickly, eased out.
+            let quick = leaving && fadeOnly && !reduceMotion
+            let k = min(1, max(0, t / (quick ? SceneMotion.setAside : SceneMotion.fade)))
+            let o = fromOpacity + (toOpacity - fromOpacity) * (quick ? 1 - (1 - k) * (1 - k) : k)
             return Frame(rect: leaving ? from : to, opacity: o, velocity: [0, 0, 0, 0], opacityVelocity: 0)
         }
         let lt = t - delay

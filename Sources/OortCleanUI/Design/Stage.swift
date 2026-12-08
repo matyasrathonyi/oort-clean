@@ -130,7 +130,8 @@ struct Stage<Picture: View, Quiet: View, Filled: View>: View {
                         .markBeside(.heading)
                         .accessibilityHidden(true)
                 }
-                Text(title).foregroundStyle(Palette.secondaryText)
+                // A step of a page changes its words in place (`Swap`): the old leave before the new arrive.
+                Swap(title) { t in Text(t).foregroundStyle(Palette.secondaryText) }
                     .accessibilityAddTraits(.isHeader)
                 if let settle {
                     MarkGlyph(icon: .done, face: .heading, tone: Palette.safe)
@@ -141,25 +142,33 @@ struct Stage<Picture: View, Quiet: View, Filled: View>: View {
                 }
             }
             if let figure {
-                // The figure and its caption on one baseline.
-                TextLine(face: .figure, spacing: Space.xs) {
-                    figureText(figure)
-                    if !figure.qualifier.isEmpty {
-                        Text(figure.qualifier).font(TypeStyle.sentence).monospacedDigit().foregroundStyle(Palette.secondaryText)
-                            .lineLimit(1)
+                // The figure and its caption on one baseline. A number rolls to a new number; a figure that becomes
+                // words, or gets other words beside it, swaps (`SwapKey.figure`).
+                Swap(figure, key: { SwapKey.figure($0.text, qualifier: $0.qualifier) }) { f in
+                    TextLine(face: .figure, spacing: Space.xs) {
+                        figureText(f)
+                        if !f.qualifier.isEmpty {
+                            Text(f.qualifier).font(TypeStyle.sentence).monospacedDigit().foregroundStyle(Palette.secondaryText)
+                                .lineLimit(1)
+                        }
                     }
                 }
                 .accessibilityElement(children: .combine)
+                .transition(.swap)
             }
             if let sentence {
-                Text(sentence).font(TypeStyle.body).monospacedDigit().foregroundStyle(Palette.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .contentTransition(.opacity)
+                Swap(sentence) { t in
+                    Text(t).font(TypeStyle.body).monospacedDigit().foregroundStyle(Palette.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .transition(.swap)
             }
             if let note {
-                Text(note).font(TypeStyle.body).monospacedDigit().foregroundStyle(noteTone)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .transition(.opacity)
+                Swap(note) { t in
+                    Text(t).font(TypeStyle.body).monospacedDigit().foregroundStyle(noteTone)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .transition(.swap)
             }
         }
     }

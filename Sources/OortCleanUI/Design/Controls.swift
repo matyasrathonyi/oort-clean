@@ -126,12 +126,14 @@ struct FilledButton: View {
 
     var body: some View {
         PressButton(action: action) {
-            Text(title)
-                .font(TypeStyle.emphasis)
-                .monospacedDigit()
-                // Its figure rolls as ticks change, like the headline's.
-                .contentTransition(reduceMotion ? .opacity : .numericText())
-                .animation(Motion.curve(Motion.roll), value: title)
+            // Its figure rolls as ticks change, like the headline's; a new name ("Clean" to "Done") swaps (`Swap`).
+            Swap(title, key: SwapKey.title) { t in
+                Text(t)
+                    .font(TypeStyle.emphasis)
+                    .monospacedDigit()
+                    .contentTransition(reduceMotion ? .opacity : .numericText())
+                    .animation(Motion.curve(Motion.roll), value: t)
+            }
                 .foregroundStyle(enabled ? Palette.pressLabel : Palette.disabledText)
                 .padding(.horizontal, Space.m)
                 .capsCentred(.emphasis, height: Size.control)
