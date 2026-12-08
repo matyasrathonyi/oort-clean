@@ -918,9 +918,12 @@ judgement call, the conventional Mac behaviour wins. `InteractionTests.swift` fa
 - The close, minimise and zoom buttons sit inside the sidebar's panel, 12 pt from its top and left edges (the owner,
   2026-12-05: "the traffic lights should be inside the inner thing"). They are the system's own buttons, moved
   (`TrafficLights` in `WindowShell.swift`), put back each time AppKit lays them out again (a resize, a key change, full
-  screen, an appearance change); they mirror in a right-to-left layout. The title bar is only the panel's top strip,
-  so a click at the stage's top reaches the page. `WindowButtonsInsideThePanel` reads their frames in a hosted window
-  at the least and default sizes. Not seen on a real screen by the builder.
+  screen, an appearance change, a title change); they mirror in a right-to-left layout. A move AppKit makes is answered
+  at once and again when AppKit's pass has returned: a title change runs AppKit's placing after ours, and on macOS 27.2
+  it left the zoom button 11 pt higher than the others on the window's first show. The title bar is only the panel's
+  top strip, so a click at the stage's top reaches the page. `WindowButtonsInsideThePanel` reads their frames in a
+  hosted window at the least and default sizes; `WindowButtonsAfterATitleAndAShow` after a title change, a first show
+  and a re-open.
 
 ### Keyboard and the menu bar
 
