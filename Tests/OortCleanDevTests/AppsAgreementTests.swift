@@ -112,8 +112,8 @@ import Testing
     /// The bar of an app's parts runs in the list's order; parts too thin to draw join one block at its end.
     @Test func theBarOfPartsFollowsTheList() {
         let parts = [ShareBar.Part(id: "app", bytes: 600, chosen: 600), ShareBar.Part(id: "support", bytes: 140, chosen: 0),
-                     ShareBar.Part(id: "caches", bytes: 190, chosen: 0), ShareBar.Part(id: "prefs", bytes: 1, chosen: 0),
-                     ShareBar.Part(id: "windows", bytes: 1, chosen: 0)]
+                     ShareBar.Part(id: "caches", bytes: 190, chosen: 0), ShareBar.Part(id: "prefs", bytes: 3, chosen: 0),
+                     ShareBar.Part(id: "windows", bytes: 3, chosen: 0)]
         let ids = ShareBar.blocks(parts, width: 600, inOrder: true).map(\.id)
         #expect(ids == ["app", "support", "caches", "rest"])
         #expect(ShareBar.blocks(parts, width: 600).map(\.id) == ["app", "caches", "support", "rest"])
