@@ -708,7 +708,7 @@ enum AppsTreemap {
     /// The grid while the first read fills it: tiles of one size, as many to a row as fit at `fillingWidth`, each
     /// `fillingHeight` high, in the apps' order. Each has room for its icon, a name on two lines and the size line.
     static let fillingWidth: CGFloat = 136 // off-scale: two lines of about fifteen letters each
-    static let fillingHeight: CGFloat = 148 // off-scale: the icon, two name lines and the size line, with air
+    static let fillingHeight: CGFloat = 136 // off-scale: the icon, two name lines and the size line
     static func filling(_ count: Int, width: CGFloat, room: CGFloat, gap: CGFloat) -> (rects: [CGRect], height: CGFloat)? {
         guard count > 0, width >= AppTile.minSide else { return nil }
         let columns = max(1, Int((width + gap) / (fillingWidth + gap)))

@@ -133,7 +133,8 @@ import Testing
         #expect(AppTile.nameLines("Supercalifragilisticexpialidocious", room: room) == nil)
         #expect(AppTile.nameLines("Harbor Darkroom Classic Studio Edition Plus", room: room) == nil)
         // The filling tile has the height for the icon, two name lines and the size line.
-        let lineHeight = ceil(NSFont.systemFont(ofSize: TypeStyle.bodySize).boundingRectForFont.height)
+        let f = NSFont.systemFont(ofSize: TypeStyle.bodySize, weight: .medium)
+        let lineHeight = ceil(f.ascender - f.descender + f.leading)
         #expect(AppTile.fillingIcon + 3 * lineHeight + 2 * Space.xxs <= AppsTreemap.fillingHeight - 2 * Space.xs)
     }
 

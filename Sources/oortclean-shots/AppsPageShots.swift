@@ -32,8 +32,10 @@ import SwiftUI
                 let tag = "\(Int(size.width))x\(Int(size.height))-\(dark ? "dark" : "light")"
                 var cases: [(String, AppModel, (() -> Void)?)] = []
                 for n in [12, 40, 120] { cases.append(("apps-grid-\(n)", await grid(n), nil)) }
-                let (filling, release) = await AppsPageBench.fillingModel(40, services: dummy())
-                cases.append(("apps-filling-40", filling, release))
+                for n in [12, 40, 120] {
+                    let (filling, release) = await AppsPageBench.fillingModel(n, services: dummy())
+                    cases.append(("apps-filling-\(n)", filling, release))
+                }
                 cases.append(("apps-kept-40", await AppsPageBench.keptModel(40, services: dummy()), nil))
                 for (name, m, done) in cases {
                     let view = AppRoot(model: m).drawnOffscreen().environment(\.appIcons, SampleAppIcons.source)
