@@ -59,13 +59,13 @@ import SwiftUI
     }
 
     static func run(outDir: String, dark: Bool) async {
-        for (name, first, tab) in [("junk-first", true, Tab.junk), ("junk-again", false, Tab.junk),
-                                   ("overview-first", true, Tab.overview), ("overview-again", false, Tab.overview)] {
+        for (name, first, tab) in [("junk-first", true, OortCleanUI.Tab.junk), ("junk-again", false, OortCleanUI.Tab.junk),
+                                   ("overview-first", true, OortCleanUI.Tab.overview), ("overview-again", false, OortCleanUI.Tab.overview)] {
             await film(name: "film-scan-\(name)-\(dark ? "dark" : "light")", first: first, tab: tab, outDir: outDir, dark: dark)
         }
     }
 
-    static func film(name: String, first: Bool, tab: Tab, outDir: String, dark: Bool) async {
+    static func film(name: String, first: Bool, tab: OortCleanUI.Tab, outDir: String, dark: Bool) async {
         var scenario = DummyScenario.make(.typical256)
         scenario.savedMap = !first
         let disk = DummyDisk(scenario, clock: DummyClock(.instant))
