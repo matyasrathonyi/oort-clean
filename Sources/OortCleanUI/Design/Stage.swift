@@ -75,9 +75,14 @@ struct Stage<Picture: View, Quiet: View, Filled: View>: View {
                 // it comes or goes (docs/DESIGN.md section 4, "A scan").
                 .overlay(alignment: .bottomLeading) {
                     if let scan {
-                        ScanBar(state: scan)
-                            .alignmentGuide(.bottom) { $0[.top] - ScanBarMetrics.gap }
-                            .probed(probe, .scanBar)
+                        // A line of no height on the header's foot, and the bar hung from it, the gap below.
+                        Color.clear.frame(height: 0)
+                            .overlay(alignment: .topLeading) {
+                                ScanBar(state: scan)
+                                    .probed(probe, .scanBar)
+                                    .padding(.top, ScanBarMetrics.gap)
+                                    .fixedSize()
+                            }
                     }
                 }
                 // Words only, nothing to press: a press on them is the title bar's.

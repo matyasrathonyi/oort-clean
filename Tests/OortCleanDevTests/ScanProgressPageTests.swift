@@ -5,6 +5,7 @@
 // while it runs on Junk and the Overview, only rising, and gone after it, for a first scan and for Scan again from a
 // result. On a dummy Mac at its realistic pace (Junk's rules over 1.5 s, a first walk over about 3 s).
 
+import AppKit
 import OortCleanCore
 @testable import OortCleanDev
 @testable import OortCleanUI
@@ -62,5 +63,25 @@ import Testing
         #expect((again.overview.first ?? 1) < 0.5)
         #expect(reading(ScanReading.junk(m.junk)) == nil)
         #expect(reading(m.overviewScan) == nil)
+    }
+
+    /// The bar hangs in the gap under the header's last line, clear of its words and above the picture, at every
+    /// window size the stage is checked at: it takes no room of its own.
+    @Test(arguments: [Size.windowMin, Size.window, CGSize(width: 1600, height: 1000)])
+    func theBarHangsInTheGapUnderTheHeader(_ size: CGSize) async throws {
+        let m = try await #require(StageStates.all.first { $0.name == "junk pile" }).model()
+        m.tab = .junk
+        let probe = StageProbe()
+        let w = Hosted.window(m, size, probe: probe)
+        await Hosted.settle(w)
+        _ = m.junk.beginRead()
+        await Hosted.settle(w)
+        let header = try #require(probe.frames[.header]), picture = try #require(probe.frames[.picture])
+        let bar = try #require(probe.frames[.scanBar])
+        #expect(abs(bar.minY - (header.maxY + ScanBarMetrics.gap)) < 0.5, "the bar at \(bar), the header at \(header)")
+        #expect(bar.height == ScanBarMetrics.height && bar.width == ScanBarMetrics.width)
+        #expect(bar.maxY < picture.minY, "the bar at \(bar), the picture at \(picture)")
+        #expect(abs(bar.minX - header.minX) < 0.5)
+        withExtendedLifetime(w) {}
     }
 }
