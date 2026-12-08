@@ -57,8 +57,8 @@ import Testing
 
     @Test func tilesFillTheRoomAndManyScrollInFullRows() throws {
         let room = CGSize(width: 632, height: 403)
-        // One, four and twelve apps fill the room: the tiles and the gaps between them cover it, every tile reads.
-        for few in [[CGFloat(168)], [168, 166, 145, 103], [168, 166, 145, 113, 104, 103, 100, 98, 96, 94, 93, 87]] {
+        // One and four apps fill the room: the tiles and the gaps between them cover it, every tile reads.
+        for few in [[CGFloat(168)], [168, 166, 145, 103]] {
             let l = try #require(AppsTreemap.layout(few, in: room, gap: 8, sizeOrder: true))
             #expect(l.height == room.height)
             #expect(AppsTreemap.reads(l.rects))
@@ -71,22 +71,37 @@ import Testing
             let areas = l.rects.map { $0.width * $0.height }
             #expect(zip(areas, areas.dropFirst()).allSatisfy { $0 >= $1 * 0.9 })
         }
+        // Twelve apps fill the same room only where every tile keeps the room for its name; else they scroll. Either
+        // way every tile reads.
+        let twelve: [CGFloat] = [168, 166, 145, 113, 104, 103, 100, 98, 96, 94, 93, 87]
+        let t = try #require(AppsTreemap.layout(twelve, in: room, gap: 8, sizeOrder: true))
+        #expect(AppsTreemap.reads(t.rects))
         // Sixty apps run past the room in rows as wide as it, every tile still readable, and scroll.
         let many = (0..<60).map { (CGFloat(168) - CGFloat($0) * 1.6).rounded() }
-        let l = try #require(AppsTreemap.layout(many, in: room, gap: 8, sizeOrder: true))
-        #expect(l.height > room.height)
-        #expect(AppsTreemap.reads(l.rects))
-        #expect(abs((l.rects.map(\CGRect.maxX).max() ?? 0) - room.width) <= 1)
+        for width in [CGFloat(472), 632, 1312] {
+            let l = try #require(AppsTreemap.layout(many, in: CGSize(width: width, height: 403), gap: 8, sizeOrder: true))
+            #expect(l.height > room.height)
+            #expect(AppsTreemap.reads(l.rects))
+            #expect(abs((l.rects.map(\CGRect.maxX).max() ?? 0) - width) <= 1)
+            // Rows, in order, with no row lower than a name needs and none far from the aim.
+            let rows = Dictionary(grouping: l.rects, by: \.minY).sorted { $0.key < $1.key }.map(\.value)
+            for row in rows { #expect(row.allSatisfy { $0.height >= AppTile.nameTall && $0.height == row[0].height }) }
+            let starts = l.rects.map { ($0.minY, $0.minX) }
+            #expect(zip(starts, starts.dropFirst()).allSatisfy { $0.0 < $1.0 || ($0.0 == $1.0 && $0.1 < $1.1) })
+            // A larger app never gets a smaller tile.
+            let areas = l.rects.map { ($0.width + 8) * ($0.height + 8) }
+            #expect(zip(areas, areas.dropFirst()).allSatisfy { $0 >= $1 * 0.9 })
+        }
         // In another order the tiles read in rows, in that order.
         let named = try #require(AppsTreemap.layout([100, 168, 90, 140], in: room, gap: 8, sizeOrder: false))
         let starts = named.rects.map { ($0.minY, $0.minX) }
         #expect(zip(starts, starts.dropFirst()).allSatisfy { $0.0 < $1.0 || ($0.0 == $1.0 && $0.1 < $1.1) })
     }
 
-    /// What a tile says follows from its size alone: a tile larger in both directions never says less, and the size
-    /// is only shown where its longest form fits on one line.
+    /// What a tile says follows from its size alone: its name and size, or its icon alone, and a tile larger in both
+    /// directions never says less. The size fits a tile with words on one line.
     @Test func aTileSaysMoreAsItGrows() {
-        func rank(_ w: AppTile.Words) -> Int { switch w { case .none: 0; case .size, .beside: 1; case .nameAndSize, .filling: 2 } }
+        func rank(_ w: AppTile.Words) -> Int { switch w { case .none: 0; case .nameAndSize, .filling: 1 } }
         let steps = stride(from: CGFloat(64), through: 320, by: 4).map { $0 }
         for w in steps {
             for h in steps {
@@ -95,10 +110,12 @@ import Testing
                 #expect(rank(AppTile.words(width: w, height: h + 4)) >= here, "\(w)x\(h) taller")
             }
         }
-        // The size under the icon has the tile's width less its padding; beside the icon, what the icon leaves.
         let longest = ("999.9 MB" as NSString).size(withAttributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: TypeStyle.bodySize, weight: .regular)]).width
-        #expect(84 - 2 * Space.xs >= longest)
-        #expect(AppTile.wordsLeast >= longest)
+        #expect(AppTile.nameRoom(width: AppTile.nameWide) >= longest)
+        // The least tile with words holds an icon of 48 pt over two name lines and the size line.
+        let f = NSFont.systemFont(ofSize: TypeStyle.bodySize, weight: .medium)
+        let lineHeight = ceil(f.ascender - f.descender + f.leading)
+        #expect(48 + 3 * lineHeight + 2 * Space.xxs + 2 * Space.xs <= AppTile.nameTall)
     }
 
     /// While the first read fills the grid, every tile is one size, of the kind that shows a name and a size, in the
@@ -138,30 +155,27 @@ import Testing
         #expect(AppTile.fillingIcon + 3 * lineHeight + 2 * Space.xxs <= AppsTreemap.fillingHeight - 2 * Space.xs)
     }
 
-    /// A tile shows its app's name only whole (the owner, 2026-12-07): where it fits the room the tile's size gives a
-    /// name, never cut; else no name. Where the icon and size go depends on the size alone, so a tile without its name
-    /// lays them out as its neighbours do.
+    /// A tile shows its app's name only whole (the owner, 2026-12-07), on one or two lines of its room broken between
+    /// words (2026-12-08); a name that cannot be set so is left out, never cut. A wider tile never drops a name a
+    /// narrower one sets.
     @Test func aTileShowsANameOnlyWhole() throws {
-        let names = ["Hail", "Memos", "Tempo Pro", "Paper Browser", "Fernhill Slide Maker", "Harbor Darkroom Classic"]
-        for w in stride(from: CGFloat(64), through: 320, by: 8) {
-            for h in stride(from: CGFloat(64), through: 200, by: 8) {
-                for n in names {
-                    let fits = AppTile.nameFits(n, width: w, height: h)
-                    if let room = AppTile.nameRoom(width: w, height: h) {
-                        #expect(fits == (AppTile.nameWidth(n) <= room), "\(n) at \(w)x\(h)")
-                        // A tile of the same kind and wider never drops a name a narrower one shows.
-                        if fits, AppTile.words(width: w + 8, height: h) == AppTile.words(width: w, height: h) {
-                            #expect(AppTile.nameFits(n, width: w + 8, height: h), "\(n) at \(w + 8)x\(h)")
-                        }
-                    } else {
-                        #expect(!fits, "\(n) at \(w)x\(h): this size shows no name")
-                    }
-                }
+        let names = ["Hail", "Memos", "Tempo Pro", "Paper Browser", "Fernhill Slide Maker", "Harbor Darkroom Classic",
+                     "Stillwater Audio Workstation", "Photocalibratorium"]
+        for w in stride(from: AppTile.nameWide, through: 320, by: 8) {
+            let room = AppTile.nameRoom(width: w)
+            for n in names {
+                guard let lines = AppTile.nameLines(n, room: room) else { continue }
+                #expect(lines.joined(separator: " ") == n)
+                #expect(lines.allSatisfy { AppTile.nameWidth($0) <= room })
+                #expect(AppTile.nameLines(n, room: AppTile.nameRoom(width: w + 8)) != nil, "\(n) at \(w + 8)")
             }
         }
-        #expect(AppTile.nameFits("Hail", width: 112, height: 112))
-        #expect(!AppTile.nameFits("Harbor Darkroom Classic", width: 112, height: 112))
-        #expect(AppTile.nameFits("Harbor Darkroom Classic", width: 320, height: 160))
+        // At the least width ordinary names fit; one word wider than the room does not, and is left out whole.
+        let least = AppTile.nameRoom(width: AppTile.nameWide)
+        for n in ["Hail", "Paper Browser", "Fernhill Ledger", "Harbor Darkroom Classic", "Lantern Code (Preview)"] {
+            #expect(AppTile.nameLines(n, room: least) != nil, "\(n)")
+        }
+        #expect(AppTile.nameLines("Supercalifragilisticexpialidocious", room: least) == nil)
         // The tile never cuts a name with an ellipsis.
         let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Sources/OortCleanUI/Views/AppsView.swift")
         let src = try String(contentsOf: file.standardizedFileURL, encoding: .utf8)

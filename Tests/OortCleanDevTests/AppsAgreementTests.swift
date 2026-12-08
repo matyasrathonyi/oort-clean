@@ -125,12 +125,12 @@ import Testing
         #expect(abs(w - (600 - ShareBar.gap * 3)) < 0.5)
     }
 
-    /// Tiles with room for a line under their icon put their words there, whatever their width: two columns of nearly
-    /// one size never set their words two ways.
+    /// Tiles too low for their name and size show their icon alone, whatever their width: two columns of nearly one
+    /// size never set their words two ways, and no tile shows a size without its name (2026-12-08).
     @Test func lowTilesOfNearlyOneSizeLookAlike() {
         #expect(AppTile.words(width: 155, height: 96) == AppTile.words(width: 126, height: 96))
-        for w in stride(from: CGFloat(84), through: 320, by: 4) {
-            for h in stride(from: CGFloat(72), to: 112, by: 4) { #expect(AppTile.words(width: w, height: h) == .size, "\(w)x\(h)") }
+        for w in stride(from: CGFloat(64), through: 320, by: 4) {
+            for h in stride(from: CGFloat(64), to: AppTile.nameTall, by: 4) { #expect(AppTile.words(width: w, height: h) == .none, "\(w)x\(h)") }
         }
     }
 

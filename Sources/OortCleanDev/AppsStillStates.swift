@@ -38,6 +38,14 @@ import OortCleanUI
         return AppsStillState(name: "apps-fill-\(n)", model: m)
     }
 
+    /// The grid with the 36 apps of `AppsBench.mixedNames`: names of one word to four, as on a Mac.
+    public static func mixed() async -> AppsStillState {
+        let m = asked(dummy())
+        await m.apps.appear()
+        m.apps.apply(AppsBench.report(AppsBench.mixedNames.count, home: m.apps.home, names: AppsBench.mixedNames))
+        return AppsStillState(name: "apps-mixed", model: m)
+    }
+
     /// The first read of a run, caught while it reads: its read waits until `release`.
     public static func reading() async -> AppsStillState {
         let gate = DispatchSemaphore(value: 0)
