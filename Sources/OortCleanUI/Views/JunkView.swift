@@ -5,9 +5,9 @@ import OortCleanCore
 import SwiftUI
 
 // Junk's stage (docs/DESIGN.md sections 7 and 8): what can go as one figure, one sentence, the pile as the picture,
-// "Review" at the lower left and the Clean button at the lower right. Pressing a block of the pile opens that rule's
-// review in place; "Review" opens every item with its tick and its reason, the tools' own cleanups, Recently removed
-// and "Scan again", below the pile as a strip. A clean's steps are states of this same stage, around the same pile.
+// "Review" and "Scan again" at the lower left and the Clean button at the lower right. Pressing a block of the pile
+// opens that rule's review in place; "Review" opens every item with its tick and its reason, the tools' own cleanups
+// and Recently removed, below the pile as a strip. A clean's steps are states of this same stage, around the same pile.
 struct JunkView: View {
     @Bindable var model: JunkModel
     /// The volume's size and free space, for the meter of a clean's scene. Nil: no meter.
@@ -148,20 +148,27 @@ struct JunkView: View {
             QuietButton(title: "Back") { withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.openRule = nil } }
         case .detail:
             QuietButton(title: "Hide") { withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.detail = false } }
-            QuietButton(title: "Scan again", enabled: model.phase != .scanning) { Task { await model.scan() } }
+            scanAgain
         case .pile:
             // While the rules are read the button is there and waits: it opens the list once the read is whole.
             QuietButton(title: "Review", enabled: model.running == nil) {
                 withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.detail = true }
             }
+            scanAgain
         case .empty, .failed:
-            QuietButton(title: "Scan again", enabled: model.phase != .scanning) { Task { await model.scan() } }
+            scanAgain
             if !model.held.isEmpty {
                 QuietButton(title: "Recently removed") { withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.detail = true } }
             }
         default:
             EmptyView()
         }
+    }
+
+    /// Junk's rules read again, on the pile, in Review and on an empty or failed read. While a read or a clean runs it
+    /// waits in its place, so the row never moves (2026-12-08).
+    private var scanAgain: some View {
+        QuietButton(title: "Scan again", enabled: model.canScanAgain) { Task { await model.scan() } }
     }
 
     private var cleanButton: some View {

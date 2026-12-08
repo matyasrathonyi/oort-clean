@@ -883,6 +883,9 @@ public final class JunkModel {
     /// Bytes a plan's items give back, counted the same way as `total`: at once and once macOS removes their snapshots.
     public func bytes(of plan: CleanPlan) -> Int64 { plan.upTo }
 
+    /// Whether Junk's "Scan again" can read now: not while the rules are read, nor while a clean runs.
+    public var canScanAgain: Bool { phase != .scanning && step == .none }
+
     public var canClean: Bool { phase == .ready && !isWorking && (!ticked.isEmpty || !tickedCommands.isEmpty) }
 
     /// The report as the rules ticked it, before the person's defaults: what a change of a default starts from.

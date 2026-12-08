@@ -189,6 +189,8 @@ public final class AppsModel: CleanFlow {
     /// A whole read is shown, with what it offers (Details, "Runs in the background"): a read of this run, or an
     /// earlier one while it is read again behind it. Not while the first read fills the grid.
     public var showsRead: Bool { phase == .ready || (phase == .scanning && report != nil && !filling) }
+    /// Whether the page's "Look again" can read now: not while the apps are read, nor while a removal runs.
+    public var canLookAgain: Bool { phase != .scanning && step == .none }
 
     /// An app's true size as the grid may show it: final, or nil while the grid fills and its size is not in yet.
     public func knownSize(_ a: AppEntry) -> Int64? { filling ? sizesIn[a.bundle.path] : a.trueSize }

@@ -64,7 +64,9 @@ memory with its pressure, CPU, battery and network, reads only, and hands every 
   in either mode of the switch (2026-12-07, the lead's measurement: the live follow redid the whole disk's totals and
   rewrote the saved index on every batch of changes, about 115% of a core for 43 minutes on a Mac where builds ran).
   A clean updates its own figures from what it removed; anything else changes the Map at the next Scan. Junk's "Scan again" and Apps' "Look again" still read their own tab; the Overview's "Scan again",
-  Command-R on it and Settings' "Scan again" read all three. A put-back and a clean's "Done" read Junk again, as
+  Command-R on it and Settings' "Scan again" read all three. The person can scan again whenever they wish (the owner,
+  2026-12-08): each of the three pages shows its rescan in its button row on every result, an empty one and a failed
+  one, not only in Details or Review; while a read or a clean runs it is shown disabled. A put-back and a clean's "Done" read Junk again, as
   before: they follow the person's press. Settings' "Scan when oort clean opens" (off) brings back the reads at launch.
 - Before any scan the Overview shows the free space as its figure ("9.4 GB free of 245.11 GB", the one true figure
   there is then, never a zero or a made-up one), the sentence "Nothing is scanned until you ask.", the quiet box the

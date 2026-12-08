@@ -319,6 +319,12 @@ percentage (the rules do not know their total), no time promise, nothing added o
   fades). An outline too small to be a block is left out, never a chip. Before the first block or outline the box
   shows the search mark and "Looking for what rebuilds by itself." with no outlines; it keeps the detail line's room,
   so the pile arriving moves nothing. While the read runs no block or chip can be pressed and Review waits, disabled.
+- Scan again is on every result (the owner, 2026-12-08: "also make it so users can rescan whenever they wish"): one
+  quiet button in the button row of the Overview, Junk and Apps, beside "Details" or "Review", on the simple page and
+  with Details or Review open, and on an empty or failed read. On Apps it says "Look again", the word its app page
+  and a running app's line already use. While any read or a clean runs it waits in its place, disabled, as Review
+  does, so the row never moves. Command-R and View > Scan Again do the same press. Before the first scan the filled
+  Scan is the page's only way to read. `RescanControlTests` holds this.
 - The headline is what can go of what was read so far, with "can go so far" beside it, rolling up with the figure's
   roll; "Looking…" until something that can go is found. It never falls during a read: each rule adds its own bytes
   and nothing else changes them. The sidebar's Junk figure and the Clean button's say the same figure. When the read
@@ -542,7 +548,7 @@ Rule (the owner, 2026-12-04): a page opens simple, and control is one deliberate
 Overview, by default (the owner, 2026-12-07, swapped the weight; before, the figure was the free space and what can
 go the sentence): the tab's name, what can go as the figure with "can go" beside it, as Junk says it, the free space and
 the disk's size as the one quiet line under it ("9.4 GB free of 245.11 GB."), with the age of an earlier run's result
-after it ("Scanned 2 hours ago."), the filled Clean button and a quiet "Details", around the Map. The figure is the
+after it ("Scanned 2 hours ago."), the filled Clean button and a quiet "Details" and "Scan again", around the Map. The figure is the
 Clean button's and the sidebar's (`CanGo`). With nothing found the figure is Junk's words, "Nothing left" with "that
 rebuilds by itself" beside it; with something found and nothing ticked, "Nothing ticked"; never a large "Zero KB". A
 second quiet line only for what a snapshot holds or what a clean holds. Before any scan (the first thing a new person
@@ -557,7 +563,7 @@ list your apps."; their Scan reads all three tabs. On Apps the box moves up one 
 Apps has no sentence after a read of this run; an earlier run's read keeps the line for its age. The sidebar shows Junk's figure from an earlier run's read too; the page says its age. When the person's own files are the largest part of the disk and little can be cleaned, one quiet line under the Map
 offers oort (SPEC section 7; 17 more words, the figure and its unit counted as two, in `docs/shots/overview-offer-light.png`, moved out of Details on
 2026-12-05 because it never showed there).
-The trail shows only once the Map is inside a block. Details adds "Scan again", the trail, the "Tune up" chip in the row under the Map, the
+The trail shows only once the Map is inside a block. Details adds the trail, the "Tune up" chip in the row under the Map, the
 legend with the sentence about the orange mark (on two rows when one does not fit), the disk's bar with the
 remainder and the sentence about Storage settings, and the four bands with the Full Disk Access offer.
 
@@ -581,7 +587,7 @@ Reduce Motion they fade. Renders: `system-data-snapshots-pressed-dark.png`, `sys
 
 Junk, by default (`docs/shots/junk-light.png`): the tab's name, the figure that can go, one sentence
 ("Only what rebuilds by itself goes. The pale blocks stay.": the pile has no tick boxes, so the sentence names what is
-seen; Review, which has them, says "ticked"), the filled Clean button, a quiet "Review", around the pile. Only ticked
+seen; Review, which has them, says "ticked"), the filled Clean button, a quiet "Review" and "Scan again", around the pile. Only ticked
 blocks (and the held block of a clean) take the large figure and mark; a block not ticked keeps one quiet size.
 With something found and nothing ticked (after a clean's Done, or by the person's choice) the figure is the headline
 "Nothing ticked" with no sentence, over the pale pile (2026-12-07); with only a tool's own cleanup ticked it is that
@@ -593,7 +599,7 @@ the Map is often too small to carry its name. The ticked
 blocks of the pile add up to the Clean button's figure (`StageSceneTests`); the tiles' figures, which the model still
 computes, too (`JunkModelTests`). "Review" shows the
 figure as "chosen of ... found", the tools that run their own cleanup, every item with its tick and its reason,
-Recently removed and "Scan again". The Clean button shows the exact list at either level.
+and Recently removed; "Scan again" stays in the button row beside "Hide". The Clean button shows the exact list at either level.
 When a local snapshot holds part of what is ticked (SPEC section 4, 2026-12-05), the page keeps one figure, the "up
 to" total, and its one sentence gains a second: "5.43 GB comes back at once, up to 7.02 GB more once macOS removes its
 snapshots." (renders of every such state: `oortclean-shots <folder> --snapshots-only`). Each held row says
@@ -634,11 +640,12 @@ Apps, by default (the owner, 2026-12-07: "i want every surface to be visual and 
 app is sized with what belongs to it." and the resting hint "Point at an app to see what it is", which explained the
 interface): the tab's name, the figure of every app with what belongs to it, "in 18 apps", no sentence, the filled
 "Review leftovers" when removed apps left something (a quiet one when it is under 1 MB, 2026-12-07), a quiet
-"Details", over the tiles. The quiet "Runs in the background" sits at the end of the detail line under the tiles,
-with Details' "Look again" beside it (2026-12-07; before, it was in the button row, where at 800 pt with Details open
-its label was cut, and "Look again" had a row of its own under the tiles). The tiles add up to the figure. Details adds search, the order as one segmented control
+"Details" and "Look again", over the tiles. The quiet "Runs in the background" sits at the end of the detail line
+under the tiles (2026-12-07; before, it was in the button row, where at 800 pt with Details open its label was cut).
+"Look again" moved from that line, where only Details showed it, to the button row on 2026-12-08 (section 4, "A
+scan"); at 800 pt with Details open no label of the row is cut (`RescanControlTests`). The tiles add up to the figure. Details adds search, the order as one segmented control
 (largest, name, least used; where an order's dates come from is said on hover of "Least used"), what was not looked
-at as one row with its mark and "Open settings", Recently removed and "Look again"; the tiles leave them room.
+at as one row with its mark and "Open settings", and Recently removed; the tiles leave them room.
 Recently removed says once per removal when it is deleted for good ("Kept until December 14, then deleted", with
 "Free 10.1 GB now"), then one row per item with its folder and "Put back".
 
