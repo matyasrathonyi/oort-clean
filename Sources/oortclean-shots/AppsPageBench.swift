@@ -22,12 +22,14 @@ import SwiftUI
         if let tree, let rules = try? AppRuleLoader.loadBundled() {
             // The generated apps of `Benchmarks/speed/mkapps.py`, as `oortclean bench --only apps --tree` reads them.
             let cache = AppSizeCache()
-            s.appsReport = {
+            let reader: @Sendable () -> AppsReader = {
                 var r = AppsReader(rules: rules, home: tree + "/home", fullDiskAccess: false, running: (ids: [], executables: []))
                 r.appFoldersOverride = [tree + "/Applications"]
                 r.sizeCache = cache
-                return r.read()
+                return r
             }
+            s.appsReport = { reader().read() }
+            s.appsReading = { progress in reader().read(progress: progress) }
         }
         return s
     }
