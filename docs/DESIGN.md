@@ -629,8 +629,10 @@ and "Ask me folder by folder". Neither is filled, because neither is the default
 oort clean's row, its real icon and its switch on, between two faint rows that stand for other apps; no numbered
 steps. One button row: "Back" and "Open System Settings" at the left, and at the right "Waiting for full access" with
 the dot. When macOS may need the app to open again, the dot and its words become "macOS may need oort clean to open
-again." and "Open again", the one filled button, at the lower right. Under the Map, while part of the disk is not looked at: one line ("Documents and the hatched part are
-not looked at.") and a quiet "See more" that returns to the choice; while macOS asks, the line names the folder it
+again." and "Open again", the one filled button, at the lower right. Under the Map, while part of the disk is not looked at: one line ("The hatched part needs Full
+Disk Access.", or "Documents and the hatched part need Full Disk Access."; 2026-12-08, named for the cause like the
+hatched block, it replaces "... not looked at.") and a quiet "See more" that returns to the choice, the same label as
+the line under a view's Map; while macOS asks, the line names the folder it
 asks about. In a test guest the same screens are in `docs/shots/guest-first-*.png`.
 
 ## 8. The stage

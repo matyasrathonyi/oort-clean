@@ -287,8 +287,9 @@ public final class AccessModel {
     public var mapLine: String? {
         guard !fullAccess else { return nil }
         let r = refused
-        if r.isEmpty { return "The hatched part is not looked at." }
-        return "\(Self.list(r)) and the hatched part are not looked at."
+        // Named for the cause, as the hatched block is ("Needs Full Disk Access"; the lead, 2026-12-08).
+        if r.isEmpty { return "The hatched part needs Full Disk Access." }
+        return "\(Self.list(r)) and the hatched part need Full Disk Access."
     }
 
     /// One line for Settings: the real state now.
