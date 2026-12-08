@@ -29,7 +29,7 @@ import SwiftUI
     private var rollAt = 0.0
     private var bar = ScanBarTrack()
     private var barAt = 0.0
-    private var barState = ScanState.idle
+    private var barState = ScanReading.idle
 
     /// The room the pile and the Map were found to have (`probe`), for a film of another version on the same room.
     public var probed: (pile: CGSize, map: CGSize) { (pileSize, mapSize) }
@@ -136,8 +136,8 @@ import SwiftUI
     }
 
     /// What the shown page's indicator shows now, as its stage asks it.
-    private func shownScan() -> ScanState {
-        app.tab == .junk ? ScanState.junk(app.junk) : app.overviewScan
+    private func shownScan() -> ScanReading {
+        app.tab == .junk ? ScanReading.junk(app.junk) : app.overviewScan
     }
 
     /// The text of the headline the page shows now.

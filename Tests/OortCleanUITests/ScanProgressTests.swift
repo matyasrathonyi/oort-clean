@@ -43,7 +43,7 @@ import Testing
         let report = try s.junkReport()
         let m = JunkModel(services: s)
         #expect(m.readFraction == nil)
-        #expect(ScanState.junk(m) == .done)
+        #expect(ScanReading.junk(m) == .done)
         let n = m.beginRead()
         #expect(m.readFraction == 0)
         let total = report.groups.count
@@ -61,7 +61,7 @@ import Testing
         #expect(m.readFraction == 1)
         m.endRead(n, .success((report, [:])))
         #expect(m.readFraction == nil)
-        #expect(ScanState.junk(m) == .done)
+        #expect(ScanReading.junk(m) == .done)
     }
 
     /// A whole read rule by rule, as the app runs it: the fraction the page saw only rose and the read ended on nil.
@@ -86,7 +86,7 @@ import Testing
         let m = JunkModel(services: try services(t))
         let n = m.beginRead()
         m.endRead(n, .failure(CocoaError(.fileReadUnknown)))
-        #expect(ScanState.junk(m) == .failed)
+        #expect(ScanReading.junk(m) == .failed)
     }
 
     /// The Overview's walk: the bytes read out of the volume's used bytes, the "Not read yet" outline's measure.
@@ -130,7 +130,7 @@ import Testing
         var track = ScanBarTrack()
         var at = 0.0
         var fills: [Double] = []
-        let states: [ScanState] = [.reading(0), .reading(0.1), .reading(0.12), .reading(0.4), .reading(0.3), .reading(0.41), .reading(0.9), .done]
+        let states: [ScanReading] = [.reading(0), .reading(0.1), .reading(0.12), .reading(0.4), .reading(0.3), .reading(0.41), .reading(0.9), .done]
         for (k, s) in states.enumerated() {
             let t0 = Double(k) / 6
             track = track.toward(s, at: t0 - at, reduceMotion: false)

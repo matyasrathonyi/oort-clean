@@ -3,7 +3,7 @@
 
 // The scan's progress indicator (docs/DESIGN.md section 4, "A scan"; the owner, 2026-12-08: "the scan should have a
 // progress bar or a progress visualiser"). A slim track under the headline whose fill is how far the scan is: a count
-// of what is done out of what there is (`ScanState`), never a time and never a number. It lives in the header's own
+// of what is done out of what there is (`ScanReading`), never a time and never a number. It lives in the header's own
 // gap, under its last line, so it takes no room: nothing moves when it comes or goes.
 //
 // Motion: the fill moves on the Map's critically damped spring (`SceneMotion.spring`), retargeted at each hand-over
@@ -46,7 +46,7 @@ struct ScanBarTrack: Equatable {
 
     /// The track from `t` on, toward what `state` asks: a fraction that never goes below the target before it, the
     /// whole at the end, or a fade where it is. A scan that starts again after an end starts from nothing.
-    func toward(_ state: ScanState, at t: Double, reduceMotion: Bool) -> ScanBarTrack {
+    func toward(_ state: ScanReading, at t: Double, reduceMotion: Bool) -> ScanBarTrack {
         let now = at(t, reduceMotion: reduceMotion)
         switch state {
         case .reading(let f):
@@ -65,7 +65,7 @@ struct ScanBarTrack: Equatable {
     }
 
     /// A page shown while its scan runs: at rest where the scan is, already in view (the tab change fades the page in).
-    static func shown(_ state: ScanState) -> ScanBarTrack {
+    static func shown(_ state: ScanReading) -> ScanBarTrack {
         guard case .reading(let f) = state else { return ScanBarTrack() }
         return ScanBarTrack(from: f, velocity: 0, to: f, fromOpacity: 1, toOpacity: 1)
     }
@@ -83,7 +83,7 @@ extension EnvironmentValues {
 
 /// The indicator, under a stage's header. `state` is read inside this view, so a scan's hand-overs redraw only it.
 struct ScanBar: View {
-    var state: @MainActor () -> ScanState
+    var state: @MainActor () -> ScanReading
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.live) private var live
     @Environment(\.scanBarStill) private var still
@@ -112,7 +112,7 @@ struct ScanBar: View {
         }
     }
 
-    @ViewBuilder private func drawn(_ f: ScanBarTrack.Frame, state: ScanState) -> some View {
+    @ViewBuilder private func drawn(_ f: ScanBarTrack.Frame, state: ScanReading) -> some View {
         let w = ScanBarMetrics.width, h = ScanBarMetrics.height
         if f.opacity > 0.001 {
             // Pill exception (AGENTS.md, "Design"): the track and its fill are capsules, as every bar of the app.
@@ -136,7 +136,7 @@ struct ScanBar: View {
 
     /// What VoiceOver says of the indicator: how far, in tens, so its value changes rarely; it is not announced on
     /// change (`updatesFrequently`).
-    static func spoken(_ s: ScanState) -> String {
+    static func spoken(_ s: ScanReading) -> String {
         switch s {
         case .reading(let f): return "\(Int((f * 10).rounded(.down)) * 10) percent"
         case .done: return "Done"

@@ -331,7 +331,7 @@ public final class AppModel {
     /// The Overview's scan, for its progress indicator (docs/DESIGN.md section 4, "A scan"): the walk of the disk and
     /// Junk's rules, the two reads the page draws, and Apps' read as a share of the same scan when it runs beside
     /// them. Apps read alone is Apps' own, not the Overview's.
-    public var overviewScan: ScanState {
+    public var overviewScan: ScanReading {
         var running: [ScanMeter.Part: Double] = [:]
         if let f = overview.walkFraction { running[.walk] = f }
         if let f = junk.readFraction { running[.rules] = f }

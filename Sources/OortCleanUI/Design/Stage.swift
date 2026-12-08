@@ -59,7 +59,7 @@ struct Stage<Picture: View, Quiet: View, Filled: View>: View {
     /// An image before the title, when the stage is one thing's own (an app's page: its icon).
     var titleImage: Image? = nil
     /// How far the page's scan is, for the indicator under the header (`ScanBar`). Nil: a stage that never scans.
-    var scan: (@MainActor () -> ScanState)? = nil
+    var scan: (@MainActor () -> ScanReading)? = nil
     @ViewBuilder var picture: Picture
     @ViewBuilder var quiet: Quiet
     @ViewBuilder var filled: Filled

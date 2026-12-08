@@ -9,7 +9,7 @@
 import Foundation
 
 /// What a page's indicator shows: how far its scan is, or that it ended. Nothing reads while `idle`.
-public enum ScanState: Equatable, Sendable {
+public enum ScanReading: Equatable, Sendable {
     case idle
     case reading(Double)
     /// The scan ended with a result: the indicator fills and fades.
@@ -34,16 +34,16 @@ struct ScanMeter {
     }
 }
 
-extension ScanState {
+extension ScanReading {
     /// Junk's page: the rules read out of the rules to read.
-    @MainActor static func junk(_ j: JunkModel) -> ScanState {
+    @MainActor static func junk(_ j: JunkModel) -> ScanReading {
         if let f = j.readFraction { return .reading(f) }
         if case .failed = j.phase { return .failed }
         return .done
     }
 
     /// Apps' page: the apps whose size is final out of the apps listed.
-    @MainActor static func apps(_ a: AppsModel) -> ScanState {
+    @MainActor static func apps(_ a: AppsModel) -> ScanReading {
         if let f = a.readFraction { return .reading(f) }
         if case .failed = a.phase { return .failed }
         return .done

@@ -38,7 +38,7 @@ struct JunkView: View {
         Stage(title: active ? parts.title : title(phase), figure: active ? parts.figure : figure(phase),
               sentence: active ? parts.sentence : withAge(sentence(phase), phase), note: active ? parts.note : nil,
               noteTone: parts.problem ? Palette.problem : Palette.secondaryText, settle: parts.settle,
-              scan: active ? nil : { [model] in ScanState.junk(model) }) {
+              scan: active ? nil : { [model] in ScanReading.junk(model) }) {
             VStack(alignment: .leading, spacing: Space.m) {
                 // Only a tool's own cleanup to review: no block moves, so there is no strip to draw. A rule's page and
                 // Review show their rules and items once, in the list: no strip of the same rules above it.

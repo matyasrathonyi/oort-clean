@@ -17,7 +17,7 @@ import Testing
         return AppModel(services: DummyDisk(sc, clock: DummyClock(.realistic)).services())
     }
 
-    func reading(_ s: ScanState) -> Double? { if case .reading(let f) = s { f } else { nil } }
+    func reading(_ s: ScanReading) -> Double? { if case .reading(let f) = s { f } else { nil } }
 
     /// Runs `scan` and samples both indicators while it runs.
     func sample(_ m: AppModel, _ scan: @escaping @MainActor () async -> Void) async throws -> (junk: [Double], overview: [Double]) {
@@ -26,7 +26,7 @@ import Testing
         // The press starts the reads at once.
         try await Task.sleep(for: .milliseconds(20))
         while m.isScanning {
-            if let f = reading(ScanState.junk(m.junk)), junk.last != f { junk.append(f) }
+            if let f = reading(ScanReading.junk(m.junk)), junk.last != f { junk.append(f) }
             if let f = reading(m.overviewScan), overview.last != f { overview.append(f) }
             try await Task.sleep(for: .milliseconds(10))
         }
@@ -38,9 +38,9 @@ import Testing
     func theIndicatorIsThereOnlyWhileAScanRuns(_ savedMap: Bool) async throws {
         let m = mac(savedMap: savedMap)
         await m.start()
-        #expect(reading(ScanState.junk(m.junk)) == nil)
+        #expect(reading(ScanReading.junk(m.junk)) == nil)
         #expect(reading(m.overviewScan) == nil)
-        #expect(reading(ScanState.apps(m.apps)) == nil)
+        #expect(reading(ScanReading.apps(m.apps)) == nil)
 
         let first = try await sample(m) { await m.scan() }
         // The walk goes on after the last read returns: wait for it.
@@ -49,7 +49,7 @@ import Testing
         #expect(first.overview.count >= 2, "the Overview's indicator was seen \(first.overview.count) times")
         #expect(first.junk == first.junk.sorted())
         #expect(first.overview == first.overview.sorted())
-        #expect(reading(ScanState.junk(m.junk)) == nil)
+        #expect(reading(ScanReading.junk(m.junk)) == nil)
         #expect(reading(m.overviewScan) == nil)
         #expect(m.scanMeter.joined.isEmpty)
 
@@ -60,7 +60,7 @@ import Testing
         #expect(again.junk == again.junk.sorted())
         #expect(again.overview == again.overview.sorted())
         #expect((again.overview.first ?? 1) < 0.5)
-        #expect(reading(ScanState.junk(m.junk)) == nil)
+        #expect(reading(ScanReading.junk(m.junk)) == nil)
         #expect(reading(m.overviewScan) == nil)
     }
 }
