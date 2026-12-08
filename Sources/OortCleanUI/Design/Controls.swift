@@ -27,9 +27,12 @@ struct Box<Content: View>: View {
     }
 }
 
-/// A section's heading, with an amount or a control at its end.
+/// A section's heading, with an amount or a control at its end. Over a box its words line up with the rows' words
+/// inside it (`Space.m` in); over cards or blocks, which carry their words on their own fill, it lines up with
+/// their edges (`inset: 0`).
 struct SectionHeading<Trailing: View>: View {
     var title: String
+    var inset: CGFloat = Space.m
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
@@ -38,12 +41,12 @@ struct SectionHeading<Trailing: View>: View {
             Spacer(minLength: Space.m)
             trailing
         }
-        .padding(.horizontal, Space.m)
+        .padding(.horizontal, inset)
     }
 }
 
 extension SectionHeading where Trailing == EmptyView {
-    init(title: String) { self.init(title: title) { EmptyView() } }
+    init(title: String, inset: CGFloat = Space.m) { self.init(title: title, inset: inset) { EmptyView() } }
 }
 
 /// A quiet button: a raised pill, one control high.

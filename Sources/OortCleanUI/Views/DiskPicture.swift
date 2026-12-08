@@ -70,6 +70,9 @@ struct DiskPicture: View, Animatable {
     /// What a block of the row stands for.
     enum Role: Equatable {
         case band(MapKind)
+        /// The used space when the Map has not read the disk: one plain block, "Used", in the grey of what is not read. It
+        /// names no category it does not know (2026-12-08: it was the hatched kind, "Needs access", with access on).
+        case used
         case held
         case given
         case free
@@ -176,10 +179,10 @@ struct DiskPicture: View, Animatable {
         // The used part gives up what opens, so the row is always the whole disk.
         let usedW = max(0, width - freeW - heldW - givenNowW)
         let stay = max(0, capacity - before - given)
-        let bands = bands.isEmpty ? [DiskBand(kind: .notVisible, bytes: max(1, stay))] : bands
         let sum = Double(max(1, bands.reduce(0) { $0 + $1.bytes }))
         // A band's figure is the Map's own reading, so it stays still while the row rolls.
-        var parts: [(Role, CGFloat, Int64)] = bands.map { b in (.band(b.kind), CGFloat(Double(b.bytes) / sum) * usedW, b.bytes) }
+        var parts: [(Role, CGFloat, Int64)] = bands.isEmpty ? [(.used, usedW, stay)]
+            : bands.map { b in (.band(b.kind), CGFloat(Double(b.bytes) / sum) * usedW, b.bytes) }
         parts.append((.held, heldW, fromHeld ? given : 0))
         parts.append((.given, givenNowW, given))
         parts.append((.free, freeW, before))
@@ -275,6 +278,7 @@ struct DiskPicture: View, Animatable {
             ctx.stroke(Path(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), cornerRadius: max(0, radius - 0.5), style: .continuous),
                        with: .color(Palette.quietEdgeWindow.color(scheme)), lineWidth: 1)
         case .band(let k): ctx.fill(path, with: .color(MapTones.swatch(k).color(scheme)))
+        case .used: ctx.fill(path, with: .color(MapTones.swatch(.notVisible).color(scheme)))
         case .held: ctx.fill(path, with: .color(MapTones.swatch(.held).color(scheme)))
         case .given: ctx.fill(path, with: .color(MapTones.swatch(.canGo).color(scheme)))
         }
@@ -292,7 +296,10 @@ struct DiskPicture: View, Animatable {
 
     private func name(_ role: Role) -> String {
         switch role {
-        case .band(let k): legendText(k)
+        // The Map's own names ("Needs Full Disk Access", "macOS and system"); the legend's short forms are the
+        // legend's alone.
+        case .band(let k): kindText(k)
+        case .used: "Used"
         case .held: "Held"
         case .given: "Freed"
         case .free: after == nil ? "Free" : "Already free"
@@ -303,6 +310,7 @@ struct DiskPicture: View, Animatable {
         switch role {
         case .free: return Palette.text
         case .band(let k): return Self.ink(k)
+        case .used: return Self.ink(.notVisible)
         case .held: return Self.ink(.held)
         case .given: return Self.ink(.canGo)
         }
@@ -320,7 +328,7 @@ struct DiskPicture: View, Animatable {
         let figure = Format.bytes(b.bytes)
         let nameW = Self.textWidth(title)
         // The parts of the disk that stay carry one label size, whatever their width; only what was given back is loud.
-        let stays: Bool = { if case .band = b.role { return true }; return false }()
+        let stays: Bool = { switch b.role { case .band, .used: return true; default: return false } }()
         if b.role == .given {
             givenLabel(r, title: title, nameW: nameW)
         } else if !stays, r.height >= LabelTier.bigHeight, r.width >= max(nameW, Self.displayWidth(figure, size: Self.figureSize)) + 2 * Space.s {

@@ -112,6 +112,9 @@ public final class AppsModel: CleanFlow {
         r.leftovers = r.leftovers.compactMap { l in var l = l; l.parts = l.parts.compactMap(now); return l.parts.isEmpty ? nil : l }
         apply(r)
         savedAt = Date(timeIntervalSince1970: saved.scannedAt)
+        // What the fresh read showed of each app, kept with it: the tiles' help says the same before and after a relaunch.
+        let paths = Set(r.apps.map(\.bundle.path))
+        lastUsed = (saved.lastUsed ?? [:]).filter { paths.contains($0.key) }.mapValues { Date(timeIntervalSince1970: $0) }
     }
 
     public func scan() async {
@@ -147,7 +150,6 @@ public final class AppsModel: CleanFlow {
             apply(r)
             savedAt = nil
             readAt = services.now()
-            save()
         case .failure(let e):
             // A failed read shows no figure from an earlier run's, and no list without its sizes.
             if savedAt != nil || listedOnly { report = nil; savedAt = nil }
@@ -160,6 +162,8 @@ public final class AppsModel: CleanFlow {
         async let bg: Void = backgroundAgain()
         async let held: Void = loadHeld()
         lastUsed = await dates
+        // Saved once the read is whole, with when each app was last opened (`SavedAppsRead.lastUsed`).
+        if case .success = result { save() }
         _ = await (bg, held)
     }
 
@@ -192,7 +196,7 @@ public final class AppsModel: CleanFlow {
     /// Saves the read shown for the next launch (`Services.saveApps`), off the main thread.
     private func save() {
         guard let r = report, let at = readAt else { return }
-        let saved = SavedAppsRead(scannedAt: at.timeIntervalSince1970, report: r)
+        let saved = SavedAppsRead(scannedAt: at.timeIntervalSince1970, report: r, lastUsed: lastUsed.mapValues(\.timeIntervalSince1970))
         let write = services.saveApps
         Task.detached(priority: .utility) { write(saved) }
     }
@@ -240,7 +244,9 @@ public final class AppsModel: CleanFlow {
     public var total: Int64 { apps.reduce(0) { $0 + $1.trueSize } }
 
     public var leftovers: [Leftover] { report?.leftovers ?? [] }
-    public var leftoverBytes: Int64 { leftovers.reduce(0) { $0 + $1.allocated } }
+    /// What removed apps left, as the sum of their rows as shown (`Format.total`): the leftovers' figure and the
+    /// Apps page's "Review leftovers" say what a person adds up from the list.
+    public var leftoverBytes: Int64 { Format.total(leftovers.map(\.allocated)) }
 
     public var openApp: AppEntry? { open.flatMap { o in apps.first { $0.id == o } } }
 
@@ -279,6 +285,18 @@ public final class AppsModel: CleanFlow {
 
     public var leftoverTickedFrees: Int64 {
         leftovers.flatMap(\.parts).filter { leftoverTicked.contains($0.id) }.reduce(0) { $0 + upTo($1) }
+    }
+
+    /// What the ticked parts of the open app free, as the sum of their rows as shown: the page's figure and its
+    /// button, which equal what a person adds up from the rows (`Format.total`).
+    public var tickedShown: Int64 {
+        guard let a = openApp else { return 0 }
+        return Format.total(a.parts.filter { ticked.contains($0.id) }.map(upTo))
+    }
+
+    /// What the ticked leftovers free, as the sum of their rows as shown: the leftovers' button.
+    public var leftoverTickedShown: Int64 {
+        Format.total(leftovers.flatMap(\.parts).filter { leftoverTicked.contains($0.id) }.map(upTo))
     }
 
     // MARK: what runs in the background
@@ -456,6 +474,21 @@ public final class AppsModel: CleanFlow {
 
     public func bytes(of plan: CleanPlan) -> Int64 { plan.upTo }
 
+    /// The review's figure: its rows as shown, added (`Format.total`), so it equals the page's button.
+    func reviewFigure(of plan: CleanPlan) -> Int64 {
+        Format.total(plan.items.map { ($0.privateBytes ?? $0.allocated) + max(0, $0.heldBySnapshots ?? 0) })
+    }
+
+    /// The names and marks the app's page or the leftovers gave the parts on the list, by path, so the review and the
+    /// result say "Container" and "Saved windows" as the page did. Set when a list is made.
+    private(set) var partLooks: [String: (name: String, mark: OortIcon)] = [:]
+
+    func rowLook(path: String) -> (name: String, mark: OortIcon)? { partLooks[path] }
+
+    private func remember(_ parts: [AppPart]) {
+        partLooks = Dictionary(parts.map { ($0.path, (PartRow.name($0), PartLook.mark($0))) }, uniquingKeysWith: { a, _ in a })
+    }
+
     func withSizes(_ items: [PlanItem]) -> [PlanItem] {
         items.map {
             var i = $0; i.privateBytes = privateBytes[i.path]; i.heldBySnapshots = heldBySnapshots[i.path]
@@ -475,6 +508,7 @@ public final class AppsModel: CleanFlow {
         let items = withSizes(AppsRemoval.items(app: a, ticked: ticked))
         guard !items.isEmpty else { return }
         removing = a
+        remember(a.parts)
         step = .confirming(plan(items))
     }
 
@@ -489,6 +523,7 @@ public final class AppsModel: CleanFlow {
         let got = await Task.detached { read(missing) }.value
         keep(got)
         removing = nil
+        remember(leftovers.flatMap(\.parts))
         step = .confirming(plan(withSizes(items)))
     }
 

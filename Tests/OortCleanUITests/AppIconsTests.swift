@@ -86,7 +86,7 @@ import Testing
     /// What a tile says follows from its size alone: a tile larger in both directions never says less, and the size
     /// is only shown where its longest form fits on one line.
     @Test func aTileSaysMoreAsItGrows() {
-        func rank(_ w: AppTile.Words) -> Int { switch w { case .none: 0; case .size: 1; case .beside, .nameAndSize, .filling: 2 } }
+        func rank(_ w: AppTile.Words) -> Int { switch w { case .none: 0; case .size, .beside: 1; case .nameAndSize, .filling: 2 } }
         let steps = stride(from: CGFloat(64), through: 320, by: 4).map { $0 }
         for w in steps {
             for h in steps {
