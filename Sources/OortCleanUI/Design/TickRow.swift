@@ -46,8 +46,8 @@ struct SwitchMark: View {
     var on: Bool
     var enabled = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    static let width: CGFloat = 40 // off-scale: the switch's track
-    static let height: CGFloat = 24 // off-scale: the track's height, a control's line
+    nonisolated static let width: CGFloat = 40 // off-scale: the switch's track
+    nonisolated static let height: CGFloat = 24 // off-scale: the track's height, a control's line
     static let knobInset: CGFloat = 2 // off-scale: the knob inside the track
 
     var body: some View {
