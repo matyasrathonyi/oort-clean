@@ -793,7 +793,8 @@ not: no gradient, glass, 3D object or glow. The stage is `Design/Stage.swift`.
   Rules that are found but not ticked by default, such as the "Downloaded browsers and models" group, are blocks or
   chips in the quiet step like any other unticked rule.
 - Empty and calm states are pictures too (`StageCalm`, 2026-12-07): while something is read, the outlines of the
-  blocks to come drawn straight on the box, one wide block on top and a row of smaller ones under it, with one mark
+  blocks to come (since 2026-12-08 only where nothing real can stand yet: Junk shows its blocks as each rule is read
+  and the Overview its Map as the walk reads it, section 4, "A scan") drawn straight on the box, one wide block on top and a row of smaller ones under it, with one mark
   and one plain line in the wide block; the outlines fill and empty in turn (section 4). An empty or failed state
   has no outlines (2026-12-07, later the same day: with nothing coming they read as boxes inside a box): the mark
   and the line alone, centred on the plain box, which keeps its size so nothing moves when reading ends. No plate
@@ -829,9 +830,8 @@ the box says "Press Scan to …" with the tab's mark and no outlines, since noth
   while it is read again), as on Junk; a removal pressed on it reads the apps again first. Hover outlines the tile; the detail line under the tiles gives the name, the true size and "Last
   opened" with Spotlight's date only when Spotlight knows it (section 1, "Hover"); with nothing pointed at it is empty,
   its room kept so nothing moves.
-- Not built yet, kept for later: Junk's rules arriving one by one while the read runs (the read returns all rules at
-  once today; the pile already re-flows if a read ever streams), glyphs on the Map's own blocks (the legend and
-  the detail line carry them now).
+- Not built yet, kept for later: glyphs on the Map's own blocks (the legend and the detail line carry them now).
+  Junk's rules arriving one by one while the read runs was built on 2026-12-08 (section 4, "A scan").
 - Frame budget: measured 2026-12-05 on the M5 Pro MacBook with `oortclean-shots --bench`, which prints a stage table
   after the Map's. The spring for 12 blocks costs 0.002 ms of main-thread time per frame (99th percentile 0.005 ms).
   A whole frame of the pile drawn off screen by SwiftUI (body, layout and drawing with labels) has a median of 1.56 ms
