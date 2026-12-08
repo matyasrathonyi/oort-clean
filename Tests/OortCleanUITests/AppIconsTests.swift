@@ -101,6 +101,23 @@ import Testing
         #expect(AppTile.wordsLeast >= longest)
     }
 
+    /// While the first read fills the grid, every tile is one size, of the kind that shows a name and a size, in the
+    /// apps' order, row by row, within the room's width.
+    @Test func aFillingGridHasRoomForEverySize() throws {
+        for (n, width) in [(1, CGFloat(632)), (12, 632), (40, 632), (120, 472), (7, 70)] {
+            let l = try #require(AppsTreemap.filling(n, width: width, room: 403, gap: 8))
+            #expect(l.rects.count == n)
+            #expect(Set(l.rects.map(\.size)).count == 1)
+            for r in l.rects {
+                #expect(AppTile.words(width: r.width, height: r.height) == .nameAndSize || width < 96, "\(n) in \(width)")
+                #expect(r.maxX <= width + 0.5)
+            }
+            let starts = l.rects.map { ($0.minY, $0.minX) }
+            #expect(zip(starts, starts.dropFirst()).allSatisfy { $0.0 < $1.0 || ($0.0 == $1.0 && $0.1 < $1.1) })
+            #expect(l.height >= 403 && l.height >= (l.rects.map(\.maxY).max() ?? 0))
+        }
+    }
+
     /// A tile shows its app's name only whole (the owner, 2026-12-07): where it fits the room the tile's size gives a
     /// name, never cut; else no name. Where the icon and size go depends on the size alone, so a tile without its name
     /// lays them out as its neighbours do.

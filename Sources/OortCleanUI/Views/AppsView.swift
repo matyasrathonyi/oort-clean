@@ -217,7 +217,9 @@ struct AppsView: View {
         let largest = model.filling ? 0 : model.apps.first?.trueSize ?? 1
         let sides = model.shown.map { AppTile.side(model.filling ? 0 : $0.trueSize, largest: largest) }
         let sizeOrder = !model.filling && (!model.detail || model.sort == .size)
-        if let l = AppsTreemap.layout(sides, in: room, gap: Space.xs, sizeOrder: sizeOrder) {
+        let laid = model.filling ? AppsTreemap.filling(sides.count, width: room.width, room: room.height, gap: Space.xs)
+            : AppsTreemap.layout(sides, in: room, gap: Space.xs, sizeOrder: sizeOrder)
+        if let l = laid {
             ZStack(alignment: .topLeading) {
                 ForEach(Array(model.shown.enumerated()), id: \.element.id) { i, a in
                     tile(a, rank: i, width: l.rects[i].width, height: l.rects[i].height)
@@ -664,6 +666,22 @@ enum AppsTreemap {
             return (best.rects, max(room.height, best.height))
         }
         return nil
+    }
+
+    /// The grid while the first read fills it: tiles of one size, as many to a row as fit at `fillingWidth`, rows a
+    /// tile with its name and size under its icon high (`AppTile.words`), in the apps' order. Every tile is of the
+    /// size that shows a size, so each one's comes in where it will stay.
+    static let fillingWidth: CGFloat = 120 // off-scale: a tile with room for a name of about twelve letters
+    static func filling(_ count: Int, width: CGFloat, room: CGFloat, gap: CGFloat) -> (rects: [CGRect], height: CGFloat)? {
+        guard count > 0, width >= AppTile.minSide else { return nil }
+        let columns = max(1, Int((width + gap) / (fillingWidth + gap)))
+        let w = (width - gap * CGFloat(columns - 1)) / CGFloat(columns)
+        let h = scrollRow
+        let rects = (0..<count).map { i in
+            CGRect(x: CGFloat(i % columns) * (w + gap), y: CGFloat(i / columns) * (h + gap), width: w, height: h)
+        }
+        let rows = (count + columns - 1) / columns
+        return (rects, max(room, CGFloat(rows) * h + CGFloat(rows - 1) * gap))
     }
 
     /// Every tile shows its icon whole and none is stretched past `stretch`.
