@@ -805,8 +805,8 @@ not: no gradient, glass, 3D object or glow. The stage is `Design/Stage.swift`.
   above the button row instead of being cut flat, and ends with 16 pt of room, so at its end nothing of it is faded
   (`StageScroll`). Its scroller runs in the stage's margin, in a 24 pt lane past the list's right edge, never over what
   scrolls; the list keeps the width of the header and the button row (the owner, 2026-12-08: "looks weird that the
-  scrollbar is covering it"; the Apps tiles ran under it). The scroller measures 17 pt; with scroll bars always shown
-  (legacy scrollers) the list gives up that width instead. Every list on the stage scrolls this way: Junk's review,
+  scrollbar is covering it"; the Apps tiles ran under it). The scroller measures 17 pt, overlay or legacy (scroll bars
+  always shown), and stays in the lane either way. Every list on the stage scrolls this way: Junk's review,
   Settings, Apps, the Overview's Details (`AppTileNamesTests`).
 - The figure rolls its digits when it changes (`numericText` in the app; `RollingText` for the result's count-up).
   Zeros in front of a number are not drawn while it rolls: "38 GB" starts at "0 GB", never "00 GB".
