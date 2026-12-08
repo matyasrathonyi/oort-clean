@@ -53,13 +53,14 @@ final class URLBox: @unchecked Sendable {
     /// On every dummy Mac the Map's groups add up to the used space (the volume's and macOS's other volumes'), and the
     /// space the scan could not name is in exactly one place: hatched while Full Disk Access would read part of it,
     /// else a part of "macOS and system". System Data names it the same way.
-    @Test(arguments: DummyScenario.Kind.allCases) func everyDummyMapAddsUpWithTheUnnamedSpaceInOnePlace(_ k: DummyScenario.Kind) async throws {
-        let (m, r) = try app(k)
-        // As the app does at launch: what a clean holds is read, so the Map has its held block.
-        await m.junk.loadHeld()
-        await m.refreshMap()
-        let o = try #require(m.overview.overview)
-        let tree = try #require(m.map.tree)
+    @Test(arguments: DummyScenario.Kind.allCases) func everyDummyMapAddsUpWithTheUnnamedSpaceInOnePlace(_ k: DummyScenario.Kind) throws {
+        // The adapter on the dummy disk's own figures, with what its cleans hold as the held block. Not through Junk's
+        // facts: a dummy clean newer than the saved scan is already out of the dummy's folders, where a real scan made
+        // before the clean still holds it, so "gone since the scan" would take it out twice.
+        let disk = DummyDisk(DummyScenario.make(k), clock: DummyClock(.instant))
+        let (o, f) = try disk.services().overviewWithFolders!()
+        let r = try #require(o.systemData)
+        let tree = MapAdapter.tree(overview: o, folders: f, facts: MapFacts(held: disk.heldBytes))
         #expect(tree.bytes == tree.children.reduce(0) { $0 + $1.bytes }, "\(k)")
         #expect(tree.bytes == o.used + max(0, o.volume.containerUsed - o.used), "\(k)")
         let system = tree.children.first { $0.kind == .system }
