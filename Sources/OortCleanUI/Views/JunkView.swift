@@ -50,6 +50,8 @@ struct JunkView: View {
                             && !(phase == .freed && meter(parts) == nil && !parts.rows.isEmpty) {
                     JunkScene(model: model, phase: phase, meter: meter(parts), bands: bands, progress: parts.rolled)
                         .stageBand(phase.stripHeight, least: JunkScenePhase.stripLeast)
+                        // The pile gives way to a list, and back, as a step of the page: never both at once (`Swap`).
+                        .transition(.swap)
                 }
                 // The detail line under the pile, always there while the pile is the picture.
                 if !active && phase == .pile { PileDetailLine(model: model) }
@@ -190,12 +192,12 @@ struct JunkView: View {
     @ViewBuilder private func below(_ phase: JunkScenePhase, _ parts: CleanParts) -> some View {
         switch phase {
         case .review:
-            CleanReviewList(parts: parts).transition(.opacity)
+            CleanReviewList(parts: parts).transition(.swap)
         case .rule(let id):
             if let g = group(id) {
                 scroll { Box { items(g, why: false) } }
                     .tickList(groups: [g], model: model, showAll: showAll)
-                    .transition(.opacity)
+                    .transition(.swap)
             }
         case .detail:
             scroll {
@@ -210,7 +212,7 @@ struct JunkView: View {
                 }
             }
             .tickList(groups: model.sections.flatMap(\.groups).filter { model.expanded.contains($0.ruleId) }, model: model, showAll: showAll)
-            .transition(.opacity)
+            .transition(.swap)
         case .empty where model.detail && (!model.held.isEmpty || model.keptAtLaunch > 0):
             scroll { recentlyRemoved }
         default:
