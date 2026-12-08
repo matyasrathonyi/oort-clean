@@ -14,9 +14,9 @@ import Testing
 
 @MainActor @Suite(.serialized) struct RescanControlTests {
     /// The page's rescan: "Look again" on Apps, the word its app page and a running app's line use; "Scan again" else.
-    static func title(_ tab: Tab) -> String { tab == .apps ? "Look again" : "Scan again" }
+    static func title(_ tab: OortCleanUI.Tab) -> String { tab == .apps ? "Look again" : "Scan again" }
 
-    static func tab(of state: String) -> Tab {
+    static func tab(of state: String) -> OortCleanUI.Tab {
         state.hasPrefix("junk") ? .junk : state.hasPrefix("apps") ? .apps : .overview
     }
 
@@ -27,7 +27,7 @@ import Testing
         return (probe, w)
     }
 
-    func rescans(_ probe: StageProbe, _ tab: Tab) -> [QuietButtonSample] {
+    func rescans(_ probe: StageProbe, _ tab: OortCleanUI.Tab) -> [QuietButtonSample] {
         probe.quietButtons.filter { $0.title == Self.title(tab) }
     }
 
@@ -62,7 +62,7 @@ import Testing
     }
 
     /// A dummy Mac read at once, then slowed, so a rescan is caught while it runs.
-    func readThenSlowed(_ tab: Tab) async throws -> (AppModel, DummyClock) {
+    func readThenSlowed(_ tab: OortCleanUI.Tab) async throws -> (AppModel, DummyClock) {
         let clock = DummyClock(.instant)
         let s = DummyDisk(DummyScenario.make(.typical256), clock: clock).services()
         let (o, f) = try s.overviewWithFolders?() ?? (try s.overview(), nil)
@@ -76,8 +76,8 @@ import Testing
         return (m, clock)
     }
 
-    @Test(arguments: [Tab.overview, .junk, .apps])
-    func whileAScanRunsTheRescanWaitsInItsPlace(_ tab: Tab) async throws {
+    @Test(arguments: [OortCleanUI.Tab.overview, .junk, .apps])
+    func whileAScanRunsTheRescanWaitsInItsPlace(_ tab: OortCleanUI.Tab) async throws {
         let (m, clock) = try await readThenSlowed(tab)
         let (probe, w) = await drawn(m)
         let before = try #require(rescans(probe, tab).first, "\(tab): no rescan on the result")
