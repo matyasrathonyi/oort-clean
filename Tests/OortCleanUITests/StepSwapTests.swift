@@ -25,8 +25,8 @@ import Testing
         #expect(last.old == 1 && last.new == 0)
         while t <= SwapTiming.length + 0.05 {
             let o = SwapTiming.opacities(at: t)
-            // Never both half there: one is read at a time.
-            #expect(min(o.old, o.new) < 0.35, "at \(t) s the old is at \(o.old) and the new at \(o.new)")
+            // Never both there: the new shows only once the old is gone.
+            #expect(o.new == 0 || o.old == 0, "at \(t) s the old is at \(o.old) and the new at \(o.new)")
             // The old only goes, the new only comes.
             #expect(o.old <= last.old + 1e-9 && o.new >= last.new - 1e-9)
             last = o

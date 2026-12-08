@@ -375,13 +375,14 @@ Decided 2026-12-08 after the owner's report that Junk's pile becoming a clean's 
 films of that change showed the old and the new words of the header on top of each other, the figure's digits
 blurring into a blank line, two filled buttons crossfading ("Clean" and "Done" read as one smudged word), the blocks
 set aside fading over the disk for 200 ms, and the disk's caption doubled. A step of a page (Junk's pile to a clean's
-steps and its result, and back; the review opening and closing) now follows one rule, the tab change's: the old leaves
+steps and its result, and back; the review opening and closing) now follows one rule: the old leaves
 first and quickly, the new comes in after it, and nothing is read twice.
 
-- What gives way to something else in the same place swaps (`Design/Swap.swift`): the old fades out over half a glide
-  (120 ms) on an ease-out; the new fades in over a glide on the curve, a quarter of a glide (60 ms) after the change.
-  The whole step is 300 ms, and at no moment are both more than about a third there (`SwapTiming`). Opacity only, so
-  it is the same with Reduce Motion.
+- What gives way to something else in the same place swaps (`Design/Swap.swift`): the old fades out over half a fade
+  (100 ms) on an ease-out; then the new fades in over a fade (200 ms) on the curve. The whole step is 300 ms, and the
+  new shows only once the old is gone (`SwapTiming`). The opacities are drawn from the clock, as the stage's blocks
+  are: a view that comes in the same update its fade starts loses SwiftUI's delay, and the first build of this read
+  the new words over the old. Opacity only, so it is the same with Reduce Motion.
 - It covers the stage's title, its figure, its sentence and its note; the disk's "Free now" and "Of" captions; the
   quiet controls of the lower left; and the filled button's name.
 - The room the words take is the new words' from the moment of the change and moves on the glide, while the old
@@ -393,7 +394,7 @@ first and quickly, the new comes in after it, and nothing is read twice.
 - One filled button through every step: Scan, Clean, then Done. It never leaves and comes back; its name rolls when
   only its number changes ("Clean 12.45 GB" to "Clean 13 GB") and swaps when the name changes ("Clean" to "Done").
 - The pictures hand over as a tab change's pages do: the disk comes in at once on the glide, so the ticked blocks
-  that fly into it have it to land in, and the pile leaves in half a glide (`AnyTransition.picture`). Going back,
+  that fly into it have it to land in, and the pile leaves in half a fade (`AnyTransition.picture`). Going back,
   the pile comes in and the disk leaves the same way.
 - Blocks that are not ticked fade where they are in 120 ms on an ease-out (`SceneMotion.setAside`), gone before the
   disk is read; ticked blocks leave on the stage's spring, as before. With Reduce Motion every block fades in 200 ms.

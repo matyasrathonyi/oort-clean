@@ -2,29 +2,27 @@
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 
 // One thing giving way to another in the same place (docs/DESIGN.md section 4, "A step of a page"): the words of a
-// stage's header, a button's name, a picture's caption, the picture itself. The old leaves in half a glide on the
-// ease-out curve; the new comes in on the glide, a quarter of a glide later, so the two are never read on top of each
-// other; the whole step is 300 ms. The same rule as a tab change, whose old stage leaves in half the time. Opacity
-// only, so it is the same with Reduce Motion.
+// stage's header, a button's name, a picture's caption, the picture itself. The old leaves in half a fade on an
+// ease-out; the new comes in on a fade once the old is gone, so the two are never read on top of each other; the whole
+// step is 300 ms. Opacity only, so it is the same with Reduce Motion.
 
 import SwiftUI
 
 enum SwapTiming {
-    /// The old one fading out.
-    static var out: Animation { .easeOut(duration: Motion.glide / 2) }
-    /// The new one fading in, after the old one is mostly gone.
-    static var `in`: Animation { Motion.curve(Motion.glide).delay(Motion.glide / 4) }
+    /// How long the old one takes to leave, and how long the new one waits.
+    static var half: Double { Motion.fade / 2 }
+    /// The old one fading out, for a view that leaves the page (`AnyTransition.swap`).
+    static var out: Animation { .easeOut(duration: half) }
+    /// The new one fading in once the old one is gone, for a view that comes onto the page.
+    static var `in`: Animation { Motion.curve(Motion.fade).delay(half) }
     /// The whole swap, in seconds.
-    static var length: Double { Motion.glide / 4 + Motion.glide }
+    static var length: Double { half + Motion.fade }
 
-    /// The opacity of the old one and of the new one `t` seconds into a swap, as `SwapTiming` plays them. For the
-    /// offscreen films and the tests.
+    /// The opacity of the old one and of the new one `t` seconds into a swap. `Swap` draws exactly this, from a
+    /// timeline, so the films and the tests see what the app shows.
     static func opacities(at t: Double) -> (old: Double, new: Double) {
-        let half = Motion.glide / 2
         let k = min(1, max(0, t / half))
-        let old = (1 - k) * (1 - k) // ease-out of the fade: 1 - (1 - (1 - k)^2)
-        let n = Motion.ease((t - Motion.glide / 4) / Motion.glide)
-        return (old, t <= Motion.glide / 4 ? 0 : n)
+        return ((1 - k) * (1 - k), Motion.ease((t - half) / Motion.fade))
     }
 }
 
@@ -35,24 +33,24 @@ extension AnyTransition {
     }
 
     /// A picture that takes another's place, as a tab change's pages do: the new one comes in at once on the glide,
-    /// so the blocks that leave into it have it to land in; the old one leaves in half a glide.
+    /// so the blocks that leave into it have it to land in; the old one leaves in half a fade.
     static var picture: AnyTransition {
         .asymmetric(insertion: .opacity.animation(Motion.curve(Motion.glide)), removal: .opacity.animation(SwapTiming.out))
     }
 }
 
-/// Shows `value`, and when it changes to one of another `key`, the old one fades out over the new one as `SwapTiming`
-/// says. The room it takes is the new one's from the moment of the change, and it moves on the glide, so a header
-/// whose sentence goes from two lines to one closes up smoothly instead of jumping when the old one goes. A change
-/// within the same key (a figure rolling to a new number) is drawn at once, with whatever transition the content has.
+/// Shows `value`, and when it changes to one of another `key`, the old one fades out and then the new one in, as
+/// `SwapTiming` says, drawn from a timeline that runs only while a swap does. The room it takes is the new one's from
+/// the moment of the change, and it moves on the glide, so a header whose sentence goes from two lines to one closes up
+/// smoothly instead of jumping when the old one goes. A change within the same key (a figure rolling to a new number)
+/// is drawn at once, with whatever transition the content has.
 struct Swap<Value: Equatable, Content: View>: View {
     var value: Value
     var key: (Value) -> AnyHashable
     @ViewBuilder var content: (Value) -> Content
     @State private var shown: Value?
     @State private var old: Value?
-    @State private var oldGone = true
-    @State private var newIn = true
+    @State private var startedAt: Date?
     @State private var generation = 0
     @Environment(\.live) private var live
 
@@ -62,26 +60,35 @@ struct Swap<Value: Equatable, Content: View>: View {
 
     var body: some View {
         let now = live ? (shown ?? value) : value
-        // A new key is a new view, so nothing of the old one morphs into it; it comes in with no transition of its own.
-        // Both are offered the same room; only the new one's size counts (`SwapStack`), so the old one keeps its own
-        // lines and width while it goes.
-        SwapStack {
-            content(now)
-                .id(key(now))
-                .transition(.identity)
-                .opacity(live && !newIn ? 0 : 1)
-            if live, let old {
-                content(old)
-                    .id(key(old))
+        // Opacity from the clock, not from an animation: a view that comes in the same update its fade starts would
+        // lose the fade's delay, and the new words would be read over the old.
+        TimelineView(.animation(minimumInterval: nil, paused: !live || old == nil)) { ctx in
+            let o = opacities(at: ctx.date)
+            // A new key is a new view, so nothing of the old one morphs into it. Both are offered the same room; only
+            // the new one's size counts (`SwapStack`), so the old one keeps its own lines and width while it goes.
+            SwapStack {
+                content(now)
+                    .id(key(now))
                     .transition(.identity)
-                    .opacity(oldGone ? 0 : 1)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
+                    .opacity(o.new)
+                if live, let old {
+                    content(old)
+                        .id(key(old))
+                        .transition(.identity)
+                        .opacity(o.old)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
             }
         }
             // What is shown is held from the first appearance, so the first change, too, starts from it.
             .onAppear { if shown == nil { shown = value } }
             .onChange(of: value) { before, v in take(from: shown ?? before, to: v) }
+    }
+
+    private func opacities(at date: Date) -> (old: Double, new: Double) {
+        guard live, old != nil, let s = startedAt else { return (0, 1) }
+        return SwapTiming.opacities(at: date.timeIntervalSince(s))
     }
 
     private func take(from s: Value, to v: Value) {
@@ -96,14 +103,16 @@ struct Swap<Value: Equatable, Content: View>: View {
         still.disablesAnimations = true
         withTransaction(still) {
             old = s
-            oldGone = false
-            newIn = false
+            startedAt = Date()
         }
         // The room follows the new one on the glide; the old one is drawn over it, outside the layout.
         withAnimation(Motion.curve(Motion.glide)) { shown = v }
-        withAnimation(SwapTiming.out) { oldGone = true }
-        withAnimation(SwapTiming.in) { newIn = true } completion: {
-            if generation == g { old = nil }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(SwapTiming.length))
+            guard generation == g else { return }
+            var t = Transaction()
+            t.disablesAnimations = true
+            withTransaction(t) { old = nil }
         }
     }
 }
