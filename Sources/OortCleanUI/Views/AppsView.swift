@@ -403,6 +403,22 @@ struct AppTile: View {
             // what VoiceOver reads whatever the tile shows.
             let named = Self.nameFits(app.bundle.name, width: side, height: tall)
             switch words {
+            case .filling:
+                // While the grid fills: the name on up to two lines, then the size where a settled tile puts it, its
+                // line's room kept from the start so nothing moves when it arrives. The room a name does not take stays
+                // at the foot, so every icon of the grid sits in one place.
+                let lines = Self.nameLines(app.bundle.name, room: side - 2 * Space.xs) ?? []
+                VStack(spacing: Space.xxs) {
+                    icon
+                    VStack(spacing: 0) {
+                        ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
+                            Text(verbatim: l).font(TypeStyle.medium).lineLimit(1).fixedSize()
+                        }
+                    }
+                    sizeLine
+                    ForEach(0..<(2 - lines.count), id: \.self) { _ in Text(verbatim: " ").font(TypeStyle.medium).hidden() }
+                }
+                .padding(.horizontal, Space.xs)
             case .beside:
                 // A wide, low tile: the icon at the left of its name and size, so the words keep their room. Without
                 // the name the size is the words' one line, beside the icon where the two lines would centre.
@@ -462,7 +478,7 @@ struct AppTile: View {
 
     /// What a tile says, by its size alone: its name and size under the icon when it is tall enough, beside the icon
     /// when it is wide enough, else its size under the icon, else the icon alone. A larger tile never says less.
-    enum Words { case nameAndSize, beside, size, none }
+    enum Words { case nameAndSize, beside, size, none, filling }
 
     static func words(width: CGFloat, height: CGFloat) -> Words {
         if height >= 112 && width >= 96 { return .nameAndSize }
@@ -471,7 +487,10 @@ struct AppTile: View {
         return .none
     }
 
-    private var words: Words { Self.words(width: side, height: tall) }
+    private var words: Words { reading ? .filling : Self.words(width: side, height: tall) }
+
+    /// The icon of a tile while the grid fills: one size, leaving two name lines and the size line their room.
+    static let fillingIcon: CGFloat = 64 // off-scale
 
     /// The least room a size takes on one line ("999.9 MB"), and the name beside it.
     static let wordsLeast: CGFloat = 60 // off-scale
@@ -504,7 +523,7 @@ struct AppTile: View {
         switch words(width: width, height: height) {
         case .nameAndSize: return width - 2 * Space.xs
         case .beside: return width - 2 * Space.s - besideIcon - Space.s
-        case .size, .none: return nil
+        case .size, .none, .filling: return nil
         }
     }
 
@@ -512,6 +531,23 @@ struct AppTile: View {
     static func nameFits(_ name: String, width: CGFloat, height: CGFloat) -> Bool {
         guard let room = nameRoom(width: width, height: height) else { return false }
         return nameWidth(name) <= room
+    }
+
+    /// A name set on at most two lines of `room`, broken between words, each line whole: the lines, or nil when it
+    /// does not fit (a word wider than the room, or more than two lines). Used while the grid fills, where every tile
+    /// has the height for two lines; the lines are drawn as given, so the view never cuts or wraps them again.
+    @MainActor static func nameLines(_ name: String, room: CGFloat) -> [String]? {
+        var lines: [String] = []
+        var line = ""
+        for word in name.split(separator: " ", omittingEmptySubsequences: true).map(String.init) {
+            guard nameWidth(word) <= room else { return nil }
+            let joined = line.isEmpty ? word : line + " " + word
+            if nameWidth(joined) <= room { line = joined; continue }
+            lines.append(line)
+            line = word
+        }
+        if !line.isEmpty { lines.append(line) }
+        return lines.isEmpty || lines.count > 2 ? nil : lines
     }
 
     @MainActor private static var widths: [String: CGFloat] = [:]
@@ -538,6 +574,7 @@ struct AppTile: View {
         let short = min(side, tall)
         switch words {
         case .beside: return Self.besideIcon
+        case .filling: return min(Self.fillingIcon, short * 0.56).rounded()
         case .nameAndSize: return min(Self.iconMost, short * 0.56, tall - 2 * Self.line - 2 * Space.xs).rounded()
         case .size: return min(Self.iconMost, short * 0.56, tall - Self.line - 2 * Space.xs).rounded()
         case .none: return min(Self.iconMost, short * 0.74).rounded()
@@ -668,15 +705,15 @@ enum AppsTreemap {
         return nil
     }
 
-    /// The grid while the first read fills it: tiles of one size, as many to a row as fit at `fillingWidth`, rows a
-    /// tile with its name and size under its icon high (`AppTile.words`), in the apps' order. Every tile is of the
-    /// size that shows a size, so each one's comes in where it will stay.
-    static let fillingWidth: CGFloat = 120 // off-scale: a tile with room for a name of about twelve letters
+    /// The grid while the first read fills it: tiles of one size, as many to a row as fit at `fillingWidth`, each
+    /// `fillingHeight` high, in the apps' order. Each has room for its icon, a name on two lines and the size line.
+    static let fillingWidth: CGFloat = 136 // off-scale: two lines of about fifteen letters each
+    static let fillingHeight: CGFloat = 148 // off-scale: the icon, two name lines and the size line, with air
     static func filling(_ count: Int, width: CGFloat, room: CGFloat, gap: CGFloat) -> (rects: [CGRect], height: CGFloat)? {
         guard count > 0, width >= AppTile.minSide else { return nil }
         let columns = max(1, Int((width + gap) / (fillingWidth + gap)))
         let w = (width - gap * CGFloat(columns - 1)) / CGFloat(columns)
-        let h = scrollRow
+        let h = fillingHeight
         let rects = (0..<count).map { i in
             CGRect(x: CGFloat(i % columns) * (w + gap), y: CGFloat(i / columns) * (h + gap), width: w, height: h)
         }

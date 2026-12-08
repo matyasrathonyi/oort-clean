@@ -747,8 +747,10 @@ the box says "Press Scan to …" with the tab's mark and no outlines, since noth
   beside the icon, puts the size where the two lines would centre), so its icon sits where its neighbours' do. The
   name is always in the detail line on hover and in what VoiceOver reads.
 - Apps, the first read of a run (2026-12-08): the apps show by name at once, from their Info.plists, before any size;
-  every tile is one size, about 120 pt wide and 112 pt high, as many to a row as fit, in name order (the size that
-  shows a name and a size, so a size can come in on every tile), its size line empty. Each tile's size comes in when that app's
+  every tile is one size, about 136 pt wide and 148 pt high, as many to a row as fit, in name order, and shows its
+  icon, its name on up to two lines (broken between words, each line whole; only a name that cannot fit two lines is
+  left out) and under it the size line, its room kept empty until the size is in (the lead, 2026-12-08: a filling
+  grid of blank icons and a name or a size but not both read as broken). Each tile's size comes in when that app's
   is final (every part of it sized, the figure the whole read gives it), in the same place, so nothing moves; the
   figure is "Looking…" (a sum so far is not the apps' size) and no tile can be pressed until the read is whole. Then
   the grid settles once into size order, on the glide that moves tiles when the order changes. A read again (Look

@@ -86,7 +86,7 @@ import Testing
     /// What a tile says follows from its size alone: a tile larger in both directions never says less, and the size
     /// is only shown where its longest form fits on one line.
     @Test func aTileSaysMoreAsItGrows() {
-        func rank(_ w: AppTile.Words) -> Int { switch w { case .none: 0; case .size: 1; case .beside, .nameAndSize: 2 } }
+        func rank(_ w: AppTile.Words) -> Int { switch w { case .none: 0; case .size: 1; case .beside, .nameAndSize, .filling: 2 } }
         let steps = stride(from: CGFloat(64), through: 320, by: 4).map { $0 }
         for w in steps {
             for h in steps {
@@ -116,6 +116,25 @@ import Testing
             #expect(zip(starts, starts.dropFirst()).allSatisfy { $0.0 < $1.0 || ($0.0 == $1.0 && $0.1 < $1.1) })
             #expect(l.height >= 403 && l.height >= (l.rects.map(\.maxY).max() ?? 0))
         }
+    }
+
+    /// While the grid fills, a name is set on at most two lines of the tile's room, broken between words, each line
+    /// whole; ordinary names fit the filling tile; only a name that cannot fit two lines is left out, never cut.
+    @Test func aFillingTileSetsItsNameOnTwoWholeLines() throws {
+        let room = AppsTreemap.fillingWidth - 2 * Space.xs
+        let names = AppsBench.names + ["Harbor Darkroom Classic 10", "Quillworks Drafts 2 3"]
+        for n in names {
+            let lines = try #require(AppTile.nameLines(n, room: room), "\(n) does not fit two lines")
+            #expect(lines.count <= 2)
+            #expect(lines.joined(separator: " ") == n)
+            for l in lines { #expect(AppTile.nameWidth(l) <= room, "\(l)") }
+        }
+        // A word wider than the room, or a name of three lines, is left out whole.
+        #expect(AppTile.nameLines("Supercalifragilisticexpialidocious", room: room) == nil)
+        #expect(AppTile.nameLines("Harbor Darkroom Classic Studio Edition Plus", room: room) == nil)
+        // The filling tile has the height for the icon, two name lines and the size line.
+        let lineHeight = ceil(NSFont.systemFont(ofSize: TypeStyle.bodySize).boundingRectForFont.height)
+        #expect(AppTile.fillingIcon + 3 * lineHeight + 2 * Space.xxs <= AppsTreemap.fillingHeight - 2 * Space.xs)
     }
 
     /// A tile shows its app's name only whole (the owner, 2026-12-07): where it fits the room the tile's size gives a
