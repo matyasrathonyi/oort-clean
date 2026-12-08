@@ -940,13 +940,13 @@ if args.contains("--files-only") {
         render(window(m), "overview-duplicates-review-\(sfx)", dark: dark, height: 660)
         m.files.cancel()
         await m.openLensAndWait(.old)
-        render(window(m), "overview-old-\(sfx)", dark: dark, height: 1500, top: 1100)
+        render(window(m), "overview-old-\(sfx)", dark: dark, height: 900)
         await m.openLensAndWait(.largest)
         let idx = m.files.index!
         let pick = ["Trip to the coast.mov", "Projects 2019.zip", "Short cut v2.mov"].compactMap { n in idx.files.firstIndex { $0.name == n }.map(Int32.init) }
         m.files.selection = Set(pick)
         try? await Task.sleep(for: .milliseconds(200))
-        render(window(m), "overview-selection-\(sfx)", dark: dark, height: 1500, top: 900)
+        render(window(m), "overview-selection-\(sfx)", dark: dark, height: 900)
         if let o = m.files.selectionOffer { m.files.showOffer(o) }
         render(window(m), "overview-offer-\(sfx)", dark: dark, height: 660)
         m.files.closeOffer()
@@ -1024,7 +1024,7 @@ for dark in [false, true] {
         if let b = l.blocks.first(where: { $0.level == 1 }) {
             m.map.hover = MapHover(b)
         }
-        render(window(m), "map-zoomed-dark", dark: true, top: 660)
+        render(window(m), "map-zoomed-dark", dark: true, height: 660)
         m.map.hover = nil
         m.map.zoom(to: tree.id)
     }
@@ -1260,6 +1260,10 @@ if args.contains("--free-flow-only") {
             frames.append((frame(StageFilm.window(m, junkFrom: .pile, t: Double(ms) / 1000, progress: 0, dark: dark)), "freeing \(ms) ms"))
         }
         if let gain {
+            // What a clean takes leaves the report at once (`JunkModel.dropMoved`): nothing ticked stays behind it, so the
+            // sidebar and the Clean button drop as in the app.
+            m.junk.ticked = []
+            m.junk.tickedCommands = []
             m.junk.step = .freed(FreeOutcome(freedItems: gain > 0 ? 42 : 0, failed: [], expected: gain, gained: gain,
                                              freeBefore: free, freeAfter: free + gain))
         } else {

@@ -67,9 +67,12 @@ public final class MapRenderer {
         var nameWidth: CGFloat
         var sizeLine: CTLine
         var sizeWidth: CGFloat
-        var truncated: (bucket: Int, line: CTLine?)?
-        init(name: String, size: String, nameLine: CTLine, nameWidth: CGFloat, sizeLine: CTLine, sizeWidth: CGFloat) {
-            self.name = name; self.size = size; self.nameLine = nameLine; self.nameWidth = nameWidth
+        var nameAttr: NSAttributedString
+        /// The name's lines for one room (`MapLabels.nameLines`), kept while the room stays in the same bucket.
+        var fitted: (key: Int, lines: [CTLine])?
+        init(name: String, size: String, nameAttr: NSAttributedString, nameLine: CTLine, nameWidth: CGFloat, sizeLine: CTLine,
+             sizeWidth: CGFloat) {
+            self.name = name; self.size = size; self.nameAttr = nameAttr; self.nameLine = nameLine; self.nameWidth = nameWidth
             self.sizeLine = sizeLine; self.sizeWidth = sizeWidth
         }
     }
@@ -212,36 +215,40 @@ public final class MapRenderer {
         let l = labelFor(b.block, s.dark)
         // The size must fit whole, or there is no label. Labels fade in as a block grows past the room they need.
         if l.sizeWidth > available { return }
-        let both = r.height >= Self.minLabelHeight
+        // The first line keeps clear of the can-go mark, as the app's layers draw it (`MapLabels.image`).
+        let mark = b.block.mark > 0
+        let first = available - (mark ? MapLabels.markRoom : 0)
+        var names: [CTLine] = []
+        if r.height >= Self.minLabelHeight {
+            let two = r.height >= Self.minLabelHeight + MapLabels.nameGap
+            let bucket = Int(available / 6)
+            let key = bucket * 4 + (two ? 2 : 0) + (mark ? 1 : 0)
+            if let f = l.fitted, f.key == key { names = f.lines }
+            else {
+                let ell = CTLineCreateWithAttributedString(NSAttributedString(string: "\u{2026}", attributes: attrs(nameFont, b.block, s.dark, 1)))
+                let room = CGFloat(bucket) * 6
+                names = MapLabels.nameLines(l.nameAttr, first: room - (mark ? MapLabels.markRoom : 0), available: room, two: two, ellipsis: ell)
+                l.fitted = (key, names)
+            }
+        }
+        if names.isEmpty && l.sizeWidth > first { return }
+        let extra = CGFloat(max(0, names.count - 1)) * MapLabels.nameGap
         let fitW = min(1, max(0, (available - l.sizeWidth) / 10 + 1))
-        let fitH = min(1, max(0, (r.height - (both ? 36 : 20) - 4) / 6 + 1))
+        let fitH = min(1, max(0, (r.height - (names.isEmpty ? 20 : 36 + extra) - 4) / 6 + 1))
         let alpha = min(fitW, fitH) * b.opacity
         if alpha < 0.02 { return }
         ctx.saveGState()
         ctx.setAlpha(alpha)
         ctx.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
         let x = r.minX + Self.labelInset
-        var name: CTLine?
-        if both {
-            if l.nameWidth <= available {
-                name = l.nameLine
-            } else {
-                // Cut in the middle, or no name (`MapLabels.fitted`), as the app's layers draw it.
-                let bucket = Int(available / 6)
-                if let t = l.truncated, t.bucket == bucket { name = t.line }
-                else {
-                    let ell = CTLineCreateWithAttributedString(NSAttributedString(string: "\u{2026}", attributes: attrs(nameFont, b.block, s.dark, 1)))
-                    name = MapLabels.fitted(l.nameLine, available: CGFloat(bucket) * 6, ellipsis: ell)
-                    l.truncated = (bucket, name)
-                }
-            }
-        }
-        if let line = name {
-            ctx.textPosition = CGPoint(x: x, y: (r.minY + Self.labelTop + 11).rounded())
-            CTLineDraw(line, ctx)
-            ctx.textPosition = CGPoint(x: x, y: (r.minY + Self.labelTop + 11 + 16).rounded())
-        } else {
+        if names.isEmpty {
             ctx.textPosition = CGPoint(x: x, y: (r.minY + 5 + 12).rounded())
+        } else {
+            for (k, n) in names.enumerated() {
+                ctx.textPosition = CGPoint(x: x, y: (r.minY + Self.labelTop + 11 + CGFloat(k) * MapLabels.nameGap).rounded())
+                CTLineDraw(n, ctx)
+            }
+            ctx.textPosition = CGPoint(x: x, y: (r.minY + Self.labelTop + 11 + extra + 16).rounded())
         }
         CTLineDraw(l.sizeLine, ctx)
         ctx.restoreGState()
@@ -255,9 +262,10 @@ public final class MapRenderer {
 
     private func labelFor(_ b: PlacedBlock, _ dark: Bool) -> Label {
         if let l = labels[b.id], l.name == b.name, l.size == b.sizeText { return l }
-        let n = CTLineCreateWithAttributedString(NSAttributedString(string: b.name, attributes: attrs(nameFont, b, dark, 1)))
+        let na = NSAttributedString(string: b.name, attributes: attrs(nameFont, b, dark, 1))
+        let n = CTLineCreateWithAttributedString(na)
         let z = CTLineCreateWithAttributedString(NSAttributedString(string: b.sizeText, attributes: attrs(sizeFont, b, dark, 1)))
-        let l = Label(name: b.name, size: b.sizeText, nameLine: n, nameWidth: CGFloat(CTLineGetTypographicBounds(n, nil, nil, nil)),
+        let l = Label(name: b.name, size: b.sizeText, nameAttr: na, nameLine: n, nameWidth: CGFloat(CTLineGetTypographicBounds(n, nil, nil, nil)),
                       sizeLine: z, sizeWidth: CGFloat(CTLineGetTypographicBounds(z, nil, nil, nil)))
         labels[b.id] = l
         return l

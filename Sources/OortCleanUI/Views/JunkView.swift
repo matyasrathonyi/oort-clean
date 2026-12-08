@@ -43,7 +43,10 @@ struct JunkView: View {
                 // Review show their rules and items once, in the list: no strip of the same rules above it.
                 if case .rule(let id) = phase, let g = group(id) {
                     itemsBar(g).transition(.opacity)
-                } else if phase != .detail && !(phase == .review && parts.plan?.items.isEmpty == true) {
+                } else if phase != .detail && !(phase == .review && parts.plan?.items.isEmpty == true)
+                            // Freed with no disk to draw: the list of what went is the picture, from under the
+                            // sentence, with no empty scene above it.
+                            && !(phase == .freed && meter(parts) == nil && !parts.rows.isEmpty) {
                     JunkScene(model: model, phase: phase, meter: meter(parts), bands: bands, progress: parts.rolled)
                         .stageBand(phase.stripHeight, least: JunkScenePhase.stripLeast)
                 }
@@ -98,7 +101,8 @@ struct JunkView: View {
             // Everything chosen: the figure says it once.
             return StageFigure(text: Format.bytes(chosen), value: Double(chosen), qualifier: chosen == found ? "chosen" : "chosen of \(Format.bytes(found))")
         case .detail:
-            return StageFigure(text: Format.bytes(model.total), value: Double(model.total), qualifier: "chosen of \(Format.bytes(model.found)) found")
+            // What is chosen of what was found, or a tool's own cleanup alone as the pile says it (`CanGo`).
+            return CanGo.reviewFigure(model)
         case .pile:
             // The one figure of what can go, as the Overview, the Clean button and the sidebar say it (`CanGo`).
             return CanGo.figure(model)
@@ -201,21 +205,42 @@ struct JunkView: View {
 
     private var simpleLine: String? {
         if model.found == 0 { return "Nothing the rules name was found." }
-        // The pale blocks say it: what was found stays. No sentence about what is ticked when nothing is.
-        if nothingTicked { return model.readyFromReminder ? "Your disk is nearly full." : nil }
-        // Brought here by the low-disk reminder's "Clean junk": the page says why, and the press is the person's.
+        // A pale block an open app keeps says why, in the rule's own words.
+        let quit = model.quitToClean
+        // The pale blocks say it: what was found stays. No sentence about what goes when nothing does.
+        if nothingTicked {
+            let words = [model.readyFromReminder ? "Your disk is nearly full." : nil, quit].compactMap { $0 }
+            return words.isEmpty ? nil : words.joined(separator: " ")
+        }
+        // Only a tool's own cleanup is ticked: nothing of the pile goes, which the pale blocks show; the figure is its folder.
+        if model.onlyToolsTicked { return [Self.toolsLine(model.tickedToolTitles, pile: true), quit].compactMap { $0 }.joined(separator: " ") }
+        // The pile has no ticks: the lit blocks are what goes, the pale ones stay.
+        let pale = model.total < model.found ? " The pale blocks stay." : ""
         let split = model.totalSplitLine.map { " " + $0 } ?? ""
-        if model.readyFromReminder { return "Your disk is nearly full. Only what rebuilds by itself is ticked. Press Clean to free it." + split }
-        return "Only what rebuilds by itself is ticked." + split
+        let tail = split + (quit.map { " " + $0 } ?? "")
+        // Brought here by the low-disk reminder's "Clean junk": the page says why, and the press is the person's.
+        if model.readyFromReminder { return "Your disk is nearly full. Only what rebuilds by itself goes. Press Clean to free it." + tail }
+        return "Only what rebuilds by itself goes." + pale + tail
     }
 
     private var summaryLine: String {
-        var s = model.found == 0 ? "Nothing the rules name was found." : "Only what rebuilds by itself is ticked."
+        if model.found == 0 { return "Nothing the rules name was found." }
+        // Only a tool's own cleanup is ticked: the boxes show it; the line names it.
+        if model.onlyToolsTicked { return Self.toolsLine(model.tickedToolTitles, pile: false) }
+        var s = "Only what rebuilds by itself is ticked."
         let tools = model.tickedCommands.count
         if tools > 0 { s += tools == 1 ? " 1 tool also runs its own cleanup." : " \(tools) tools also run their own cleanup." }
         // The review is the one place that says when macOS removes a snapshot.
         if let split = model.totalSplitLine { s += " " + split + " " + JunkModel.snapshotWhen }
         return s
+    }
+
+    /// When only tools' own cleanups are ticked: "Nothing on the pile goes. Unavailable simulators runs its own
+    /// cleanup." on the pile, "Only Unavailable simulators is ticked. Its own tool decides what goes." in Review.
+    static func toolsLine(_ titles: [String], pile: Bool) -> String {
+        let one = titles.count <= 1, names = Format.list(titles)
+        if pile { return "Nothing on the pile goes. \(names) \(one ? "runs its own cleanup" : "run their own cleanups")." }
+        return "Only \(names) \(one ? "is" : "are") ticked. \(one ? "Its own tool decides" : "Their own tools decide") what goes."
     }
 
     // MARK: groups
@@ -302,7 +327,7 @@ struct JunkView: View {
                         if model.needsAccess(g) {
                             EmptyView()
                         } else if g.command != nil && g.items.isEmpty {
-                            Text(g.command?.folderBytes.map { "folder \(Format.bytes($0))" } ?? "").font(TypeStyle.amount)
+                            Text(g.command?.folderBytes.map { JunkView.inFolder($0) } ?? "").font(TypeStyle.amount)
                                 .foregroundStyle(Palette.secondaryText)
                         } else {
                             GroupBar(found: model.foundBytes(g), chosen: model.tickedBytes(g), largest: largestGroup).markBeside(.body)
@@ -333,6 +358,8 @@ struct JunkView: View {
     }
 
     static let itemLimit = 12
+    /// A tool's own cleanup has no figure of what goes, only its folder's size: "933.8 MB in its folder".
+    static func inFolder(_ b: Int64) -> String { "\(Format.bytes(b)) in its folder" }
     static func toolID(_ g: JunkGroup) -> String { "tool\u{0}" + g.ruleId }
 
     private func items(_ g: JunkGroup, why: Bool = true) -> some View {
@@ -351,10 +378,13 @@ struct JunkView: View {
                 }
             }
             let sizes = g.items.map(model.upTo), largest = sizes.max() ?? 0, bars = RowShare.shows(sizes)
+            // Rows that would read the same (one browser's history in two profiles) say the folder each is in.
+            let names = g.items.map { itemName($0).name }
+            let same = Set(Dictionary(grouping: names, by: { $0 }).filter { $0.value.count > 1 }.keys)
             ForEach(list, id: \.path) { i in
                 let reason = model.reason(i)
                 let place = Format.path(i.path, home: model.home)
-                let name = itemName(i)
+                let name = itemName(i, same: same)
                 // The figure is what the item gives back once macOS removes its snapshots; its line says what comes at once.
                 let size = Format.bytes(model.upTo(i))
                 TickRow(id: JunkModel.key(i), state: model.isTicked(i) ? .on : .off,
@@ -382,7 +412,7 @@ struct JunkView: View {
                     ItemRow(title: title, detail: detail, detailIsSentence: true) {
                         RowMark(glyph: .tools)
                     } trailing: {
-                        Text(c.folderBytes.map { "folder \(Format.bytes($0))" } ?? "").font(TypeStyle.amount)
+                        Text(c.folderBytes.map { JunkView.inFolder($0) } ?? "").font(TypeStyle.amount)
                             .foregroundStyle(Palette.secondaryText)
                             .frame(minWidth: GroupBar.amountWidth, alignment: .trailing)
                     }
@@ -398,17 +428,21 @@ struct JunkView: View {
                 .padding(.top, Space.xs)
             }
         }
+        .environment(\.rowsSpeak, list.contains { model.reason($0) != nil })
         // Under a rule's header the items sit in from its tick; a rule opened from the pile has no header above them.
         .padding(.leading, why ? Space.l : 0)
         .padding(.bottom, why ? Space.xs : 0)
     }
 
     /// An item's name in a list: its app's name, its project's, or the rule's own name for it ("Default / Cache").
-    private func itemName(_ i: JunkItem) -> ReadableName {
+    private func itemName(_ i: JunkItem, same: Set<String> = []) -> ReadableName {
         let r = ReadableName.of(i.path, appURL: model.services.appURL)
         let title = model.title(i)
         // A name made of two folders (a browser profile and its cache) is already readable.
-        return title.contains(" / ") ? ReadableName(name: title) : r
+        if title.contains(" / ") { return ReadableName(name: title) }
+        // A name another row of the group shares: the folder above it first, "Profile 1 / History".
+        guard same.contains(r.name) else { return r }
+        return ReadableName(name: Format.name((i.path as NSString).deletingLastPathComponent) + " / " + r.name)
     }
 
     /// A rule's page: its items as one bar, the chosen part of each in the colour of what goes. The figure above says

@@ -31,6 +31,18 @@ struct DiskBand: Equatable {
     }
 }
 
+extension DiskBand {
+    /// The bands under the meter of a clean on the Overview: the Map's categories, less what a removal of the
+    /// person's own files took out of "Your files", so the band says what the Map above it says.
+    @MainActor static func meter(_ app: AppModel, _ parts: CleanParts) -> [DiskBand] {
+        var bands = from(app.map.tree)
+        guard parts.flow is FilesModel, case .freed(let o) = parts.step,
+              let i = bands.firstIndex(where: { $0.kind == .yourFiles }) else { return bands }
+        bands[i].bytes = max(0, bands[i].bytes - o.removed.reduce(0) { $0 + $1.upTo })
+        return bands
+    }
+}
+
 struct DiskPicture: View, Animatable {
     var capacity: Int64
     /// The free space before the clean gave anything back.

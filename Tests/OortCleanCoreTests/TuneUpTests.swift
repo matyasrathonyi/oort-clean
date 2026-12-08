@@ -302,6 +302,22 @@ final class RecordingAsker: ElevationAsking, @unchecked Sendable {
         #expect(why.contains("directory valence") && why.contains("First Aid"))
     }
 
+    /// A tile never shows a tool's own output: an administrator task's failure and an unknown exit are plain words.
+    @Test func aFailureOnTheTileIsPlainWordsNeverTheToolsOutput() async {
+        let a = RecordingAsker()
+        a.answer = ElevationAnswer(errorNumber: 1, message: "Unable to purge disk buffers: Operation not permitted")
+        var held = TuneUpRunner(runner: RecordingRunner())
+        held.asker = a
+        let tuneUp = held
+        #expect(await Task.detached { tuneUp.run(.emptyDiskCache) }.value == .failed("The disk cache was not emptied. Nothing was changed."))
+        #expect(await Task.detached { tuneUp.run(.flushDNS) }.value == .failed("It did not finish."))
+        let r = RecordingRunner()
+        r.answer = { _ in CommandResult(status: 3, stdout: "", stderr: "qlmanage: internal error 0x1f\n") }
+        guard case .failed(let why) = TuneUpRunner(runner: r).run(.resetQuickLook) else { Issue.record("not a failure"); return }
+        #expect(why == "It did not finish.")
+        #expect(!why.contains("qlmanage") && !why.contains("code"))
+    }
+
     /// No task runs twice at once: a second start while one runs is refused and starts nothing.
     @Test func oneTaskAtATime() async {
         let a = RecordingAsker()

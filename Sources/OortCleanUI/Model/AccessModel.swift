@@ -289,7 +289,15 @@ public final class AccessModel {
         let r = refused
         // Named for the cause, as the hatched block is ("Needs Full Disk Access"; the lead, 2026-12-08).
         if r.isEmpty { return "The hatched part needs Full Disk Access." }
-        return "\(Self.list(r)) and the hatched part need Full Disk Access."
+        // One list, one "and": "Desktop, Documents, Downloads and the hatched part".
+        return "\(Self.list(r + ["the hatched part"])) need Full Disk Access."
+    }
+
+    /// The folder-by-folder choice after macOS was refused: "Documents was refused.", "Desktop and Documents were
+    /// refused.", with what to do.
+    public static func refusedLine(_ r: [String]) -> String {
+        let one = r.count == 1
+        return "\(list(r)) \(one ? "was" : "were") refused. macOS asks once, so allow \(one ? "it" : "them") in System Settings."
     }
 
     /// One line for Settings: the real state now.

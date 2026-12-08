@@ -116,7 +116,7 @@ public struct StageState: Sendable, CustomStringConvertible {
         StageState(name: "tune up after runs") { m in
             await m.refreshMap(); m.overview.detail = true; m.tuneUp.open()
             m.tuneUp.show(.restartFinder, .done("The Finder started again."))
-            m.tuneUp.show(.emptyDiskCache, .failed("Unable to purge disk buffers: Operation not permitted"))
+            m.tuneUp.show(.emptyDiskCache, .failed(TuneUpRunner.notFinished(.emptyDiskCache)))
             m.tuneUp.show(.verifyDisk, .running)
         },
         StageState(name: "overview review") { m in await junkReady(m); m.junk.askToClean() },

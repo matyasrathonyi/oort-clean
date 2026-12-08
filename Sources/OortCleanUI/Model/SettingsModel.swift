@@ -134,6 +134,8 @@ public final class SettingsModel {
     public var heldCleans: Int { held.filter { !$0.entries.isEmpty }.count }
     /// What could not finish deleting: never put back.
     public var notDeletedBytes: Int64 { held.reduce(0) { $0 + $1.notDeletedBytes } }
+    /// How many items could not finish deleting.
+    public var notDeletedCount: Int { held.reduce(0) { $0 + $1.notDeleted.count } }
 
     /// Reads what is held now in every tab, for the Cleaning section.
     public func readHeld() async {

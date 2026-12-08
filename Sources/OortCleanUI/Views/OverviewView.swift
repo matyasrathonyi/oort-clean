@@ -183,7 +183,7 @@ struct OverviewView: View {
             CleanReviewList(parts: parts)
         } else {
             if let m = parts.meter(capacity: model.overview?.volume.totalCapacity) {
-                DiskPicture(capacity: m.capacity, before: m.before, given: max(0, m.after - m.before), bands: DiskBand.from(app.map.tree),
+                DiskPicture(capacity: m.capacity, before: m.before, given: max(0, m.after - m.before), bands: DiskBand.meter(app, parts),
                             progress: parts.rolled, after: m.after,
                             fromHeld: !parts.flow.freesAtOnce)
                     .stageBand(DiskPicture.compactHeight, least: DiskPicture.leastHeight)
@@ -237,18 +237,21 @@ struct OverviewView: View {
     }
 
     private func volumeBox(_ o: Overview) -> some View {
-        let parts = model.barParts
+        // The headline's free space and the disk's whole size, so the page says one "used" and one "free" (`CanGo.disk`).
+        let d = CanGo.disk(app) ?? (o.used, o.volume.totalCapacity, model.barParts)
+        let parts = d.parts
         return VStack(alignment: .leading, spacing: Space.s) {
-            SectionHeading(title: "This Mac's disk")
+            // The Overview's headings share the Map's edge, where "Whole disk" stands (one left edge on a page).
+            SectionHeading(title: "This Mac's disk", inset: 0)
             Box {
                 VStack(alignment: .leading, spacing: Space.s) {
                     HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
-                        Text("\(Format.bytes(o.used)) used").font(TypeStyle.figure)
-                        Text("of \(Format.bytes(o.volume.totalCapacity))").font(TypeStyle.amount)
+                        Text("\(Format.bytes(d.used)) used").font(TypeStyle.figure)
+                        Text("of \(Format.bytes(d.capacity))").font(TypeStyle.amount)
                             .foregroundStyle(Palette.secondaryText)
                     }
                     PillBar(parts: parts.compactMap { p in tone(p.kind).map { BarSegment(id: p.id, tone: $0, bytes: p.bytes) } },
-                            total: o.volume.totalCapacity)
+                            total: d.capacity)
                     VStack(spacing: Space.xxs) {
                         ForEach(parts) { p in LegendRow(tone: tone(p.kind), title: p.title, amount: Format.bytes(p.bytes)) }
                     }
@@ -271,7 +274,7 @@ struct OverviewView: View {
         let limit = 8
         let parts = b.kind == .namedWithoutPermission && !showAll ? Array(b.parts.prefix(limit)) : b.parts
         return VStack(alignment: .leading, spacing: Space.s) {
-            SectionHeading(title: b.title) {
+            SectionHeading(title: b.title, inset: 0) {
                 Text(b.bytes.map(Format.bytes) ?? "In the remainder").font(TypeStyle.amount)
                     .foregroundStyle(b.bytes == nil ? Palette.secondaryText : Palette.text)
             }

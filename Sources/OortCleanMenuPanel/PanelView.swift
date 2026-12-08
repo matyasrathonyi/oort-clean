@@ -560,6 +560,9 @@ public enum PanelDrawing {
     public static func lines(_ s: String, font: NSFont, color: NSColor, x: CGFloat, width: CGFloat, centerY: CGFloat,
                              maxLines: Int) {
         guard width > 0 else { return }
+        // Text that wraps never leaves one word alone on its last line: the last two words keep together.
+        var s = s
+        if maxLines > 1, let i = s.lastIndex(of: " ") { s.replaceSubrange(i...i, with: "\u{00A0}") }
         let attrs = attributes(font, color, wrap: true)
         let lineH = ceil(font.ascender - font.descender + font.leading)
         let fit = (s as NSString).boundingRect(with: CGSize(width: width, height: lineH * CGFloat(maxLines)),

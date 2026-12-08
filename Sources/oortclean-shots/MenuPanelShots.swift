@@ -54,12 +54,14 @@ func renderMenuPanel(_ outDir: String) {
         Case(name: "mac-junk", readings: mac, canGo: 3_214_000_000),
         // The app's read from an earlier run: the Junk line says how long ago it was.
         Case(name: "mac-junk-old", readings: mac, canGo: 3_214_000_000, scannedAgo: 2 * 3600 + 300),
-        Case(name: "laptop-junk-old", readings: laptop, canGo: 998_700_000_000, scannedAgo: 3 * 86_400),
+        // The longest figure the disk allows: under its 876 GB in use.
+        Case(name: "laptop-junk-old", readings: laptop, canGo: 812_500_000_000, scannedAgo: 3 * 86_400),
         Case(name: "mac-nothing-old", readings: mac, canGo: 0, scannedAgo: 26 * 3600),
         Case(name: "laptop-junk", readings: laptop, canGo: 3_214_000_000),
         Case(name: "mac-nothing", readings: mac, canGo: 0),
         Case(name: "laptop-unread", readings: laptop, canGo: nil),
-        Case(name: "long", readings: long, canGo: 998_700_000_000),
+        // Under the 980 GB the 2 TB disk has in use.
+        Case(name: "long", readings: long, canGo: 978_400_000_000),
         Case(name: "first-open", readings: first, canGo: 3_214_000_000),
         Case(name: "offer", readings: mac, canGo: 1_200_000_000, offer: offer),
         Case(name: "contrast", readings: laptop, canGo: 3_214_000_000, contrast: true),

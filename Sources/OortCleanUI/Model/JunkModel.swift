@@ -16,6 +16,8 @@ public struct HeldClean: Identifiable, Equatable, Sendable {
         /// A delete that may have begun under its held name, on the keep or skip list now: the engine never frees it
         /// while it is listed (`keptMayBeHollow`), and it is never put back.
         public var kept = false
+        /// File or folder, from the receipt: the mark its row shows once it is gone.
+        public var kind: ObjectType? = nil
         public var id: String { heldName }
     }
     public var folder: String
@@ -105,7 +107,7 @@ extension HeldClean {
             guard let r = try? e.receipt(cleanFolder: f), !r.freed else { return nil }
             guard Self.kind(r) == kind else { return nil }
             func entry(_ x: ReceiptEntry) -> Entry {
-                Entry(heldName: x.heldName, ruleId: x.ruleId, originalPath: x.originalPath, allocated: x.allocated)
+                Entry(heldName: x.heldName, ruleId: x.ruleId, originalPath: x.originalPath, allocated: x.allocated, kind: x.identity.type)
             }
             let entries = r.entries.filter { !$0.putBack }.map(entry)
             // What is left of it, read from the holding folder: part of it was deleted already.
@@ -155,8 +157,24 @@ public struct RemovedItem: Equatable, Sendable {
     public var heldByOtherSnapshots: Int64
     /// The rule that matched it, when known: the done list groups its rows by rule, as the review did.
     public var ruleId: String?
-    public init(path: String, bytes: Int64, later: Int64 = 0, heldByOtherSnapshots: Int64 = 0, ruleId: String? = nil) {
+    /// File or folder, when known: the row's mark, as the review showed it.
+    public var kind: ObjectType?
+    public init(path: String, bytes: Int64, later: Int64 = 0, heldByOtherSnapshots: Int64 = 0, ruleId: String? = nil, kind: ObjectType? = nil) {
         self.path = path; self.bytes = bytes; self.later = later; self.heldByOtherSnapshots = heldByOtherSnapshots; self.ruleId = ruleId
+        self.kind = kind
+    }
+
+    /// What a free of held cleans removed, where each item was before the clean moved it, with its rule and kind from
+    /// the receipt, so its row reads as the review's did. `all`: every entry of the clean went.
+    static func afterFree(_ held: HeldClean?, done: [ItemOutcome], all: Bool) -> [RemovedItem] {
+        let entries = held.map { $0.entries + $0.notDeleted } ?? []
+        func item(_ e: HeldClean.Entry) -> RemovedItem { RemovedItem(path: e.originalPath, bytes: e.allocated, ruleId: e.ruleId, kind: e.kind) }
+        if all { return entries.map(item) }
+        return done.map { o in
+            var r = entries.first { $0.originalPath == o.path }.map(item) ?? RemovedItem(path: o.path, bytes: o.allocated, ruleId: o.ruleId)
+            r.bytes = o.allocated
+            return r
+        }
     }
     /// The row's figure: the same as the review row's, what it frees at once plus later.
     public var upTo: Int64 { bytes + max(0, later) }
@@ -197,7 +215,8 @@ public struct FreeOutcome: Equatable, Sendable {
     /// was shown for each item; `later`, what still comes back once macOS removes the snapshots that hold it, read at
     /// clean time (`CleanPlan.laterStill`); `heldByOther`, what another app's snapshot holds. Items that stay held
     /// (neither deleted nor put back) are in `failed`, as after a free.
-    public init(freedAtOnce rep: RemovalReport, shown: [String: Int64], later: [String: Int64] = [:], heldByOther: [String: Int64] = [:]) {
+    public init(freedAtOnce rep: RemovalReport, shown: [String: Int64], later: [String: Int64] = [:], heldByOther: [String: Int64] = [:],
+                kinds: [String: ObjectType] = [:]) {
         let freed = rep.items.filter { $0.status == .freed }
         let gained = zip2(rep.availableBefore, rep.availableAfter).map { $1 - $0 }
         let expected = freed.reduce(0) { $0 + (shown[$1.path] ?? $1.allocated) }
@@ -207,7 +226,8 @@ public struct FreeOutcome: Equatable, Sendable {
         self.init(freedItems: freed.count, failed: rep.items.filter { $0.status == .moved || begun($0) }, expected: expected, gained: gained,
                   freeBefore: rep.availableBefore, freeAfter: rep.availableAfter,
                   removed: freed.map { RemovedItem(path: $0.path, bytes: shown[$0.path] ?? $0.allocated, later: max(0, later[$0.path] ?? 0),
-                                                   heldByOtherSnapshots: max(0, heldByOther[$0.path] ?? 0), ruleId: $0.ruleId) })
+                                                   heldByOtherSnapshots: max(0, heldByOther[$0.path] ?? 0), ruleId: $0.ruleId,
+                                                   kind: kinds[$0.path]) })
         // The space a snapshot gave back between the reading and the press is in the measured gain already: what is
         // named as later is at most what the deleted items took beyond it.
         let took = freed.reduce(Int64(0)) { $0 + $1.allocated }
@@ -549,6 +569,25 @@ public final class JunkModel {
     /// Something was found and nothing is ticked, not even a tool's own cleanup.
     public var nothingTicked: Bool { found > 0 && ticked.isEmpty && tickedCommands.isEmpty }
 
+    /// Only tools' own cleanups are ticked: nothing of the pile goes, and the tools decide what goes of their folders.
+    public var onlyToolsTicked: Bool { total == 0 && toolBytes > 0 }
+
+    /// The names of the rules whose tool's own cleanup is ticked, in the rules' order ("Unavailable simulators").
+    public var tickedToolTitles: [String] {
+        report?.groups.filter { tickedCommands.contains($0.ruleId) && $0.command != nil }.map(\.title) ?? []
+    }
+
+    /// What an open app keeps from the pile, in the rule's own words: "Quit Chrome to clean Chrome cache." for the
+    /// largest group of which nothing can be ticked because its app is running. Nil when there is none.
+    public var quitToClean: String? {
+        let held = (report?.groups ?? []).filter { g in
+            !g.items.isEmpty && !g.mustBeClosed.isEmpty && tickedBytes(g) == 0
+                && g.items.allSatisfy { i in i.blockers.contains { $0.code == "ownerRunning" } }
+        }
+        guard let g = held.max(by: { foundBytes($0) < foundBytes($1) }), let app = g.mustBeClosed.first else { return nil }
+        return "Quit \(app) to clean \(PileItem.shortTitle(g))."
+    }
+
     /// The folders' size of the tools whose own cleanup is ticked.
     public var toolBytes: Int64 {
         report?.groups.filter { tickedCommands.contains($0.ruleId) }.compactMap { $0.command?.folderBytes }.reduce(0, +) ?? 0
@@ -781,7 +820,8 @@ public final class JunkModel {
             // figure now, not at the next scan. Put back rescans.
             dropMoved(Set(rep.gone.map(\.path)), ranCommands: Set(rep.commands.filter { $0.status == .ran }.map(\.ruleId)))
             if frees {
-                step = .freed(FreeOutcome(freedAtOnce: rep, shown: shown, later: later, heldByOther: plan.heldByOtherSnapshotsByPath))
+                step = .freed(FreeOutcome(freedAtOnce: rep, shown: shown, later: later, heldByOther: plan.heldByOtherSnapshotsByPath,
+                                          kinds: plan.kinds))
                 await loadHeld()
                 return
             }
@@ -874,9 +914,7 @@ public final class JunkModel {
             if let h = wasHeld, !done.isEmpty { freedThisSession.append(h) }
             let failed = rep.items.filter { $0.status != .freed }
             // Where each freed item was before the clean moved it. When some failed, their held paths are left out.
-            let removed: [RemovedItem] = failed.isEmpty && !onlyNotDeleted
-                ? (wasHeld.map { $0.entries + $0.notDeleted }?.map { RemovedItem(path: $0.originalPath, bytes: $0.allocated) } ?? [])
-                : done.map { RemovedItem(path: $0.path, bytes: $0.allocated) }
+            let removed = RemovedItem.afterFree(wasHeld, done: done, all: failed.isEmpty && !onlyNotDeleted)
             step = .freed(FreeOutcome(freedItems: done.count, failed: failed,
                                       expected: done.reduce(0) { $0 + $1.allocated },
                                       gained: zip2(rep.availableBefore, rep.availableAfter).map { $1 - $0 },
@@ -926,6 +964,11 @@ public final class JunkModel {
         keptAtLaunch = kept
         await loadHeld()
     }
+}
+
+extension CleanPlan {
+    /// Each item's kind, file or folder, by path: the mark its row keeps in the list of what was removed.
+    var kinds: [String: ObjectType] { Dictionary(items.map { ($0.path, $0.identity.type) }, uniquingKeysWith: { a, _ in a }) }
 }
 
 func zip2<A, B>(_ a: A?, _ b: B?) -> (A, B)? {

@@ -39,6 +39,20 @@ final class FakeMacOS: @unchecked Sendable {
         return s
     }
 
+    /// Sentences made from a list of folders agree in number and have one "and".
+    @Test func listsOfFoldersReadAsOneSentence() {
+        #expect(AccessModel.refusedLine(["Documents"]) == "Documents was refused. macOS asks once, so allow it in System Settings.")
+        #expect(AccessModel.refusedLine(["Desktop", "Documents", "Downloads"])
+            == "Desktop, Documents and Downloads were refused. macOS asks once, so allow them in System Settings.")
+        let mac = FakeMacOS()
+        let all = AccessModel(services: services(mac, store: .memory(AccessRecord(choice: .folders, answers: [
+            "Desktop": .refused, "Documents": .refused, "Downloads": .refused]))))
+        #expect(all.mapLine == "Desktop, Documents, Downloads and the hatched part need Full Disk Access.")
+        let two = AccessModel(services: services(mac, store: .memory(AccessRecord(choice: .folders, answers: [
+            "Desktop": .refused, "Documents": .refused, "Downloads": .allowed]))))
+        #expect(two.mapLine == "Desktop, Documents and the hatched part need Full Disk Access.")
+    }
+
     @Test func theFirstLaunchShowsTheChoice() {
         let m = AccessModel(services: services(FakeMacOS(), store: .memory()))
         #expect(m.screen == .choice)

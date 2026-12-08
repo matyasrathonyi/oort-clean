@@ -91,6 +91,10 @@ Every picture (the Map, Junk's pile, the Apps grid, System Data, a view's Map) d
 - Labels only where they fit whole: the name and the size with tabular digits. Below 42 pt of height only the size
   shows; below 24 pt, nothing. A label is never clipped. A name too long is cut in the middle while 10 characters or
   more stay, else the block shows its size alone: a name never ends in a stump (2026-12-07, `MapLabels.fitted`).
+  Before it is cut, a name too long for one line takes two, broken between words, when the block is 14 pt taller than
+  a one-line label needs (56 pt) and each line fits whole (2026-12-08, `MapLabels.nameLines`). A block with the
+  can-go mark keeps its label's first line clear of it; a size alone that does not fit beside the mark is not shown.
+  A pile tile follows the same order: two lines where the tile has room, then the cut.
 - Names (2026-12-07, `MapPlaceNames` in `Map/MapAdapter.swift`): a place macOS or apps keep has a plain name from one
   table ("App data" for `~/Library/Application Support`, "App sandboxes", "Shared app data", "Xcode and simulators",
   "macOS working files" for `/private`, "App data, all users" for `/Library`, "macOS itself" for the system volume
@@ -520,12 +524,15 @@ says so. Blocks arrive on the Map's spring, biggest first, 18 ms apart and at mo
 Reduce Motion they fade. Renders: `system-data-snapshots-pressed-dark.png`, `system-data-update-pressed-light.png`,
 `system-data-unexplained-pressed-dark.png`; the real app in a test guest: `guest-system-data.png`.
 
-Junk, by default (16 words in `docs/shots/junk-light.png`): the tab's name, the figure that can go, one sentence
-("Only what rebuilds by itself is ticked."), the filled Clean button, a quiet "Review", around the pile. Only ticked
+Junk, by default (`docs/shots/junk-light.png`): the tab's name, the figure that can go, one sentence
+("Only what rebuilds by itself goes. The pale blocks stay.": the pile has no tick boxes, so the sentence names what is
+seen; Review, which has them, says "ticked"), the filled Clean button, a quiet "Review", around the pile. Only ticked
 blocks (and the held block of a clean) take the large figure and mark; a block not ticked keeps one quiet size.
 With something found and nothing ticked (after a clean's Done, or by the person's choice) the figure is the headline
 "Nothing ticked" with no sentence, over the pale pile (2026-12-07); with only a tool's own cleanup ticked it is that
-tool's folder size "for its own tool to clean", as the review says it. The Overview's line then reads "Nothing is
+tool's folder size "for its own tool to clean", as the review says it, over "Nothing on the pile goes. Unavailable
+simulators runs its own cleanup."; the Clean button and the sidebar then carry no figure, since the tool decides what
+goes (2026-12-08). A block an open app keeps pale adds the rule's own words: "Quit Chrome to clean Chrome cache." The Overview's line then reads "Nothing is
 ticked to clean.", led by what a clean holds when it holds something ("2.5 GB is held for undo."), since that block of
 the Map is often too small to carry its name. The ticked
 blocks of the pile add up to the Clean button's figure (`StageSceneTests`); the tiles' figures, which the model still
@@ -703,8 +710,16 @@ not: no gradient, glass, 3D object or glow. The stage is `Design/Stage.swift`.
   the pointer is on the row, and whole in the tooltip; the place is always laid out, so nothing moves. A readable name
   (`Model/ReadableName.swift`): a cache named for an app's identifier takes the app's name and icon when Launch
   Services knows the app (no new permission), or a tidy form of the identifier ("com.example.browser" reads
-  "Browser"); a build folder takes its project's name without Xcode's hash; an app bundle drops ".app".
+  "Browser"); a build folder takes its project's name without Xcode's hash; an app bundle drops ".app". In a list
+  whose rows carry words (what a snapshot holds, why an item stays), every bar of the list is shorter, a quarter of
+  the room, so the words keep their figures (2026-12-08, `rowsSpeak`).
+- One left edge for the headings of a page (2026-12-08): the Overview's Details, whose first heading is the Map's
+  "Whole disk", set "This Mac's disk", the bands and "Recently removed" on the cards' edge (`inset: 0`); Junk and
+  Apps, whose headings all stand over boxes, keep them in line with the rows' words. A list that goes on below the stage's middle fades out over 16 pt
+  above the button row instead of being cut flat, and ends with 16 pt of room, so at its end nothing of it is faded
+  (`StageScroll`).
 - The figure rolls its digits when it changes (`numericText` in the app; `RollingText` for the result's count-up).
+  Zeros in front of a number are not drawn while it rolls: "38 GB" starts at "0 GB", never "00 GB".
 - Every picture is made of the same thing: blocks that stand for real bytes, sized by true size, with continuous
   corners, in the palette's colours and their steps. Overview: the Map. Junk: the pile. Largest, Old and Duplicates:
   the same Map, lit. Apps: the grid. A clean's result: the disk. System Data: its causes (section 7).
