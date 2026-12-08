@@ -106,6 +106,7 @@ import Testing
                 .environment(\.rowStill, RowStill(hover: "settings-keep")).environment(\.colorScheme, .dark)
                 .frame(width: w, height: h)
             let r = ImageRenderer(content: view)
+            r.scale = 2 // as the alignment rule measures: at 2x, within half a point
             r.proposedSize = ProposedViewSize(width: w, height: h)
             _ = r.cgImage
             let switches = probe.marks.filter { $0.site.hasPrefix("TickRow.swift") && abs($0.frame.width - SwitchMark.width) < 0.5 }
@@ -117,8 +118,8 @@ import Testing
                 seen.insert(id)
                 let right = plate.maxX - s.frame.maxX, top = s.frame.minY - plate.minY, bottom = plate.maxY - s.frame.maxY
                 #expect(abs(right - Space.xs) < 0.5, "\(id): the switch is \(right) pt from the plate's right edge")
-                #expect(top >= right - 0.25, "\(id): the switch is \(top) pt under the plate's top, \(right) pt from its right")
-                #expect(bottom >= right - 0.25, "\(id): the switch is \(bottom) pt over the plate's foot, \(right) pt from its right")
+                #expect(top >= right - 0.5, "\(id): the switch is \(top) pt under the plate's top, \(right) pt from its right")
+                #expect(bottom >= right - 0.5, "\(id): the switch is \(bottom) pt over the plate's foot, \(right) pt from its right")
             }
         }
         // A row with a clause and a row of one line are both among them.

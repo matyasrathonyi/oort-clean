@@ -418,7 +418,8 @@ struct SwitchRowLayout: Layout {
         guard let line = subviews.first else { return .zero }
         let d = line.dimensions(in: ProposedViewSize(width: proposal.width, height: nil))
         let top = Self.top(d)
-        return CGSize(width: d.width, height: max(SwitchMark.height + 2 * Space.xs, d.height + 2 * top))
+        // Whole points, so the plate and the row it is drawn behind snap to the same pixels.
+        return CGSize(width: d.width, height: max(SwitchMark.height + 2 * Space.xs, (d.height + 2 * top).rounded(.up)))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
