@@ -273,7 +273,9 @@ struct CleaningSection: View {
             }
             if model.notDeletedBytes > 0 {
                 // Never added to "Held now": it cannot be put back (SPEC section 3 rule 8).
-                ItemRow(title: "Could not finish deleting", detail: "cannot be put back") {
+                let n = model.notDeletedCount
+                ItemRow(title: "Could not finish deleting",
+                        detail: "\(Format.count(n, "item", "items")). \(n == 1 ? "It" : "They") cannot be put back.", detailIsSentence: true) {
                     RowMark(glyph: .attention, tone: Palette.problem)
                 } trailing: {
                     HStack(spacing: Space.xs) {
@@ -669,7 +671,7 @@ struct AgentsSection: View {
                            on: model.agentsAnswer, set: model.setAgentsAnswer)
             line("Claude Code", SettingsModel.claudeLine)
             line("Codex", SettingsModel.codexLine)
-            SettingsLine(text: "Both need ~/.local/bin/oortclean, built from the source (docs/AGENTS-USE.md). Skills are in skills/.")
+            SettingsLine(text: "Both need the oortclean command-line tool in ~/.local/bin, built from oort clean's source code.")
                 .padding(.vertical, Space.xs)
         }
     }
@@ -679,8 +681,9 @@ struct AgentsSection: View {
             RowMark(glyph: .terminal)
             VStack(alignment: .leading, spacing: 2) { // off-scale: a name and its line read as one
                 Text(who).font(TypeStyle.medium)
+                // The whole command, wrapped where it is long: a line cut in its middle cannot be read or checked.
                 Text(text).font(.system(size: TypeStyle.bodySize - 1, design: .monospaced)).foregroundStyle(Palette.secondaryText)
-                    .lineLimit(1).truncationMode(.middle)
+                    .fixedSize(horizontal: false, vertical: true)
                     .help(text)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

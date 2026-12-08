@@ -276,6 +276,17 @@ struct RowShare: Equatable {
     }
 }
 
+extension EnvironmentValues {
+    /// True in a list where rows carry a sentence (what a snapshot holds, why an item stays): every bar of the list is
+    /// shorter, the same length in each row, so the sentence keeps its key figures.
+    @Entry var rowsSpeak = false
+}
+
+extension RowShare {
+    /// The bar's length in a list whose rows carry sentences: a quarter of the room, between the same least and most.
+    static func speakingLength(_ room: CGFloat) -> CGFloat { min(160, max(48, (room * 0.25).rounded())) } // off-scale
+}
+
 /// One row of a list, on one line, so rows never overlap at any window size (docs/DESIGN.md section 8, "One row for
 /// every list"): a leading mark or app icon, a readable name, quiet words beside it, a share bar where sizes differ,
 /// and the amount at the right. `detail` always shows (a reason, what a snapshot holds, a date). `place` (the raw
@@ -293,15 +304,24 @@ struct ItemRow<Leading: View, Trailing: View>: View {
     @ViewBuilder var leading: Leading
     @ViewBuilder var trailing: Trailing
     @Environment(\.rowHovered) private var rowHovered
+    @Environment(\.rowsSpeak) private var rowsSpeak
     @State private var hover = false
+
+    /// The share bar's length for the room of the name and the bar: none without a share, shorter where rows speak.
+    private var barLength: (CGFloat) -> CGFloat {
+        guard share != nil else { return { _ in 0 } }
+        if rowsSpeak { return { room in RowShare.speakingLength(room) } }
+        return { room in ShareLine.length(room) }
+    }
 
     var body: some View {
         let quiet = detail ?? ((hover || rowHovered) ? place : nil)
+        let tip: String = [title, detail, place].compactMap { $0 }.joined(separator: "\n")
         // One line on the name's baseline: the leading mark centred on its capitals in the icon's column, the size and
         // any control at the end on the same baseline (MarkText.swift).
         TextLine(face: .body, spacing: Space.xs) {
             leading.markBeside(.body, column: Size.icon)
-            NameAndBar(bar: share == nil ? { _ in 0 } : ShareLine.length) {
+            NameAndBar(bar: barLength) {
                 HStack(spacing: Space.xs) {
                     Text(title).font(TypeStyle.body).foregroundStyle(Palette.text).lineLimit(1).truncationMode(.middle)
                         .layoutPriority(1)
@@ -319,7 +339,7 @@ struct ItemRow<Leading: View, Trailing: View>: View {
         .contentShape(Rectangle())
         .onHover { hover = $0 }
         // A name or a place cut short shows whole on hover.
-        .help([title, detail, place].compactMap { $0 }.joined(separator: "\n"))
+        .help(tip)
     }
 }
 

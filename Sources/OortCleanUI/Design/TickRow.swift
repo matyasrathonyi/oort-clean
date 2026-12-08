@@ -340,7 +340,8 @@ struct TickRow<Content: View>: View {
         .accessibilityHint(refusal ?? "")
         .accessibilityAddTraits(mark ? .isToggle : [])
         .accessibilityAction { press(keyboard: true) }
-        .accessibilityAction(named: "Show in Finder") { reveal?() }
+        // Only a row with a place offers "Show in Finder"; a switch offers only its own action.
+        .accessibilityActions { if let reveal { Button("Show in Finder", action: reveal) } }
         .accessibilityIdentifier("tick-row")
     }
 

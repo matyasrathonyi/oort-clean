@@ -230,18 +230,19 @@ public struct TuneUpRunner: TuneUpRunning {
         if let e = t.elevated {
             let outcome: TuneUpOutcome
             switch Elevation.run(e, asker: asker) {
-            case .done: outcome = .done(nil)
-            case .cancelled: outcome = .cancelled
-            case .failed(let why): outcome = .failed(why)
+            case .done:
+                rec?.tool(executable: nil, arguments: nil, elevated: e.rawValue, outcome: "ran", exitStatus: nil, reasons: [])
+                return .done(nil)
+            case .cancelled:
+                rec?.tool(executable: nil, arguments: nil, elevated: e.rawValue, outcome: "skipped", exitStatus: nil,
+                          reasons: [Finding("cancelled", "The person pressed Cancel in macOS's password dialog.")])
+                return .cancelled
+            case .failed(let why):
+                // The tool's own words go to the journal; the tile says what happened in plain words.
+                rec?.tool(executable: nil, arguments: nil, elevated: e.rawValue, outcome: "failed", exitStatus: nil,
+                          reasons: [Finding("toolFailed", why)])
+                return .failed(Self.notFinished(t))
             }
-            switch outcome {
-            case .done: rec?.tool(executable: nil, arguments: nil, elevated: e.rawValue, outcome: "ran", exitStatus: nil, reasons: [])
-            case .cancelled: rec?.tool(executable: nil, arguments: nil, elevated: e.rawValue, outcome: "skipped", exitStatus: nil,
-                                       reasons: [Finding("cancelled", "The person pressed Cancel in macOS's password dialog.")])
-            case .failed(let why): rec?.tool(executable: nil, arguments: nil, elevated: e.rawValue, outcome: "failed", exitStatus: nil,
-                                             reasons: [Finding("toolFailed", why)])
-            }
-            return outcome
         }
         var said: [String] = []
         for c in t.commands {
@@ -255,13 +256,13 @@ public struct TuneUpRunner: TuneUpRunning {
             } catch {
                 rec?.tool(executable: c.executable, arguments: c.arguments, elevated: nil, outcome: "failed", exitStatus: nil,
                           reasons: [Finding("toolFailed", "It could not start: \(error)")])
-                return .failed("It could not start: \(error)")
+                return .failed("It could not start, so nothing was changed.")
             }
             guard r.status == 0 else {
-                let why = Self.why(t, r)
+                // The tool's own words go to the journal; the tile says what happened in plain words.
                 rec?.tool(executable: c.executable, arguments: c.arguments, elevated: nil, outcome: "failed", exitStatus: r.status,
-                          reasons: [Finding("toolFailed", why)])
-                return .failed(why)
+                          reasons: [Finding("toolFailed", Self.why(t, r))])
+                return .failed(Self.shown(t, r))
             }
             rec?.tool(executable: c.executable, arguments: c.arguments, elevated: nil, outcome: "ran", exitStatus: r.status, reasons: [])
             if let s = Self.answer(t, r) { said.append(s) }
@@ -276,7 +277,23 @@ public struct TuneUpRunner: TuneUpRunning {
             .map { String($0.prefix(300)) }
     }
 
-    /// A failure in plain words: the tool's last line, or what it means for the common cases.
+    /// What a tile says when a task ended in a failure: one plain sentence, never a tool's own output. For the cases
+    /// a tile can name (the Finder or the Dock not running, a problem the disk check found) the plain words of `why`.
+    static func shown(_ t: TuneUpTask, _ r: CommandResult) -> String {
+        let why = why(t, r)
+        return why.hasPrefix("It stopped with code") ? notFinished(t) : why
+    }
+
+    /// A task that did not finish, in plain words: what did not happen, and that nothing was changed where that is
+    /// sure. Emptying the disk cache is one call that either runs or not; the others may have done part of their work.
+    public static func notFinished(_ t: TuneUpTask) -> String {
+        switch t {
+        case .emptyDiskCache: "The disk cache was not emptied."
+        default: "It did not finish."
+        }
+    }
+
+    /// A failure as the journal keeps it: the tool's last line, or what it means for the common cases.
     static func why(_ t: TuneUpTask, _ r: CommandResult) -> String {
         let out = (r.stderr + "\n" + r.stdout).split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         if (t == .restartFinder || t == .restartDock), out.contains(where: { $0.contains("No matching processes") }) {

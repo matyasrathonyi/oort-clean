@@ -16,10 +16,19 @@ import OortCleanMenu
         // can go" over a pile of what stays.
         if j.nothingTicked { return StageFigure(text: "Nothing ticked", value: 0) }
         // Only tools' own cleanups ticked: their folders' size as the scan measured it, as the review says it.
-        if j.total == 0 && j.toolBytes > 0 {
-            return StageFigure(text: Format.bytes(j.toolBytes), value: Double(j.toolBytes), qualifier: "for its own tool to clean")
-        }
+        if j.onlyToolsTicked { return toolFigure(j) }
         return StageFigure(text: Format.bytes(j.total), value: Double(j.total), qualifier: "can go")
+    }
+
+    /// The figure of Review: what is chosen of what was found, or, when only tools' own cleanups are ticked, their
+    /// folders' size as the pile says it (never "Zero KB chosen" over a ticked tool).
+    static func reviewFigure(_ j: JunkModel) -> StageFigure {
+        if j.onlyToolsTicked { return toolFigure(j) }
+        return StageFigure(text: Format.bytes(j.total), value: Double(j.total), qualifier: "chosen of \(Format.bytes(j.found)) found")
+    }
+
+    private static func toolFigure(_ j: JunkModel) -> StageFigure {
+        StageFigure(text: Format.bytes(j.toolBytes), value: Double(j.toolBytes), qualifier: "for its own tool to clean")
     }
 
     /// True when Junk has a result to show: read in this run, saved by an earlier one, or being read again over one.
@@ -71,6 +80,26 @@ import OortCleanMenu
         return "\(Format.bytes(free)) free of \(Format.bytes(size))."
     }
 
+    /// "This Mac's disk" in Details, in the headline's terms: used is the whole disk less the free space the headline
+    /// says, macOS's own volume included, and the parts add up to the disk. The free space is read now; the named
+    /// parts are the scan's, and "macOS and other volumes" is what is left of the used space.
+    static func disk(_ app: AppModel) -> (used: Int64, capacity: Int64, parts: [OverviewModel.BarPart])? {
+        guard let o = app.overview.overview else { return nil }
+        let size = Self.capacity(app) ?? o.volume.totalCapacity
+        let freeNow = min(size, Self.free(app) ?? o.volume.available)
+        let used = size - freeNow
+        var parts = app.overview.barParts
+        let named = parts.filter { $0.kind == .named || $0.kind == .remainder }.reduce(0) { $0 + $1.bytes }
+        for i in parts.indices {
+            switch parts[i].kind {
+            case .otherVolumes: parts[i].bytes = max(0, used - named)
+            case .free: parts[i].bytes = freeNow
+            default: break
+            }
+        }
+        return (used, size, parts)
+    }
+
     /// The free space now: a fact of the file system, read at any time, never from an old scan.
     static func free(_ app: AppModel) -> Int64? { app.map.free ?? app.overview.overview?.volume.available }
     static func capacity(_ app: AppModel) -> Int64? { app.map.capacity ?? app.overview.overview?.volume.totalCapacity }
@@ -79,10 +108,11 @@ import OortCleanMenu
     static func cleanTitle(_ j: JunkModel) -> String { j.total > 0 ? "Clean \(Format.bytes(j.total))" : "Clean" }
 
     /// The sidebar's figure beside Junk: what can go, the same figure as Junk's headline and the Clean button, from
-    /// this run's read or an earlier run's. The row has no room for the age; the Overview and Junk say it (the lead,
-    /// 2026-12-07: a sidebar without the figure the page shows read as a disagreement).
+    /// this run's read or an earlier run's, also while it is read again. The row has no room for the age; the Overview
+    /// and Junk say it (the lead, 2026-12-07: a sidebar without the figure the page shows read as a disagreement). A
+    /// tool's own cleanup alone has no figure here, as it has none on the Clean button: the tool decides what goes.
     static func sidebar(_ j: JunkModel) -> String? {
-        guard j.phase == .ready, j.total > 0 else { return nil }
+        guard hasResult(j), j.total > 0 else { return nil }
         return Format.bytes(j.total)
     }
 

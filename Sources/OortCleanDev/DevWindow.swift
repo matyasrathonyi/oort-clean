@@ -20,18 +20,12 @@ public struct DevRootView: View {
         // stand in, as each real app shows its own.
         let root = AppRoot(model: model)
             .environment(\.appIcons, dev.mode == .dummy ? SampleAppIcons.source : .workspace)
-            .overlay(alignment: .topLeading) {
-                // In the sidebar panel's top strip, right of the traffic lights and centred on their row: always in
-                // view, never over a control or a button.
-                modeMark.frame(height: TrafficLights.side)
-                    .padding(.leading, TrafficLights.afterButtons)
-                    .padding(.top, TrafficLights.rowMiddle - TrafficLights.side / 2)
-            }
             // With the touch experiment on only: records every touch the window receives, for the dev window's "Last
             // input" line. Off, nothing of ours sits in a touch's path (clicks are recorded by an event monitor).
             .background { if dev.touchGestures { TouchProbe() } }
             .overlay(alignment: .bottomLeading) {
-                // In the sidebar's empty room above Settings' row, so the marks never cover a control.
+                // In the sidebar's empty room above Settings' row, so the marks never cover a control. The mode badge is
+                // the last of them (2026-12-08: at the top it sat over the Overview row when the window had a title bar).
                 marks.frame(width: Size.pane - 2 * Space.xs, alignment: .leading).padding(.leading, Space.xs * 2)
                     .padding(.bottom, Space.s + Size.sidebarRow + Space.xs)
             }
@@ -61,6 +55,7 @@ public struct DevRootView: View {
                     .padding(.horizontal, Space.xs).padding(.vertical, Space.xxs)
                     .background(RoundedRectangle(cornerRadius: Radius.small, style: .continuous).fill(Palette.box))
             }
+            modeMark
         }
         .allowsHitTesting(false)
         .accessibilityElement(children: .combine)

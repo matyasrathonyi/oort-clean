@@ -123,10 +123,12 @@ enum CleanPaneState: Equatable {
 
     var plan: CleanPlan? { if case .confirming(let p) = step { return p }; return nil }
     var isFreed: Bool { if case .freed = step { return true }; return false }
+    /// A free that removed nothing: no "Space freed", no check, no list to see.
+    var removedNothing: Bool { if case .freed(let o) = step { return o.freedItems == 0 && o.removed.isEmpty }; return false }
 
     /// The figure's roll, eased out, and the check's settle after it.
     var rolled: Double { 1 - pow(1 - min(1, progress / 0.8), 3) }
-    var settle: Double? { isFreed ? min(1, max(0, (progress - 0.8) / 0.2)) : nil }
+    var settle: Double? { isFreed && !removedNothing ? min(1, max(0, (progress - 0.8) / 0.2)) : nil }
 
     var title: String {
         switch step {
@@ -134,7 +136,7 @@ enum CleanPaneState: Equatable {
         case .cleaning: flow.freesAtOnce ? "Freeing the space" : "Moving the items"
         case .cleaned(let o): o.moved.isEmpty ? "Nothing was moved" : "Moved to Recently removed"
         case .freeing: "Freeing the space"
-        case .freed: "Space freed"
+        case .freed(let o): o.freedItems == 0 && o.removed.isEmpty ? "Nothing was removed" : "Space freed"
         case .failed: "Something went wrong"
         case .none: ""
         }
@@ -181,9 +183,13 @@ enum CleanPaneState: Equatable {
         case .freed(let o):
             guard o.freedItems > 0 || o.removed.count > 0 else { return "Nothing on the list could be removed." }
             // The figure says how much; the sentence says it was measured, not counted, and does not repeat it.
-            let s = "Measured on the disk before and after. \(Format.count(o.freedItems, "item was", "items were")) deleted for good."
+            var s = "Measured on the disk before and after. \(Format.count(o.freedItems, "item was", "items were")) deleted for good."
             // What a local snapshot still holds is never shown as gained: it is named as later (SPEC rule 2).
-            return o.later > 0 ? s + " " + JunkModel.laterLine(o.later) : s
+            if o.later > 0 { s += " " + JunkModel.laterLine(o.later) }
+            // The disk's own figure differs from the list's: an ordinary note, in the sentence's quiet tone. Only what
+            // went wrong is the note in the colour of a problem.
+            if let d = Self.delayLine(o) { s += " " + d }
+            return s
         case .failed(let why): return why
         case .none: return nil
         }
@@ -206,9 +212,6 @@ enum CleanPaneState: Equatable {
             return s.isEmpty ? nil : s
         case .freed(let o):
             var s = ""
-            if let g = o.gained, Self.differs(g, o.expected) {
-                s = "The list said \(Format.bytes(o.expected)). The disk reports its free space with a delay, and shares blocks between files."
-            }
             let kept = o.failed.filter { $0.reasons.contains { $0.code == "keptByYou" } }.count
             // A delete that began and could not finish: never put back, so never "stays in Recently removed" as held.
             let begun = o.failed.filter { $0.reasons.contains { $0.code == "notDeleted" } }.count
@@ -229,6 +232,12 @@ enum CleanPaneState: Equatable {
             return s.isEmpty ? nil : s
         default: return nil
         }
+    }
+
+    /// When the disk's measured gain differs from the list's figure: why, as a plain note.
+    static func delayLine(_ o: FreeOutcome) -> String? {
+        guard let g = o.gained, differs(g, o.expected) else { return nil }
+        return "The list said \(Format.bytes(o.expected)). The disk reports its free space with a delay, and shares blocks between files."
     }
 
     /// Items whose delete began and could not finish (SPEC section 3 rule 8).
@@ -278,7 +287,7 @@ enum CleanPaneState: Equatable {
                 return row(i.path, rule: i.ruleId, line: line ?? count, bytes: now + later, kind: i.identity.type)
             }
         case .cleaned(let o): return o.moved.map { row($0.path, rule: $0.ruleId, line: nil, bytes: $0.allocated, kind: nil) }
-        case .freed(let o): return o.removed.map { row($0.path, rule: $0.ruleId, line: $0.line, bytes: $0.upTo, kind: nil) }
+        case .freed(let o): return o.removed.map { row($0.path, rule: $0.ruleId, line: $0.line, bytes: $0.upTo, kind: $0.kind) }
         default: return []
         }
     }
@@ -367,7 +376,7 @@ struct CleanQuiet: View {
                 QuietButton(title: "Put back") { Task { await parts.flow.putBackFromResult(held) } }
                 QuietButton(title: "Free now") { Task { await parts.flow.freeNowAfterClean() } }
             }
-        case .freed:
+        case .freed where !parts.rows.isEmpty:
             QuietButton(title: showList ? "Hide the list" : "See what was removed") { showList.toggle() }
         default:
             EmptyView()
@@ -422,6 +431,7 @@ struct CleanBox: View {
                 }
                 if !tools.isEmpty { ToolCleanupGroup(rows: tools) }
             }
+            .environment(\.rowsSpeak, rows.contains { $0.line != nil })
         }
     }
 }
@@ -540,14 +550,26 @@ struct RollingText: View, Animatable {
     var body: some View {
         let t = Array(to), f = Array(from)
         let digits = t.filter(\.isNumber).count
+        func start(_ i: Int) -> Int { let j = f.count - t.count + i; return j >= 0 ? (f[j].wholeNumberValue ?? 0) : 0 }
+        func rank(_ i: Int) -> Int { t[i...].filter(\.isNumber).count - 1 }
+        // Zeros in front of a number are not drawn while it rolls: the start of "38 GB" reads "0 GB", never "00 GB".
+        // Their columns keep their width, so nothing beside them moves.
+        var leading = Set<Int>()
+        if progress < 1 {
+            for i in t.indices {
+                guard let d1 = t[i].wholeNumberValue, i + 1 < t.count, t[i + 1].isNumber else { break }
+                let d0 = start(i)
+                let v = Double(d0) + Double((d1 - d0 + 10) % 10) * local(rank(i), of: digits)
+                guard Int(v.rounded()) % 10 == 0 else { break }
+                leading.insert(i)
+            }
+        }
+        let hidden = leading
         return HStack(spacing: 0) {
             ForEach(Array(t.enumerated()), id: \.offset) { i, c in
                 if let d1 = c.wholeNumberValue, progress < 1 {
-                    let fromRight = t.count - 1 - i
-                    let j = f.count - 1 - fromRight
-                    let d0 = j >= 0 ? (f[j].wholeNumberValue ?? 0) : 0
-                    let rank = t[i...].filter(\.isNumber).count - 1
-                    DigitColumn(from: d0, to: d1, progress: local(rank, of: digits), font: font, lineHeight: lineHeight)
+                    DigitColumn(from: start(i), to: d1, progress: local(rank(i), of: digits), font: font, lineHeight: lineHeight)
+                        .opacity(hidden.contains(i) ? 0 : 1)
                 } else {
                     Text(String(c)).font(font).frame(height: lineHeight)
                 }

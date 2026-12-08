@@ -40,36 +40,75 @@ public enum MapLabels {
         let labelHex = MapTones.label(b.kind, shade: b.depth, dark: dark, tint: b.tint)
         let c = MapTones.color(labelHex)
         let size = line(b.sizeText, sizeFont, c)
-        let sizeW = CGFloat(CTLineGetTypographicBounds(size, nil, nil, nil))
+        let sizeW = width(size)
         guard sizeW <= available else { return nil }
-        let tall = r.height >= MapRenderer.minLabelHeight
-        var name: CTLine?
-        var nameW: CGFloat = 0
-        if tall {
-            let full = line(b.name, nameFont, MapTones.color(labelHex, 1))
-            name = fitted(full, available: available, ellipsis: line("\u{2026}", nameFont, MapTones.color(labelHex, 1)))
-            nameW = name.map { CGFloat(CTLineGetTypographicBounds($0, nil, nil, nil)) } ?? 0
+        // The first line keeps clear of the can-go mark in the block's top right corner.
+        let first = available - (b.mark > 0 ? markRoom : 0)
+        var names: [CTLine] = []
+        if r.height >= MapRenderer.minLabelHeight {
+            let ink = MapTones.color(labelHex, 1)
+            names = nameLines(attributed(b.name, nameFont, ink), first: first, available: available,
+                              two: !b.drawsChildren && r.height >= MapRenderer.minLabelHeight + nameGap, ellipsis: line("\u{2026}", nameFont, ink))
         }
-        // A name that does not fit even cut in the middle leaves the size alone, placed as a size-only label.
-        let both = tall && name != nil
-        let w = ceil(max(sizeW, nameW)) + 2
-        let h: CGFloat = both ? 36 : 20
+        // A size alone is the first line: beside the mark, or no label.
+        guard !names.isEmpty || sizeW <= first else { return nil }
+        let both = !names.isEmpty
+        let w = ceil(max(sizeW, names.map(width).max() ?? 0)) + 2
+        let extra = CGFloat(max(0, names.count - 1)) * nameGap
+        let h: CGFloat = both ? 36 + extra : 20
         guard let ctx = CGContext(data: nil, width: Int(w * scale), height: Int(h * scale), bitsPerComponent: 8, bytesPerRow: 0,
                                   space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         ctx.scaleBy(x: scale, y: scale)
         // Bitmap origin is the bottom left; baselines are measured from the top.
-        if let name {
-            ctx.textPosition = CGPoint(x: 0, y: h - 11)
-            CTLineDraw(name, ctx)
-            ctx.textPosition = CGPoint(x: 0, y: h - 27)
+        if both {
+            for (k, n) in names.enumerated() {
+                ctx.textPosition = CGPoint(x: 0, y: h - 11 - CGFloat(k) * nameGap)
+                CTLineDraw(n, ctx)
+            }
+            ctx.textPosition = CGPoint(x: 0, y: h - 27 - extra)
         } else {
             ctx.textPosition = CGPoint(x: 0, y: h - 15)
         }
         CTLineDraw(size, ctx)
         guard let img = ctx.makeImage() else { return nil }
+        let shownName = names.map { CTLineGetStringRange($0) }.map { "\($0.location):\($0.length)" }.joined(separator: ",")
         return MapLabelImage(image: img, size: CGSize(width: w, height: h), sizeOnly: !both,
-                             key: "\(both ? b.name : "")\u{0}\(b.sizeText)\u{0}\(labelHex)\u{0}\(Int(available))")
+                             key: "\(both ? b.name : "")\u{0}\(shownName)\u{0}\(b.sizeText)\u{0}\(labelHex)\u{0}\(Int(available))\u{0}\(b.mark > 0)")
+    }
+
+    /// From one name line's baseline to the next.
+    static let nameGap: CGFloat = 14
+    /// What the can-go mark takes from a label's first line: the mark, its inset and a gap, less the label's inset.
+    static let markRoom: CGFloat = MapMark.side + MapMark.inset + 4 - MapRenderer.labelInset
+
+    static func width(_ l: CTLine) -> CGFloat { CGFloat(CTLineGetTypographicBounds(l, nil, nil, nil)) }
+
+    static func attributed(_ s: String, _ font: CTFont, _ c: CGColor) -> NSAttributedString {
+        NSAttributedString(string: s, attributes: [
+            NSAttributedString.Key(kCTFontAttributeName as String): font,
+            NSAttributedString.Key(kCTForegroundColorAttributeName as String): c,
+        ])
+    }
+
+    /// A block's name as it fits: whole on one line `first` wide; else, when the block is tall enough for it (`two`),
+    /// on two lines broken between words, the first `first` wide and the second `available` wide, each whole; else cut
+    /// in the middle on one line (`fitted`); else no name.
+    static func nameLines(_ full: NSAttributedString, first: CGFloat, available: CGFloat, two: Bool, ellipsis: CTLine) -> [CTLine] {
+        let one = CTLineCreateWithAttributedString(full)
+        if width(one) <= first { return [one] }
+        let text = full.string as NSString
+        if two, first > 0 {
+            let ts = CTTypesetterCreateWithAttributedString(full)
+            let n = CTTypesetterSuggestLineBreak(ts, 0, Double(first))
+            // Only between words: the break must follow a space.
+            if n > 1, n < text.length, text.character(at: n - 1) == 0x20 {
+                let a = CTTypesetterCreateLine(ts, CFRange(location: 0, length: n - 1))
+                let b = CTLineCreateWithAttributedString(full.attributedSubstring(from: NSRange(location: n, length: text.length - n)))
+                if width(a) <= first && width(b) <= available { return [a, b] }
+            }
+        }
+        return fitted(one, available: first, ellipsis: ellipsis).map { [$0] } ?? []
     }
 
     /// The least a name keeps when it is cut, counted in characters around the ellipsis.

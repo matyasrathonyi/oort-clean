@@ -293,7 +293,10 @@ struct PileBlockView: View {
                 }
             }
             .foregroundStyle(ink)
-            .padding(size.height >= 72 ? Space.s : Space.xs)
+            // A block just tall enough for a name on two lines takes a little less room above and below, so the name
+            // wraps before it is cut; its left edge stays the one of the blocks beside it.
+            .padding(.horizontal, size.height >= 72 ? Space.s : Space.xs)
+            .padding(.vertical, size.height >= 80 ? Space.s : Space.xs)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
     }

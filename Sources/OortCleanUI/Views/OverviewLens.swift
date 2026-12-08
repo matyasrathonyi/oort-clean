@@ -482,7 +482,7 @@ struct OwnFilesHeld: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s) {
-            SectionHeading(title: "Recently removed") {
+            SectionHeading(title: "Recently removed", inset: 0) {
                 // What can be put back, as "Held now" in Settings; a row that could not finish deleting shows its own size.
                 let held = model.held.reduce(0) { $0 + $1.bytes }
                 if held > 0 { Text(Format.bytes(held)).font(TypeStyle.amount).foregroundStyle(Palette.secondaryText) }

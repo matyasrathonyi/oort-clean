@@ -638,7 +638,8 @@ public final class FilesModel: CleanFlow {
             let shown = Dictionary(plan.items.map { ($0.path, $0.privateBytes ?? $0.allocated) }, uniquingKeysWith: { a, _ in a })
             let moved = rep.items.filter { $0.status == .moved }
             if frees {
-                step = .freed(FreeOutcome(freedAtOnce: rep, shown: shown, later: later, heldByOther: plan.heldByOtherSnapshotsByPath))
+                step = .freed(FreeOutcome(freedAtOnce: rep, shown: shown, later: later, heldByOther: plan.heldByOtherSnapshotsByPath,
+                                          kinds: plan.kinds))
             } else {
                 step = .cleaned(CleanOutcome(moved: moved, notMoved: rep.items.filter { $0.status != .moved }, commands: [],
                                              movedBytes: moved.reduce(0) { $0 + (shown[$1.path] ?? $1.allocated) + (later[$1.path] ?? 0) },
@@ -691,9 +692,7 @@ public final class FilesModel: CleanFlow {
         case .success(let rep):
             let done = rep.items.filter { $0.status == .freed }
             let failed = rep.items.filter { $0.status != .freed }
-            let removed: [RemovedItem] = failed.isEmpty && !onlyNotDeleted
-                ? (wasHeld.map { $0.entries + $0.notDeleted }?.map { RemovedItem(path: $0.originalPath, bytes: $0.allocated) } ?? [])
-                : done.map { RemovedItem(path: $0.path, bytes: $0.allocated) }
+            let removed = RemovedItem.afterFree(wasHeld, done: done, all: failed.isEmpty && !onlyNotDeleted)
             step = .freed(FreeOutcome(freedItems: done.count, failed: failed, expected: done.reduce(0) { $0 + $1.allocated },
                                       gained: zip2(rep.availableBefore, rep.availableAfter).map { $1 - $0 },
                                       freeBefore: rep.availableBefore, freeAfter: rep.availableAfter, removed: removed))

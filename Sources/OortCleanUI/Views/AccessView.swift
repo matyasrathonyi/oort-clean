@@ -107,7 +107,7 @@ public struct AccessView: View {
         if model.record.choice == .folders && model.notAsked.isEmpty && !refused.isEmpty {
             // macOS asks once per folder; a refused one is allowed in System Settings, never asked again by the app.
             option(symbol: .folder, title: "Folder by folder",
-                   line: "\(AccessModel.list(refused)) was refused. macOS asks once, so allow it in System Settings.",
+                   line: AccessModel.refusedLine(refused),
                    button: "Allow \(refused[0])") { model.allowLater(refused[0]) }
         } else {
             option(symbol: .folder, title: "Folder by folder", line: model.foldersLine,
@@ -275,7 +275,8 @@ struct AccessLine: View {
     static func shows(_ access: AccessModel) -> Bool { access.asking != nil || access.mapLine != nil }
 
     var body: some View {
-        if let line = access.asking.map({ "macOS is asking about \($0)." }) ?? access.mapLine {
+        // While macOS's question waits, the scan reads everything else: the line says both.
+        if let line = access.asking.map({ "macOS is asking about \($0). The scan goes on without it." }) ?? access.mapLine {
             HStack(spacing: Space.s) {
                 Text(line).font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
                     .contentTransition(.opacity)

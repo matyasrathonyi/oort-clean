@@ -165,10 +165,13 @@ public final class DummyDisk: @unchecked Sendable {
     /// The places the scans cannot see now: in the scenarios of the first-launch choice, without full access, the
     /// places only Full Disk Access opens, the Photos library, the Trash, and each of Desktop, Documents and Downloads
     /// macOS did not allow. Their bytes are in the hatched part instead.
+    /// Without full access, a folder the scenario makes unreadable is not seen either, as macOS refuses it to a real scan.
     private func hiddenLocked() -> [String] {
-        guard scenario.access != nil, !fullAccess else { return [] }
+        guard !fullAccess else { return [] }
+        let unreadable = scenario.unreadable.sorted()
+        guard scenario.access != nil else { return unreadable }
         return scenario.fullDiskAccessPlaces.map(\.path) + [Self.home + "/Pictures/Photos Library.photoslibrary", Self.home + "/.Trash"]
-            + AccessModel.folders.filter { !allowedFolders.contains($0) }.map { Self.home + "/" + $0 }
+            + AccessModel.folders.filter { !allowedFolders.contains($0) }.map { Self.home + "/" + $0 } + unreadable
     }
 
     /// What no scan sees now: the scenario's own part and the hidden places.

@@ -371,12 +371,22 @@ struct StageScroll<Content: View>: View {
     var content: Content
     @Environment(\.live) private var live
 
+    /// Content that goes on below the stage's middle fades out over this height above the button row, instead of being
+    /// cut flat; the content ends with the same room, so scrolled to its end nothing of it is faded.
+    static var fade: CGFloat { Space.m }
+
     var body: some View {
         Group {
             if live {
-                ScrollView { content }.scrollIndicators(.automatic)
+                ScrollView { content.padding(.bottom, Self.fade) }.scrollIndicators(.automatic)
             } else {
-                GeometryReader { _ in content.frame(maxWidth: .infinity, alignment: .topLeading) }.clipped()
+                GeometryReader { _ in content.padding(.bottom, Self.fade).frame(maxWidth: .infinity, alignment: .topLeading) }.clipped()
+            }
+        }
+        .mask {
+            VStack(spacing: 0) {
+                Color.black
+                LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: Self.fade)
             }
         }
         .frame(minHeight: StageMetrics.listLeast)

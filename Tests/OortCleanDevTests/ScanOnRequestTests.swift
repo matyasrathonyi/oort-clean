@@ -149,8 +149,9 @@ final class ReadCount: @unchecked Sendable {
 
     /// Every state: the Overview's headline, Junk's, the Clean button and the sidebar say the same number.
     @Test func theHeadlineTheCleanButtonAndTheSidebarCannotDisagree() async throws {
-        let names = ["overview before a scan", "overview old result", "overview", "overview nothing left", "overview nothing ticked",
-                     "overview without full access", "overview after a clean", "overview after done", "junk pile", "junk old result"]
+        let names = ["overview before a scan", "overview old result", "overview old result updating", "overview", "overview nothing left",
+                     "overview nothing ticked", "overview without full access", "overview after a clean", "overview after done", "junk pile",
+                     "junk old result"]
         for name in names {
             let st = try #require(StageStates.all.first { $0.name == name }, "no state \(name)")
             let m = await st.model()
@@ -164,8 +165,9 @@ final class ReadCount: @unchecked Sendable {
                     if !j.nothingTicked && j.toolBytes == 0 { #expect(fig?.value == Double(j.total), "\(name)") }
                 }
                 #expect(CanGo.cleanTitle(j) == (j.total > 0 ? "Clean \(Format.bytes(j.total))" : "Clean"), "\(name)")
-                // The sidebar shows the same figure whenever there is one, an earlier run's included.
-                if j.phase == .ready && j.total > 0 { #expect(CanGo.sidebar(j) == Format.bytes(j.total), "\(name)") }
+                // The sidebar shows the same figure whenever there is one, an earlier run's included, also while it is
+                // read again.
+                if j.total > 0 { #expect(CanGo.sidebar(j) == Format.bytes(j.total), "\(name)") }
                 else { #expect(CanGo.sidebar(j) == nil, "\(name)") }
             } else {
                 // No result: never a zero or a made-up figure; the free space, said as such.
@@ -175,6 +177,53 @@ final class ReadCount: @unchecked Sendable {
             }
             m.overview.stop()
         }
+    }
+
+    /// A tool's own cleanup ticked alone: the pile and Review say its folder's size "for its own tool to clean", never
+    /// "Zero KB chosen"; the Clean button and the sidebar carry no figure, since the tool decides what goes.
+    @Test func aToolsOwnCleanupAloneIsOneStory() async throws {
+        let st = try #require(StageStates.all.first { $0.name == "junk after done" })
+        let m = await st.model()
+        let j = m.junk
+        #expect(j.onlyToolsTicked && j.total == 0 && j.toolBytes > 0)
+        let fig = CanGo.figure(j)
+        #expect(fig.qualifier == "for its own tool to clean" && fig.value == Double(j.toolBytes))
+        #expect(CanGo.reviewFigure(j) == fig)
+        #expect(CanGo.overviewFigure(m) == fig)
+        #expect(CanGo.cleanTitle(j) == "Clean")
+        #expect(CanGo.sidebar(j) == nil)
+        #expect(!j.tickedToolTitles.isEmpty)
+        #expect(JunkView.toolsLine(j.tickedToolTitles, pile: true).hasPrefix("Nothing on the pile goes."))
+        // With items ticked as well, Review says what is chosen of what was found.
+        let n = await (try #require(StageStates.all.first { $0.name == "junk pile" })).model()
+        #expect(CanGo.reviewFigure(n.junk).qualifier == "chosen of \(Format.bytes(n.junk.found)) found")
+        m.overview.stop(); n.overview.stop()
+    }
+
+    /// "This Mac's disk" says the headline's free space, and its used figure is the disk less that.
+    @Test func theDisksSectionAgreesWithTheHeadline() async throws {
+        for name in ["overview details", "overview without full access"] {
+            let m = await (try #require(StageStates.all.first { $0.name == name })).model()
+            let d = try #require(CanGo.disk(m))
+            let free = try #require(CanGo.free(m)), cap = try #require(CanGo.capacity(m))
+            #expect(d.capacity == cap && d.used == cap - free, "\(name)")
+            #expect(d.parts.first { $0.kind == .free }?.bytes == free, "\(name)")
+            #expect(d.parts.reduce(0) { $0 + $1.bytes } == cap, "\(name): the parts add up to the disk")
+            m.overview.stop()
+        }
+    }
+
+    /// After a removal of the person's own files, the meter's "Your files" says what the Map above it says.
+    @Test func theMetersYourFilesFollowsARemoval() async throws {
+        let m = await (try #require(StageStates.all.first { $0.name == "overview duplicates freed" })).model()
+        guard case .freed(let o) = m.files.step else { Issue.record("not freed: \(m.files.step)"); return }
+        let parts = CleanParts(flow: m.files, step: m.files.step, progress: 1)
+        let before = try #require(DiskBand.from(m.map.tree).first { $0.kind == .yourFiles }?.bytes)
+        let after = try #require(DiskBand.meter(m, parts).first { $0.kind == .yourFiles }?.bytes)
+        #expect(after == before - o.removed.reduce(0) { $0 + $1.upTo })
+        let lens = try #require(DiskBand.from(m.files.map.tree).first { $0.kind == .yourFiles }?.bytes)
+        #expect(abs(after - lens) <= lens / 100, "the band \(Format.bytes(after)) and the Map \(Format.bytes(lens))")
+        m.overview.stop()
     }
 
     @Test func theMenuBarPanelSaysTheAgeOfItsFigure() {
