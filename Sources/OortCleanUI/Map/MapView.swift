@@ -889,13 +889,16 @@ struct MapCanvas: View {
     @Environment(\.live) private var live
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.sceneSizeProbe) private var sizeProbe
 
     var body: some View {
         if live {
             MapRepresentable(model: model, dark: scheme == .dark, reduceMotion: reduceMotion)
         } else {
             let tree = model.tree, focus = model.focus, dark = scheme == .dark, hover = model.hover?.id, still = model.still
+            let probe = sizeProbe
             Canvas { ctx, size in
+                probe?(size)
                 if let still {
                     ctx.withCGContext { cg in MapRenderer().draw(still, in: cg, state: MapDrawState(dark: dark, hovered: hover)) }
                     return

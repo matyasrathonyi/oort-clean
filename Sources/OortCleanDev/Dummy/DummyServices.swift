@@ -139,12 +139,14 @@ public final class DummySession: OverviewSource, @unchecked Sendable {
                 let (o, f) = disk.overview()
                 cont.yield(.ready(o, .replay, summary: f.encoded()))
             } else {
-                // A first-ever scan: the first partial sizes after about 45 ms, then ten a second, done after about 3 s.
+                // A first-ever scan: the first partial sizes after about 45 ms, then six a second, the rate the app takes
+                // a walk's sizes at, done after about 3 s.
                 await disk.clock.pause(0.045)
-                let steps = 29
+                let step = 1.0 / 6
+                let steps = Int((2.9 / step).rounded())
                 for i in 0..<steps where !Task.isCancelled {
-                    cont.yield(.progress(disk.progress(Double(i + 1) / Double(steps + 1), seconds: 0.045 + Double(i) * 0.1)))
-                    await disk.clock.pause(0.1)
+                    cont.yield(.progress(disk.progress(Double(i + 1) / Double(steps + 1), seconds: 0.045 + Double(i) * step)))
+                    await disk.clock.pause(step)
                 }
                 let (o, f) = disk.overview()
                 cont.yield(.ready(o, .fullScan, summary: f.encoded()))
@@ -188,7 +190,8 @@ extension DummyDisk {
                 return disk.junkReport()
             },
             privateSizes: { paths in
-                disk.clock.wait(0.12)
+                // About 0.12 s for a whole read's items, asked at once or rule by rule.
+                disk.clock.wait(min(0.12, 0.004 * Double(paths.count)))
                 var out: [String: Int64?] = [:]
                 for p in paths { out[p] = disk.contains(p) ? disk.bytes(under: p) : nil }
                 return out
@@ -206,9 +209,13 @@ extension DummyDisk {
             freeSpace: { disk.available },
             session: { savedOnly in DummySession(disk, savedOnly: savedOnly) })
         s.capacity = { disk.scenario.capacity }
+        // The same read, rule by rule, in the same 1.5 s.
+        s.junkReading = { event in disk.junkReport(onEvent: event, wait: { disk.clock.wait(1.5 * $0) }) }
         // Junk's last read, kept by this disk as the app keeps it in its index folder.
         s.savedJunk = { disk.savedJunk() }
         s.saveJunk = { disk.keepJunk($0) }
+        s.toolRuns = { disk.toolRuns() }
+        s.saveToolRuns = { disk.keepToolRuns($0) }
         s.fullDiskAccess = { disk.fullAccessNow }
         s.access = .memory()
         s.relaunch = { disk.notice("Dummy mode. Would quit oort clean and open it again.") }

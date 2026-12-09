@@ -5,9 +5,9 @@ import OortCleanCore
 import SwiftUI
 
 // Junk's stage (docs/DESIGN.md sections 7 and 8): what can go as one figure, one sentence, the pile as the picture,
-// "Review" at the lower left and the Clean button at the lower right. Pressing a block of the pile opens that rule's
-// review in place; "Review" opens every item with its tick and its reason, the tools' own cleanups, Recently removed
-// and "Scan again", below the pile as a strip. A clean's steps are states of this same stage, around the same pile.
+// "Review" and "Scan again" at the lower left and the Clean button at the lower right. Pressing a block of the pile
+// opens that rule's review in place; "Review" opens every item with its tick and its reason, the tools' own cleanups
+// and Recently removed, below the pile as a strip. A clean's steps are states of this same stage, around the same pile.
 struct JunkView: View {
     @Bindable var model: JunkModel
     /// The volume's size and free space, for the meter of a clean's scene. Nil: no meter.
@@ -37,7 +37,8 @@ struct JunkView: View {
         let active = step != .none
         Stage(title: active ? parts.title : title(phase), figure: active ? parts.figure : figure(phase),
               sentence: active ? parts.sentence : withAge(sentence(phase), phase), note: active ? parts.note : nil,
-              noteTone: parts.problem ? Palette.problem : Palette.secondaryText, settle: parts.settle) {
+              noteTone: parts.problem ? Palette.problem : Palette.secondaryText, settle: parts.settle,
+              scan: active ? nil : { [model] in ScanReading.junk(model) }) {
             VStack(alignment: .leading, spacing: Space.m) {
                 // Only a tool's own cleanup to review: no block moves, so there is no strip to draw. A rule's page and
                 // Review show their rules and items once, in the list: no strip of the same rules above it.
@@ -49,24 +50,30 @@ struct JunkView: View {
                             && !(phase == .freed && meter(parts) == nil && !parts.rows.isEmpty) {
                     JunkScene(model: model, phase: phase, meter: meter(parts), bands: bands, progress: parts.rolled)
                         .stageBand(phase.stripHeight, least: JunkScenePhase.stripLeast)
+                        // The pile gives way to a list, and back, as a tab change's pages do: the new comes in at once
+                        // and the old leaves in half a fade, so the stage never goes blank (`AnyTransition.picture`).
+                        .transition(.picture)
                 }
                 // The detail line under the pile, always there while the pile is the picture.
                 if !active && phase == .pile { PileDetailLine(model: model) }
-                // Before a scan the detail line's room stays, so the box is the size the pile takes and nothing moves.
-                if !active && phase == .notScanned { Color.clear.frame(height: DetailLineMetrics.height).accessibilityHidden(true) }
+                // Before a scan and until the first block of a read, the detail line's room stays, so the box is the size the
+                // pile takes and nothing moves when it arrives.
+                if !active && (phase == .notScanned || phase == .reading) {
+                    Color.clear.frame(height: DetailLineMetrics.height).accessibilityHidden(true)
+                }
                 below(phase, parts)
             }
         } quiet: {
-            if active { CleanQuiet(parts: parts, showList: $showList) } else { quiet(phase) }
-        } filled: {
-            if active {
-                CleanFilled(parts: parts)
-            } else if phase == .notScanned, let scan {
-                // Where the Clean button sits once there is something to clean, so the main button never moves.
-                FilledButton(title: "Scan", action: scan)
-            } else {
-                cleanButton
+            // The quiet controls of one step give way to the next step's (`Swap`).
+            Group {
+                if active { CleanQuiet(parts: parts, showList: $showList) } else { quiet(phase) }
             }
+            .transition(.swap)
+        } filled: {
+            // One filled button through every step: Scan, Clean, then Done. Its name swaps in place, so the button
+            // never leaves and comes back (docs/DESIGN.md section 4, "A step of a page").
+            let f = filled(phase, parts, active)
+            FilledButton(title: f.title, enabled: f.enabled, returnKey: f.returnKey, action: f.action)
         }
         .cleanRoll(step, progress: $progress)
         .onChange(of: step) { showList = false }
@@ -106,19 +113,24 @@ struct JunkView: View {
         case .pile:
             // The one figure of what can go, as the Overview, the Clean button and the sidebar say it (`CanGo`).
             return CanGo.figure(model)
+        case .empty where model.onlyToolsTicked:
+            // Nothing found, and a tool's own cleanup is due: what Clean runs, counted, never "Zero KB can go".
+            return CanGo.toolsOnly(model.tickedToolTitles.count)
         default:
             return StageFigure(text: Format.bytes(model.total), value: Double(model.total), qualifier: "can go")
         }
     }
 
     private func sentence(_ phase: JunkScenePhase) -> String? {
+        // While the rules are read: what is read now, in the place the result's sentence takes after.
+        if let line = CanGo.readingLine(model) { return line }
         switch phase {
         case .notScanned: return CanGo.beforeScan
         case .reading: return nil
         case .failed:
             if case .failed(let why) = model.phase { return why }
             return nil
-        case .empty: return nil
+        case .empty: return model.onlyToolsTicked ? Self.toolsLine(model.tickedToolTitles, pile: true) : nil
         case .rule(let id):
             // Why it comes back, then what the person waits for after a clean (`Rule.afterwards`).
             guard let g = group(id) else { return nil }
@@ -143,11 +155,15 @@ struct JunkView: View {
             QuietButton(title: "Back") { withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.openRule = nil } }
         case .detail:
             QuietButton(title: "Hide") { withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.detail = false } }
-            QuietButton(title: "Scan again", enabled: model.phase != .scanning) { Task { await model.scan() } }
+            scanAgain
         case .pile:
-            QuietButton(title: "Review") { withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.detail = true } }
+            // While the rules are read the button is there and waits: it opens the list once the read is whole.
+            QuietButton(title: "Review", enabled: model.running == nil) {
+                withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.detail = true }
+            }
+            scanAgain
         case .empty, .failed:
-            QuietButton(title: "Scan again", enabled: model.phase != .scanning) { Task { await model.scan() } }
+            scanAgain
             if !model.held.isEmpty {
                 QuietButton(title: "Recently removed") { withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { model.detail = true } }
             }
@@ -156,23 +172,36 @@ struct JunkView: View {
         }
     }
 
-    private var cleanButton: some View {
-        // One press: the clean goes straight to work (the owner, 2026-12-05). "Review" shows every item first.
-        FilledButton(title: CanGo.cleanTitle(model), enabled: model.canClean, returnKey: false) {
-            Task { await model.clean(from: .junk) }
+    /// Junk's rules read again, on the pile, in Review and on an empty or failed read. While a read or a clean runs it
+    /// waits in its place, so the row never moves (2026-12-08).
+    private var scanAgain: some View {
+        QuietButton(title: "Scan again", enabled: model.canScanAgain) { Task { await model.scan() } }
+    }
+
+    /// The filled button at a step: a clean's (`CleanFilled.spec`), Scan before any read, else Clean. One press: the
+    /// clean goes straight to work (the owner, 2026-12-05). "Review" shows every item first. Return presses only a
+    /// clean's step, never Clean itself.
+    private func filled(_ phase: JunkScenePhase, _ parts: CleanParts, _ active: Bool)
+        -> (title: String, enabled: Bool, returnKey: Bool, action: () -> Void) {
+        if active {
+            let s = CleanFilled.spec(parts)
+            return (s.title, s.enabled, true, s.action)
         }
+        // Where the Clean button sits once there is something to clean, so the main button never moves.
+        if phase == .notScanned, let scan { return ("Scan", true, true, scan) }
+        return (CanGo.cleanTitle(model), model.canClean, false, { [model] in Task { await model.clean(from: .junk) } })
     }
 
     /// What is open below the pile: the exact list, one rule's items, every item, or what a clean moved.
     @ViewBuilder private func below(_ phase: JunkScenePhase, _ parts: CleanParts) -> some View {
         switch phase {
         case .review:
-            CleanReviewList(parts: parts).transition(.opacity)
+            CleanReviewList(parts: parts).transition(.picture)
         case .rule(let id):
             if let g = group(id) {
                 scroll { Box { items(g, why: false) } }
                     .tickList(groups: [g], model: model, showAll: showAll)
-                    .transition(.opacity)
+                    .transition(.picture)
             }
         case .detail:
             scroll {
@@ -187,7 +216,7 @@ struct JunkView: View {
                 }
             }
             .tickList(groups: model.sections.flatMap(\.groups).filter { model.expanded.contains($0.ruleId) }, model: model, showAll: showAll)
-            .transition(.opacity)
+            .transition(.picture)
         case .empty where model.detail && (!model.held.isEmpty || model.keptAtLaunch > 0):
             scroll { recentlyRemoved }
         default:
@@ -235,12 +264,14 @@ struct JunkView: View {
         return s
     }
 
-    /// When only tools' own cleanups are ticked: "Nothing on the pile goes. Unavailable simulators runs its own
-    /// cleanup." on the pile, "Only Unavailable simulators is ticked. Its own tool decides what goes." in Review.
+    /// When only tools' own cleanups are ticked, under the headline "1 tool cleanup" (`CanGo.toolsOnly`):
+    /// "Unavailable simulators runs its own cleanup. Its own tool decides what goes." on the pile, "Only Unavailable
+    /// simulators is ticked. Its own tool decides what goes." in Review. No figure: the tool decides (2026-12-09).
     static func toolsLine(_ titles: [String], pile: Bool) -> String {
         let one = titles.count <= 1, names = Format.list(titles)
-        if pile { return "Nothing on the pile goes. \(names) \(one ? "runs its own cleanup" : "run their own cleanups")." }
-        return "Only \(names) \(one ? "is" : "are") ticked. \(one ? "Its own tool decides" : "Their own tools decide") what goes."
+        let decides = "\(one ? "Its own tool decides" : "Their own tools decide") what goes."
+        if pile { return "\(names) \(one ? "runs its own cleanup" : "run their own cleanups"). " + decides }
+        return "Only \(names) \(one ? "is" : "are") ticked. " + decides
     }
 
     // MARK: groups

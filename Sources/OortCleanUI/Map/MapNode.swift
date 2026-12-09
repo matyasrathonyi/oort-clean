@@ -45,6 +45,9 @@ public struct MapNode: Sendable, Identifiable, Equatable {
     /// A chain of folders drawn as one block named for all of them ("proj/website") stands for the folder its name
     /// ends with: the block's menu acts on that one. Nil: the block stands for itself.
     public var standsFor: MapID?
+    /// While a first-ever walk of the disk runs: the used space it has not read yet, drawn as an outline with no fill
+    /// (docs/DESIGN.md section 4, "A scan"). The blocks read so far take its room as they grow.
+    public var unread = false
 
     public init(id: MapID, name: String, bytes: Int64, kind: MapKind, place: String = "", children: [MapNode] = [], tint: UInt8 = 0,
                 label: String = "") {

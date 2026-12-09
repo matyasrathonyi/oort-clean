@@ -380,7 +380,8 @@ final class Opened: @unchecked Sendable {
         }
         s.cancel()
         #expect(done)
-        #expect(parts.count > 20)
+        // About 3 s of sizes at six a second, the rate the app takes a walk's sizes at.
+        #expect(parts.count >= 15)
         #expect(parts.first! < parts.last!)
     }
 

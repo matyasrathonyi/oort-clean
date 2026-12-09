@@ -100,6 +100,12 @@ public final class DummyDisk: @unchecked Sendable {
     let madeAt = Date()
     /// Junk's read as the app saved it in this run (`Services.saveJunk`).
     private var junkKept: SavedJunkRead?
+    /// When each tool's own cleanup last ran, as the app keeps `tool-runs.json` (`Services.saveToolRuns`): a new
+    /// app on the same made-up Mac, as after a relaunch, reads it back.
+    private var toolRunsKept = ToolRuns()
+    /// What a tool's own cleanup already took: a second run with nothing new in its folder frees nothing, as the real
+    /// tools do. A leaf leaves this set when its folder grows (`grow`).
+    private var toolCleaned: Set<String> = []
     /// Full access now, in the scenarios of the first-launch choice (`DummyScenario.access`). It can appear while the
     /// app runs, as it does when the person turns it on in System Settings.
     private var fullAccess: Bool
@@ -288,7 +294,7 @@ public final class DummyDisk: @unchecked Sendable {
     }
 
     /// A first-ever scan's running sizes after `fraction` of it: the biggest top folders first.
-    func progress(_ fraction: Double, seconds: Double) -> OverviewProgress {
+    public func progress(_ fraction: Double, seconds: Double) -> OverviewProgress {
         let (o, _) = overview()
         let parts = o.bands[0].parts
         let shown = max(1, Int((Double(parts.count) * min(1, fraction * 1.4)).rounded(.up)))
@@ -322,15 +328,45 @@ public final class DummyDisk: @unchecked Sendable {
 
     func keepJunk(_ r: SavedJunkRead) { lock.lock(); junkKept = r; lock.unlock() }
 
+    func toolRuns() -> ToolRuns { lock.lock(); defer { lock.unlock() }; return toolRunsKept }
+    func keepToolRuns(_ r: ToolRuns) { lock.lock(); toolRunsKept = r; lock.unlock() }
+
+    /// A tool's folder grows, as a package cache does after installs: what is new there its cleanup can take again.
+    public func grow(toolOf rule: String, by bytes: Int64) {
+        lock.lock()
+        if let (p, l) = leaves.first(where: { $0.value.role == .commandTarget(rule: rule) }) {
+            leaves[p]?.bytes = l.bytes + bytes
+            toolCleaned.remove(p)
+        }
+        lock.unlock()
+        changed()
+    }
+
     // MARK: Junk
 
-    func junkReport() -> JunkReport {
+    /// The share of Junk's read each rule takes, as on a real home folder: the app caches and the project folders take
+    /// the most (not measured per rule; the whole read is, about 1.5 s).
+    public static func readShare(_ rule: String) -> Double {
+        switch rule {
+        case "user-caches": 0.3
+        case "project-artifacts": 0.25
+        default: 0.45 / Double(max(1, DummyRules.all.count - 2))
+        }
+    }
+
+    /// Junk's read. `onEvent` hears each rule as it starts and its group once matched, as `Matcher.report(onEvent:)`
+    /// tells it; `wait` is given each rule's share of the read's time, between the two.
+    func junkReport(onEvent: ((JunkScanEvent) -> Void)? = nil, wait: ((Double) -> Void)? = nil) -> JunkReport {
         lock.lock()
         let all = inPlace()
         let fda = fullAccess
         lock.unlock()
         var groups: [JunkGroup] = []
+        onEvent?(.starts(rules: DummyRules.all.count))
         for r in DummyRules.all {
+            onEvent?(.reading(ruleId: r.id, title: r.title))
+            wait?(Self.readShare(r.id))
+            defer { if let g = groups.last, g.ruleId == r.id { onEvent?(.matched(g)) } }
             let found = all.filter { $0.role == .junk(rule: r.id) }.sorted { $0.bytes > $1.bytes }
             let items = found.map { l -> JunkItem in
                 let blockers = scenario.blocked[l.path].map { [Finding("ownerRunning", "Its app is running.", data: [$0])] } ?? []
@@ -482,8 +518,12 @@ public final class DummyDisk: @unchecked Sendable {
             }
         }
         for c in plan.commands {
-            // The owner's command deletes part of what it works on. It cannot be put back.
-            for (p, l) in leaves where l.role == .commandTarget(rule: c.ruleId) { leaves[p]?.bytes = l.bytes * 3 / 10 }
+            // The owner's command deletes part of what it works on, once: run again with nothing new, it frees nothing.
+            // It cannot be put back.
+            for (p, l) in leaves where l.role == .commandTarget(rule: c.ruleId) && !toolCleaned.contains(p) {
+                leaves[p]?.bytes = l.bytes * 3 / 10
+                toolCleaned.insert(p)
+            }
             commands.append(Make.commandOutcome(c, status: .ran))
         }
         var folder: String?

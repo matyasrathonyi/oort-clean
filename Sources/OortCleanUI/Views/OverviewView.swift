@@ -63,7 +63,9 @@ struct OverviewView: View {
                   : failed.map { "The disk could not be read. \($0)" } ?? headlineLine,
               note: active ? parts.note : lens != nil ? OverviewLens.note(files) : headlineNote,
               noteTone: parts.problem ? Palette.problem : Palette.secondaryText,
-              settle: parts.settle) {
+              settle: parts.settle,
+              // A view of the Details reads its own files; the indicator is the Overview's scan.
+              scan: active || lens != nil ? nil : { [app] in app.overviewScan }) {
             VStack(alignment: .leading, spacing: Space.m) {
                 // Details: Everything, Largest, Old and Duplicates. Not on the simple page, and not before a scan.
                 let detail = model.detail && model.overview != nil
@@ -120,9 +122,10 @@ struct OverviewView: View {
                         model.detail.toggle()
                     }
                 }
+                // The whole disk afresh, with Junk and Apps: one scan, as one press. On every result, Details open or
+                // not; while a scan or a clean runs it waits in its place, so the row never moves (2026-12-08).
+                QuietButton(title: "Scan again", enabled: app.canScanAgainOverview) { Task { await app.scanAgain() } }
                 if model.detail {
-                    // The whole disk afresh, with Junk and Apps: one scan, as one press.
-                    QuietButton(title: "Scan again", enabled: !app.isScanning) { Task { await app.scanAgain() } }
                     if model.overview?.systemData != nil {
                         QuietButton(title: "What is in System Data") {
                             withAnimation(Motion.reveal(reduceMotion: reduceMotion)) { app.systemData.open() }
@@ -205,6 +208,8 @@ struct OverviewView: View {
         if case .failed = j.phase {
             return ["The rules could not run, so nothing is marked to go.", age].compactMap { $0 }.joined(separator: " ")
         }
+        // While the rules are read: what is read now, as Junk says it.
+        if let line = CanGo.readingLine(j) { return line }
         // The first read of Junk: the words the Overview has always said while it looks.
         if j.phase == .scanning && !CanGo.hasResult(j) { return "Finding what can go." }
         let free = CanGo.hasResult(j) ? CanGo.freeLine(app) : nil

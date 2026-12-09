@@ -314,8 +314,15 @@ public enum MapAdapter {
         return MapNode(id: rootID, name: "Whole disk", bytes: groups.reduce(0) { $0 + $1.bytes }, kind: .system, children: groups)
     }
 
+    /// The block of the used space a first-ever walk has not read yet (`MapNode.unread`).
+    public static let unreadID = mapID("unread")
+    static let unreadName = "Not read yet"
+
     /// The Map while a first-ever scan runs: the top folders found so far with their running sizes, in the same
-    /// groups and with the same ids as the full tree, so the full one grows out of this one.
+    /// groups and with the same ids as the full tree, so the full one grows out of this one; the part of the volume that
+    /// is not this volume's own ("macOS itself"), known before any read; and the used space not read yet, as an outline
+    /// (docs/DESIGN.md section 4, "A scan"). The whole is the used space from the first moment, as the full tree's is, so
+    /// the Map keeps its scale while it is read: a block only grows, and the outline gives way to it.
     public static func tree(progress p: OverviewProgress, home: String) -> MapNode {
         let root = p.volume.mountPoint
         let homeInScan = root == "/" || home.hasPrefix(root + "/") ? home : root + home
@@ -338,10 +345,24 @@ public enum MapAdapter {
             byKind[k, default: []].append(MapNode(id: mapID(part.path), name: MapPlaceNames.name(part.path, home: home), bytes: b, kind: k,
                                                   place: MapFolders.place(k)))
         }
-        let groups = MapFolders.groupOrder.compactMap { k -> MapNode? in
+        let used = p.volume.volumeUsed ?? p.volume.containerUsed
+        let others = max(0, p.volume.containerUsed - used)
+        if others > 0 {
+            byKind[.system, default: []].append(MapNode(id: mapID("othervolumes"), name: MapPlaceNames.otherVolumes, bytes: others,
+                                                        kind: .system, place: "macOS manages this. It cannot be removed here."))
+        }
+        var groups = MapFolders.groupOrder.compactMap { k -> MapNode? in
             guard let kids = byKind[k], !kids.isEmpty else { return nil }
             return MapNode(id: mapID("group:\(k)"), name: MapFolders.groupName(k), bytes: kids.reduce(0) { $0 + $1.bytes }, kind: k,
                            place: MapFolders.place(k), children: kids)
+        }
+        // What is read so far counts every byte the walk has passed, also those in no block drawn yet.
+        let notRead = max(0, used - p.namedSoFar)
+        if notRead > 0 {
+            var n = MapNode(id: unreadID, name: unreadName, bytes: notRead, kind: .system,
+                            place: "The scan has not reached this part of the disk yet.", label: unreadName)
+            n.unread = true
+            groups.append(n)
         }
         return MapNode(id: rootID, name: "Whole disk", bytes: groups.reduce(0) { $0 + $1.bytes }, kind: .system, children: groups)
     }

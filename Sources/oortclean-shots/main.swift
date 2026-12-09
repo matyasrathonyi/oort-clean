@@ -62,6 +62,14 @@ if args.first == "--apps-page-bench" {
     await AppsPageBench.run(args)
     exit(0)
 }
+if args.first == "--scan-bench" {
+    // The person's Scan, from the press to each result, with its CPU (ScanBench.swift). Reads this Mac read-only;
+    // writes only in a temporary support folder.
+    try forbidCloudDownloads()
+    raiseOpenFileLimit()
+    await ScanBench.run(args)
+    exit(0)
+}
 if args.first == "--list-bench" {
     // Synthetic reads of 10,000 and 100,000 files in Largest's list; reads nothing from the disk, shows no window.
     print("| Rows | First display (ms) | Scroll step median (ms) | p99 (ms) | worst (ms) | Jump to the end (ms) |")
@@ -131,10 +139,39 @@ if let icon = NSImage(contentsOfFile: URL(fileURLWithPath: #filePath).deletingLa
     NSApplication.shared.applicationIconImage = icon
 }
 print("Funnel Display registered: \(Fonts.displayAvailable)")
+if args.contains("--scan-film-only") {
+    // A whole scan from the press to the result, frame by frame (ScanFilmShots.swift). Reads nothing of this Mac.
+    await ScanFilmShots.run(outDir: outDir, dark: !args.contains("--light"))
+    exit(0)
+}
+if args.contains("--live-films-only") {
+    // Page changes as the app plays them, in a window on this Mac's screen (LiveFilmShots.swift). Dummy Macs only.
+    let only = args.firstIndex(of: "--only").flatMap { args.indices.contains($0 + 1) ? args[$0 + 1] : nil }
+    let dark = !args.contains("--light"), rm = args.contains("--reduce-motion")
+    Task { @MainActor in
+        FrameRecorder.presentation = !args.contains("--read-back")
+        LiveFilmShots.stallOnly = args.contains("--stall-only")
+        let slow = args.firstIndex(of: "--slow").flatMap { args.indices.contains($0 + 1) ? Double(args[$0 + 1]) : nil } ?? 4
+        await LiveFilmShots.run(outDir: outDir, dark: dark, only: only, reduceMotion: rm, slow: slow)
+        exit(0)
+    }
+    NSApplication.shared.run()
+}
+if args.contains("--detail-icon-only") {
+    // The Apps detail line with three invented icons hovered, light and dark (DetailIconShots.swift). Dummy Macs only.
+    await DetailIconShots.run(write: { writePNG($0, $1) })
+    exit(0)
+}
 if args.contains("--apps-fill-only") {
     // The Apps tiles with 1, 4, 12 and 60 synthetic apps, none, still reading, and a read that failed, at the window
     // pass's sizes. Dummy Macs only: nothing on this Mac is read.
     await appsFillPass()
+    exit(0)
+}
+if args.contains("--app-tiles-only") {
+    // The Apps grid with 36 apps of mixed names at three window sizes, offscreen and hosted (AppTileShots.swift).
+    // Dummy Macs only: nothing on this Mac is read.
+    await appTilesPass { writePNG($0, $1) }
     exit(0)
 }
 if args.contains("--window-pass") {

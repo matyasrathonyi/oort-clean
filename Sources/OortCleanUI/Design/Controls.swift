@@ -55,7 +55,9 @@ struct QuietButton: View {
     var enabled = true
     var action: () -> Void
     @Environment(\.onBox) private var onBox
+    @Environment(\.stageProbe) private var probe
     @State private var hover = false
+    @State private var probeKey = UUID()
 
     var body: some View {
         PressButton(action: action) {
@@ -75,6 +77,40 @@ struct QuietButton: View {
         .focusEffectDisabled()
         .disabled(!enabled)
         .onHover { hover = $0 }
+        .modifier(QuietButtonProbe(probe: probe, key: probeKey, title: title, enabled: enabled))
+    }
+}
+
+/// A quiet button as the tests' probe saw it drawn: its title, its frame in window points and whether it can be pressed.
+public struct QuietButtonSample: Sendable {
+    public var title: String
+    public var frame: CGRect
+    public var enabled: Bool
+}
+
+/// Reports a quiet button to the tests' probe. Nothing in the app.
+private struct QuietButtonProbe: ViewModifier {
+    var probe: StageProbe?
+    var key: UUID
+    var title: String
+    var enabled: Bool
+    @State private var frame: CGRect?
+    func body(content: Content) -> some View {
+        if let probe {
+            content
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { r in
+                    MainActor.assumeIsolated {
+                        frame = r
+                        probe.recordButton(key, QuietButtonSample(title: title, frame: r, enabled: enabled))
+                    }
+                }
+                .onChange(of: enabled) { _, e in
+                    if let frame { probe.recordButton(key, QuietButtonSample(title: title, frame: frame, enabled: e)) }
+                }
+                .onDisappear { probe.forgetButton(key) }
+        } else {
+            content
+        }
     }
 }
 
@@ -90,12 +126,14 @@ struct FilledButton: View {
 
     var body: some View {
         PressButton(action: action) {
-            Text(title)
-                .font(TypeStyle.emphasis)
-                .monospacedDigit()
-                // Its figure rolls as ticks change, like the headline's.
-                .contentTransition(reduceMotion ? .opacity : .numericText())
-                .animation(Motion.curve(Motion.roll), value: title)
+            // Its figure rolls as ticks change, like the headline's; a new name ("Clean" to "Done") swaps (`Swap`).
+            Swap(title, key: SwapKey.title) { t in
+                Text(t)
+                    .font(TypeStyle.emphasis)
+                    .monospacedDigit()
+                    .contentTransition(reduceMotion ? .opacity : .numericText())
+                    .animation(Motion.curve(Motion.roll), value: t)
+            }
                 .foregroundStyle(enabled ? Palette.pressLabel : Palette.disabledText)
                 .padding(.horizontal, Space.m)
                 .capsCentred(.emphasis, height: Size.control)

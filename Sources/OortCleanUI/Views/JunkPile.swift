@@ -87,18 +87,25 @@ struct PileItem: Equatable, Identifiable {
     var ticked: Bool
     /// The rules behind it.
     var rules: [String]
+    /// While a read runs: a rule found by the read before, not read again yet. Drawn as an outline at its earlier size
+    /// with its name and no figure, until its fresh block takes its place (docs/DESIGN.md section 4, "A scan").
+    var unread = false
 }
 
 extension PileItem {
     /// The pile from Junk's read: a block per rule that found something, ticked ones first, each largest first.
     /// Every rule keeps its true size; a rule too small to carry its name goes to the chips under the pile.
+    /// While a read runs, the blocks of the read before whose rule is not read again yet stay as outlines.
     @MainActor static func items(_ m: JunkModel) -> [PileItem] {
         guard let r = m.report else { return [] }
-        let raw: [PileItem] = r.groups.compactMap { g in
+        var raw: [PileItem] = r.groups.compactMap { g in
             let found = m.foundBytes(g), chosen = m.tickedBytes(g)
             guard found > 0 else { return nil }
             return PileItem(id: g.ruleId, title: shortTitle(g), glyph: glyph(g.ruleId), bytes: chosen > 0 ? chosen : found,
                             ticked: chosen > 0, rules: [g.ruleId])
+        }
+        if let run = m.running {
+            raw += run.earlier.filter { !run.read.contains($0.id) }.map { var i = $0; i.unread = true; return i }
         }
         return raw.sorted { a, b in
             if a.ticked != b.ticked { return a.ticked }
@@ -154,6 +161,19 @@ struct PileArrangement: Equatable {
     static let named = CGSize(width: 88, height: 52) // off-scale: a title line and a figure line with their padding
 
     static func fits(_ r: CGRect) -> Bool { r.width >= named.width && r.height >= named.height }
+
+    /// `make`, but an outline of a rule not read yet that does not fit as a block is left out instead of becoming a
+    /// chip: an outline stands for room on the pile, and a chip takes none (docs/DESIGN.md section 4, "A scan").
+    static func make(droppingOutlineChips items: [PileItem], in rect: CGRect) -> PileArrangement {
+        var shown = items
+        while true {
+            let a = make(shown, in: rect)
+            let blocks = Set(a.blocks.map(\.item.id))
+            let drop = Set(shown.filter { $0.unread && !blocks.contains($0.id) }.map(\.id))
+            if drop.isEmpty { return a }
+            shown.removeAll { drop.contains($0.id) }
+        }
+    }
 
     /// Packs `items` (in the pile's order) into `rect`. The smallest rule leaves for the chips until every block
     /// fits its name. The first item always stays a block.
@@ -217,6 +237,8 @@ struct PileContent: Equatable {
     var opens: String?
     /// Set aside while a clean runs: it stays, quieter.
     var dimmed = false
+    /// An outline of a rule not read yet, while a read runs (`PileItem.unread`).
+    var unread = false
 }
 
 // MARK: one block
@@ -244,46 +266,56 @@ struct PileBlockView: View {
         // Hover, the keyboard's focus or a finger resting on it outline the block inside its edge; nothing grows past
         // the block, so nothing is clipped. The detail line under the pile tells about it. A press gives (PressStyle).
         let lit = pressable && (hover || focused || feedback.peeking || (stillHover != nil && stillHover == content.opens))
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         let block = ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: radius, style: .continuous).fill(content.tone.tone)
+            // An outline of a rule not read yet: the same block with its fill faded out and a quiet edge, so its fresh
+            // block takes its place by fading the fill back in, opacity only (docs/DESIGN.md section 4, "A scan").
+            shape.fill(content.tone.tone).opacity(content.unread ? 0 : 1)
+            shape.strokeBorder(Palette.quietEdgeBox, lineWidth: 1).opacity(content.unread ? 1 : 0)
             label
                 .opacity(labelAlpha)
         }
+        .animation(Motion.curve(Motion.fade), value: content.unread)
         .blockHighlight(lit, radius: radius, ink: content.tone.labelTone)
         .opacity(content.dimmed ? Self.dimmed : 1)
         .animation(Motion.curve(Motion.fade), value: content.dimmed)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(content.title), \(content.figure)")
-        if let press, let opens = content.opens {
-            PressButton(feedback: feedback, target: .none, action: { press(opens) }) {
-                block.contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-            }
-            .focusEffectDisabled()
-            .focused($focused)
-            .onHover { hover = $0; hovering?($0) }
-            .onChange(of: focused) { _, f in hovering?(f) }
-            .onChange(of: feedback.peeking) { _, p in hovering?(p) }
-            // A block that goes while pointed at (the pile re-flows, a review opens) leaves the line.
-            .onDisappear { hovering?(false) }
-            .environment(\.pressFilmID, "pile-\(opens)")
-        } else {
-            block
+        .accessibilityLabel(content.unread ? "\(content.title), not read yet" : "\(content.title), \(content.figure)")
+        // One view whether it can be pressed or not: a block that stops being pressable (a clean or a read starts)
+        // keeps its identity, so it moves on from where it is instead of being drawn anew mid-change.
+        PressButton(feedback: feedback, target: .none, action: { if pressable, let opens = content.opens { press?(opens) } }) {
+            block.contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
         }
+        .focusEffectDisabled()
+        .focused($focused)
+        .disabled(!pressable)
+        .allowsHitTesting(pressable)
+        .accessibilityAddTraits(pressable ? [] : .isStaticText)
+        .onHover { h in hover = pressable && h; hovering?(pressable && h) }
+        .onChange(of: focused) { _, f in hovering?(f) }
+        .onChange(of: feedback.peeking) { _, p in hovering?(p) }
+        .onChange(of: pressable) { _, p in if !p { hover = false; hovering?(false) } }
+        // A block that goes while pointed at (the pile re-flows, a review opens) leaves the line.
+        .onDisappear { hovering?(false) }
+        .environment(\.pressFilmID, content.opens.map { "pile-\($0)" })
     }
 
     /// Every block at rest carries its name and its figure (the arrangement sends smaller rules to the chips).
     /// While a block moves, its label shows only near its resting size. Only what goes (and the held block it becomes)
     /// takes the large figure and mark on a large block; what is not ticked keeps one quiet size in every block.
     @ViewBuilder private var label: some View {
-        let ink = content.tone.labelTone
-        let big = content.tone != .notTicked && size.width >= 200 && size.height >= 140
+        let ink = content.unread ? Palette.secondaryText : content.tone.labelTone
+        let big = content.tone != .notTicked && !content.unread && size.width >= 200 && size.height >= 140
         if PileArrangement.fits(CGRect(origin: .zero, size: size)) {
             VStack(alignment: .leading, spacing: Space.xxs) {
                 // Two lines where the block has room for them, else one cut in the middle: a title never ends in a stump.
                 Text(content.title).font(TypeStyle.medium).lineLimit(size.height >= 72 ? 2 : 1).truncationMode(.middle)
-                Text(content.figure)
-                    .font(big ? Fonts.display(size: Self.bigFigure).monospacedDigit() : TypeStyle.emphasis.monospacedDigit())
-                    .lineLimit(1).minimumScaleFactor(0.8)
+                // An outline has no figure yet: its rule is not read.
+                if !content.unread {
+                    Text(content.figure)
+                        .font(big ? Fonts.display(size: Self.bigFigure).monospacedDigit() : TypeStyle.emphasis.monospacedDigit())
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                }
                 Spacer(minLength: 0)
                 if size.height >= 96 && size.width >= 120 {
                     HStack {
@@ -392,6 +424,8 @@ enum JunkScenePhase: Equatable {
         case .none:
             switch m.phase {
             case .idle: self = m.report == nil ? .notScanned : .pile
+            // A read rule by rule: the pile builds itself; the calm box only until its first block or outline.
+            case .scanning where m.running != nil: self = PileItem.items(m).isEmpty ? .reading : .pile
             case .scanning: self = m.report == nil ? .reading : .pile
             case .failed: self = .failed
             case .ready:
@@ -432,6 +466,7 @@ struct JunkScene: View {
     /// How far the figures have rolled, 0 to 1.
     var progress: Double
     @Environment(\.junkStill) private var junkStill
+    @Environment(\.sceneSizeProbe) private var sizeProbe
 
     var body: some View {
         GeometryReader { geo in
@@ -443,10 +478,14 @@ struct JunkScene: View {
                                 progress: phase == .freed ? progress : 0, after: phase == .freed ? d.after : nil,
                                 drawHeld: phase == .freed, fromHeld: !model.freesAtOnce)
                         .frame(width: size.width, height: size.height)
-                        .transition(.opacity)
+                        // The disk takes the pile's place, and the pile the disk's, as a tab change's pages do: what
+                        // goes flies into it while what stays leaves in half a glide (`AnyTransition.picture`).
+                        .transition(.picture)
                 }
+                let _ = sizeProbe?(size)
                 ScenePlayer(target: layout.blocks, stillContent: { id in Self.stillContent(model, id) },
-                            still: junkStill.map { stillFrom($0, size: size) }) { b, s, a in
+                            still: junkStill.flatMap { $0.tracks == nil ? stillFrom($0, size: size) : nil },
+                            fixed: junkStill.flatMap { j in j.tracks.map { ($0, j.t) } }) { b, s, a in
                     PileBlockView(content: b.content, size: s, labelAlpha: a, press: { opens in open(opens) },
                                   hovering: b.content.opens.map { id in { inside in HoverTarget.update(&model.hovered, id: id, inside: inside) } })
                 }
@@ -460,7 +499,10 @@ struct JunkScene: View {
                     // The same quiet box as when nothing is left, its size kept so nothing moves when the pile arrives.
                     StageCalm(symbol: .clean, line: CanGo.Press.junk, blocks: false).transition(.opacity)
                 } else if phase == .reading {
-                    StageCalm(symbol: .search, line: "Looking for what rebuilds by itself.").transition(.opacity)
+                    // Until the first block arrives (docs/DESIGN.md section 4, "A scan"): the mark and the line, no
+                    // breathing outlines, since the pile itself shows what is read.
+                    StageCalm(symbol: .search, line: "Looking for what rebuilds by itself.", blocks: model.running == nil && model.services.junkReading == nil)
+                        .transition(.opacity)
                 } else if phase == .empty {
                     StageCalm(symbol: .check, line: "Nothing left that rebuilds by itself.").transition(.opacity)
                 } else if phase == .failed {
@@ -472,7 +514,7 @@ struct JunkScene: View {
     }
 
     private func chips(_ a: PileArrangement, dimmed: Bool) -> some View {
-        let press: ((String) -> Void)? = model.step == .none ? { id in open(id) } : nil
+        let press: ((String) -> Void)? = model.step == .none && model.running == nil ? { id in open(id) } : nil
         return HStack(spacing: Space.xs) {
             ForEach(a.chips) { c in
                 PileChip(item: c, dimmed: dimmed, press: press,
@@ -533,15 +575,16 @@ struct JunkScene: View {
                                   size: CGSize) -> Layout {
         let rect = CGRect(origin: .zero, size: size)
         let items = PileItem.items(model)
-        let open = model.step == .none
+        // While a read runs the pile is to look at: a block opens its rule once the read is whole.
+        let open = model.step == .none && model.running == nil
         func blocks(_ a: PileArrangement, dimmed: Bool = false) -> [SceneBlock<PileContent>] {
             a.blocks.enumerated().map { k, e in
                 let (i, r) = e
                 let tone: PileTone = i.id == heldID ? .held : i.ticked ? .ticked : .notTicked
                 return SceneBlock(id: i.id, rect: r,
-                                  content: PileContent(title: i.title, glyph: i.glyph, figure: Format.bytes(i.bytes), tone: tone,
+                                  content: PileContent(title: i.title, glyph: i.glyph, figure: i.unread ? "" : Format.bytes(i.bytes), tone: tone,
                                                        opens: open && i.id != heldID ? i.rules.first : nil,
-                                                       dimmed: dimmed && i.id != heldID),
+                                                       dimmed: dimmed && i.id != heldID, unread: i.unread),
                                   rank: k)
             }
         }
@@ -552,7 +595,9 @@ struct JunkScene: View {
         }
         /// The pile: what is ticked heads for the held block when a clean moves it; the rest is set aside in place.
         func pile(_ shown: [PileItem]) -> Layout {
-            let a = PileArrangement.make(shown, in: rect)
+            let a = PileArrangement.make(droppingOutlineChips: shown, in: rect)
+            // While a read runs nothing is cleaned: a block that leaves shrinks to its own centre.
+            if model.running != nil { return Layout(blocks: blocks(a), pile: a) }
             let target: CGRect
             if model.willFree, let m = meter {
                 // A clean that frees at once: what goes leaves straight into the disk, where its space is.
@@ -628,10 +673,15 @@ struct JunkScene: View {
 struct JunkStill {
     var from: JunkScenePhase?
     var t: Double
+    /// A film of many changes in a row: the tracks as the film planned them, `t` seconds in (`ScanFilm`).
+    var tracks: [SceneTrack<PileContent>]? = nil
 }
 
 extension EnvironmentValues {
     @Entry var junkStill: JunkStill? = nil
+    /// Told the size of Junk's scene and of the Map when they are drawn off screen, so a film plans its motion in the
+    /// room the page gives them (`ScanFilm`). Nil in the app.
+    @Entry var sceneSizeProbe: ((CGSize) -> Void)? = nil
 }
 
 /// Frames of the stage for the offscreen films: the whole window at one moment of a change. Draws only.

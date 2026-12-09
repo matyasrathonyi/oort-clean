@@ -119,6 +119,11 @@ public final class MapModel {
         for g in junk.report?.groups ?? [] {
             for i in g.items where junk.isTicked(i) { f.canGo[i.path, default: 0] += i.allocated }
         }
+        // While the rules are read again, what the read before marked stays orange until its rule is read, so the Map
+        // changes rule by rule instead of losing its orange at the press (docs/DESIGN.md section 4, "A scan").
+        if let run = junk.running {
+            for p in run.earlierCanGo where !run.read.contains(p.rule) { f.canGo[p.path, default: 0] += p.bytes }
+        }
         let since = scannedAt ?? .distantPast
         for h in junk.held {
             f.held += h.bytes

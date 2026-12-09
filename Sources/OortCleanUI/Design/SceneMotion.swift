@@ -39,6 +39,9 @@ enum SceneMotion {
     static let duration = 0.30 + maxStagger
     /// Reduce Motion's crossfade.
     static let fade = 0.200
+    /// A block set aside leaves in half a glide, eased out, as the old stage of a tab change and a page's step
+    /// (`SwapTiming`): it is gone before what takes its place is read.
+    static let setAside = 0.120
 
     /// A critically damped spring from `x0` with speed `v0` toward `to`, after `t` seconds: position and speed.
     static func spring(_ x0: Double, _ v0: Double, _ to: Double, _ t: Double) -> (Double, Double) {
@@ -71,9 +74,10 @@ struct SceneTrack<Content: Equatable>: Identifiable, Equatable {
 
     func frame(at t: Double, reduceMotion: Bool) -> Frame {
         if reduceMotion || fadeOnly {
-            // Nothing moves or resizes; the opacity crossfades.
-            let k = min(1, max(0, t / SceneMotion.fade))
-            let o = fromOpacity + (toOpacity - fromOpacity) * k
+            // Nothing moves or resizes; the opacity crossfades. A block set aside leaves quickly, eased out.
+            let quick = leaving && fadeOnly && !reduceMotion
+            let k = min(1, max(0, t / (quick ? SceneMotion.setAside : SceneMotion.fade)))
+            let o = fromOpacity + (toOpacity - fromOpacity) * (quick ? 1 - (1 - k) * (1 - k) : k)
             return Frame(rect: leaving ? from : to, opacity: o, velocity: [0, 0, 0, 0], opacityVelocity: 0)
         }
         let lt = t - delay
@@ -162,6 +166,9 @@ struct ScenePlayer<C: Equatable, Block: View>: View {
     var stillContent: ((String) -> C?)? = nil
     /// A fixed moment for the offscreen renders. Nil in the app, where it plays.
     var still: SceneStill? = nil
+    /// Tracks planned elsewhere and the time since they began, for an offscreen film of many changes in a row (a scan's
+    /// findings arriving): the film plans each change from where the blocks are, as `retarget` does. Nil in the app.
+    var fixed: (tracks: [SceneTrack<C>], t: Double)? = nil
     @ViewBuilder var draw: (SceneBlock<C>, CGSize, Double) -> Block
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.live) private var live
@@ -170,7 +177,9 @@ struct ScenePlayer<C: Equatable, Block: View>: View {
     @State private var clock = SceneClock()
 
     var body: some View {
-        if let still {
+        if let fixed {
+            frame(fixed.tracks, t: fixed.t)
+        } else if let still {
             frame(stillTracks(still), t: still.t)
         } else if !live {
             // Drawn off screen with no moment: the stage at rest.

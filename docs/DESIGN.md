@@ -33,7 +33,8 @@ Every picture (the Map, Junk's pile, the Apps grid, System Data, a view's Map) d
   included. A press still gives inward (section 4). On the Map the outline is on exactly the block a press would act
   on (`MapHit.target`).
 - The detail line, one row of 28 pt directly under the picture and above the buttons, says what it is: the block's
-  colour as a chip, its whole name (cut in the middle only when the row is too narrow, so the last part of a path
+  colour as a chip (on the Apps grid, and for an app's item in the background, the app's own icon in its place:
+  see the Apps part, section 8), its whole name (cut in the middle only when the row is too narrow, so the last part of a path
   stays), its kind in secondary text, one short sentence when there is something useful to say ("Build leftovers are
   in Junk."), and its size at the right in tabular digits. When the row is narrow the sentence goes first, then the
   kind. With nothing pointed at it is empty and keeps its height (2026-12-07: the hints "Point at a block to see what
@@ -255,7 +256,10 @@ white. Folders alternate 16 % and 30 % toward white with depth (30 % and 55 % in
   arrives, while the rest reflow. A put-back unfolds them from the held block back to their places: the same path the
   other way.
 - A first-ever scan's blocks arrive biggest first: each top block starts 18 ms after the one before, at most 140 ms
-  after the first; children follow their top block.
+  after the first; children follow their top block. While that walk runs, the used space it has not read yet is one
+  block, "Not read yet", drawn as an outline (no fill, a 1 pt edge in the calm outlines' quiet edge colour, its name and
+  size in the quiet text colour), always last in the order, so the Map's whole is the used space from the first frame:
+  a block only grows and the outline gives way (2026-12-08, "A scan" below).
 - Labels: a new figure cross-fades in 200 ms on the GPU, never switches at once. A label shows only on a block whose
   size is within 10 % of its size at rest (gone past 30 %), so the labels of a parent and the children growing out of
   it never meet mid-zoom.
@@ -287,11 +291,130 @@ white. Folders alternate 16 % and 30 % toward white with depth (30 % and 55 % in
 - The first-launch screen changes between its choice and its waiting state as states of one pane, with the reveal
   (a glide, or a fade with Reduce Motion), and fades into the app when the choice is made. Its waiting dot breathes
   in opacity only, 0.9 s each way; it is still with Reduce Motion. The calm outlines (`StageCalm`) breathe the same
-  way while something is read, each block 0.18 s after the one before (2026-12-07); still with Reduce Motion. Other
-  calm states draw no outlines. These are the only repeating motions in the app.
+  way while Apps is read, each block 0.18 s after the one before (2026-12-07); still with Reduce Motion. A scan on the
+  Overview and Junk draws no breathing outlines since 2026-12-08: its picture is the result building itself ("A scan"
+  below). Other calm states draw no outlines. These are the only repeating motions in the app.
 - Reduce Motion: nothing moves or resizes; a tab change and the stage's blocks only fade. The old picture fades out
   over the new one in 200 ms. Figures change in
   place with a fade, and still end on the exact number.
+
+### A scan
+
+Decided 2026-12-08 (the owner: "i still dont like the scan animation its just that static looking"). Other cleaners
+play a loop while they scan; here the picture is the data, so a scan is the result building itself in front of the
+person. Nothing new animates: blocks move on the stage's spring, figures roll, text cross-fades. No percentage, no time
+promise, nothing added on top of the page. A progress indicator, first left out, was added the same day (the owner,
+2026-12-08: "also the scan should have a progress bar or a progress visualiser like cleanmymac"), below.
+
+- Junk reads its rules one by one (`Matcher.report(onEvent:)`, `Services.junkReading`). Each rule's group, with what
+  its items free, is final when it is matched, so its block arrives at its final size and never changes again while
+  the read runs. The findings reach the page through `ThrottledFeed` at most six times a second
+  (`JunkModel.feedInterval`, 1/6 s); a finding that comes just after a delivery waits at most that long. Nothing is
+  delivered once the read ends, and the end is the same `apply` as a whole read's, so the page's last state while it
+  ran is its result.
+- The pile: a block arrives growing out of its centre in its real colour (ticked, or the quiet step), and the blocks
+  already there give way on the spring, biggest first within one delivery, 18 ms apart. Over an earlier result (a
+  launch with a saved read, or Scan again) every block of that result turns into an outline the moment Scan is
+  pressed: its fill fades out in 200 ms and a 1 pt quiet edge stays, with its name and no figure. When its rule is
+  read, its fresh block takes the outline's place: the fill fades back in and the block moves and resizes from the
+  outline's place on the spring. A rule that finds nothing now takes its outline away (shrinks to its centre and
+  fades). An outline too small to be a block is left out, never a chip. Before the first block or outline the box
+  shows the search mark and "Looking for what rebuilds by itself." with no outlines; it keeps the detail line's room,
+  so the pile arriving moves nothing. While the read runs no block or chip can be pressed and Review waits, disabled.
+- Scan again is on every result (the owner, 2026-12-08: "also make it so users can rescan whenever they wish"): one
+  quiet button in the button row of the Overview, Junk and Apps, beside "Details" or "Review", on the simple page and
+  with Details or Review open, and on an empty or failed read. On Apps it says "Look again", the word its app page
+  and a running app's line already use. While any read or a clean runs it waits in its place, disabled, as Review
+  does, so the row never moves. Command-R and View > Scan Again do the same press. Before the first scan the filled
+  Scan is the page's only way to read. `RescanControlTests` holds this.
+- The headline is what can go of what was read so far, with "can go so far" beside it, rolling up with the figure's
+  roll; "Looking…" until something that can go is found. It never falls during a read: each rule adds its own bytes
+  and nothing else changes them. The sidebar's Junk figure and the Clean button's say the same figure. When the read
+  ends "so far" goes; the figure and the blocks are already where the result draws them, and the buttons enable.
+- The line under the headline names the rule read now: "Reading app caches…", the rule's short name, its first word in
+  lower case when it is a plain word. It changes at most twice a second (`JunkModel.lineInterval`), so it can be read.
+  On the Overview it takes the place of the free-space line while the rules are read.
+- The progress indicator (`Design/ScanBar.swift`, 2026-12-08): one slim track, 240 by 4 pt, 8 pt under the header's
+  last line, in the header's own gap above the picture, so it takes no room and nothing moves when it comes or goes.
+  The same place and size on Junk, the Overview and Apps. Its fill is the press colour, its track the box's tone; both
+  are pills. The fill is how far the scan is, a count of what is done out of what there is, never a time and never a
+  number on screen: Junk, the rules read out of the rules to read (`JunkScanEvent.starts` gives the count, each matched
+  rule is one); Apps, the apps whose size is final out of the apps listed; the Overview, the bytes its walk of the
+  disk has read out of the volume's used bytes (the quantity "Not read yet" shows shrinking), with Junk's rules and
+  Apps' read, when they read beside it, as equal shares (`ScanMeter`). A read that ends first keeps its whole share
+  until the scan is over. A Scan over a saved Map brings it up to date with no sizes on the way, so the walk's share
+  is empty until it is done, in a moment. Scan again and Look again use the same measures, from nothing. The fill
+  moves on the Map's spring, retargeted at each hand-over of the feed the scan already has (no timer of its own); it
+  never moves back, and a total that grows holds it where it is. At the end it fills and fades in 200 ms, in the step
+  "so far" goes; a failed read fades where it is. The timeline runs only while it moves. Reduce Motion: the fill steps
+  and the indicator fades. VoiceOver: one element, "Scan", its value in tens of percent, not announced as it changes.
+- The Overview: its headline is Junk's figure, so it counts with it. The Map's orange follows the read rule by rule:
+  what the earlier read marked stays orange until its rule is read again. A first-ever walk of the disk (or one with no
+  saved Map) draws the Map from its first sizes, six times a second (`OverviewSession.pageInterval`), with "Not read
+  yet" as the outline described under "Motion" above, last in the order. At its end the walk's tree gains its depth
+  and the used space no scan could add up: children grow into their blocks, "Not read yet" leaves, and the remainder
+  ("Only macOS can read") grows in. This is the one hand-over that moves, because the depth is known only at the end.
+  A Scan over a saved Map brings it up to date in a moment and eases blocks to their new sizes, as before.
+- Cost: findings reach the main thread at most six times a second; each delivery lays the pile out once (a few dozen
+  blocks) and the Map once, off the main thread, as a new scan's result always did. Nothing runs after the read.
+  Measured with `oortclean-shots --scan-bench` (docs/PERFORMANCE.md, "The scan's motion").
+- Reduce Motion: nothing moves or resizes. Each delivery's blocks fade in at their size so far, outlines fade, and the
+  figure changes in place with a fade.
+- A read with nothing found ends on "Nothing left that rebuilds by itself."; a failed read shows the failed state and
+  no figure or orange of what it had found; without Full Disk Access the rules that cannot look say so in Review, as
+  before; while macOS asks about a folder (the first-launch choice folder by folder) the rules read on beside the
+  question, as before, and the line goes on naming them.
+- Films: `oortclean-shots <folder> --scan-film-only` draws every frame of a scan at 30 frames a second, 2x, dark, at
+  the window's default size, for Junk and the Overview, from a first scan and over an earlier result
+  (`film-scan-junk-first-dark`, `-junk-again-`, `-overview-first-`, `-overview-again-`), on a dummy Mac with a fixed
+  timeline (`ScanFilmShots.swift`), through the same model code the app runs (`ScanFilm`). The films draw the progress
+  indicator from the same closed form the app plays (`ScanBarTrack`).
+
+### A step of a page
+
+Decided 2026-12-08 after the owner's report that Junk's pile becoming a clean's result, and back, was not smooth. The
+films of that change showed the old and the new words of the header on top of each other, the figure's digits
+blurring into a blank line, two filled buttons crossfading ("Clean" and "Done" read as one smudged word), the blocks
+set aside fading over the disk for 200 ms, and the disk's caption doubled. A step of a page (Junk's pile to a clean's
+steps and its result, and back; the review opening and closing) now follows one rule: the old leaves
+first and quickly, the new comes in after it, and nothing is read twice.
+
+- What gives way to something else in the same place swaps (`Design/Swap.swift`): the old fades out over half a fade
+  (100 ms) on an ease-out; then the new fades in over a fade (200 ms) on the curve. The whole step is 300 ms, and the
+  new shows only once the old is gone (`SwapTiming`). The opacities are drawn from the clock, as the stage's blocks
+  are: a view that comes in the same update its fade starts loses SwiftUI's delay, and the first build of this read
+  the new words over the old. Opacity only, so it is the same with Reduce Motion.
+- It covers the stage's title, its figure, its sentence and its note; the disk's "Free now" and "Of" captions; the
+  quiet controls of the lower left; and the filled button's name.
+- The room the words take is the new words' from the moment of the change and moves on the glide, while the old
+  words keep their own lines until they are gone (`SwapStack`). A sentence of two lines that becomes one closes up
+  once, on the glide; it never holds both, so the picture never moves down and then jumps up.
+- The figure, the sentence and the note are always in the header, as words or as nothing, each with the gap above it
+  inside. A part that goes and comes back within a step (a result's sentence, then a scan's) swaps instead of being
+  cut. A second change while a swap runs carries it on: the old words go on leaving, or the words coming in leave
+  from where they are.
+- A figure rolls only from a number to a number ("5.8 GB" to "6.1 GB"); a figure that becomes words or a blank line
+  swaps (`SwapKey.figure`). The words beside it swap on their own (`SwapKey.qualifier`; "so far" comes and goes
+  without a swap), so a figure that stays while its words change stays: Review's "12.45 GB can go" becoming
+  "12.45 GB chosen of 18.45 GB found" changes only the words. The first build swapped the whole line there, and the
+  page's top went blank for two frames.
+- One filled button through every step: Scan, Clean, then Done. It never leaves and comes back; its name rolls when
+  only its number changes ("Clean 12.45 GB" to "Clean 13 GB") and swaps when the name changes ("Clean" to "Done").
+- The pictures hand over as a tab change's pages do: the disk comes in at once on the glide, so the ticked blocks
+  that fly into it have it to land in, and the pile leaves in half a fade (`AnyTransition.picture`). Going back,
+  the pile comes in and the disk leaves the same way. Junk's pile and its lists (Review, a rule's items, every item)
+  hand over the same way: with the swap's order a picture that large left the stage blank for two frames.
+- Blocks that are not ticked fade where they are in 120 ms on an ease-out (`SceneMotion.setAside`), gone before the
+  disk is read; ticked blocks leave on the stage's spring, as before. With Reduce Motion every block fades in 200 ms.
+- Live films: `oortclean-shots <folder> --live-films-only [--only <film>]` plays the real app in a real window on the
+  screen of the Mac that runs it, on a dummy Mac, and records every frame the window server shows, at 2x and dark,
+  at the window's default size, with the app's motion slowed (`--slow`, 4 by default) so no frame is missed: a clean
+  that frees nothing and Done (`clean-zero`), a clean that frees space and Done (`clean-real`), the sidebar's tabs
+  (`sidebar`), the review opening and closing (`review`) and the Overview's Details (`details`). Each run then plays
+  the same presses at full speed and writes, per press, the longest main-thread busy span, the frames that came late
+  and the longest gap between two frames (`stalls.txt`). `--reduce-motion` plays them with Reduce Motion, and
+  `--stall-only` plays only the timed run, for a profiler. Reading the view back instead of the window server
+  (`--read-back`) misses SwiftUI's fades. Run it only where nobody works at the screen: it opens a window.
 
 ### Touch
 
@@ -382,7 +505,8 @@ CleanMyMac's (the content area itself becomes the result, the sidebar stays, a q
 - Freeing: the held block empties in place (it fades out over about 120 ms while it keeps its room, so the room
   reads as free space), then the rest of the Map closes over the room on the usual springs.
 - Junk's scene, freeing at once (2026-12-05, round 3): the pile -> the ticked blocks leave into the disk picture,
-  each heading for the place where the block given back opens, while what is not ticked fades in place -> the block
+  each heading for the place where the block given back opens, while what is not ticked fades in place (in 120 ms
+  since 2026-12-08, section 4, "A step of a page") -> the block
   given back opens -> the figure. Nothing rests over the disk's blocks while the engine works (round 4, 2026-12-05;
   replaces the "Freeing" block that stood there).
 - Junk's scene with the switch on (2026-12-04, round 2 on 2026-12-05): moving and moved, in the pile's own frame:
@@ -488,7 +612,7 @@ Rule (the owner, 2026-12-04): a page opens simple, and control is one deliberate
 Overview, by default (the owner, 2026-12-07, swapped the weight; before, the figure was the free space and what can
 go the sentence): the tab's name, what can go as the figure with "can go" beside it, as Junk says it, the free space and
 the disk's size as the one quiet line under it ("9.4 GB free of 245.11 GB."), with the age of an earlier run's result
-after it ("Scanned 2 hours ago."), the filled Clean button and a quiet "Details", around the Map. The figure is the
+after it ("Scanned 2 hours ago."), the filled Clean button and a quiet "Details" and "Scan again", around the Map. The figure is the
 Clean button's and the sidebar's (`CanGo`). With nothing found the figure is Junk's words, "Nothing left" with "that
 rebuilds by itself" beside it; with something found and nothing ticked, "Nothing ticked"; never a large "Zero KB". A
 second quiet line only for what a snapshot holds or what a clean holds. Before any scan (the first thing a new person
@@ -503,7 +627,7 @@ list your apps."; their Scan reads all three tabs. On Apps the box moves up one 
 Apps has no sentence after a read of this run; an earlier run's read keeps the line for its age. The sidebar shows Junk's figure from an earlier run's read too; the page says its age. When the person's own files are the largest part of the disk and little can be cleaned, one quiet line under the Map
 offers oort (SPEC section 7; 17 more words, the figure and its unit counted as two, in `docs/shots/overview-offer-light.png`, moved out of Details on
 2026-12-05 because it never showed there).
-The trail shows only once the Map is inside a block. Details adds "Scan again", the trail, the "Tune up" chip in the row under the Map, the
+The trail shows only once the Map is inside a block. Details adds the trail, the "Tune up" chip in the row under the Map, the
 legend with the sentence about the orange mark (on two rows when one does not fit), the disk's bar with the
 remainder and the sentence about Storage settings, and the four bands with the Full Disk Access offer.
 
@@ -527,19 +651,23 @@ Reduce Motion they fade. Renders: `system-data-snapshots-pressed-dark.png`, `sys
 
 Junk, by default (`docs/shots/junk-light.png`): the tab's name, the figure that can go, one sentence
 ("Only what rebuilds by itself goes. The pale blocks stay.": the pile has no tick boxes, so the sentence names what is
-seen; Review, which has them, says "ticked"), the filled Clean button, a quiet "Review", around the pile. Only ticked
+seen; Review, which has them, says "ticked"), the filled Clean button, a quiet "Review" and "Scan again", around the pile. Only ticked
 blocks (and the held block of a clean) take the large figure and mark; a block not ticked keeps one quiet size.
 With something found and nothing ticked (after a clean's Done, or by the person's choice) the figure is the headline
-"Nothing ticked" with no sentence, over the pale pile (2026-12-07); with only a tool's own cleanup ticked it is that
-tool's folder size "for its own tool to clean", as the review says it, over "Nothing on the pile goes. Unavailable
-simulators runs its own cleanup."; the Clean button and the sidebar then carry no figure, since the tool decides what
-goes (2026-12-08). A block an open app keeps pale adds the rule's own words: "Quit Chrome to clean Chrome cache." The Overview's line then reads "Nothing is
+"Nothing ticked" with no sentence, over the pale pile (2026-12-07), and the Clean button is not filled; with only a
+tool's own cleanup ticked it counts what Clean runs, "1 tool cleanup" or "2 tool cleanups" (the owner, 2026-12-09;
+before that day it was the words "Nothing on the pile", which contradicted the filled Clean, and from 2026-12-08 the
+tool's folder size "for its own tool to clean", which the tool may not free at all), the same in Review, on the
+Overview and on an empty read with a tool due, set as words that swap and never roll from a size, over
+"Unavailable simulators runs its own cleanup. Its own tool decides what goes."; the Clean button and the sidebar then
+carry no figure, since the tool decides what goes (2026-12-08). A tool whose cleanup ran is left unticked after Done
+until it is due (SPEC section 2, Junk), so the page after such a clean is "Nothing ticked", not a tool to run again. A block an open app keeps pale adds the rule's own words: "Quit Chrome to clean Chrome cache." The Overview's line then reads "Nothing is
 ticked to clean.", led by what a clean holds when it holds something ("2.5 GB is held for undo."), since that block of
 the Map is often too small to carry its name. The ticked
 blocks of the pile add up to the Clean button's figure (`StageSceneTests`); the tiles' figures, which the model still
 computes, too (`JunkModelTests`). "Review" shows the
 figure as "chosen of ... found", the tools that run their own cleanup, every item with its tick and its reason,
-Recently removed and "Scan again". The Clean button shows the exact list at either level.
+and Recently removed; "Scan again" stays in the button row beside "Hide". The Clean button shows the exact list at either level.
 When a local snapshot holds part of what is ticked (SPEC section 4, 2026-12-05), the page keeps one figure, the "up
 to" total, and its one sentence gains a second: "5.43 GB comes back at once, up to 7.02 GB more once macOS removes its
 snapshots." (renders of every such state: `oortclean-shots <folder> --snapshots-only`). Each held row says
@@ -580,11 +708,16 @@ Apps, by default (the owner, 2026-12-07: "i want every surface to be visual and 
 app is sized with what belongs to it." and the resting hint "Point at an app to see what it is", which explained the
 interface): the tab's name, the figure of every app with what belongs to it, "in 18 apps", no sentence, the filled
 "Review leftovers" when removed apps left something (a quiet one when it is under 1 MB, 2026-12-07), a quiet
-"Details", over the tiles. The quiet "Runs in the background" sits at the end of the detail line under the tiles,
-with Details' "Look again" beside it (2026-12-07; before, it was in the button row, where at 800 pt with Details open
-its label was cut, and "Look again" had a row of its own under the tiles). The tiles add up to the figure. Details adds search, the order as one segmented control
+"Details" and "Look again", over the tiles. The quiet "Runs in the background" is in the button row whenever the row
+holds every label whole (the owner, 2026-12-08: "why is this on a different line"): at the row's trailing end, or
+after "Look again" when the filled "Review leftovers" holds that end, as the Overview orders its own quiet buttons
+after "Scan again". The width the row has decides it, not a fixed size (`ButtonRowFit`). Only when the row cannot hold
+it whole (at 800 pt with Details open) does it sit at the end of the detail line under the tiles; no label is ever
+cut. From 2026-12-07 it sat on that line at every width, which left the row's right half empty in a wide window.
+"Look again" moved from that line, where only Details showed it, to the button row on 2026-12-08 (section 4, "A
+scan"); at 800 pt with Details open no label of the row is cut (`RescanControlTests`, `AppsButtonRowTests`). The tiles add up to the figure. Details adds search, the order as one segmented control
 (largest, name, least used; where an order's dates come from is said on hover of "Least used"), what was not looked
-at as one row with its mark and "Open settings", Recently removed and "Look again"; the tiles leave them room.
+at as one row with its mark and "Open settings", and Recently removed; the tiles leave them room.
 Recently removed says once per removal when it is deleted for good ("Kept until December 14, then deleted", with
 "Free 10.1 GB now"), then one row per item with its folder and "Put back".
 
@@ -685,10 +818,14 @@ not: no gradient, glass, 3D object or glow. The stage is `Design/Stage.swift`.
   filled under half the width with four apps): each tile's area is its square's (section 2), scaled so the tiles cover
   the room. In size order the squarified treemap, strips across or along the room and full rows are tried, and the
   layout whose most stretched tile is the least stretched is drawn; in name or least-used order, full rows that read
-  in that order (`AppsTreemap`). Every tile keeps its icon whole (at least 64 pt) and is never more than four times
-  as long as it is wide; a wide, low tile puts its name and size beside its icon. When the room cannot hold that (many
-  apps, a small window), full rows about 112 pt high run past the room's foot and scroll, each tile's width following
-  its side; only a room too small for one row falls back to squares in rows. `oortclean-shots <folder>
+  in that order (`AppsTreemap`). A layout is drawn only when every tile in it has the room for its name and size
+  (2026-12-08, below) and is never more than four times as long as it is wide. When the room cannot hold that (many
+  apps, a small window), full rows run past the room's foot and scroll: the least app's tile as wide as a name needs
+  (128 pt), each point of a larger app's side adding 1.25 pt, each row then scaled to the room's width with its tiles'
+  areas kept, and the breaks between rows chosen together, as a justified gallery sets its rows, so every row is as
+  near 136 pt high (the filling grid's tiles) as it can be and none is lower than a name needs (before, rows were
+  closed one by one, about 112 pt high, and every second row came out a few points too low and lost all its names).
+  Only a room too small for one row falls back to squares in rows. `oortclean-shots <folder>
   --apps-fill-only` draws 0, 1, 4, 12 and 60 apps, reading, failed, a search with no match and Details with Recently
   removed at the window pass's sizes. Dummy Macs and renders show sample icons, a glyph on a continuous plate in
   palette tints (`SampleAppIcons.swift`); the app shows each app's own icon.
@@ -701,7 +838,12 @@ not: no gradient, glass, 3D object or glow. The stage is `Design/Stage.swift`.
   (2026-12-07: the sentence above no longer says it too). Junk's sentence is one: "These 8 items rebuild by
   themselves and are deleted for good."; with browser history on the list it is the sentence that this cannot be
   undone (SPEC rule 8); with only a tool's cleanup there is none. When only a
-  tool's cleanup runs, the figure is its folder's size as the scan measured it and the button says "Clean".
+  tool's cleanup runs, the figure counts the tools ("1 tool cleanup", the owner, 2026-12-09) and the button says "Clean"; a tool's row shows
+  no size (2026-12-09: from 2026-12-07 it showed its folder's size, which the tool may not free). The done state of
+  a run in which only tools ran is "Space freed" with the disk's measured gain when it grew, else "Nothing was freed"
+  with no figure, and one sentence that names the tools and what the disk measured ("Go build cache and uv cache ran
+  their own cleanups. Measured on the disk before and after, the free space did not grow."); never "Zero KB" and
+  never "Nothing on the list could be removed", which stays the words of a clean whose items all failed.
   Duplicates use the stage's one headline (the figure copies take), not a second one of their own.
 - One row for every list (2026-12-07, `ItemRow` in `Design/Controls.swift`). A row is one line, so rows never
   overlap at any window size: a leading mark or the app's own icon, a readable name, quiet words beside it, a thin
@@ -718,7 +860,11 @@ not: no gradient, glass, 3D object or glow. The stage is `Design/Stage.swift`.
   "Whole disk", set "This Mac's disk", the bands and "Recently removed" on the cards' edge (`inset: 0`); Junk and
   Apps, whose headings all stand over boxes, keep them in line with the rows' words. A list that goes on below the stage's middle fades out over 16 pt
   above the button row instead of being cut flat, and ends with 16 pt of room, so at its end nothing of it is faded
-  (`StageScroll`).
+  (`StageScroll`). Its scroller runs in the stage's margin, in a 24 pt lane past the list's right edge, never over what
+  scrolls; the list keeps the width of the header and the button row (the owner, 2026-12-08: "looks weird that the
+  scrollbar is covering it"; the Apps tiles ran under it). The scroller measures 17 pt, overlay or legacy (scroll bars
+  always shown), and stays in the lane either way. Every list on the stage scrolls this way: Junk's review,
+  Settings, Apps, the Overview's Details (`AppTileNamesTests`).
 - The figure rolls its digits when it changes (`numericText` in the app; `RollingText` for the result's count-up).
   Zeros in front of a number are not drawn while it rolls: "38 GB" starts at "0 GB", never "00 GB".
 - Every picture is made of the same thing: blocks that stand for real bytes, sized by true size, with continuous
@@ -739,7 +885,8 @@ not: no gradient, glass, 3D object or glow. The stage is `Design/Stage.swift`.
   Rules that are found but not ticked by default, such as the "Downloaded browsers and models" group, are blocks or
   chips in the quiet step like any other unticked rule.
 - Empty and calm states are pictures too (`StageCalm`, 2026-12-07): while something is read, the outlines of the
-  blocks to come drawn straight on the box, one wide block on top and a row of smaller ones under it, with one mark
+  blocks to come (since 2026-12-08 only where nothing real can stand yet: Junk shows its blocks as each rule is read
+  and the Overview its Map as the walk reads it, section 4, "A scan") drawn straight on the box, one wide block on top and a row of smaller ones under it, with one mark
   and one plain line in the wide block; the outlines fill and empty in turn (section 4). An empty or failed state
   has no outlines (2026-12-07, later the same day: with nothing coming they read as boxes inside a box): the mark
   and the line alone, centred on the plain box, which keeps its size so nothing moves when reading ends. No plate
@@ -749,19 +896,33 @@ the box says "Press Scan to …" with the tab's mark and no outlines, since noth
   what rebuilds by itself."), nothing left ("Nothing left that rebuilds by itself.", with "Scan again"), the rules
   could not run; the Overview before the disk is read; Apps reading, failing (with "Look again"), with no apps ("No apps in
   Applications.") or no match for a search, the calm block filling the room the tiles would.
-- Apps: the tile is a quiet tint and the real icon is large (56 % of the tile's shorter side, 74 % on the smallest,
-  at most 200 pt). What a tile says follows from its size alone, so tiles of one size look alike (2026-12-07,
-  `AppTile.words`; before, a tile's shape chose, and some tiles showed a size and no name beside a tile of the same
-  size with both): at least 112 pt high and 96 pt wide, the name and size under the icon; else at least 64 pt high
-  and 144 pt wide, the name and size beside a 48 pt icon; else at least 72 pt high and 84 pt wide, the size under the
-  icon; else the icon alone. A larger tile never says less. The size is one line and never wraps. A name is shown
-  only whole, never cut (the owner, 2026-12-07; before, a mid-sized tile cut it to "Harbor Da…"): a tile's size
-  gives its name a room, the tile's width less its padding under the icon, or what the 48 pt icon leaves beside it,
-  and the name shows when its width in the tile's face fits that room (`AppTile.nameFits`), else the tile shows no
-  name. So "depends only on the size" holds for everything but the name itself: where the icon and the size sit
-  follows from the tile's size alone, and a tile whose name does not fit keeps the name's line empty at its foot (or,
-  beside the icon, puts the size where the two lines would centre), so its icon sits where its neighbours' do. The
-  name is always in the detail line on hover and in what VoiceOver reads.
+- Apps: the tile is a quiet tint and the real icon is large (56 % of the tile's height on a tile with words, less the
+  three lines under it, so the tiles of one row have one icon and their names start on one line; 74 % of the shorter
+  side on a tile with no words; at most 200 pt). What a tile says follows from its size alone, so tiles of one size look alike: at least
+  120 pt high and 128 pt wide, its name and size under the icon; else the icon alone (2026-12-08, the owner: "why do
+  only some apps have names"; replaces, from 2026-12-07, a size and no name on tiles 72 to 112 pt high, the name and
+  size beside the icon on wide low tiles, and a name shown only when it fit one line). No tile shows a size without
+  the room for its name, and the layouts above keep every tile at least that large, so in practice every tile has its
+  name and size. Every tile with words stacks the same three lines under its icon, as the filling grid does: the
+  name on up to two lines, broken between words, each line whole, then the size, and the lines the name did not take
+  at its foot, so its icon sits where its neighbours' do. A name is never cut (the owner, 2026-12-07; before, a
+  mid-sized tile cut it to "Harbor Da…"): a name that cannot be set on two whole lines of the tile's room (one word
+  wider than it, or more than two lines) leaves its line blank and its size in its place; with 128 pt that is a
+  name of three long words or one word of about eighteen letters, and only on the narrowest tiles
+  (`AppTileNamesTests`). The size is one line and never wraps. The name is always in the detail line on hover and in
+  what VoiceOver reads. `oortclean-shots <folder> --app-tiles-only` draws 36 apps of invented names, one word to
+  four, at the least, the default and a wide window, offscreen and hosted with the scroller shown, and prints which
+  tiles show a size and no name.
+- Apps, the detail line (the owner, 2026-12-09, from mockups): the hovered app's own icon at 16 pt takes the apps
+  square's place, chosen over the icon at 20 pt, a square in the icon's main colour and the square itself. The system
+  icon as it is, no plate or outline added; a dark icon on the dark ground is drawn as it is. Its plate (macOS insets
+  it 12 of 128 on each side) starts on the grid's left edge where the square did, its ink centre is on the name's
+  capitals (section 11), the words keep the line's one gap after it and move only by the plate's 1 pt over the
+  square, and the row keeps its height. An item in the background that belongs to an app on this Mac shows that
+  app's icon, as its block does; a leftover or an item tied to no app keeps its chip, and the Overview, Junk and
+  System Data keep their category squares. Decorative to VoiceOver: the name is read (`DetailAppIcon`,
+  `DetailLineIconTests`; `oortclean-shots <folder> --detail-icon-only` draws a light, a dark and a colourful invented
+  icon hovered, light and dark).
 - Apps, the first read of a run (2026-12-08): the apps show by name at once, from their Info.plists, before any size;
   every tile is one size, about 136 pt wide and 136 pt high, as many to a row as fit, in name order, and shows its
   icon, its name on up to two lines (broken between words, each line whole; only a name that cannot fit two lines is
@@ -775,9 +936,8 @@ the box says "Press Scan to …" with the tab's mark and no outlines, since noth
   while it is read again), as on Junk; a removal pressed on it reads the apps again first. Hover outlines the tile; the detail line under the tiles gives the name, the true size and "Last
   opened" with Spotlight's date only when Spotlight knows it (section 1, "Hover"); with nothing pointed at it is empty,
   its room kept so nothing moves.
-- Not built yet, kept for later: Junk's rules arriving one by one while the read runs (the read returns all rules at
-  once today; the pile already re-flows if a read ever streams), glyphs on the Map's own blocks (the legend and
-  the detail line carry them now).
+- Not built yet, kept for later: glyphs on the Map's own blocks (the legend and the detail line carry them now).
+  Junk's rules arriving one by one while the read runs was built on 2026-12-08 (section 4, "A scan").
 - Frame budget: measured 2026-12-05 on the M5 Pro MacBook with `oortclean-shots --bench`, which prints a stage table
   after the Map's. The spring for 12 blocks costs 0.002 ms of main-thread time per frame (99th percentile 0.005 ms).
   A whole frame of the pile drawn off screen by SwiftUI (body, layout and drawing with labels) has a median of 1.56 ms

@@ -46,6 +46,9 @@ public final class OverviewSession: @unchecked Sendable {
     public let store: IndexStore?
     public var threads = ScanOptions().threads
     public var progressInterval = 0.1
+    /// The rate the app's page takes a walk's sizes at: about six times a second, so the Map is laid out again at most
+    /// that often while the disk is read (docs/DESIGN.md section 4, "A scan").
+    public static let pageInterval = 1.0 / 6
     /// Keep a file-system event stream open while the session lives, and send `.ready(_, .liveChange)`. Off by
     /// default, and the app never turns it on (the owner, 2026-12-07): each batch of changes redoes the whole disk's
     /// totals and the saved index, so on a Mac where other programs write all the time the app never rested. The app

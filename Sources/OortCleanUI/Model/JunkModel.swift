@@ -318,7 +318,13 @@ public final class JunkModel {
     public var detail: Bool = false { didSet { if detail != oldValue { services.flags.save(Self.detailKey, detail) } } }
     static let detailKey = "OortCleanJunkDetail"
 
-    public init(services: Services) { self.services = services; detail = services.flags.load(Self.detailKey) }
+    /// When each tool's own cleanup last ran from this app (`ToolRuns`): one that ran is not ticked by default again
+    /// until it is due. Read once here, written when a tool runs and when a read after it measures its folder.
+    public private(set) var toolRuns: ToolRuns
+
+    public init(services: Services) {
+        self.services = services; detail = services.flags.load(Self.detailKey); toolRuns = services.toolRuns()
+    }
 
     /// The simple page's tiles: the groups of rules by what they free, largest first, at most `limit`; the rest
     /// are one tile "Other". The tiles' figures add up to `total`, the figure on the Clean button.
@@ -336,6 +342,7 @@ public final class JunkModel {
 
     public func scan() async {
         if phase == .scanning { return }
+        if services.junkReading != nil { await scanRuleByRule(); return }
         phase = .scanning
         let read = services.junkReport, sizes = services.freesReadings
         let result = await Task.detached(priority: .userInitiated) { () -> Result<(JunkReport, [String: PrivateSize.Reading?]), Error> in
@@ -355,6 +362,7 @@ public final class JunkModel {
             readAt = services.now()
             savedAt = nil
             save()
+            measureToolFolders()
             OverviewModel.returnFreedMemory()
         case .failure(let e):
             // A failed read shows no figure from an earlier one.
@@ -362,6 +370,197 @@ public final class JunkModel {
             phase = .failed("\(e)")
         }
     }
+
+    // MARK: a read as it runs
+
+    /// What a read of the rules has found so far while it runs (docs/DESIGN.md section 4, "A scan"). The pile, the
+    /// headline, the sidebar and the Map's orange are drawn from it, so the result builds itself in front of the person:
+    /// each rule's block arrives when its rule is read, at its final size. Nil when no such read runs.
+    public struct Running: Equatable {
+        /// The rules read so far in this read, those that found nothing included.
+        public var read: Set<String> = []
+        /// How far the read is (docs/DESIGN.md section 4, "A scan"): the rules done out of the rules it reads, as the
+        /// matcher counts them (`JunkScanEvent.starts`). Both zero until the first rule is done.
+        public var rulesDone = 0
+        public var rulesToRead = 0
+        /// The pile shown when the read began, one block per rule: a block of a rule not read yet stays on the pile as
+        /// an outline at its earlier size, and its fresh block takes its place when its rule is read.
+        var earlier: [PileItem] = []
+        /// What the read shown before marked to go, for the Map's orange until each rule is read again.
+        var earlierCanGo: [CanGoPart] = []
+    }
+
+    struct CanGoPart: Equatable {
+        var rule: String
+        var path: String
+        var bytes: Int64
+    }
+
+    /// One thing the read hands over: a rule's group as matched, with what each of its items frees, and how far the
+    /// read is with it: the rules started so far, this one included and done, out of the rules it reads.
+    struct Found: Sendable {
+        var group: JunkGroup
+        var sizes: [String: PrivateSize.Reading?]
+        var done = 0
+        var of = 0
+    }
+
+    public private(set) var running: Running?
+    /// The rule being read now, as the line under the headline says it ("Reading app caches…"). It changes at most
+    /// twice a second, so it can be read. Nil when no read runs.
+    public private(set) var readingLine: String?
+    /// Which read hands over its findings now: findings of an earlier read that arrive late are dropped.
+    private var readNumber = 0
+
+    /// How often the findings of a running read reach the page: about six times a second (docs/DESIGN.md section 4).
+    nonisolated static let feedInterval = 1.0 / 6
+    /// How often the line naming what is read may change: twice a second.
+    nonisolated static let lineInterval = 0.5
+
+    /// A read of the rules that hands each rule's group to the page as it is matched, at most `feedInterval` apart,
+    /// with what its items free read right after it (the same reads as a whole read makes, in the same order). The
+    /// end is the same `apply` as a whole read's, so the page's last state while it ran is its result.
+    func scanRuleByRule() async {
+        guard let reading = services.junkReading else { return }
+        let sizes = services.freesReadings
+        let number = beginRead()
+        final class All: @unchecked Sendable { var sizes: [String: PrivateSize.Reading?] = [:]; var started = 0; var rules = 0 }
+        let result = await Task.detached(priority: .userInitiated) { [weak self] () -> Result<(JunkReport, [String: PrivateSize.Reading?]), Error> in
+            let found = ThrottledFeed<Found>(interval: Self.feedInterval) { batch in
+                Task { @MainActor in self?.absorb(batch, read: number) }
+            }
+            let line = ThrottledFeed<String>(interval: Self.lineInterval) { titles in
+                guard let t = titles.last else { return }
+                Task { @MainActor in self?.showLine(t, read: number) }
+            }
+            let all = All()
+            defer { found.finish(); line.finish() }
+            return Result {
+                let r = try reading { event in
+                    switch event {
+                    case .starts(let n):
+                        all.rules = n
+                    case .reading(_, let title):
+                        all.started += 1
+                        line.add(Self.readingWords(title))
+                    case .matched(let g):
+                        // The private size is read only for items a person may remove (SPEC section 4).
+                        let s = sizes(g.items.filter { $0.blockers.isEmpty }.map(\.path))
+                        all.sizes.merge(s) { a, _ in a }
+                        // How far the read is rides with what it found: no other hand-over, no other timer.
+                        found.add(Found(group: g, sizes: s, done: all.started, of: all.rules))
+                    }
+                }
+                return (r, all.sizes)
+            }
+        }.value
+        endRead(number, result)
+    }
+
+    /// The start of a read rule by rule: the read shown before becomes outlines and the figure counts from nothing.
+    /// Returns the read's number, which its findings carry.
+    func beginRead() -> Int {
+        readNumber += 1
+        // The read shown before: its blocks stay as outlines until their rule is read, and its orange on the Map.
+        let before = report == nil ? [] : PileItem.items(self).filter { !$0.unread }
+        let earlierCanGo = (report?.groups ?? []).flatMap { g in
+            g.items.filter(isTicked).map { CanGoPart(rule: g.ruleId, path: $0.path, bytes: $0.allocated) }
+        }
+        phase = .scanning
+        // The figure counts from nothing: the read shown before is no longer the page's figure, and its age goes.
+        savedAt = nil
+        startPartial()
+        running = Running(earlier: before, earlierCanGo: earlierCanGo)
+        readingLine = nil
+        return readNumber
+    }
+
+    /// The end of a read rule by rule: the whole report, as a whole read applies it, so the page's last state while it
+    /// ran is its result. Nothing of the read arrives after this.
+    func endRead(_ number: Int, _ result: Result<(JunkReport, [String: PrivateSize.Reading?]), Error>) {
+        guard number == readNumber else { return }
+        running = nil
+        readingLine = nil
+        switch result {
+        case .success(let (r, sizes)):
+            apply(r, privateSizes: sizes.mapValues { $0?.frees }, heldByOtherNames: sizes.compactMapValues { $0?.heldByOtherNames },
+                  heldBySnapshots: sizes.compactMapValues { $0?.heldBySnapshots },
+                  heldByOtherSnapshots: sizes.compactMapValues { $0?.heldByOtherSnapshots },
+                  snapshotsSeen: sizes.compactMapValues { $0?.snapshots })
+            readAt = services.now()
+            savedAt = nil
+            save()
+            measureToolFolders()
+            OverviewModel.returnFreedMemory()
+        case .failure(let e):
+            // A failed read shows no figure from an earlier one, nor what it had found when it failed: no orange on the
+            // Map either.
+            ticked = []; tickedCommands = []
+            phase = .failed("\(e)")
+        }
+    }
+
+    /// The page's state when a read rule by rule begins: nothing found yet, nothing ticked.
+    private func startPartial() {
+        report = JunkReport(rulesVersion: services.rules.rulesVersion, denyListVersion: "", home: home, groups: [])
+        privateBytes = [:]; heldByOtherNames = [:]; heldBySnapshots = [:]; heldByOtherSnapshots = [:]; snapshotsSeen = [:]
+        ticked = []; tickedCommands = []
+        hovered = nil; openRule = nil
+    }
+
+    /// Takes in the groups a running read matched since the last time, as `apply` would take them in with the whole
+    /// report: the same sizes, the same default ticks. Dropped when the read is over or another began.
+    func absorb(_ batch: [Found], read: Int) {
+        guard read == readNumber, phase == .scanning, var run = running, var r = report else { return }
+        let defaults = services.prefs.get(Prefs.junkTicks)
+        for f in batch {
+            let s = f.sizes
+            for (p, v) in s {
+                if let v { privateBytes[p] = v.frees }
+                if let n = v?.heldByOtherNames, n > 0 { heldByOtherNames[p] = n }
+                if let o = v?.heldByOtherSnapshots, o > 0 { heldByOtherSnapshots[p] = o }
+                if let snaps = v?.snapshots { snapshotsSeen[p] = snaps }
+            }
+            for (p, v) in s { if let h = v?.heldBySnapshots, h > 0, heldByOtherSnapshots[p] == nil { heldBySnapshots[p] = h } }
+            let g = JunkReport(rulesVersion: r.rulesVersion, denyListVersion: r.denyListVersion, home: r.home, groups: [f.group])
+                .withDefaultTicks(defaults).groups[0]
+            r.groups.append(g)
+            ticked.formUnion(g.items.filter { tickedByDefault($0) }.map(Self.key))
+            if commandTickedByDefault(g) { tickedCommands.insert(g.ruleId) }
+            run.read.insert(g.ruleId)
+            run.rulesToRead = max(run.rulesToRead, f.of)
+            run.rulesDone = max(run.rulesDone, min(f.done, run.rulesToRead))
+        }
+        report = JunkReport(rulesVersion: r.rulesVersion, denyListVersion: r.denyListVersion, home: r.home, groups: r.groups)
+        running = run
+    }
+
+    /// How far a running read of the rules is, from 0 to 1: the rules done out of the rules it reads. It only rises
+    /// while the read runs. Nil when no read rule by rule runs (docs/DESIGN.md section 4, "A scan").
+    public var readFraction: Double? {
+        guard let run = running else { return nil }
+        guard run.rulesToRead > 0 else { return 0 }
+        return min(1, Double(run.rulesDone) / Double(run.rulesToRead))
+    }
+
+    func showLine(_ words: String, read: Int) {
+        guard read == readNumber, running != nil else { return }
+        readingLine = words
+    }
+
+    /// The line for a rule being read: "Reading app caches…". The rule's short name, its first word in lower case when
+    /// it is a plain word rather than the name of a thing ("Old iOS device support", not "Xcode").
+    nonisolated static func readingWords(_ title: String) -> String {
+        var t = PileItem.shortTitle(title)
+        // "uv cache, unused entries": the line names the thing, the review says which part of it.
+        if let c = t.range(of: ", ") { t = String(t[..<c.lowerBound]) }
+        let first = t.split(separator: " ").first.map(String.init) ?? t
+        if plainFirstWords.contains(first) { t = t.prefix(1).lowercased() + t.dropFirst() }
+        return "Reading \(t)…"
+    }
+
+    /// First words of rule names that are plain words, set in lower case inside the line.
+    nonisolated static let plainFirstWords: Set<String> = ["App", "Old", "Unavailable", "Stale", "Trash", "Simulator", "Files", "Downloaded"]
 
     /// At launch, when the app does not scan: the read saved by an earlier run, shown with its age and never cleaned
     /// from (`clean`). Reads nothing of the disk. Nothing when none was saved, or when the person's keep and skip
@@ -407,9 +606,30 @@ public final class JunkModel {
         // 2026-12-05): its space comes back once macOS removes the snapshot. An item a snapshot another app made holds
         // is not ticked: that snapshot may stay for weeks, so its space may never come back by itself.
         ticked = Set(r.groups.flatMap { $0.items.filter { tickedByDefault($0) }.map(Self.key) })
-        tickedCommands = Set(r.groups.compactMap { $0.command?.ticked == true ? $0.ruleId : nil })
+        tickedCommands = Set(r.groups.compactMap { commandTickedByDefault($0) ? $0.ruleId : nil })
         phase = .ready
     }
+
+    /// A tool's own cleanup is ticked when a read ends as its rule and the person's defaults say, and only while it is
+    /// due (`ToolRuns`, docs/SPEC.md section 2, "Junk"): one that ran from this app stays unticked, as any item not
+    /// ticked by default, until 7 days have passed or its folder grew. The person can still tick it in Review.
+    func commandTickedByDefault(_ g: JunkGroup) -> Bool {
+        guard let c = g.command, c.ticked else { return false }
+        return toolRuns.isDue(g.ruleId, folderBytes: c.folderBytes, now: services.now())
+    }
+
+    /// After a fresh read: what it measured of the folders of tools that ran before it is their size after the run,
+    /// which later growth is measured from.
+    func measureToolFolders() {
+        guard let at = readAt, let r = report else { return }
+        var changed = false
+        for g in r.groups { if let c = g.command, toolRuns.measured(g.ruleId, folderBytes: c.folderBytes, readAt: at) { changed = true } }
+        if changed { saveToolRuns() }
+    }
+
+    /// Writes when each tool's own cleanup last ran: one small file, at most once after a clean and once after the read
+    /// that follows it, written at once so a quit right after the clean keeps it.
+    func saveToolRuns() { services.saveToolRuns(toolRuns) }
 
     public static func key(_ i: JunkItem) -> String { i.ruleId + "\u{0}" + i.path }
 
@@ -570,7 +790,7 @@ public final class JunkModel {
     public var nothingTicked: Bool { found > 0 && ticked.isEmpty && tickedCommands.isEmpty }
 
     /// Only tools' own cleanups are ticked: nothing of the pile goes, and the tools decide what goes of their folders.
-    public var onlyToolsTicked: Bool { total == 0 && toolBytes > 0 }
+    public var onlyToolsTicked: Bool { total == 0 && !tickedToolTitles.isEmpty }
 
     /// The names of the rules whose tool's own cleanup is ticked, in the rules' order ("Unavailable simulators").
     public var tickedToolTitles: [String] {
@@ -713,6 +933,9 @@ public final class JunkModel {
     /// Bytes a plan's items give back, counted the same way as `total`: at once and once macOS removes their snapshots.
     public func bytes(of plan: CleanPlan) -> Int64 { plan.upTo }
 
+    /// Whether Junk's "Scan again" can read now: not while the rules are read, nor while a clean runs.
+    public var canScanAgain: Bool { phase != .scanning && step == .none }
+
     public var canClean: Bool { phase == .ready && !isWorking && (!ticked.isEmpty || !tickedCommands.isEmpty) }
 
     /// The report as the rules ticked it, before the person's defaults: what a change of a default starts from.
@@ -744,7 +967,7 @@ public final class JunkModel {
         let keys = Set(g.items.map(Self.key))
         ticked.subtract(keys)
         ticked.formUnion(g.items.filter { $0.ticked && canTick($0) }.map(Self.key))
-        if g.command?.ticked == true { tickedCommands.insert(ruleId) } else { tickedCommands.remove(ruleId) }
+        if commandTickedByDefault(g) { tickedCommands.insert(ruleId) } else { tickedCommands.remove(ruleId) }
     }
 
     /// True while the engine works. A finished clean's result is only shown, so a new clean may replace it.
@@ -816,6 +1039,13 @@ public final class JunkModel {
         case .success(let (rep, later)):
             let shown = Dictionary(plan.items.map { ($0.path, $0.privateBytes ?? $0.allocated) }, uniquingKeysWith: { a, _ in a })
             let moved = rep.items.filter { $0.status == .moved }
+            // Each tool whose own cleanup ran and exited 0 is not ticked by default again until it is due (`ToolRuns`).
+            let ran = rep.commands.filter { $0.status == .ran && $0.exitStatus == 0 }
+            if !ran.isEmpty {
+                let at = services.now()
+                for c in ran { toolRuns.ran(c.ruleId, folderBytes: plan.commands.first { $0.ruleId == c.ruleId }?.folderBytes, at: at) }
+                saveToolRuns()
+            }
             // What left is no longer where the scan saw it: the Junk total and the sidebar drop by exactly that
             // figure now, not at the next scan. Put back rescans.
             dropMoved(Set(rep.gone.map(\.path)), ranCommands: Set(rep.commands.filter { $0.status == .ran }.map(\.ruleId)))

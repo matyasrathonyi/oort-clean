@@ -33,8 +33,16 @@ public struct Services: Sendable {
     public var savedJunk: @Sendable () -> SavedJunkRead? = { nil }
     /// Saves Junk's read for the next launch, unless Settings' "Keep the Map for an instant launch" is off.
     public var saveJunk: @Sendable (SavedJunkRead) -> Void = { _ in }
+    /// When each tool's own cleanup last ran from this app (`ToolRuns`), kept across launches in the app's own folder.
+    public var toolRuns: @Sendable () -> ToolRuns = { ToolRuns() }
+    /// Writes that record. Off the main thread.
+    public var saveToolRuns: @Sendable (ToolRuns) -> Void = { _ in }
     /// Matches the rules against the disk. Read-only.
     public var junkReport: @Sendable () throws -> JunkReport
+    /// `junkReport` that also tells, as it reads, which rule it starts and each rule's group once matched
+    /// (`Matcher.report(onEvent:)`), so Junk's pile builds itself while the rules run (docs/DESIGN.md section 4, "A
+    /// scan"). Nil: Junk shows its read only when it is whole.
+    public var junkReading: (@Sendable (@escaping @Sendable (JunkScanEvent) -> Void) throws -> JunkReport)? = nil
     /// The private size of each path: what removing it gives back. Read-only.
     public var privateSizes: @Sendable ([String]) -> [String: Int64?]
     /// `privateSizes` with the bytes that another name of a hard-linked file keeps (`PrivateSize.Reading`). By
@@ -239,20 +247,21 @@ public struct Services: Sendable {
             let folders = scan.index.map { MapFolders.read(index: $0, home: home, holdingFolder: EngineConfiguration.holdingFolder(home: home)) }
             return (o, folders)
         }
+        @Sendable func matcher() throws -> Matcher {
+            var m = Matcher(rules: rules, denyList: deny, home: home, liveState: ProcessSnapshot.take(),
+                            runner: ProcessCommandRunner())
+            // Rule scans never enter the places of Photos, Music and TV, nor a library package (SPEC section 8).
+            m.avoid = ProtectedPlaces.toAvoidForRules(home: home, fullDiskAccess: ProtectedPlaces.fullDiskAccessGranted(),
+                                                      allowed: access.load().allowed)
+            m.enterLibraries = false
+            m.personal = try personal.load()
+            log.info("junk: \(m.avoid.count, privacy: .public) places avoided")
+            return m
+        }
         var s = Services(
             home: home, rules: rules,
             overview: { try read().0 },
-            junkReport: {
-                var m = Matcher(rules: rules, denyList: deny, home: home, liveState: ProcessSnapshot.take(),
-                                runner: ProcessCommandRunner())
-                // Rule scans never enter the places of Photos, Music and TV, nor a library package (SPEC section 8).
-                m.avoid = ProtectedPlaces.toAvoidForRules(home: home, fullDiskAccess: ProtectedPlaces.fullDiskAccessGranted(),
-                                                          allowed: access.load().allowed)
-                m.enterLibraries = false
-                m.personal = try personal.load()
-                log.info("junk: \(m.avoid.count, privacy: .public) places avoided")
-                return m.report()
-            },
+            junkReport: { try matcher().report() },
             privateSizes: { PrivateSize.read(paths: $0) },
             freesReadings: { PrivateSize.readings(paths: $0) },
             engine: { create -> (any CleanEngine)? in
@@ -271,6 +280,8 @@ public struct Services: Sendable {
             freeSpace: { try? VolumeFacts.read(path: home).available },
             session: { savedOnly -> any OverviewSource in
                 let s = OverviewSession(home: home, store: IndexStore.standard(home: supportHome))
+                // A first-ever walk's sizes reach the Map about six times a second (docs/DESIGN.md section 4, "A scan").
+                s.progressInterval = OverviewSession.pageInterval
                 // Settings' "Keep the saved Map" off: nothing is saved or read back, from the moment it is turned off.
                 s.keepsSaved = { prefStore.get(Prefs.keepSavedMap) }
                 s.savedOnly = savedOnly
@@ -284,6 +295,7 @@ public struct Services: Sendable {
                 s.summarize = { idx in MapFolders.read(index: idx, home: home, holdingFolder: holding).encoded() }
                 return s
             })
+        s.junkReading = { event in try matcher().report(onEvent: event) }
         s.fullDiskAccess = { ProtectedPlaces.fullDiskAccessGranted() }
         s.capacity = { try? VolumeFacts.read(path: home).totalCapacity }
         // Junk's last read, beside the saved Map in the index folder, under the same switch.
@@ -293,6 +305,11 @@ public struct Services: Sendable {
             guard prefStore.get(Prefs.keepSavedMap) else { return }
             try? indexStore.saveJSON(r, name: SavedJunkRead.name)
         }
+        // When each tool's own cleanup last ran, in the app's own folder: not a scan, so not under that switch, and
+        // "Forget what was scanned" keeps it.
+        let appFolder = supportHome + "/" + AppSupport.relative
+        s.toolRuns = { ToolRuns.load(folder: appFolder) }
+        s.saveToolRuns = { r in try? r.save(folder: appFolder) }
         s.snapshots = { PrivateSize.snapshots(forPath: $0, maxAge: 1) }
         s.access = access
         s.filesStorePath = FilesIndex.storePath(home: supportHome)

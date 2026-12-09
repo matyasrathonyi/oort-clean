@@ -58,16 +58,33 @@ struct Stage<Picture: View, Quiet: View, Filled: View>: View {
     var settle: Double? = nil
     /// An image before the title, when the stage is one thing's own (an app's page: its icon).
     var titleImage: Image? = nil
+    /// How far the page's scan is, for the indicator under the header (`ScanBar`). Nil: a stage that never scans.
+    var scan: (@MainActor () -> ScanReading)? = nil
     @ViewBuilder var picture: Picture
     @ViewBuilder var quiet: Quiet
     @ViewBuilder var filled: Filled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.stageProbe) private var probe
     @Environment(\.live) private var live
+    @Environment(\.stageRoll) private var roll
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
+                // The scan's indicator in the gap under the header's last line: it takes no room, so nothing moves when
+                // it comes or goes (docs/DESIGN.md section 4, "A scan").
+                .overlay(alignment: .bottomLeading) {
+                    if let scan {
+                        // A line of no height on the header's foot, and the bar hung from it, the gap below.
+                        Color.clear.frame(height: 0)
+                            .overlay(alignment: .topLeading) {
+                                ScanBar(state: scan)
+                                    .probed(probe, .scanBar)
+                                    .padding(.top, ScanBarMetrics.gap)
+                                    .fixedSize()
+                            }
+                    }
+                }
                 // Words only, nothing to press: a press on them is the title bar's.
                 .allowsHitTesting(false)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -105,7 +122,7 @@ struct Stage<Picture: View, Quiet: View, Filled: View>: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: Space.xxs) {
+        VStack(alignment: .leading, spacing: 0) {
             TextLine(face: .heading, spacing: Space.xs) {
                 if let titleImage {
                     titleImage.resizable().interpolation(.high).aspectRatio(contentMode: .fit)
@@ -113,7 +130,8 @@ struct Stage<Picture: View, Quiet: View, Filled: View>: View {
                         .markBeside(.heading)
                         .accessibilityHidden(true)
                 }
-                Text(title).foregroundStyle(Palette.secondaryText)
+                // A step of a page changes its words in place (`Swap`): the old leave before the new arrive.
+                Swap(title) { t in Text(t).foregroundStyle(Palette.secondaryText) }
                     .accessibilityAddTraits(.isHeader)
                 if let settle {
                     MarkGlyph(icon: .done, face: .heading, tone: Palette.safe)
@@ -121,35 +139,52 @@ struct Stage<Picture: View, Quiet: View, Filled: View>: View {
                         .scaleEffect(0.7 + 0.3 * settle)
                         .markBeside(.heading)
                         .accessibilityHidden(true)
+                        // It settles in from its own progress; it leaves with the title it stands beside (`Swap`).
+                        .transition(.asymmetric(insertion: .identity, removal: .opacity.animation(SwapTiming.out)))
                 }
             }
-            if let figure {
-                // The figure and its caption on one baseline.
-                TextLine(face: .figure, spacing: Space.xs) {
-                    figureText(figure)
-                    if !figure.qualifier.isEmpty {
-                        Text(figure.qualifier).font(TypeStyle.sentence).monospacedDigit().foregroundStyle(Palette.secondaryText)
-                            .lineLimit(1)
+            // The figure, the sentence and the note are always there, as words or as nothing, so one that goes and
+            // comes back within a step (a result's sentence, then a scan's) swaps instead of cutting. Each keeps the
+            // gap above it inside, so nothing takes room when it is nothing.
+            Swap(figure, key: { $0.map { SwapKey.figure($0.text) } ?? AnyHashable(0) }) { f in
+                if let f {
+                    // The figure and its caption on one baseline. A number rolls to a new number; a figure that
+                    // becomes words swaps (`SwapKey.figure`). The caption swaps on its own, so a figure that stays
+                    // while its words change (Review's "chosen of ...") stays.
+                    TextLine(face: .figure, spacing: Space.xs) {
+                        figureText(f)
+                        Swap(f.qualifier, key: SwapKey.qualifier) { q in
+                            if !q.isEmpty {
+                                Text(q).font(TypeStyle.sentence).monospacedDigit().foregroundStyle(Palette.secondaryText)
+                                    .lineLimit(1)
+                            }
+                        }
                     }
+                    .padding(.top, Space.xxs)
                 }
-                .accessibilityElement(children: .combine)
             }
-            if let sentence {
-                Text(sentence).font(TypeStyle.body).monospacedDigit().foregroundStyle(Palette.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .contentTransition(.opacity)
+            .accessibilityElement(children: .combine)
+            .accessibilityHidden(figure == nil)
+            Swap(sentence) { t in
+                if let t {
+                    Text(t).font(TypeStyle.body).monospacedDigit().foregroundStyle(Palette.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, Space.xxs)
+                }
             }
-            if let note {
-                Text(note).font(TypeStyle.body).monospacedDigit().foregroundStyle(noteTone)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .transition(.opacity)
+            Swap(note) { t in
+                if let t {
+                    Text(t).font(TypeStyle.body).monospacedDigit().foregroundStyle(noteTone)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, Space.xxs)
+                }
             }
         }
     }
 
     @ViewBuilder private func figureText(_ f: StageFigure) -> some View {
         let font = Fonts.display(size: StageMetrics.figureSize).monospacedDigit()
-        if let from = f.rollFrom, let p = f.rolled {
+        if let from = f.rollFrom ?? roll?.from, let p = f.rolled ?? roll?.rolled {
             RollingText(from: from, to: f.text, progress: p, font: font, lineHeight: StageMetrics.figureLine)
                 .foregroundStyle(Palette.text)
         } else {
@@ -166,7 +201,7 @@ struct Stage<Picture: View, Quiet: View, Filled: View>: View {
 @MainActor public final class StageProbe {
     /// The header, the anchored button row, the middle's room, what the middle's content took of it, and the detail
     /// line under the picture.
-    public enum Part: Sendable { case header, buttons, picture, pictureContent, detail }
+    public enum Part: Sendable { case header, buttons, picture, pictureContent, detail, scanBar }
     public private(set) var frames: [Part: CGRect] = [:]
     /// Every tick row drawn, by its id: its frame, and whether it can be ticked (TickRow.swift).
     public private(set) var rows: [String: (frame: CGRect, enabled: Bool)] = [:]
@@ -177,9 +212,14 @@ struct Stage<Picture: View, Quiet: View, Filled: View>: View {
     /// Every mark placed beside text, and every line of text and marks (MarkText.swift), in window points.
     public var marks: [MarkSample] { markOrder.compactMap { markByKey[$0] } }
     public var lines: [CGRect] { lineOrder.compactMap { lineByKey[$0] } }
+    /// Every quiet button drawn (Controls.swift): its title, its frame in window points and whether it can be pressed.
+    public var quietButtons: [QuietButtonSample] { buttonOrder.compactMap { buttonByKey[$0] } }
     // By the view that recorded it: a view's last frame replaces the ones its layout passed through.
     private var markByKey: [UUID: MarkSample] = [:], markOrder: [UUID] = []
     private var lineByKey: [UUID: CGRect] = [:], lineOrder: [UUID] = []
+    private var buttonByKey: [UUID: QuietButtonSample] = [:], buttonOrder: [UUID] = []
+    /// Every app tile drawn, by its app's path (AppsView.swift): its frame, whether it shows a size, and its name's lines.
+    public private(set) var appTiles: [String: AppTileSample] = [:]
     public init() {}
     func record(_ p: Part, _ r: CGRect) { frames[p] = r }
     func recordRow(_ id: String, _ r: CGRect, enabled: Bool) { rows[id] = (r, enabled) }
@@ -187,13 +227,26 @@ struct Stage<Picture: View, Quiet: View, Filled: View>: View {
     func recordSwitch(_ id: String, _ r: CGRect) { switches[id] = r }
     func recordMark(_ key: UUID, _ m: MarkSample) { if markByKey.updateValue(m, forKey: key) == nil { markOrder.append(key) } }
     func recordLine(_ key: UUID, _ r: CGRect) { if lineByKey.updateValue(r, forKey: key) == nil { lineOrder.append(key) } }
+    func recordAppTile(_ id: String, _ t: AppTileSample) { appTiles[id] = t }
+    func recordButton(_ key: UUID, _ b: QuietButtonSample) { if buttonByKey.updateValue(b, forKey: key) == nil { buttonOrder.append(key) } }
+    /// Forgets a quiet button that left the window, so `quietButtons` lists only what is drawn.
+    func forgetButton(_ key: UUID) { buttonByKey[key] = nil; buttonOrder.removeAll { $0 == key } }
     public func reset() {
         frames = [:]; rows = [:]; targets = [:]; switches = [:]; markByKey = [:]; markOrder = []; lineByKey = [:]; lineOrder = []
+        buttonByKey = [:]; buttonOrder = []; appTiles = [:]
     }
 }
 
 extension EnvironmentValues {
     @Entry public var stageProbe: StageProbe? = nil
+    /// An offscreen film's moment of the headline's roll, for a figure that changes many times in a row (`ScanFilm`).
+    @Entry var stageRoll: StageRoll? = nil
+}
+
+/// The text the headline rolls from and how far it has rolled, 0 to 1.
+struct StageRoll: Equatable {
+    var from: String
+    var rolled: Double
 }
 
 extension View {
@@ -377,22 +430,32 @@ struct StageScroll<Content: View>: View {
     /// Content that goes on below the stage's middle fades out over this height above the button row, instead of being
     /// cut flat; the content ends with the same room, so scrolled to its end nothing of it is faded.
     static var fade: CGFloat { Space.m }
+    /// The scroller's lane: the scroll view reaches this far into the stage's margin, past the content's right edge,
+    /// and the content keeps its width, so the scroller runs beside what scrolls and never over it, and the content
+    /// stays in line with the header and the button row (the owner, 2026-12-08: "looks weird that the scrollbar is
+    /// covering it"). The scroller measures 17 pt in a hosted window, overlay or legacy (`AppTileNamesTests`).
+    static var gutter: CGFloat { Space.l }
 
     var body: some View {
         Group {
             if live {
-                ScrollView { content.padding(.bottom, Self.fade) }.scrollIndicators(.automatic)
+                ScrollView { content.padding(.bottom, Self.fade).padding(.trailing, Self.gutter) }
+                    .scrollIndicators(.automatic)
+                    .mask { fadeMask }
+                    .padding(.trailing, -Self.gutter)
             } else {
                 GeometryReader { _ in content.padding(.bottom, Self.fade).frame(maxWidth: .infinity, alignment: .topLeading) }.clipped()
-            }
-        }
-        .mask {
-            VStack(spacing: 0) {
-                Color.black
-                LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: Self.fade)
+                    .mask { fadeMask }
             }
         }
         .frame(minHeight: StageMetrics.listLeast)
+    }
+
+    private var fadeMask: some View {
+        VStack(spacing: 0) {
+            Color.black
+            LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: Self.fade)
+        }
     }
 }
 

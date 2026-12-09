@@ -12,23 +12,45 @@ import OortCleanMenu
 @MainActor enum CanGo {
     /// Junk's figure on its pile and on the Overview: what can go, or calm words when nothing is ticked.
     static func figure(_ j: JunkModel) -> StageFigure {
+        if j.running != nil { return soFar(j) }
         // Found, and nothing of it ticked (after a clean, or the person's own choice): a calm headline, not "Zero KB
         // can go" over a pile of what stays.
         if j.nothingTicked { return StageFigure(text: "Nothing ticked", value: 0) }
-        // Only tools' own cleanups ticked: their folders' size as the scan measured it, as the review says it.
-        if j.onlyToolsTicked { return toolFigure(j) }
+        // Only tools' own cleanups ticked: words, never their folders' size, which the tools may not free at all
+        // (2026-12-09, after a second run of two tools freed nothing under "1.68 GB for its own tool to clean").
+        if j.onlyToolsTicked { return toolsOnly(j.tickedToolTitles.count) }
         return StageFigure(text: Format.bytes(j.total), value: Double(j.total), qualifier: "can go")
     }
 
-    /// The figure of Review: what is chosen of what was found, or, when only tools' own cleanups are ticked, their
-    /// folders' size as the pile says it (never "Zero KB chosen" over a ticked tool).
-    static func reviewFigure(_ j: JunkModel) -> StageFigure {
-        if j.onlyToolsTicked { return toolFigure(j) }
-        return StageFigure(text: Format.bytes(j.total), value: Double(j.total), qualifier: "chosen of \(Format.bytes(j.found)) found")
+    /// The headline when only tools' own cleanups are ticked: what Clean will run, counted, "1 tool cleanup" or "2 tool
+    /// cleanups". Each tool decides what goes of its folder, so no size is promised (the owner, 2026-12-09; it replaces
+    /// "Nothing on the pile", which contradicted the filled Clean).
+    static func toolsOnly(_ n: Int) -> StageFigure {
+        StageFigure(text: Format.count(n, "tool cleanup", "tool cleanups"), value: Double(n))
     }
 
-    private static func toolFigure(_ j: JunkModel) -> StageFigure {
-        StageFigure(text: Format.bytes(j.toolBytes), value: Double(j.toolBytes), qualifier: "for its own tool to clean")
+    /// The headline when nothing that rebuilds by itself was found.
+    static let nothingLeft = StageFigure(text: "Nothing left", value: 0, qualifier: "that rebuilds by itself")
+
+    /// While a read rule by rule runs (docs/DESIGN.md section 4, "A scan"): what can go of what was read so far, rising
+    /// as each rule is read and never falling, with "so far" beside it; "Looking…" until something that can go is found.
+    /// Never a figure of the read before. When the read ends the figure stays and "so far" goes.
+    static func soFar(_ j: JunkModel) -> StageFigure {
+        j.total > 0 ? StageFigure(text: Format.bytes(j.total), value: Double(j.total), qualifier: "can go so far")
+            : StageFigure(text: "Looking…", value: 0)
+    }
+
+    /// The line under the headline while a read rule by rule runs: what is read now ("Reading app caches…").
+    static func readingLine(_ j: JunkModel) -> String? {
+        guard j.running != nil else { return nil }
+        return j.readingLine ?? "Reading the rules…"
+    }
+
+    /// The figure of Review: what is chosen of what was found, or, when only tools' own cleanups are ticked, the
+    /// pile's words (never "Zero KB chosen" over a ticked tool, and never a tool's folder as what goes).
+    static func reviewFigure(_ j: JunkModel) -> StageFigure {
+        if j.onlyToolsTicked { return toolsOnly(j.tickedToolTitles.count) }
+        return StageFigure(text: Format.bytes(j.total), value: Double(j.total), qualifier: "chosen of \(Format.bytes(j.found)) found")
     }
 
     /// True when Junk has a result to show: read in this run, saved by an earlier one, or being read again over one.
@@ -45,9 +67,10 @@ import OortCleanMenu
     /// or a made-up figure.
     static func overviewFigure(_ app: AppModel) -> StageFigure? {
         let j = app.junk
+        if j.running != nil { return soFar(j) }
         if hasResult(j) {
             // Nothing that rebuilds by itself was found: Junk's own words for it, never a large "Zero KB".
-            if j.found == 0 { return StageFigure(text: "Nothing left", value: 0, qualifier: "that rebuilds by itself") }
+            if j.found == 0 && !j.onlyToolsTicked { return nothingLeft }
             return figure(j)
         }
         if j.phase == .scanning { return StageFigure(text: "Looking…", value: 0) }

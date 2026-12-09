@@ -45,6 +45,8 @@ extension View {
     func done() async
     /// The plain name of what a tool's own cleanup removes ("Unavailable simulators"), when the flow knows it.
     func commandTitle(_ c: PlanCommand) -> String?
+    /// The same name for a tool's cleanup that ran, by its rule, for the result's sentence.
+    func toolTitle(ruleId: String) -> String?
     /// The group a row of a clean's list sits under: its rule's name and mark in Junk. Nil: its folder.
     func listGroup(ruleId: String) -> (title: String, mark: OortIcon)?
     /// A row's own name and mark, when the flow showed the item under a name before the review (an app's parts:
@@ -57,6 +59,7 @@ extension View {
 
 extension CleanFlow {
     func commandTitle(_ c: PlanCommand) -> String? { nil }
+    func toolTitle(ruleId: String) -> String? { nil }
     func listGroup(ruleId: String) -> (title: String, mark: OortIcon)? { nil }
     func rowLook(path: String) -> (name: String, mark: OortIcon)? { nil }
     func reviewFigure(of plan: CleanPlan) -> Int64 { bytes(of: plan) }
@@ -84,7 +87,11 @@ extension JunkModel: CleanFlow {
             : "\(Format.count(n, "item moves", "items move")) to Recently removed and can be put back until the space is freed."
     }
 
-    func commandTitle(_ c: PlanCommand) -> String? { report?.groups.first { $0.ruleId == c.ruleId }?.title }
+    func commandTitle(_ c: PlanCommand) -> String? { toolTitle(ruleId: c.ruleId) }
+
+    func toolTitle(ruleId: String) -> String? {
+        report?.groups.first { $0.ruleId == ruleId }?.title ?? services.rules.rule(ruleId)?.title
+    }
 
     func listGroup(ruleId: String) -> (title: String, mark: OortIcon)? {
         guard let title = report?.groups.first(where: { $0.ruleId == ruleId }).map(PileItem.shortTitle)
@@ -123,8 +130,50 @@ enum CleanPaneState: Equatable {
 
     var plan: CleanPlan? { if case .confirming(let p) = step { return p }; return nil }
     var isFreed: Bool { if case .freed = step { return true }; return false }
-    /// A free that removed nothing: no "Space freed", no check, no list to see.
-    var removedNothing: Bool { if case .freed(let o) = step { return o.freedItems == 0 && o.removed.isEmpty }; return false }
+    /// A free that removed nothing and in which no tool's own cleanup freed space: no "Space freed", no check, no list.
+    var removedNothing: Bool {
+        if case .freed(let o) = step { return o.freedItems == 0 && o.removed.isEmpty && !(toolsOnly && gained > 0) }
+        return false
+    }
+
+    /// The names of the tools whose own cleanup ran and exited 0 at this step, in the run's order.
+    var toolsRan: [String] {
+        let commands: [CommandOutcome]
+        switch step {
+        case .freed(let o): commands = o.commands
+        case .cleaned(let o): commands = o.commands
+        default: return []
+        }
+        return commands.filter { $0.status == .ran }.map { flow.toolTitle(ruleId: $0.ruleId) ?? Format.name($0.executable) }
+    }
+
+    /// Only tools' own cleanups did something: nothing on the list was removed or moved, and at least one tool ran.
+    var toolsOnly: Bool {
+        switch step {
+        case .freed(let o): o.freedItems == 0 && o.removed.isEmpty && !toolsRan.isEmpty
+        case .cleaned(let o): o.moved.isEmpty && !toolsRan.isEmpty
+        default: false
+        }
+    }
+
+    /// What the disk gained, measured before and after. Zero when it was not read.
+    var gained: Int64 {
+        switch step {
+        case .freed(let o): o.gained ?? 0
+        case .cleaned(let o): o.gained ?? 0
+        default: 0
+        }
+    }
+
+    /// The sentence after a run in which only tools' own cleanups ran: which ran, and what the disk measured, never
+    /// "could not be removed" (2026-12-09). "Unavailable simulators and uv cache ran their own cleanups. Measured on
+    /// the disk before and after, the free space did not grow."
+    var toolsRanLine: String {
+        let names = toolsRan
+        var s = "\(Format.list(names)) ran \(names.count == 1 ? "its own cleanup" : "their own cleanups")."
+        s += gained > 0 ? " Measured on the disk before and after." : " Measured on the disk before and after, the free space did not grow."
+        return s
+    }
 
     /// The figure's roll, eased out, and the check's settle after it.
     var rolled: Double { 1 - pow(1 - min(1, progress / 0.8), 3) }
@@ -134,6 +183,7 @@ enum CleanPaneState: Equatable {
         switch step {
         case .confirming: flow.willFree ? "Before anything is removed" : "Before anything moves"
         case .cleaning: flow.freesAtOnce ? "Freeing the space" : "Moving the items"
+        case .cleaned where toolsOnly, .freed where toolsOnly: gained > 0 ? "Space freed" : "Nothing was freed"
         case .cleaned(let o): o.moved.isEmpty ? "Nothing was moved" : "Moved to Recently removed"
         case .freeing: "Freeing the space"
         case .freed(let o): o.freedItems == 0 && o.removed.isEmpty ? "Nothing was removed" : "Space freed"
@@ -151,12 +201,11 @@ enum CleanPaneState: Equatable {
         switch step {
         case .confirming(let p):
             let b = flow.reviewFigure(of: p)
-            // Only tools' own cleanups: their folders' size as the scan measured it, not "Zero KB".
-            let tools = p.commands.compactMap(\.folderBytes).reduce(0, +)
-            if p.items.isEmpty && tools > 0 {
-                return StageFigure(text: Format.bytes(tools), value: Double(tools), qualifier: "for its own tool to clean")
-            }
+            // Only tools' own cleanups: what runs, counted, not "Zero KB", and never their folders' size as what goes.
+            if p.items.isEmpty && !p.commands.isEmpty { return CanGo.toolsOnly(p.commands.count) }
             return StageFigure(text: Format.bytes(b), value: Double(b), qualifier: flow.cleanVerb == "Clean" ? "to clean" : "to remove")
+        // Only tools ran: the disk's measured gain when it grew, else no figure: never "Zero KB freed".
+        case .cleaned where toolsOnly, .freed where toolsOnly: return gained > 0 ? rolling(gained, "freed") : nil
         case .cleaned(let o): return rolling(o.movedBytes, "moved")
         case .freed(let o): return rolling(max(0, o.gained ?? 0), "freed")
         // The figure's line keeps its height while the engine works, so nothing below it jumps.
@@ -177,6 +226,7 @@ enum CleanPaneState: Equatable {
         case .cleaning:
             return flow.freesAtOnce ? "Each item is checked again, then deleted for good." : "Each item is checked again before it moves."
         case .freeing: return "Deleting the held items for good."
+        case .cleaned where toolsOnly, .freed where toolsOnly: return toolsRanLine
         case .cleaned(let o):
             guard !o.moved.isEmpty else { return "Nothing on the list could be moved." }
             return "\(Format.count(o.moved.count, "item is", "items are")) held for 7 days and can be put back. The space is freed after 7 days, or when you say."
@@ -354,8 +404,9 @@ extension CleanParts {
         guard let p = plan else { return [] }
         return p.commands.map { c in
             let command = ([Format.name(c.executable)] + c.arguments).joined(separator: " ")
+            // No size: the tool decides what goes of its folder, so the list promises none (2026-12-09).
             return CleanRow(id: "tool\u{0}" + c.ruleId, name: ReadableName(name: flow.commandTitle(c) ?? command), line: command,
-                            place: command, folder: "", bytes: c.folderBytes ?? -1, group: nil, groupTitle: nil, mark: .tools)
+                            place: command, folder: "", bytes: -1, group: nil, groupTitle: nil, mark: .tools)
         }
     }
 }
@@ -389,17 +440,24 @@ struct CleanFilled: View {
     var parts: CleanParts
 
     var body: some View {
+        let s = Self.spec(parts)
+        FilledButton(title: s.title, enabled: s.enabled, action: s.action)
+    }
+
+    /// What the filled button says, whether it can be pressed and what it does at a step. A page that keeps one
+    /// filled button through every step (Junk) draws it from this, so its name swaps in place and the button never
+    /// leaves (docs/DESIGN.md section 4, "A step of a page"). Return presses it whenever it can be pressed.
+    static func spec(_ parts: CleanParts) -> (title: String, enabled: Bool, action: () -> Void) {
         switch parts.step {
         case .confirming(let p):
             // Named by what it does: the verb and what moves; just the verb when only a tool's own cleanup runs.
             let b = parts.flow.reviewFigure(of: p)
-            FilledButton(title: b > 0 ? "\(parts.flow.cleanVerb) \(Format.bytes(b))" : parts.flow.cleanVerb) { Task { await parts.flow.confirmClean() } }
-                .keyboardShortcut(.defaultAction)
+            return (b > 0 ? "\(parts.flow.cleanVerb) \(Format.bytes(b))" : parts.flow.cleanVerb, true,
+                    { Task { await parts.flow.confirmClean() } })
         case .cleaning, .freeing:
-            FilledButton(title: "Done", enabled: false) {}
+            return ("Done", false, {})
         default:
-            FilledButton(title: "Done") { Task { await parts.flow.done() } }
-                .keyboardShortcut(.defaultAction)
+            return ("Done", true, { Task { await parts.flow.done() } })
         }
     }
 }
