@@ -139,6 +139,8 @@ struct Stage<Picture: View, Quiet: View, Filled: View>: View {
                         .scaleEffect(0.7 + 0.3 * settle)
                         .markBeside(.heading)
                         .accessibilityHidden(true)
+                        // It settles in from its own progress; it leaves with the title it stands beside (`Swap`).
+                        .transition(.asymmetric(insertion: .identity, removal: .opacity.animation(SwapTiming.out)))
                 }
             }
             // The figure, the sentence and the note are always there, as words or as nothing, so one that goes and
