@@ -113,11 +113,6 @@
 .wl-ghost > svg{width:44%;height:44%}
 .wl-col.is-left .wl-ghost,.wl-col.is-gone .wl-ghost{opacity:1}
 
-/* what oort clean freed: rises from where the part was */
-.wl-plus{top:calc(var(--line) - 30px);transform:translate(-50%,0);font:700 20px/1 var(--display);letter-spacing:-.01em;color:var(--blue-soft);
-  white-space:nowrap;opacity:0;pointer-events:none}
-.wl-plus.is-up{animation:wl-up 1.9s var(--ease) both}
-@keyframes wl-up{0%{opacity:0;transform:translate(-50%,14px)}14%{opacity:1}68%{opacity:1}100%{opacity:0;transform:translate(-50%,var(--rise,-26px))}}
 
 /* each app's own restrained colour, clear of the page's orange: --c the body, --c-lit and --c-deep the shade's sides */
 .wl-c-ve{--c:#A9475F;--c-lit:#D47F95;--c-deep:#52172A}
@@ -162,11 +157,9 @@
   .wl-ic{border-radius:24%;box-shadow:0 0 0 .5px rgba(255,255,255,.07) inset,0 8px 16px -6px rgba(0,0,0,.6)}
   .wl-hang{width:calc(100% - 4px)}
   .wl-drop,.wl-drop > .wl-b:last-of-type{border-radius:2px 2px 9px 9px}
-  .wl-plus{font-size:14px;top:calc(var(--line) - 22px)}
   .wl-col::after{content:"";position:absolute;top:0;bottom:0;left:-4px;right:-4px}
 }
 
 @media (prefers-reduced-motion:reduce){
   .wl-b::before,.wl-ghost,.wl-top,.wl-what{transition:none}
-  .wl-plus.is-up{animation:none;opacity:0}
 }

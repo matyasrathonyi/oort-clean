@@ -8,10 +8,10 @@
 //   arrival     the six apps stand on the line with their parts under it (done by about 0.9 s);
 //   the Trash   a Trash appears over one app, the icon goes into it, its part stays under the line in grey and the
 //               one figure rolls from 0.0 to that part's size, "left behind";
-//   oort clean  the grey part goes up into the line, "+9.8 GB" rises, the figure rolls back to 0.0;
+//   oort clean  the grey part goes up into the line and the figure rolls back to 0.0;
 //   a rest, the app comes back with its part, a rest, and the same act with the next app: a slow loop.
-// The first round's Trash, with the part that stayed and its figure, stands from about 1.7 s after scroll-in;
-// oort clean follows right after the three seconds, at about 3.8 s, so the figure can be read first.
+// The first round's Trash, with the part that stayed and its figure, stands from about 1.4 s after scroll-in, and
+// oort clean begins at 2.5 s, so the whole act is told inside the first three seconds. Later rounds take their time.
 // The visitor's hand mirrors the act: pointing at an app names it with its two sizes; pressing an app drags it to the
 // Trash (its part stays, the figure adds it); pressing a part that stayed lets oort clean take it. After a press the
 // piece is the visitor's until nobody has touched it for IDLE ms (never while the pointer or the keyboard's focus is
@@ -27,8 +27,11 @@ if (root && root.querySelector('.wl-field')) init(root);
 
 function init(root) {
   // ---- the act's timing, ms
-  const FIRST = 800;                          // from scroll-in: the first round starts when the apps stand
-  const BIN = 0, UP = 240, LEFT = 900, BIN_OFF = 1600, CLEAN = 3000, BACK = 5600, ROUND = 8400;
+  const FIRST = 350;                          // from scroll-in: the first round starts as the apps land
+  const BIN = 0, UP = 240, LEFT = 700, BIN_OFF = 1500;
+  // oort clean comes CLEAN ms into a round; the first round is quicker, so the answer begins inside three seconds
+  // from scroll-in (350 + 2150 ms). After it: the app comes back, a rest, the next round.
+  const CLEAN_1 = 2150, CLEAN = 3000, BACK = 2600, ROUND = 5400;
   const IDLE = 14000;                         // after a visitor's press
 
   const r1 = (x) => Math.round(x * 10) / 10;
@@ -61,10 +64,9 @@ function init(root) {
     const buoy = el('span', 'wl-buoy', [ic]);
     const drop = el('span', 'wl-drop', [block('wl-sup', a.support, 0), block('wl-cac', a.caches, a.support)]);
     const bin = el('span', 'wl-bin', [icon('trash')]);
-    const plus = el('span', 'wl-plus');
     b.prepend(el('span', 'wl-ring'));
-    b.append(el('span', 'wl-ghost', [icon('app-missing')]), bin, buoy, el('span', 'wl-hang', [drop]), plus);
-    cols.push({ a, b, buoy, bin, drop, plus, wet: ic.querySelector('.wl-wet'), ring: b.querySelector('.wl-ring'),
+    b.append(el('span', 'wl-ghost', [icon('app-missing')]), bin, buoy, el('span', 'wl-hang', [drop]));
+    cols.push({ a, b, buoy, bin, drop, wet: ic.querySelector('.wl-wet'), ring: b.querySelector('.wl-ring'),
       state: 'here',                        // here | trash (its part stayed) | gone (oort clean took the part)
       arr: new Spring(0, 15, 0.72),          // landing on the line
       h: new Spring(0, 11, 0.95),            // the part below: 1 down, 0 drawn up into the line
@@ -99,16 +101,19 @@ function init(root) {
     if (c.state !== 'here') return;
     c.state = 'trash';
     pickOnly(c);
-    c.bn.to = 1;
+    // the app's name steps away first, then the Trash stands where it was; afterwards the Trash goes first
     if (!still.matches) c.b.classList.add('is-fly');
+    T.later(still.matches ? 0 : 160, () => { if (c.state === 'trash') { c.bn.to = 1; T.wake(); } });
     T.later(still.matches ? 0 : UP, () => { c.up.to = 1; T.wake(); });
-    T.later(still.matches ? 0 : LEFT - UP, () => {
+    // the figure and the line change together, when the icon is in the Trash and the part has stayed
+    T.later(still.matches ? 0 : LEFT, () => {
       if (c.state !== 'trash') return;
       c.b.classList.add('is-left');
       figure(still.matches ? { instant: true } : undefined);
+      say(`${c.a.name} went to the Trash.`);
     });
-    T.later(still.matches ? 0 : BIN_OFF, () => { c.bn.to = 0; c.b.classList.remove('is-fly'); T.wake(); });
-    say(`${c.a.name} went to the Trash.`);
+    T.later(still.matches ? 0 : BIN_OFF, () => { c.bn.to = 0; T.wake(); });
+    T.later(still.matches ? 0 : BIN_OFF + 320, () => c.b.classList.remove('is-fly'));
     c.b.setAttribute('aria-label', label(c));
     T.wake();
   }
@@ -119,8 +124,6 @@ function init(root) {
     c.b.classList.add('is-gone');
     c.bn.to = 0; c.up.jump(Math.max(c.up.x, c.up.to)); c.up.to = 1;
     c.h.to = 0;
-    c.plus.textContent = `+${g1(below(c.a))}`;
-    c.plus.classList.remove('is-up'); void c.plus.offsetWidth; c.plus.classList.add('is-up');
     figure();
     say('oort clean took the rest.');
     c.b.setAttribute('aria-label', label(c));
@@ -130,9 +133,8 @@ function init(root) {
   function back(c) {
     c.state = 'here';
     c.b.classList.remove('is-left', 'is-gone', 'is-fly', 'is-pick');
-    c.plus.classList.remove('is-up');
-    // coming down from where the Trash was, the icon passes its name: the name steps away until it has landed
-    if (c.up.x > 0.05 && !still.matches) { c.b.classList.add('is-fly'); T.later(700, () => { if (c.state === 'here') c.b.classList.remove('is-fly'); }); }
+    // an app that was away lands on the line again as at the start, with its name, while its part comes down
+    if (c.up.x > 0.05 || c.up.to > 0) { c.up.jump(0); c.arr.jump(still.matches ? 1 : 0); c.arr.to = 1; }
     c.up.to = 0; c.bn.to = 0; c.h.to = 1;
     c.b.setAttribute('aria-label', label(c));
   }
@@ -206,10 +208,11 @@ function init(root) {
   }
   function round(i, t0) {
     const c = cols[i % cols.length];
+    const clean = t0 + (i === 0 && t0 ? CLEAN_1 : CLEAN);
     at(t0 + BIN, () => toTrash(c));
-    at(t0 + CLEAN, () => take(c));
-    at(t0 + BACK, () => { back(c); say(''); T.wake(); });
-    at(t0 + ROUND, () => round(i + 1, 0));
+    at(clean, () => take(c));
+    at(clean + BACK, () => { back(c); say(''); T.wake(); });
+    at(clean + ROUND, () => round(i + 1, 0));
   }
   function film() {
     run++;
