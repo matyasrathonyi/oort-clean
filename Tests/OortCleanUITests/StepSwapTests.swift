@@ -3,9 +3,9 @@
 //
 // A step of a page (docs/DESIGN.md section 4, "A step of a page"): Junk's pile becoming a clean's result and back.
 // What can be measured without a screen: the swap never shows the old and the new words on top of each other and is
-// over in 300 ms; a figure rolls only from a number to a number with the same words; the blocks of the pile leave
-// from where they are, never jump between two frames, and what is set aside is gone in half a glide; the header takes
-// the new words' room at once and never holds the old and the new together. The films of the change are drawn by
+// over in 300 ms; a figure rolls only from a number to a number, its words swap on their own; the blocks of the pile
+// leave from where they are, never jump between two frames, and what is set aside is gone in half a glide; the header
+// takes the new words' room at once and never holds the old and the new together. The films of the change are drawn by
 // `oortclean-shots <folder> --live-films-only`.
 
 import AppKit
@@ -36,15 +36,19 @@ import Testing
         #expect(end.old == 0 && end.new > 0.999)
     }
 
-    @Test func aFigureRollsOnlyFromANumberToANumberWithTheSameWords() {
+    @Test func aFigureRollsOnlyFromANumberToANumber() {
         let k = SwapKey.figure
-        #expect(k("5.8 GB", "for its own tool to clean") == k("6.1 GB", "for its own tool to clean"))
-        #expect(k("1.2 GB", "can go so far") == k("1.68 GB", "can go"))
-        // A figure that goes to words or to a blank line, or gets other words beside it, swaps.
-        #expect(k("5.8 GB", "for its own tool to clean") != k(" ", ""))
-        #expect(k("Looking…", "") != k("1.2 GB", "can go so far"))
-        #expect(k("Zero KB", "freed") != k("Looking…", ""))
-        #expect(k("12.45 GB", "can go") != k("12.45 GB", "freed"))
+        #expect(k("5.8 GB") == k("6.1 GB"))
+        #expect(k("12.45 GB") == k("12.45 GB"))
+        // A figure that goes to words or to a blank line swaps.
+        #expect(k("5.8 GB") != k(" "))
+        #expect(k("Looking…") != k("1.2 GB"))
+        #expect(k("Zero KB") != k("Looking…"))
+        // The words beside it swap on their own; "so far" comes and goes without a swap.
+        let q = SwapKey.qualifier
+        #expect(q("can go so far") == q("can go"))
+        #expect(q("can go") != q("chosen of 18.45 GB found"))
+        #expect(q("can go") != q("freed"))
         // The filled button: its figure rolls, a new name swaps.
         #expect(SwapKey.title("Clean 12.45 GB") == SwapKey.title("Clean 13 GB"))
         #expect(SwapKey.title("Clean 12.45 GB") != SwapKey.title("Done"))

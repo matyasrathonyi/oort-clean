@@ -392,9 +392,11 @@ first and quickly, the new comes in after it, and nothing is read twice.
   inside. A part that goes and comes back within a step (a result's sentence, then a scan's) swaps instead of being
   cut. A second change while a swap runs carries it on: the old words go on leaving, or the words coming in leave
   from where they are.
-- A figure rolls only from a number to a number with the same words beside it ("5.8 GB for its own tool to clean" to
-  "6.1 GB for its own tool to clean"; "so far" comes and goes without a swap). A figure that becomes words or a blank
-  line, or gets other words beside it ("can go" to "freed"), swaps (`SwapKey.figure`).
+- A figure rolls only from a number to a number ("5.8 GB" to "6.1 GB"); a figure that becomes words or a blank line
+  swaps (`SwapKey.figure`). The words beside it swap on their own (`SwapKey.qualifier`; "so far" comes and goes
+  without a swap), so a figure that stays while its words change stays: Review's "12.45 GB can go" becoming
+  "12.45 GB chosen of 18.45 GB found" changes only the words. The first build swapped the whole line there, and the
+  page's top went blank for two frames.
 - One filled button through every step: Scan, Clean, then Done. It never leaves and comes back; its name rolls when
   only its number changes ("Clean 12.45 GB" to "Clean 13 GB") and swaps when the name changes ("Clean" to "Done").
 - The pictures hand over as a tab change's pages do: the disk comes in at once on the glide, so the ticked blocks

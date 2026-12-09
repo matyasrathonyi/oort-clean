@@ -146,15 +146,18 @@ struct Stage<Picture: View, Quiet: View, Filled: View>: View {
             // The figure, the sentence and the note are always there, as words or as nothing, so one that goes and
             // comes back within a step (a result's sentence, then a scan's) swaps instead of cutting. Each keeps the
             // gap above it inside, so nothing takes room when it is nothing.
-            Swap(figure, key: { $0.map { AnyHashable(SwapKey.figure($0.text, qualifier: $0.qualifier)) } ?? AnyHashable(0) }) { f in
+            Swap(figure, key: { $0.map { SwapKey.figure($0.text) } ?? AnyHashable(0) }) { f in
                 if let f {
                     // The figure and its caption on one baseline. A number rolls to a new number; a figure that
-                    // becomes words, or gets other words beside it, swaps (`SwapKey.figure`).
+                    // becomes words swaps (`SwapKey.figure`). The caption swaps on its own, so a figure that stays
+                    // while its words change (Review's "chosen of ...") stays.
                     TextLine(face: .figure, spacing: Space.xs) {
                         figureText(f)
-                        if !f.qualifier.isEmpty {
-                            Text(f.qualifier).font(TypeStyle.sentence).monospacedDigit().foregroundStyle(Palette.secondaryText)
-                                .lineLimit(1)
+                        Swap(f.qualifier, key: SwapKey.qualifier) { q in
+                            if !q.isEmpty {
+                                Text(q).font(TypeStyle.sentence).monospacedDigit().foregroundStyle(Palette.secondaryText)
+                                    .lineLimit(1)
+                            }
                         }
                     }
                     .padding(.top, Space.xxs)
