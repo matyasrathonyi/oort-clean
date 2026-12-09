@@ -318,7 +318,13 @@ public final class JunkModel {
     public var detail: Bool = false { didSet { if detail != oldValue { services.flags.save(Self.detailKey, detail) } } }
     static let detailKey = "OortCleanJunkDetail"
 
-    public init(services: Services) { self.services = services; detail = services.flags.load(Self.detailKey) }
+    /// When each tool's own cleanup last ran from this app (`ToolRuns`): one that ran is not ticked by default again
+    /// until it is due. Read once here, written when a tool runs and when a read after it measures its folder.
+    public private(set) var toolRuns: ToolRuns
+
+    public init(services: Services) {
+        self.services = services; detail = services.flags.load(Self.detailKey); toolRuns = services.toolRuns()
+    }
 
     /// The simple page's tiles: the groups of rules by what they free, largest first, at most `limit`; the rest
     /// are one tile "Other". The tiles' figures add up to `total`, the figure on the Clean button.
@@ -356,6 +362,7 @@ public final class JunkModel {
             readAt = services.now()
             savedAt = nil
             save()
+            measureToolFolders()
             OverviewModel.returnFreedMemory()
         case .failure(let e):
             // A failed read shows no figure from an earlier one.
@@ -483,6 +490,7 @@ public final class JunkModel {
             readAt = services.now()
             savedAt = nil
             save()
+            measureToolFolders()
             OverviewModel.returnFreedMemory()
         case .failure(let e):
             // A failed read shows no figure from an earlier one, nor what it had found when it failed: no orange on the
@@ -518,7 +526,7 @@ public final class JunkModel {
                 .withDefaultTicks(defaults).groups[0]
             r.groups.append(g)
             ticked.formUnion(g.items.filter { tickedByDefault($0) }.map(Self.key))
-            if g.command?.ticked == true { tickedCommands.insert(g.ruleId) }
+            if commandTickedByDefault(g) { tickedCommands.insert(g.ruleId) }
             run.read.insert(g.ruleId)
             run.rulesToRead = max(run.rulesToRead, f.of)
             run.rulesDone = max(run.rulesDone, min(f.done, run.rulesToRead))
@@ -598,9 +606,30 @@ public final class JunkModel {
         // 2026-12-05): its space comes back once macOS removes the snapshot. An item a snapshot another app made holds
         // is not ticked: that snapshot may stay for weeks, so its space may never come back by itself.
         ticked = Set(r.groups.flatMap { $0.items.filter { tickedByDefault($0) }.map(Self.key) })
-        tickedCommands = Set(r.groups.compactMap { $0.command?.ticked == true ? $0.ruleId : nil })
+        tickedCommands = Set(r.groups.compactMap { commandTickedByDefault($0) ? $0.ruleId : nil })
         phase = .ready
     }
+
+    /// A tool's own cleanup is ticked when a read ends as its rule and the person's defaults say, and only while it is
+    /// due (`ToolRuns`, docs/SPEC.md section 2, "Junk"): one that ran from this app stays unticked, as any item not
+    /// ticked by default, until 7 days have passed or its folder grew. The person can still tick it in Review.
+    func commandTickedByDefault(_ g: JunkGroup) -> Bool {
+        guard let c = g.command, c.ticked else { return false }
+        return toolRuns.isDue(g.ruleId, folderBytes: c.folderBytes, now: services.now())
+    }
+
+    /// After a fresh read: what it measured of the folders of tools that ran before it is their size after the run,
+    /// which later growth is measured from.
+    func measureToolFolders() {
+        guard let at = readAt, let r = report else { return }
+        var changed = false
+        for g in r.groups { if let c = g.command, toolRuns.measured(g.ruleId, folderBytes: c.folderBytes, readAt: at) { changed = true } }
+        if changed { saveToolRuns() }
+    }
+
+    /// Writes when each tool's own cleanup last ran: one small file, at most once after a clean and once after the read
+    /// that follows it, written at once so a quit right after the clean keeps it.
+    func saveToolRuns() { services.saveToolRuns(toolRuns) }
 
     public static func key(_ i: JunkItem) -> String { i.ruleId + "\u{0}" + i.path }
 
@@ -761,7 +790,7 @@ public final class JunkModel {
     public var nothingTicked: Bool { found > 0 && ticked.isEmpty && tickedCommands.isEmpty }
 
     /// Only tools' own cleanups are ticked: nothing of the pile goes, and the tools decide what goes of their folders.
-    public var onlyToolsTicked: Bool { total == 0 && toolBytes > 0 }
+    public var onlyToolsTicked: Bool { total == 0 && !tickedToolTitles.isEmpty }
 
     /// The names of the rules whose tool's own cleanup is ticked, in the rules' order ("Unavailable simulators").
     public var tickedToolTitles: [String] {
@@ -938,7 +967,7 @@ public final class JunkModel {
         let keys = Set(g.items.map(Self.key))
         ticked.subtract(keys)
         ticked.formUnion(g.items.filter { $0.ticked && canTick($0) }.map(Self.key))
-        if g.command?.ticked == true { tickedCommands.insert(ruleId) } else { tickedCommands.remove(ruleId) }
+        if commandTickedByDefault(g) { tickedCommands.insert(ruleId) } else { tickedCommands.remove(ruleId) }
     }
 
     /// True while the engine works. A finished clean's result is only shown, so a new clean may replace it.
@@ -1010,6 +1039,13 @@ public final class JunkModel {
         case .success(let (rep, later)):
             let shown = Dictionary(plan.items.map { ($0.path, $0.privateBytes ?? $0.allocated) }, uniquingKeysWith: { a, _ in a })
             let moved = rep.items.filter { $0.status == .moved }
+            // Each tool whose own cleanup ran and exited 0 is not ticked by default again until it is due (`ToolRuns`).
+            let ran = rep.commands.filter { $0.status == .ran && $0.exitStatus == 0 }
+            if !ran.isEmpty {
+                let at = services.now()
+                for c in ran { toolRuns.ran(c.ruleId, folderBytes: plan.commands.first { $0.ruleId == c.ruleId }?.folderBytes, at: at) }
+                saveToolRuns()
+            }
             // What left is no longer where the scan saw it: the Junk total and the sidebar drop by exactly that
             // figure now, not at the next scan. Put back rescans.
             dropMoved(Set(rep.gone.map(\.path)), ranCommands: Set(rep.commands.filter { $0.status == .ran }.map(\.ruleId)))

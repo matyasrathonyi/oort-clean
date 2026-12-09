@@ -181,21 +181,22 @@ final class ReadCount: @unchecked Sendable {
         }
     }
 
-    /// A tool's own cleanup ticked alone: the pile and Review say its folder's size "for its own tool to clean", never
-    /// "Zero KB chosen"; the Clean button and the sidebar carry no figure, since the tool decides what goes.
+    /// A tool's own cleanup ticked alone, never run from this app: the pile, Review and the Overview say it in the same
+    /// words, never "Zero KB chosen" and never its folder's size as what goes (2026-12-09); the Clean button and the
+    /// sidebar carry no figure, since the tool decides what goes.
     @Test func aToolsOwnCleanupAloneIsOneStory() async throws {
         let st = try #require(StageStates.all.first { $0.name == "junk after done" })
         let m = await st.model()
         let j = m.junk
         #expect(j.onlyToolsTicked && j.total == 0 && j.toolBytes > 0)
         let fig = CanGo.figure(j)
-        #expect(fig.qualifier == "for its own tool to clean" && fig.value == Double(j.toolBytes))
+        #expect(fig == CanGo.toolsOnly && fig.value == 0)
         #expect(CanGo.reviewFigure(j) == fig)
         #expect(CanGo.overviewFigure(m) == fig)
         #expect(CanGo.cleanTitle(j) == "Clean")
         #expect(CanGo.sidebar(j) == nil)
         #expect(!j.tickedToolTitles.isEmpty)
-        #expect(JunkView.toolsLine(j.tickedToolTitles, pile: true).hasPrefix("Nothing on the pile goes."))
+        #expect(JunkView.toolsLine(j.tickedToolTitles, pile: true).hasPrefix(Format.list(j.tickedToolTitles)))
         // With items ticked as well, Review says what is chosen of what was found.
         let n = await (try #require(StageStates.all.first { $0.name == "junk pile" })).model()
         #expect(CanGo.reviewFigure(n.junk).qualifier == "chosen of \(Format.bytes(n.junk.found)) found")
