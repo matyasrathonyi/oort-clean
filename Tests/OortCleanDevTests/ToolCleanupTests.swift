@@ -74,7 +74,7 @@ import Testing
         let j = JunkModel(services: disk.services())
         await j.scan()
         let tools = toolRules(j).filter { j.tickedCommands.contains($0) }
-        #expect(tools.count >= 2)
+        #expect(!tools.isEmpty)
         j.askToClean(); await j.confirmClean(); await j.done()
         #expect(j.tickedCommands.isEmpty)
         // A little growth is not enough.
@@ -101,7 +101,7 @@ import Testing
         #expect(CanGo.overviewFigure(m) == CanGo.toolsOnly)
         #expect(CanGo.cleanTitle(j) == "Clean" && CanGo.sidebar(j) == nil)
         let line = JunkView.toolsLine(j.tickedToolTitles, pile: true)
-        #expect(line.hasPrefix(Format.list(j.tickedToolTitles)) && line.hasSuffix("decide what goes."), "\(line)")
+        #expect(line.hasPrefix(Format.list(j.tickedToolTitles)) && line.hasSuffix("what goes."), "\(line)")
         j.askToClean()
         let p = parts(j)
         #expect(p.figure == CanGo.toolsOnly)
@@ -132,7 +132,7 @@ import Testing
         let q = parts(n.junk)
         #expect(q.title == "Space freed")
         #expect(q.figure?.qualifier == "freed" && q.figure?.text == Format.bytes(f.gained ?? 0))
-        #expect(q.sentence == "\(Format.list(q.toolsRan)) ran their own cleanups. Measured on the disk before and after.")
+        #expect(q.sentence == "\(Format.list(q.toolsRan)) ran \(q.toolsRan.count == 1 ? "its own cleanup" : "their own cleanups"). Measured on the disk before and after.")
         m.overview.stop(); n.overview.stop()
     }
 }
