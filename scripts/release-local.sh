@@ -15,9 +15,14 @@
 # binary holds no Dev code); copy the app; set its build number from the commit count; sign it with the hardened
 # runtime, a secure timestamp and no entitlements; build a plain DMG (the app and a link to /Applications); sign
 # the DMG; notarise the DMG with Apple and staple the ticket to the DMG and to the app copy; write SHA-256 checksums
-# (after stapling, which changes the DMG) and BUILD.txt; verify; and for a notarised build, write the update feed
-# appcast.xml for this DMG, signed with the EdDSA key in the keychain. The signing keys are used through the keychain
-# and the API key by its path; none is read by this script, printed or exported, and no path is written anywhere.
+# (after stapling, which changes the DMG); verify; check the budgets; for a notarised build, write the update feed
+# appcast.xml for this DMG, signed with the EdDSA key in the keychain; and last, BUILD.txt. The signing keys are used
+# through the keychain and the API key by its path; none is read by this script, printed or exported, and no path is
+# written anywhere.
+#
+# The output folder holds only this build: the files this script writes are removed from it at the start. When any
+# step fails, the script removes appcast.xml, BUILD.txt and SHA256SUMS.txt, renames the DMG to ...dmg.FAILED and
+# writes FAILED.txt, so nothing in the folder looks like a build to publish.
 #
 # The API key: --notary-key or OORTCLEAN_NOTARY_KEY (the .p8 file, kept outside the repository), its key id from
 # --notary-key-id, OORTCLEAN_NOTARY_KEY_ID or the file name AuthKey_<id>.p8, and --notary-issuer or
@@ -30,8 +35,9 @@
 # --appcast-url-prefix or OORTCLEAN_APPCAST_URL_PREFIX followed by the DMG's name; the default is the GitHub Release of
 # the tag v<version>. Nothing is uploaded: appcast.xml goes to the output folder, to be put in site/ when publishing.
 #
-# Last, scripts/budgets.sh checks the signed app and the DMG, and the script fails on a miss: a build whose Sparkle is
-# not trimmed, not the pinned version or not set as budgets.tsv requires never comes out as a finished build.
+# scripts/budgets.sh checks the signed app and the DMG before the feed and BUILD.txt are written, and a miss fails the
+# build: a build whose Sparkle is not trimmed, not the pinned version or not set as budgets.tsv requires never comes
+# out as a finished build.
 #
 # --test-feed <url>: a test build for a guest (docs/RELEASE.md, "Updates"), never released. It is compiled with
 # OORTCLEAN_TEST_FEED, so its updater asks the feed at <url>, written into its Info.plist as OortCleanTestFeed before
@@ -67,7 +73,7 @@ while [ $# -gt 0 ]; do
     --appcast-url-prefix) appcast_prefix="${2:?--appcast-url-prefix needs a URL}"; shift ;;
     --sparkle-account) sparkle_account="${2:?--sparkle-account needs a name}"; shift ;;
     --test-feed) test_feed="${2:?--test-feed needs a URL}"; shift ;;
-    -h|--help) sed -n '5,40p' "$0"; exit 0 ;;
+    -h|--help) sed -n '5,45p' "$0"; exit 0 ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
   shift
@@ -109,8 +115,20 @@ if [ "$notarize" = yes ]; then echo "Notarising: yes, with the key given"; else 
 
 # Temporary folders are removed on any exit, also on Ctrl-C, a kill or a hang-up. A kill -9 or a power loss cannot
 # be caught: docs/RELEASE.md, "Updates", says what may be left and how to remove it.
+# Until the last line, a stop of any kind marks the output folder FAILED (see the header).
 tmp_paths=()
-cleanup() { if [ "${#tmp_paths[@]}" -gt 0 ]; then rm -rf "${tmp_paths[@]}"; fi; }
+out_ready=""
+finished=no
+cleanup() {
+  if [ "${#tmp_paths[@]}" -gt 0 ]; then rm -rf "${tmp_paths[@]}"; fi
+  if [ "$finished" != yes ] && [ -n "$out_ready" ]; then
+    rm -f "$out/appcast.xml" "$out/BUILD.txt" "$out/SHA256SUMS.txt"
+    if [ -n "${dmg:-}" ] && [ -f "$dmg" ]; then mv -f "$dmg" "$dmg.FAILED"; fi
+    printf '%s\n' "FAILED: this build of commit $commit did not finish. Nothing in this folder is a release." \
+      "Do not publish, tag or upload anything from it. The reason is in the script's output." > "$out/FAILED.txt"
+    echo "FAILED: nothing in $out is a release (FAILED.txt)." >&2
+  fi
+}
 trap cleanup EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
@@ -128,7 +146,11 @@ built="build/DD/Build/Products/Release/oort clean.app"
 
 mkdir -p "$out"
 app="$out/oort clean.app"
+# Only this build's files: nothing a reused folder kept from an earlier build, failed or not.
 rm -rf "$app"
+rm -f "$out/appcast.xml" "$out/BUILD.txt" "$out/FAILED.txt" "$out/SHA256SUMS.txt" "$out/verify.txt" \
+  "$out/notary-submit.json" "$out/notary-log.json" "$out"/oort-clean-*.dmg "$out"/oort-clean-*.dmg.FAILED
+out_ready=1
 ditto "$built" "$app"
 
 version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")"
@@ -240,6 +262,13 @@ if [ "$notarize" = yes ]; then
     || { echo "spctl does not accept the DMG as notarised" >&2; exit 1; }
 fi
 
+# The budgets of the signed app and the DMG (scripts/budgets.tsv), before the feed and BUILD.txt. A miss fails here.
+if [ -n "$test_feed" ]; then
+  echo "Budgets: not run, a test feed build is refused by them by design"
+else
+  scripts/budgets.sh --app "$app" --dmg "$dmg" || { echo "The build breaks a budget (above). It is not a release." >&2; exit 1; }
+fi
+
 # The update feed for this DMG, only for a notarised build: Sparkle refuses nothing that Gatekeeper would, but a feed
 # must never offer a DMG that macOS would block. The key's public half must be the one in the app, or every copy
 # would refuse the update.
@@ -306,11 +335,5 @@ dmg_bytes="$(stat -f %z "$dmg")"
   echo "Verification:"
   cat "$verify"
 } > "$out/BUILD.txt"
-
-# The budgets of the finished app and DMG (scripts/budgets.tsv). A miss stops here with a failure.
-if [ -n "$test_feed" ]; then
-  echo "Budgets: not run, a test feed build is refused by them by design"
-else
-  scripts/budgets.sh --app "$app" --dmg "$dmg" || { echo "The build breaks a budget (above). It is not a release." >&2; exit 1; }
-fi
+finished=yes
 echo "Done: $dmg ($dmg_bytes bytes, $notary_status)"

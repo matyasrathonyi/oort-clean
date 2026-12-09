@@ -768,13 +768,14 @@ does not update itself" (Settings, About, until 2026-12-09). How it is built and
   preferred languages (`Accept-Language`) and a user agent with the app's name and version and Sparkle's version
   (seen in a guest on 2026-12-09: `oort clean/0.1.0 Sparkle/2.10.1`). Sparkle's system profile is off, so nothing
   else about the Mac, and nothing about its disk or the person's files, is sent. When the person presses Install, the
-  new version's DMG is downloaded from the address the feed names (the GitHub Release of its tag, on github.com),
-  with the same headers. Nothing is downloaded or installed without that press (`SUAllowsAutomaticUpdates` and
+  new version's DMG is downloaded from the address the feed names (the GitHub Release of its tag: github.com, which
+  hands the download to GitHub's own file host, release-assets.githubusercontent.com, seen 2026-12-09), with the same
+  headers. Nothing is downloaded or installed without that press (`SUAllowsAutomaticUpdates` and
   `SUAutomaticallyUpdate` are off).
 - The privacy sentence, word for word the same under the switch in Settings (`Updates.promise`) and on the website:
   "oort clean asks oortclean.com once a day whether a new version is out. The request carries the app's version and
-  your Mac's languages and internet address, nothing about your files. A new version downloads from github.com only
-  when you press Install. You can turn this off in Settings."
+  your Mac's languages and internet address, nothing about your files. A new version downloads from GitHub only when
+  you press Install. You can turn this off in Settings."
 - Trust: the feed and every DMG it names are signed with the owner's EdDSA key and checked against the public key in
   the app before anything is unpacked (`SURequireSignedFeed`, `SUVerifyUpdateBeforeExtraction`); the DMG is also
   Developer ID signed and notarised, so Gatekeeper checks it as it checks the first download.
