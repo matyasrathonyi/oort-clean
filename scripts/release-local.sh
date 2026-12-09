@@ -120,7 +120,7 @@ sign() {
 }
 while IFS= read -r -d '' nested; do
   sign "$nested"
-done < <(find "$app/Contents" -depth \( -name "*.framework" -o -name "*.dylib" -o -name "*.bundle" -o -name "*.xpc" -o -name "*.app" -o \( -name Autoupdate -type f \) \) -print0)
+done < <(find "$app/Contents" -depth ! -type l \( -name "*.framework" -o -name "*.dylib" -o -name "*.bundle" -o -name "*.xpc" -o -name "*.app" -o \( -name Autoupdate -type f \) \) -print0)
 sign "$app"
 
 # The DMG: the app and a link to /Applications, nothing else.
@@ -130,7 +130,9 @@ trap 'rm -rf "$stage"' EXIT
 ditto "$app" "$stage/oort clean.app"
 ln -s /Applications "$stage/Applications"
 rm -f "$dmg"
-hdiutil create -quiet -volname "oort clean" -srcfolder "$stage" -fs HFS+ -format UDZO -imagekey zlib-level=9 "$dmg"
+# LZMA (ULMO): read by macOS 10.15 and later, and the app needs 14. About 970,000 bytes smaller than zlib level 9
+# (UDZO) for the same app with Sparkle (measured 2026-12-09: 2,836,523 against 3,809,847 bytes, unsigned).
+hdiutil create -quiet -volname "oort clean" -srcfolder "$stage" -fs HFS+ -format ULMO "$dmg"
 timeout 120 codesign --force --timestamp --sign "$identity" "$dmg"
 
 # Notarising: the DMG goes to Apple's notary service, which checks the DMG and the app in it and issues a ticket. The
@@ -222,7 +224,15 @@ if [ "$notarize" = yes ]; then
     || { echo "The keychain's EdDSA key (account $sparkle_account) is missing or is not the app's SUPublicEDKey" >&2; exit 1; }
   feed_in="$(mktemp -d "${TMPDIR:-/tmp}/oortclean-appcast.XXXXXX")"
   ditto "$dmg" "$feed_in/$(basename "$dmg")"
-  timeout 600 "$bin/generate_appcast" --account "$sparkle_account" --download-url-prefix "$appcast_prefix" \
+  # The keychain item trusts only generate_keys, which made it; any other tool would raise a keychain question that
+  # nobody may be there to answer. So generate_keys exports the key into a new private folder (umask 077) for the two
+  # tools that sign and check, and the folder is removed as soon as they are done, also on failure. The key is never
+  # printed. (generate_keys refuses to write to a path that exists, so a pipe cannot carry it.)
+  key_dir="$(umask 077; mktemp -d "${TMPDIR:-/tmp}/oortclean-key.XXXXXX")"
+  trap 'rm -rf "$stage" "$key_dir"' EXIT
+  (umask 077; timeout 120 "$bin/generate_keys" --account "$sparkle_account" -x "$key_dir/key" >/dev/null 2>&1) \
+    || { echo "The keychain's EdDSA key (account $sparkle_account) could not be read" >&2; exit 1; }
+  timeout 600 "$bin/generate_appcast" --ed-key-file "$key_dir/key" --download-url-prefix "$appcast_prefix" \
     --maximum-deltas 0 --link "https://oortclean.com" -o "$out/appcast.xml" "$feed_in"
   rm -rf "$feed_in"
   # generate_appcast can leave an item unsigned without failing; a feed is accepted only fully signed.
@@ -231,7 +241,9 @@ if [ "$notarize" = yes ]; then
   [ "$enclosures" = 1 ] && [ "$signed" = 1 ] || { echo "appcast.xml: $enclosures item(s), $signed signed" >&2; exit 1; }
   grep -q 'sparkle-signatures:' "$out/appcast.xml" || { echo "appcast.xml itself is not signed" >&2; exit 1; }
   sig="$(sed -n -E 's/.*sparkle:edSignature="([^"]+)".*/\1/p' "$out/appcast.xml" | head -1)"
-  "$bin/sign_update" --verify "$dmg" "$sig" >/dev/null 2>&1 || { echo "The DMG's EdDSA signature does not verify" >&2; exit 1; }
+  "$bin/sign_update" --ed-key-file "$key_dir/key" --verify "$dmg" "$sig" >/dev/null 2>&1 \
+    || { echo "The DMG's EdDSA signature does not verify" >&2; exit 1; }
+  rm -rf "$key_dir"
   grep -q "url=\"$appcast_prefix$(basename "$dmg")\"" "$out/appcast.xml" || { echo "appcast.xml names another address" >&2; exit 1; }
   appcast_status="appcast.xml, signed, DMG at $appcast_prefix$(basename "$dmg")"
   echo "Feed: $appcast_status"

@@ -18,8 +18,8 @@
 #                                               shows a status item, opens no window and raises no prompt; it is not
 #                                               registered as a login item, and it quits by itself.
 #
-# Without --dmg, the DMG is made in a temporary folder the way scripts/release-local.sh makes it (hdiutil, UDZO,
-# zlib level 9), without the signature and the notarisation ticket, which add a few KB.
+# Without --dmg, the DMG is made in a temporary folder the way scripts/release-local.sh makes it (hdiutil, ULMO,
+# LZMA), without the signatures and the notarisation ticket, which add some tens of KB.
 #
 # The static checks run anywhere and open no window: sizes, executables in the bundle, privileged parts, login
 # items, entitlements, Info.plist keys, the binary's imports, frameworks and strings, and the sources.
@@ -377,7 +377,7 @@ make_dmg() { # make_dmg <app> <folder>: the DMG as release-local.sh builds it, u
   mkdir -p "$stage"
   ditto "$1" "$stage/oort clean.app"
   ln -s /Applications "$stage/Applications"
-  hdiutil create -quiet -volname "oort clean" -srcfolder "$stage" -fs HFS+ -format UDZO -imagekey zlib-level=9 \
+  hdiutil create -quiet -volname "oort clean" -srcfolder "$stage" -fs HFS+ -format ULMO \
     "$2/oort-clean.dmg"
   echo "$2/oort-clean.dmg"
 }
