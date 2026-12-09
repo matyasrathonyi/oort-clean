@@ -2,7 +2,8 @@
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 
 // The AppKit shell: one window with the SwiftUI content. No helper. The menu bar part is a separate login item in
-// Contents/Library/LoginItems, registered only from Settings' switch (docs/MENU-BAR.md).
+// Contents/Library/LoginItems, registered only from Settings' switch (docs/MENU-BAR.md). The released app also starts
+// the updater (Updater.swift) a moment after its window shows; the Dev build has none.
 
 import AppKit
 import OortCleanCore
@@ -18,6 +19,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppMenu.Target {
     var window: NSWindow?
     var model: AppModel?
     private var screenTokens: [NSObjectProtocol] = []
+    #if !OORTCLEAN_DEV
+    private let updater = Updater()
+    #endif
     #if OORTCLEAN_DEV
     let dev = DevSettings(launch: DevLaunch())
     lazy var devWindow = DevWindowController(dev: dev)
@@ -93,6 +97,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppMenu.Target {
         w.makeKeyAndOrderFront(nil)
         window = w
         LaunchMarks.mark("window ordered front")
+        #if !OORTCLEAN_DEV
+        // After the first frame, so the updater adds no work before it (docs/PERFORMANCE.md, "Budgets").
+        Task { @MainActor [updater] in
+            try? await Task.sleep(for: .seconds(1))
+            updater.start()
+        }
+        #endif
         #if OORTCLEAN_DEV
         w.title = "oort clean Dev"
         NSApp.dockTile.badgeLabel = "DEV"
@@ -188,6 +199,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppMenu.Target {
     @objc func scanAgain(_ sender: Any?) { model?.rescan() }
     @objc func findInTab(_ sender: Any?) { model?.find() }
     @objc func goBack(_ sender: Any?) { model?.back() }
+    /// "Check for Updates…": Sparkle's own window shows what it finds. Nothing in the Dev build.
+    @objc func checkForUpdates(_ sender: Any?) { Updates.shared?.check() }
 
     @objc func validateMenuItem(_ item: NSMenuItem) -> Bool { AppMenu.validate(item, model: model) }
 }

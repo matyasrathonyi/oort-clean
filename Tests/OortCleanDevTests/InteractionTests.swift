@@ -320,6 +320,7 @@ import Testing
         func scanAgain(_ sender: Any?) {}
         func findInTab(_ sender: Any?) {}
         func goBack(_ sender: Any?) {}
+        func checkForUpdates(_ sender: Any?) {}
     }
 
     func item(_ menu: NSMenu, _ title: String) -> NSMenuItem? {
@@ -367,6 +368,9 @@ import Testing
         #expect(AppMenu.validate(junk, model: m) && junk.state == .off)
         let settings = try #require(item(menu, "Settings…"))
         #expect(!AppMenu.validate(back, model: nil) && !AppMenu.validate(settings, model: nil))
+        // Check for Updates is there, and off where there is no updater (here, as in the Dev build).
+        let updates = try #require(item(menu, "Check for Updates…"))
+        #expect(Updates.shared == nil && !AppMenu.validate(updates, model: m))
     }
 }
 

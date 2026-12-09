@@ -16,6 +16,8 @@ import Testing
 
     struct Budgets {
         var limits: [String: Int] = [:]
+        var embeds: [String: String] = [:]
+        var plist: [String: String] = [:]
         var forbidden: [(word: String, why: String)] = []
         var allowed: [String: String] = [:]
         var urls: Set<String> = []
@@ -52,6 +54,8 @@ import Testing
             case "allow-elevation": b.elevationAllows.append(f[1])
             case "forbid-symbol": b.symbols.append((f[1], at(2)))
             case "forbid-string": b.strings.append((f[1], at(2)))
+            case "embed": b.embeds[f[1]] = at(2)
+            case "require-plist": b.plist[f[1]] = at(2)
             case "forbid-framework", "forbid-plist-key", "allow-in", "forbid-agent": break
             default: Issue.record("budgets.tsv: unknown entry \(f[0])")
             }
@@ -186,6 +190,25 @@ import Testing
         // The login item API is named in one file, Settings' switch.
         #expect(b.allowed["SMAppService"] == "Sources/OortCleanUI/Model/MenuAgentControl.swift")
         #expect(b.marks.contains("did finish launching"))
+    }
+
+    /// The updater (docs/RELEASE.md, "Updates"): Sparkle at the version project.yml pins, and the Info.plist values
+    /// budgets.tsv requires written in project.yml, so a change to either is a change to both.
+    @Test func theUpdaterIsPinnedAndItsSettingsAreTheBudgets() throws {
+        let b = try Self.load()
+        let yml = try String(contentsOf: Self.repo.appendingPathComponent("project.yml"), encoding: .utf8)
+        let sparkle = try #require(b.embeds["Sparkle"], "budgets.tsv embeds no Sparkle")
+        #expect(yml.contains("url: https://github.com/sparkle-project/Sparkle\n    exactVersion: \(sparkle)\n"),
+                "project.yml must pin Sparkle at exactly \(sparkle)")
+        #expect(b.embeds.count == 1, "one embedded framework: \(b.embeds.keys.sorted())")
+        for (key, value) in b.plist {
+            #expect(yml.contains("        \(key): \(value)\n"), "project.yml must set \(key): \(value)")
+        }
+        #expect(b.plist["SUEnableSystemProfiling"] == "false", "never the system profile")
+        #expect(b.plist["SUFeedURL"] == "https://oortclean.com/appcast.xml")
+        #expect(b.plist["SURequireSignedFeed"] == "true" && b.plist["SUVerifyUpdateBeforeExtraction"] == "true")
+        #expect((b.limits["executables"] ?? 99) <= 4)
+        #expect((b.limits["dmg-bytes"] ?? 0) <= 3_850_000)
     }
 
     @Test func noSourceNamesAForbiddenAPI() throws {

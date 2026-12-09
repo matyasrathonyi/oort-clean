@@ -258,8 +258,41 @@ check_bundle() { # check_bundle <app>
   done < <(entries forbid-plist-key)
   [ "$n" -gt 0 ] || pass "Info.plist: no privileged, prompt or background key"
   check_icon "$a" app 1024
+  check_updater "$a"
 
   check_binary "$bin" app
+}
+
+check_updater() { # check_updater <app>: the embedded frameworks (embed lines) and the updater's settings
+  local a="$1" fw name want got part n=0 v k
+  while IFS= read -r -d '' fw; do
+    name="$(basename "$fw" .framework)"
+    want="$(entries embed | awk -F'\t' -v n="$name" '$1 == n { print $2 }')"
+    if [ -z "$want" ]; then fail "framework in the app not named by an embed line: $name"; n=$((n + 1)); continue; fi
+    got="$(plutil -extract CFBundleShortVersionString raw -o - "$fw/Resources/Info.plist" 2>/dev/null || true)"
+    if [ "$got" != "$want" ]; then fail "$name is version ${got:-unknown}, budgets.tsv embeds $want"; n=$((n + 1)); fi
+    for part in XPCServices Headers PrivateHeaders Modules; do
+      if [ -e "$fw/$part" ] || [ -e "$fw/Versions/Current/$part" ]; then fail "$name is not trimmed: it has $part"; n=$((n + 1)); fi
+    done
+    if [ -n "$(find "$fw" -type d -name '*.lproj' ! -name Base.lproj ! -name en.lproj | head -1)" ]; then
+      fail "$name is not trimmed: it has localisations beyond Base and en"; n=$((n + 1))
+    fi
+    while IFS= read -r -d '' part; do
+      file -b --no-dereference "$part" | head -1 | grep -q 'Mach-O' || continue
+      if [ "$(lipo -archs "$part" 2>/dev/null)" != arm64 ]; then
+        fail "$name is not trimmed: ${part#"$fw/"} is $(lipo -archs "$part" 2>/dev/null || echo unreadable)"; n=$((n + 1))
+      fi
+    done < <(find "$fw" -type f -print0)
+  done < <(find "$a/Contents/Frameworks" -mindepth 1 -maxdepth 1 -name '*.framework' -print0 2>/dev/null)
+  while IFS=$'\t' read -r k v; do
+    got="$(plutil -extract "$k" raw -o - "$a/Contents/Info.plist" 2>/dev/null || true)"
+    if [ "$got" != "$v" ]; then fail "Info.plist $k is ${got:-missing}, budgets.tsv requires $v"; n=$((n + 1)); fi
+  done < <(entries require-plist)
+  k="$(plutil -extract SUPublicEDKey raw -o - "$a/Contents/Info.plist" 2>/dev/null || true)"
+  if ! printf '%s' "$k" | base64 -D 2>/dev/null | wc -c | grep -q -x ' *32'; then
+    fail "Info.plist SUPublicEDKey is not a 32-byte EdDSA public key"; n=$((n + 1))
+  fi
+  [ "$n" -gt 0 ] || pass "updater: $(entries embed | cut -f1,2 | tr '\t' ' ' | paste -sd, -), trimmed; Info.plist keys as required"
 }
 
 allowed_in() { # allowed_in <app|agent> <entry>: true when allow-in lets that binary have the entry
@@ -447,7 +480,8 @@ selftest() {
     else echo "FAIL  self-test: $what is refused"; selftest_fails=$((selftest_fails + 1)); fi
   }
   selftest_fails=0
-  for planted in daemon login-item two-login-items prompt-key helper-tool agent-dock no-icon agent-no-icon; do
+  for planted in daemon login-item two-login-items prompt-key helper-tool agent-dock no-icon agent-no-icon \
+                 sparkle-xpc sparkle-lproj other-framework profiling; do
     rm -rf "$t/app.app"; ditto "$a" "$t/app.app"
     case "$planted" in
       daemon) mkdir -p "$t/app.app/Contents/Library/LaunchDaemons"
@@ -470,10 +504,18 @@ selftest() {
               expect "two planted background items" "over $(limit login-items)" check_bundle_only "$t/app.app" ;;
       prompt-key) plutil -insert NSAppleEventsUsageDescription -string planted "$t/app.app/Contents/Info.plist"
               expect "a planted Automation prompt key" "Info.plist has NSAppleEventsUsageDescription" check_bundle_only "$t/app.app" ;;
+      sparkle-xpc) mkdir -p "$t/app.app/Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices/Installer.xpc"
+              expect "Sparkle with its XPC services" "Sparkle is not trimmed: it has XPCServices" check_bundle_only "$t/app.app" ;;
+      sparkle-lproj) mkdir -p "$t/app.app/Contents/Frameworks/Sparkle.framework/Versions/B/Resources/de.lproj"
+              expect "Sparkle with another localisation" "Sparkle is not trimmed: it has localisations" check_bundle_only "$t/app.app" ;;
+      other-framework) mkdir -p "$t/app.app/Contents/Frameworks/Planted.framework"
+              expect "a framework no embed line names" "not named by an embed line: Planted" check_bundle_only "$t/app.app" ;;
+      profiling) plutil -replace SUEnableSystemProfiling -bool true "$t/app.app/Contents/Info.plist"
+              expect "Sparkle's system profile turned on" "SUEnableSystemProfiling is true, budgets.tsv requires false" check_bundle_only "$t/app.app" ;;
       helper-tool) mkdir -p "$t/app.app/Contents/Library/LaunchServices"
               cp /usr/bin/true "$t/app.app/Contents/Library/LaunchServices/com.example.helper"
               expect "a planted privileged helper tool" "privileged part in the bundle" check_bundle_only "$t/app.app"
-              expect "a second executable" "executables in the bundle: 2," check_bundle_only "$t/app.app" ;;
+              expect "an executable over the limit" "executables in the bundle: [0-9]*, over" check_bundle_only "$t/app.app" ;;
     esac
   done
   # Sources: a planted forbidden word and an unlisted URL.

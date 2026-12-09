@@ -138,6 +138,7 @@ extension AppModel {
         func scanAgain(_ sender: Any?)
         func findInTab(_ sender: Any?)
         func goBack(_ sender: Any?)
+        func checkForUpdates(_ sender: Any?)
     }
 
     /// The whole menu bar: the app, Edit, View, Window and Help menus with their standard items and shortcuts.
@@ -146,6 +147,7 @@ extension AppModel {
 
         let app = NSMenu(title: appName)
         app.addItem(withTitle: "About \(appName)", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        app.addItem(withTitle: "Check for Updates…", action: #selector(Target.checkForUpdates(_:)), keyEquivalent: "").target = target
         app.addItem(.separator())
         app.addItem(withTitle: "Settings…", action: #selector(Target.showSettings), keyEquivalent: ",").target = target
         app.addItem(.separator())
@@ -207,6 +209,8 @@ extension AppModel {
 
     /// Whether one of the app's own items applies now; the delegate's `validateMenuItem` asks.
     public static func validate(_ item: NSMenuItem, model: AppModel?) -> Bool {
+        // Off where there is no updater (the Dev build) and while a check or an update runs.
+        if item.action == #selector(Target.checkForUpdates(_:)) { return Updates.shared?.canCheck ?? false }
         // Without a model (the rules did not load) none of the app's own commands has anything to act on.
         guard let model else { return ![#selector(Target.showSettings), #selector(Target.showTab(_:)), #selector(Target.scanAgain(_:)),
                                         #selector(Target.findInTab(_:)), #selector(Target.goBack(_:))].contains(item.action) }
