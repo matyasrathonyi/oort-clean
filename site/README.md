@@ -33,9 +33,10 @@ of the app.
 - "System Data, explained": the grey segment of the Storage settings bar lifts out, grows into one grey block and
   breaks into nine named parts, each as large as its size. Then part after part is outlined and its one line
   stands in the row over the block.
-- "Uninstall apps and their leftovers": a waterline. The app floats above it, what it keeps elsewhere hangs below,
-  and the figure goes from what Finder shows to the true size. Then one app is removed whole, another is dragged
-  to the Trash and what hung below stays, and the leftovers are cleared. A press on an app removes it whole.
+- "Uninstall apps and their leftovers": a waterline, one act and one figure. The apps float on the line, what each
+  keeps elsewhere hangs under it. One app is dragged to the Trash: its part stays, grey, and the figure says how
+  much is left behind. Then oort clean takes it and the figure goes back to 0.0. Round after round, the next app.
+  A press on an app drags it to the Trash; a press on what stayed lets oort clean take it.
 - "Find your biggest files": a grid of file icons, all one size as in Finder. A sweep passes and each file takes its
   true size: twelve grow, the others shrink away. Then one file after another lifts and shows its note. A press
   picks a file; nothing is removed.

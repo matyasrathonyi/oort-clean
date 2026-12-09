@@ -148,55 +148,41 @@
 
 <!-- APPS START -->
 <section class="section wl" id="apps" aria-labelledby="apps-title">
-  <!-- Uninstall apps and their leftovers: a waterline that plays by itself. The heading, the two figures and the apps
-       share one line: what Finder shows sits on it, what the apps take in all hangs under it. Then, as a quiet film,
-       one app is dragged to the Trash (what it kept stays), one is removed by oort clean (all of it goes) and the
-       leftovers are cleared. Pointing at an app names it; pressing one removes it. css/apps.css, js/apps.js.
-       Without scripts: the heading, the line and the list of apps (.wl-list). -->
+  <!-- Uninstall apps and their leftovers: a waterline that plays one act by itself. Six apps float on the line, what
+       each keeps elsewhere hangs under the surface. Round after round one app is dragged to the Trash: its part stays
+       under the line, grey, and the one figure says how much is left behind; then oort clean takes it and the figure
+       goes back to 0.0. Pointing at an app names it; pressing one drags it to the Trash; pressing a part that stayed
+       lets oort clean take it. css/apps.css, js/apps.js. Without scripts: the heading, the line and the list. -->
   <div class="wrap">
     <div class="wl-piece" id="apps-demo">
       <div class="wl-sea wl-draw" aria-hidden="true"></div>
-      <div class="wl-sea wl-sea-r wl-draw" aria-hidden="true"></div>
       <h2 id="apps-title">Uninstall apps and their leftovers</h2>
       <div class="wl-side">
         <div class="wl-up">
           <p class="wl-say">Dragging an app to the Trash leaves the rest behind.</p>
-          <p class="wl-fin wl-draw" aria-hidden="true"><span class="wl-fin-n"><span class="wl-finder" data-digits data-digits-int="2" data-digits-dec="1">20.6</span> GB</span> <span class="wl-fin-w">in Finder</span></p>
         </div>
         <div class="wl-down wl-draw">
-          <p class="vh wl-sum-say">Six of this Mac's apps take 20.6 GB as Finder shows them, and 61.0 GB with what they keep elsewhere.</p>
-          <p class="wl-real" aria-hidden="true"><span class="wl-total" data-digits data-digits-int="2" data-digits-dec="1">61.0</span><span class="wl-u">GB</span><span class="wl-really">in all</span></p>
-          <p class="wl-real-cap" aria-hidden="true">Six apps, with what they keep elsewhere.</p>
-          <div class="wl-bar">
-            <p class="wl-pick" aria-hidden="true"><b class="wl-pick-nm">Video Editor</b> <span class="wl-pick-a">7.4 GB in Finder, 17.2 GB in all.</span></p>
-            <p class="wl-parts" aria-hidden="true"><span class="wl-part"><i class="wl-sw wl-sw-sup"></i><span class="mk-cap">App data <b class="wl-part-s">6.1 GB</b></span></span><span class="wl-part"><i class="wl-sw wl-sw-cac"></i><span class="mk-cap">Caches <b class="wl-part-c">3.7 GB</b></span></span></p>
-            <p class="wl-line vh" aria-live="polite"></p>
-          </div>
+          <p class="wl-real" aria-hidden="true"><span class="wl-fig"><span class="wl-total" data-digits data-digits-int="2" data-digits-dec="1">0.0</span><span class="wl-u">GB</span></span><span class="wl-w">left behind</span></p>
+          <p class="wl-what" aria-hidden="true"></p>
+          <p class="wl-line vh" aria-live="polite"></p>
         </div>
       </div>
       <ul class="wl-list" role="list">
-        <li><b>Video Editor</b> <span>7.4 GB in Finder, 17.2 GB in all</span></li>
-        <li><b>Office</b> <span>4.6 GB in Finder, 6.5 GB in all</span></li>
-        <li><b>Photo Studio</b> <span>4.1 GB in Finder, 9.7 GB in all</span></li>
-        <li><b>Music Maker</b> <span>3.2 GB in Finder, 14.6 GB in all</span></li>
-        <li><b>Browser</b> <span>0.8 GB in Finder, 7.7 GB in all</span></li>
-        <li><b>Chat</b> <span>0.5 GB in Finder, 5.3 GB in all</span></li>
-        <li><b>Leftovers of 3 removed apps</b> <span>7.9 GB</span></li>
+        <li><b>Video Editor</b> <span>7.4 GB in Finder, 9.8 GB more elsewhere</span></li>
+        <li><b>Office</b> <span>4.6 GB in Finder, 1.9 GB more elsewhere</span></li>
+        <li><b>Photo Studio</b> <span>4.1 GB in Finder, 5.6 GB more elsewhere</span></li>
+        <li><b>Music Maker</b> <span>3.2 GB in Finder, 11.4 GB more elsewhere</span></li>
+        <li><b>Browser</b> <span>0.8 GB in Finder, 6.9 GB more elsewhere</span></li>
+        <li><b>Chat</b> <span>0.5 GB in Finder, 4.8 GB more elsewhere</span></li>
       </ul>
       <div class="wl-field wl-draw">
-        <div class="wl-apps" role="group" aria-label="Six of this Mac's apps. Press one to remove it with everything it kept.">
-          <button type="button" class="wl-col wl-app" data-id="ve"><span class="wl-top" aria-hidden="true"><span class="wl-nm">Video Editor</span><span class="wl-sz"><span class="wl-n" data-digits data-digits-int="2" data-digits-dec="1">7.4</span> GB</span></span></button>
-          <button type="button" class="wl-col wl-app" data-id="of"><span class="wl-top" aria-hidden="true"><span class="wl-nm">Office</span><span class="wl-sz"><span class="wl-n" data-digits data-digits-int="1" data-digits-dec="1">4.6</span> GB</span></span></button>
-          <button type="button" class="wl-col wl-app" data-id="ps"><span class="wl-top" aria-hidden="true"><span class="wl-nm">Photo Studio</span><span class="wl-sz"><span class="wl-n" data-digits data-digits-int="1" data-digits-dec="1">4.1</span> GB</span></span></button>
-          <button type="button" class="wl-col wl-app" data-id="mm"><span class="wl-top" aria-hidden="true"><span class="wl-nm">Music Maker</span><span class="wl-sz"><span class="wl-n" data-digits data-digits-int="2" data-digits-dec="1">3.2</span> GB</span></span></button>
-          <button type="button" class="wl-col wl-app" data-id="br"><span class="wl-top" aria-hidden="true"><span class="wl-nm">Browser</span><span class="wl-sz"><span class="wl-n" data-digits data-digits-int="1" data-digits-dec="1">0.8</span> GB</span></span></button>
-          <button type="button" class="wl-col wl-app" data-id="ch"><span class="wl-top" aria-hidden="true"><span class="wl-nm">Chat</span><span class="wl-sz"><span class="wl-n" data-digits data-digits-int="1" data-digits-dec="1">0.5</span> GB</span></span></button>
-        </div>
-        <div class="wl-gone">
-          <button type="button" class="wl-col wl-rem" data-id="r1"><span class="wl-top" aria-hidden="true"><span class="wl-nm">Old Game</span><span class="wl-was">removed</span></span></button>
-          <button type="button" class="wl-col wl-rem" data-id="r2"><span class="wl-top" aria-hidden="true"><span class="wl-nm">Scanner Tool</span><span class="wl-was">removed</span></span></button>
-          <button type="button" class="wl-col wl-rem" data-id="r3"><span class="wl-top" aria-hidden="true"><span class="wl-nm">Trial Editor</span><span class="wl-was">removed</span></span></button>
-          <p class="wl-left" aria-hidden="true"><span class="wl-left-t">Left behind by <span class="wl-left-c">3</span> removed apps</span><span class="wl-left-n"><span class="wl-ln" data-digits data-digits-int="2" data-digits-dec="1">7.9</span> GB</span></p>
+        <div class="wl-apps" role="group" aria-label="Six of this Mac's apps. Press one to drag it to the Trash; press what stays to let oort clean take it.">
+          <button type="button" class="wl-col wl-app" data-id="ve"><span class="wl-top" aria-hidden="true"><span class="wl-nm">Video Editor</span></span></button>
+          <button type="button" class="wl-col wl-app" data-id="of"><span class="wl-top" aria-hidden="true"><span class="wl-nm">Office</span></span></button>
+          <button type="button" class="wl-col wl-app" data-id="ps"><span class="wl-top" aria-hidden="true"><span class="wl-nm">Photo Studio</span></span></button>
+          <button type="button" class="wl-col wl-app" data-id="mm"><span class="wl-top" aria-hidden="true"><span class="wl-nm">Music Maker</span></span></button>
+          <button type="button" class="wl-col wl-app" data-id="br"><span class="wl-top" aria-hidden="true"><span class="wl-nm">Browser</span></span></button>
+          <button type="button" class="wl-col wl-app" data-id="ch"><span class="wl-top" aria-hidden="true"><span class="wl-nm">Chat</span></span></button>
         </div>
       </div>
     </div>
