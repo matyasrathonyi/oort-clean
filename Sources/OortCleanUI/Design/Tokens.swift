@@ -82,6 +82,9 @@ public enum Palette {
     /// A card lifted over the page (the steps of a clean), and a list set into it.
     public static let lifted = Tone(0xFFFFFF, 0x2C2C2F)
     public static let inset = Tone(0xF2F2F4, 0x1E1E1E)
+    /// The veil between the app and the card of the first open: the text colour, thin, in light and black in dark,
+    /// as the quiet shadow is made. Not a new hue (the owner chose the card on 2026-12-09).
+    public static let veil = Tone(0x1D1D1F, 0x000000, alpha: (0.22, 0.5))
 }
 
 /// The spacing scale (pt): 4 8 12 16 24 32 48. Nothing between them.

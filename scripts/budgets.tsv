@@ -34,15 +34,28 @@
 #   allow-url <url>                 the only URLs the Swift sources and the binary may name (SPEC section 7)
 #   allow-in <app|agent> <entry>    a forbid-symbol, forbid-framework or forbid-string entry that binary may have
 #   forbid-agent <text>             never in the menu bar part's binary, by symbol, library or text
+#   embed <framework> <version> <commit>  a framework the app may carry in Contents/Frameworks, at exactly this
+#                                   version, trimmed: no XPC services, no headers, only Base and en localisations, arm64
+#                                   only; project.yml pins it at this commit (BudgetsTests)
+#   allow-exec <path>               a file in the app bundle that may be an executable (Mach-O), by its path inside
+#                                   the bundle; any other fails, and so does a count over the executables limit
+#   require-plist <key> <value>     the app's Info.plist must hold this key with this value (raw, as plutil prints it)
 
-# Sizes. 1 MB = 1,000,000 bytes.
+# Sizes. 1 MB = 1,000,000 bytes. Sparkle, trimmed (the updater the owner chose on 2026-12-09), adds about 1 MB on disk;
+# it fits the download because the DMG is compressed with LZMA since that day (docs/RELEASE.md, "Updates"). The owner
+# had agreed to 3,850,000 for it; with LZMA the original limit holds and stays.
 limit	dmg-bytes	3500000
 limit	app-bytes	11000000
 # Running app, measured in a guest or on the iMac only (scripts/budgets.sh --runtime). footprint's MB.
 limit	memory-map-mb	70
 limit	first-map-frame-ms	300
-# What the bundle holds.
-limit	executables	1
+# What the bundle holds. 4 since 2026-12-09 (was 1): the app, and Sparkle's framework, its Autoupdate (replaces the
+# app after it quits) and Updater.app (shows progress meanwhile). Nothing privileged: they run as the person.
+limit	executables	4
+allow-exec	Contents/MacOS/oort clean
+allow-exec	Contents/Frameworks/Sparkle.framework/Versions/B/Sparkle
+allow-exec	Contents/Frameworks/Sparkle.framework/Versions/B/Autoupdate
+allow-exec	Contents/Frameworks/Sparkle.framework/Versions/B/Updater.app/Contents/MacOS/Updater
 limit	login-items	1
 limit	privileged-parts	0
 limit	entitlements	0
@@ -186,7 +199,9 @@ forbid-source	CLLocationManager	location prompt
 forbid-source	CNContactStore	Contacts prompt
 forbid-source	EKEventStore	Calendars or Reminders prompt
 forbid-source	PHPhotoLibrary	Photos prompt
-# No network use (SPEC section 7: only the browser opens oort's page).
+# No network use in oort clean's own code (SPEC section 7: the browser opens oort's page). The one exception, chosen
+# by the owner on 2026-12-09, is the update check, and it is Sparkle's, in its own framework (embed below): our
+# sources and the app's binary still name no URL session, socket or web view.
 forbid-source	URLSession	network
 forbid-source	NSURLSession	network
 forbid-source	NSURLConnection	network
@@ -296,3 +311,24 @@ forbid-agent	SwiftUI
 forbid-agent	OortCleanCore
 forbid-agent	OortCleanUI
 forbid-agent	RemovalEngine
+
+# The updater (docs/RELEASE.md, "Updates"): Sparkle at the version project.yml pins, trimmed by scripts/trim-sparkle.sh.
+# Any other framework in the app fails.
+embed	Sparkle	2.10.1	ab7d71291238df6e0492143b120c9b696a35f603
+# Its settings: the owner's signed feed on oortclean.com, checks on without Sparkle's question, once a day, never the
+# system profile, never an install without the person's press, the update and the feed both checked against the key.
+require-plist	SUFeedURL	https://oortclean.com/appcast.xml
+require-plist	SUEnableAutomaticChecks	true
+require-plist	SUScheduledCheckInterval	86400
+require-plist	SUEnableSystemProfiling	false
+require-plist	SUAllowsAutomaticUpdates	false
+require-plist	SUAutomaticallyUpdate	false
+require-plist	SUVerifyUpdateBeforeExtraction	true
+require-plist	SURequireSignedFeed	true
+# The feed address, named in App/Updater.swift too: the updater's delegate returns it, so an address in the app's
+# preferences cannot replace it.
+allow-url	https://oortclean.com/appcast.xml
+# A test build (scripts/release-local.sh --test-feed) asks another feed; it is never released. A copy that holds the
+# test feed's key or code fails here.
+forbid-plist-key	OortCleanTestFeed
+forbid-string	OortCleanTestFeed

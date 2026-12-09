@@ -19,6 +19,8 @@ public struct StageState: Sendable, CustomStringConvertible {
     /// How long the dummy's reads take: none, or as measured, for a state caught while a scan runs.
     public var timing: DummyTiming = .instant
     public var setup: @MainActor @Sendable (AppModel) async -> Void
+    /// Settings drawn scrolled to this section (`settingsScrolledTo`), for a state whose rows sit lower down.
+    public var settingsScrolledTo: SettingsSection? = nil
     public var description: String { name }
 
     public init(name: String, kind: DummyScenario.Kind = .typical256, read: Bool = true, timing: DummyTiming = .instant,
@@ -108,8 +110,23 @@ public struct StageState: Sendable, CustomStringConvertible {
     }
 
     public static let all: [StageState] = [
-        StageState(name: "access choice", kind: .accessChoice) { _ in },
-        StageState(name: "access waiting", kind: .accessChoice) { m in m.access.chooseFull() },
+        // The first open (SPEC section 8): the card over the Overview before any scan, with the free space read.
+        StageState(name: "access choice", kind: .accessChoice, read: false, edit: { $0.savedMap = false }) { m in await m.map.readFree() },
+        StageState(name: "access waiting", kind: .accessChoice, read: false, edit: { $0.savedMap = false }) { m in
+            await m.map.readFree(); m.access.chooseFull()
+        },
+        // Full access has not appeared after a while: the card offers "Open again".
+        StageState(name: "access open again", kind: .accessAllRefused, read: false, edit: { $0.savedMap = false }) { m in
+            await m.map.readFree()
+            m.access.pollSeconds = 0.05; m.access.hintSeconds = 0.05
+            m.access.chooseFull()
+            for _ in 0..<200 where !m.access.relaunchHint { try? await Task.sleep(for: .milliseconds(10)) }
+        },
+        // The card opened again from the Map's line, after Documents was refused: "Not now" closes it.
+        StageState(name: "access again", kind: .accessOneRefused) { m in
+            m.access.chooseFolders(); _ = await m.access.askRemaining(); await m.junk.scan(); await m.refreshMap()
+            m.access.reopen()
+        },
         // What a launch shows since 2026-12-07: nothing is read until the person presses Scan.
         StageState(name: "overview before a scan", read: false, edit: { $0.savedMap = false }) { m in await launched(m) },
         // Without Full Disk Access the first launch asks first; the person chose folder by folder.
@@ -321,6 +338,16 @@ public struct StageState: Sendable, CustomStringConvertible {
         StageState(name: "leftovers") { m in m.tab = .apps; await m.apps.appear(); m.apps.leftoversOpen = true },
         // Settings, a place in the sidebar: the stage's header and a list that scrolls, no button row.
         StageState(name: "settings") { m in await m.junk.scan(); m.openSettings() },
+        // About with the released app's updater rows (a sample: the Dev build has no updater), scrolled to them.
+        {
+            var s = StageState(name: "settings about, updater") { m in
+                await m.junk.scan(); m.openSettings()
+                m.settings.updates = Updates(automatic: true, lastChecked: Date(timeIntervalSince1970: 1_796_830_000))
+                m.settings.updates?.refresh(automatic: true, canCheck: true, lastChecked: Date(timeIntervalSince1970: 1_796_830_000))
+            }
+            s.settingsScrolledTo = .about
+            return s
+        }(),
     ]
 }
 

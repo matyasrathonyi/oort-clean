@@ -103,7 +103,7 @@ public struct SettingsPlace: View {
         case .menuBar: MenuBarSection(model: m)
         case .agents: AgentsSection(model: m)
         case .oort: OortSection(app: app, model: m)
-        case .about: AboutSection(model: m, open: { app.files.services.openURL($0) })
+        case .about: AboutSection(model: m, updates: m.updates ?? Updates.shared, open: { app.files.services.openURL($0) })
         }
     }
 }
@@ -719,11 +719,24 @@ struct OortSection: View {
 
 struct AboutSection: View {
     var model: SettingsModel
+    /// The released app's updater; nil in the Dev build, the tests and the renders.
+    var updates: Updates? = Updates.shared
     var open: (URL) -> Void
 
     var body: some View {
-        SettingsGroup(section: .about) {
+        SettingsGroup(section: .about, reset: updates.map { u in (changed: !u.automatic, action: { u.setAutomatic(true) }) }) {
             SettingsFactRow(title: "Version") { SettingsValue(text: SettingsModel.version() ?? "Not a built copy") }
+            if let u = updates {
+                SettingsSwitch(id: "updates", title: "Check for updates automatically", help: Updates.promise,
+                               on: u.automatic, set: u.setAutomatic)
+                SettingsFactRow(title: "Updates", value: u.checkedLine) {
+                    QuietButton(title: "Check now", enabled: u.canCheck, action: u.check)
+                        .accessibilityLabel("Check for updates now")
+                }
+                SettingsFactRow(title: "Updater") { SettingsValue(text: "Sparkle, MIT License") }
+            } else {
+                SettingsFactRow(title: "Updates") { SettingsValue(text: "This copy does not update itself") }
+            }
             SettingsFactRow(title: "Licence") { SettingsValue(text: "GNU GPL 3 or later") }
             SettingsFactRow(title: "Font") { SettingsValue(text: "Funnel Display, SIL Open Font License 1.1") }
             SettingsFactRow(title: "Source") {
@@ -733,7 +746,6 @@ struct AboutSection: View {
                 QuietButton(title: "Check", action: model.checkSignature)
                     .accessibilityLabel("Check the signature of this copy")
             }
-            SettingsFactRow(title: "Updates") { SettingsValue(text: "Never by itself; a new version is a new download") }
         }
     }
 }

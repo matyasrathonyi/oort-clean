@@ -213,6 +213,10 @@ every update, until the next logout. Since then (`Sources/OortCleanMenu/OwnBuild
 - The Dev build: `scripts/dev-app.sh` needs no step of its own. In Real mode the launch step above runs; in dummy
   mode, whose switches are in memory, the same step runs once on the Dev build's own preferences
   (`Sources/OortCleanDev/DevMenuAgent.swift`), so a rebuild reaches the Dev build's menu bar part too.
+- Seen 2026-12-09 in a clean guest with the updater (`docs/RELEASE.md`, "Updates"): 0.1.0 in Applications with
+  "Show in the menu bar" on, updated by Sparkle to 0.1.1. After "Install and Relaunch" the old menu bar part was
+  gone, a new one was running from the replaced bundle's executable (a new file), and the app ran as 0.1.1. No
+  logout and no prompt were needed.
 
 ## Budgets
 

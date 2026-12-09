@@ -69,7 +69,8 @@ let package = Package(
             name: "OortCleanUI",
             dependencies: ["OortCleanCore", "OortCleanMenu"],
             path: "Sources/OortCleanUI",
-            resources: [.copy("Resources/FunnelDisplay.woff2"), .copy("Resources/OFL-FunnelDisplay.txt")],
+            resources: [.copy("Resources/FunnelDisplay.woff2"), .copy("Resources/OFL-FunnelDisplay.txt"),
+                        .copy("Resources/LICENSE-Sparkle.txt")],
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         .target(
