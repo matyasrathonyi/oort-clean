@@ -18,7 +18,7 @@ public final class MCPServer {
     public static let legacyVersions = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
     public static var supportedVersions: [String] { modernVersions + legacyVersions }
     public static let name = "oortclean"
-    public static let version = "0.1.0"
+    public static let version = "1.0.0"
     /// One message may be at most this long. A longer line is answered with a parse error and dropped.
     public static let maxMessageBytes = 1 << 20
 

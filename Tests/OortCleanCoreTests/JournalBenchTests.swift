@@ -58,7 +58,7 @@ final class BenchHome {
         var e = RemovalEnvironment(allowedRoots: [caches], holdingRoot: holding, home: home, rules: try! RuleLoader.loadBundled(),
                                    denyList: try! DenyList.loadBundled(), liveState: live, runner: FakeRunner())
         e.personal = .memory()
-        if journal { e.journal = CleanJournal(folder: journalFolder, info: JournalInfo(app: "bench", version: "0.1.0 (1)", build: "bench")) }
+        if journal { e.journal = CleanJournal(folder: journalFolder, info: JournalInfo(app: "bench", version: "1.0.0 (1)", build: "bench")) }
         return try! RemovalEngine(e)
     }
 

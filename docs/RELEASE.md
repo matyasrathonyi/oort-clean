@@ -122,8 +122,10 @@ Never open the release build on a development Mac; a VM guest is the place to se
 
 Written 2026-12-09. Nothing here has been done; each step that publishes waits for the owner's yes.
 
-1. The version. `project.yml` sets `CFBundleShortVersionString` (0.1.0 today); the owner picks the first public
-   number. The build number is the commit count on `main`, so it only grows as long as releases are built from `main`
+1. The version. The owner decided on 2026-12-09 that the first public release is 1.0. `project.yml` sets
+   `CFBundleShortVersionString` to 1.0.0, three parts like the earlier test builds, so the tag is `v1.0.0`. Sparkle
+   compares the build number (`CFBundleVersion`), not this string, and its comparator also orders 1.0.1 and 1.1 after
+   1.0.0. The build number is the commit count on `main`, so it only grows as long as releases are built from `main`
    and its history is never rewritten. An updater compares build numbers, so this matters once there is one.
 2. Build on the Mac that has the Developer ID identity, from a clean checkout of the commit to release:
    `scripts/release-local.sh --notary-key <file> --notary-issuer <id>`. Keep `BUILD.txt`, `SHA256SUMS.txt`,
