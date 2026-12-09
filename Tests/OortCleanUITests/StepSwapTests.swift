@@ -67,15 +67,19 @@ import Testing
         let rest = [block("a", CGRect(x: 0, y: 0, width: 300, height: 200), ticked: true),
                     block("b", CGRect(x: 308, y: 0, width: 200, height: 200), ticked: false),
                     block("c", CGRect(x: 0, y: 208, width: 508, height: 120), ticked: false)]
-        let atRest = ScenePlan.tracks(from: [], at: 0, to: rest, reduceMotion: true, stagger: false)
-        let leaving = ScenePlan.tracks(from: atRest, at: 1, to: [], reduceMotion: false)
+        // The pile arrived long ago: every block is at rest, to within a hundredth of a point.
+        let atRest = ScenePlan.tracks(from: [], at: 0, to: rest, reduceMotion: false, stagger: false)
+        let leaving = ScenePlan.tracks(from: atRest, at: 5, to: [], reduceMotion: false)
+        func near(_ a: CGRect, _ b: CGRect) -> Bool {
+            max(abs(a.minX - b.minX), abs(a.minY - b.minY), abs(a.width - b.width), abs(a.height - b.height)) < 0.01
+        }
         #expect(leaving.count == 3)
         // The spring's fastest step: critically damped from rest, its speed peaks at omega * distance / e.
         let farthest = 700.0
         let most = SceneMotion.omega * farthest / M_E * Self.frame + 0.5
         for tr in leaving {
             let start = tr.frame(at: 0, reduceMotion: false)
-            #expect(start.rect == rest.first { $0.id == tr.id }!.rect, "\(tr.id) jumps when the clean starts")
+            #expect(near(start.rect, rest.first { $0.id == tr.id }!.rect), "\(tr.id) jumps when the clean starts")
             #expect(abs(start.opacity - 1) < 1e-9)
             var last = start
             var t = Self.frame
@@ -94,8 +98,8 @@ import Testing
             }
         }
         // With Reduce Motion nothing moves: every block fades where it is.
-        for tr in ScenePlan.tracks(from: atRest, at: 1, to: [], reduceMotion: true) {
-            #expect(tr.frame(at: 0.1, reduceMotion: true).rect == rest.first { $0.id == tr.id }!.rect)
+        for tr in ScenePlan.tracks(from: atRest, at: 5, to: [], reduceMotion: true) {
+            #expect(near(tr.frame(at: 0.1, reduceMotion: true).rect, rest.first { $0.id == tr.id }!.rect))
         }
     }
 

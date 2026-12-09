@@ -202,13 +202,11 @@ final class FlatGainEngine: CleanEngine, @unchecked Sendable {
     /// misses some of SwiftUI's fades: it drew a tab change's old page whole until it went.
     nonisolated(unsafe) static var presentation = true
 
-    /// `CGWindowListCreateImage`, looked up at run time: the SDK no longer declares it for Swift.
+    /// The window server's picture of one window (`CGWindowListCreateImage`, bound by its symbol: the SDK no longer
+    /// declares it for Swift). Only this tool's own window, so no permission is asked.
     static func windowImage(_ id: CGWindowID) -> CGImage? {
-        typealias Make = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
-        guard let f = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
-        let make = unsafeBitCast(f, to: Make.self)
         // kCGWindowListOptionIncludingWindow, kCGWindowImageBoundsIgnoreFraming | kCGWindowImageBestResolution.
-        return make(.null, 1 << 3, id, (1 << 0) | (1 << 3))?.takeRetainedValue()
+        windowListImage(.null, 1 << 3, id, (1 << 0) | (1 << 3))?.takeRetainedValue()
     }
 
     static func animations(_ l: CALayer?) -> Int {
@@ -344,3 +342,6 @@ final class FlatGainEngine: CleanEngine, @unchecked Sendable {
         try? out.write(toFile: path, atomically: true, encoding: .utf8)
     }
 }
+
+@_silgen_name("CGWindowListCreateImage")
+private func windowListImage(_ rect: CGRect, _ list: UInt32, _ window: UInt32, _ options: UInt32) -> Unmanaged<CGImage>?

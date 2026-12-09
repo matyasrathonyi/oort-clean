@@ -99,8 +99,6 @@ struct Swap<Value: Equatable, Content: View>: View {
             return
         }
         let now = Date()
-        var still = Transaction()
-        still.disablesAnimations = true
         if old != nil, let began = startedAt {
             let t = now.timeIntervalSince(began)
             if SwapTiming.opacities(at: t).new == 0 {
@@ -112,29 +110,25 @@ struct Swap<Value: Equatable, Content: View>: View {
             if t < SwapTiming.length {
                 // The first new one is coming in: it leaves from the opacity it has, with no jump.
                 let o = SwapTiming.opacities(at: t).new
-                start(from: s, to: v, at: now.addingTimeInterval(-(1 - o.squareRoot()) * SwapTiming.half), still)
+                start(from: s, to: v, at: now.addingTimeInterval(-(1 - o.squareRoot()) * SwapTiming.half))
                 return
             }
         }
-        start(from: s, to: v, at: now, still)
+        start(from: s, to: v, at: now)
     }
 
-    private func start(from s: Value, to v: Value, at began: Date, _ still: Transaction) {
+    private func start(from s: Value, to v: Value, at began: Date) {
         generation += 1
         let g = generation
-        withTransaction(still) {
-            old = s
-            startedAt = began
-        }
+        // Both views come and go with no transition of their own (`.identity`): what they show is the clock's.
+        old = s
+        startedAt = began
         // The room follows the new one on the glide; the old one is drawn over it, outside the layout.
         withAnimation(Motion.curve(Motion.glide)) { shown = v }
         let left = max(0, began.addingTimeInterval(SwapTiming.length).timeIntervalSinceNow)
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(left))
-            guard generation == g else { return }
-            var t = Transaction()
-            t.disablesAnimations = true
-            withTransaction(t) { old = nil }
+            if generation == g { old = nil }
         }
     }
 }
