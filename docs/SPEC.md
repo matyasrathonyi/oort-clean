@@ -378,7 +378,8 @@ Built 2026-12-04.
 - A tool's own cleanup (2026-12-09, after a real clean: the read after Done ticked two tools that had just run, the page
   offered their folders' 1.68 GB with a filled Clean, and the second run freed nothing). The tool decides what goes of
   its folder, so no figure is promised for it (promise 2): its folder's size is never the headline, the Clean button's
-  or the exact list's figure; with only tools ticked the headline is "Nothing on the pile" in words. A tool's cleanup
+  or the exact list's figure; with only tools ticked the headline counts what Clean runs, "1 tool cleanup" or "2 tool
+  cleanups" (the owner, 2026-12-09; it replaces "Nothing on the pile", which contradicted the filled Clean). A tool's cleanup
   that ran from the app and exited 0 is not ticked by default again until it is due: 7 days after the run, or once a
   read measures its folder a tenth and at least 100 MB larger than after the run (decided by the builder, revertible).
   Until then it is left unticked in Review like any item not ticked by default, and can be ticked there. The record

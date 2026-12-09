@@ -172,9 +172,10 @@ extension Swap where Value == String? {
 
 enum SwapKey {
     /// A figure keeps its key while it stays a number, so its digits roll; a figure that becomes words, or words that
-    /// become a figure, swap. The words beside it swap on their own (`qualifier`), so a figure that stays stays.
+    /// become a figure, swap. The words beside it swap on their own (`qualifier`), so a figure that stays stays. A count
+    /// in words ("2 tool cleanups": a number and more than one word) is words: it never rolls from a size.
     static func figure(_ text: String) -> AnyHashable {
-        text.contains(where: \.isNumber) ? AnyHashable("#") : AnyHashable(text)
+        text.contains(where: \.isNumber) && text.split(separator: " ").count <= 2 ? AnyHashable("#") : AnyHashable(text)
     }
 
     /// The words beside a figure: "so far" comes and goes with a scan without a swap.

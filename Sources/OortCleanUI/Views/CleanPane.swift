@@ -201,8 +201,8 @@ enum CleanPaneState: Equatable {
         switch step {
         case .confirming(let p):
             let b = flow.reviewFigure(of: p)
-            // Only tools' own cleanups: the pile's words, not "Zero KB", and never their folders' size as what goes.
-            if p.items.isEmpty && !p.commands.isEmpty { return CanGo.toolsOnly }
+            // Only tools' own cleanups: what runs, counted, not "Zero KB", and never their folders' size as what goes.
+            if p.items.isEmpty && !p.commands.isEmpty { return CanGo.toolsOnly(p.commands.count) }
             return StageFigure(text: Format.bytes(b), value: Double(b), qualifier: flow.cleanVerb == "Clean" ? "to clean" : "to remove")
         // Only tools ran: the disk's measured gain when it grew, else no figure: never "Zero KB freed".
         case .cleaned where toolsOnly, .freed where toolsOnly: return gained > 0 ? rolling(gained, "freed") : nil
