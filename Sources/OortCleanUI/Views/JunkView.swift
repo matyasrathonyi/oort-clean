@@ -50,6 +50,9 @@ struct JunkView: View {
                             && !(phase == .freed && meter(parts) == nil && !parts.rows.isEmpty) {
                     JunkScene(model: model, phase: phase, meter: meter(parts), bands: bands, progress: parts.rolled)
                         .stageBand(phase.stripHeight, least: JunkScenePhase.stripLeast)
+                        // The pile gives way to a list, and back, as a tab change's pages do: the new comes in at once
+                        // and the old leaves in half a fade, so the stage never goes blank (`AnyTransition.picture`).
+                        .transition(.picture)
                 }
                 // The detail line under the pile, always there while the pile is the picture.
                 if !active && phase == .pile { PileDetailLine(model: model) }
@@ -61,16 +64,16 @@ struct JunkView: View {
                 below(phase, parts)
             }
         } quiet: {
-            if active { CleanQuiet(parts: parts, showList: $showList) } else { quiet(phase) }
-        } filled: {
-            if active {
-                CleanFilled(parts: parts)
-            } else if phase == .notScanned, let scan {
-                // Where the Clean button sits once there is something to clean, so the main button never moves.
-                FilledButton(title: "Scan", action: scan)
-            } else {
-                cleanButton
+            // The quiet controls of one step give way to the next step's (`Swap`).
+            Group {
+                if active { CleanQuiet(parts: parts, showList: $showList) } else { quiet(phase) }
             }
+            .transition(.swap)
+        } filled: {
+            // One filled button through every step: Scan, Clean, then Done. Its name swaps in place, so the button
+            // never leaves and comes back (docs/DESIGN.md section 4, "A step of a page").
+            let f = filled(phase, parts, active)
+            FilledButton(title: f.title, enabled: f.enabled, returnKey: f.returnKey, action: f.action)
         }
         .cleanRoll(step, progress: $progress)
         .onChange(of: step) { showList = false }
@@ -172,23 +175,30 @@ struct JunkView: View {
         QuietButton(title: "Scan again", enabled: model.canScanAgain) { Task { await model.scan() } }
     }
 
-    private var cleanButton: some View {
-        // One press: the clean goes straight to work (the owner, 2026-12-05). "Review" shows every item first.
-        FilledButton(title: CanGo.cleanTitle(model), enabled: model.canClean, returnKey: false) {
-            Task { await model.clean(from: .junk) }
+    /// The filled button at a step: a clean's (`CleanFilled.spec`), Scan before any read, else Clean. One press: the
+    /// clean goes straight to work (the owner, 2026-12-05). "Review" shows every item first. Return presses only a
+    /// clean's step, never Clean itself.
+    private func filled(_ phase: JunkScenePhase, _ parts: CleanParts, _ active: Bool)
+        -> (title: String, enabled: Bool, returnKey: Bool, action: () -> Void) {
+        if active {
+            let s = CleanFilled.spec(parts)
+            return (s.title, s.enabled, true, s.action)
         }
+        // Where the Clean button sits once there is something to clean, so the main button never moves.
+        if phase == .notScanned, let scan { return ("Scan", true, true, scan) }
+        return (CanGo.cleanTitle(model), model.canClean, false, { [model] in Task { await model.clean(from: .junk) } })
     }
 
     /// What is open below the pile: the exact list, one rule's items, every item, or what a clean moved.
     @ViewBuilder private func below(_ phase: JunkScenePhase, _ parts: CleanParts) -> some View {
         switch phase {
         case .review:
-            CleanReviewList(parts: parts).transition(.opacity)
+            CleanReviewList(parts: parts).transition(.picture)
         case .rule(let id):
             if let g = group(id) {
                 scroll { Box { items(g, why: false) } }
                     .tickList(groups: [g], model: model, showAll: showAll)
-                    .transition(.opacity)
+                    .transition(.picture)
             }
         case .detail:
             scroll {
@@ -203,7 +213,7 @@ struct JunkView: View {
                 }
             }
             .tickList(groups: model.sections.flatMap(\.groups).filter { model.expanded.contains($0.ruleId) }, model: model, showAll: showAll)
-            .transition(.opacity)
+            .transition(.picture)
         case .empty where model.detail && (!model.held.isEmpty || model.keptAtLaunch > 0):
             scroll { recentlyRemoved }
         default:

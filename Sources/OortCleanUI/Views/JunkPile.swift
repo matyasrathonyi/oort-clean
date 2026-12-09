@@ -281,21 +281,23 @@ struct PileBlockView: View {
         .animation(Motion.curve(Motion.fade), value: content.dimmed)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(content.unread ? "\(content.title), not read yet" : "\(content.title), \(content.figure)")
-        if let press, let opens = content.opens {
-            PressButton(feedback: feedback, target: .none, action: { press(opens) }) {
-                block.contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-            }
-            .focusEffectDisabled()
-            .focused($focused)
-            .onHover { hover = $0; hovering?($0) }
-            .onChange(of: focused) { _, f in hovering?(f) }
-            .onChange(of: feedback.peeking) { _, p in hovering?(p) }
-            // A block that goes while pointed at (the pile re-flows, a review opens) leaves the line.
-            .onDisappear { hovering?(false) }
-            .environment(\.pressFilmID, "pile-\(opens)")
-        } else {
-            block
+        // One view whether it can be pressed or not: a block that stops being pressable (a clean or a read starts)
+        // keeps its identity, so it moves on from where it is instead of being drawn anew mid-change.
+        PressButton(feedback: feedback, target: .none, action: { if pressable, let opens = content.opens { press?(opens) } }) {
+            block.contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
         }
+        .focusEffectDisabled()
+        .focused($focused)
+        .disabled(!pressable)
+        .allowsHitTesting(pressable)
+        .accessibilityAddTraits(pressable ? [] : .isStaticText)
+        .onHover { h in hover = pressable && h; hovering?(pressable && h) }
+        .onChange(of: focused) { _, f in hovering?(f) }
+        .onChange(of: feedback.peeking) { _, p in hovering?(p) }
+        .onChange(of: pressable) { _, p in if !p { hover = false; hovering?(false) } }
+        // A block that goes while pointed at (the pile re-flows, a review opens) leaves the line.
+        .onDisappear { hovering?(false) }
+        .environment(\.pressFilmID, content.opens.map { "pile-\($0)" })
     }
 
     /// Every block at rest carries its name and its figure (the arrangement sends smaller rules to the chips).
@@ -476,7 +478,9 @@ struct JunkScene: View {
                                 progress: phase == .freed ? progress : 0, after: phase == .freed ? d.after : nil,
                                 drawHeld: phase == .freed, fromHeld: !model.freesAtOnce)
                         .frame(width: size.width, height: size.height)
-                        .transition(.opacity)
+                        // The disk takes the pile's place, and the pile the disk's, as a tab change's pages do: what
+                        // goes flies into it while what stays leaves in half a glide (`AnyTransition.picture`).
+                        .transition(.picture)
                 }
                 let _ = sizeProbe?(size)
                 ScenePlayer(target: layout.blocks, stillContent: { id in Self.stillContent(model, id) },

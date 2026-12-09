@@ -389,17 +389,24 @@ struct CleanFilled: View {
     var parts: CleanParts
 
     var body: some View {
+        let s = Self.spec(parts)
+        FilledButton(title: s.title, enabled: s.enabled, action: s.action)
+    }
+
+    /// What the filled button says, whether it can be pressed and what it does at a step. A page that keeps one
+    /// filled button through every step (Junk) draws it from this, so its name swaps in place and the button never
+    /// leaves (docs/DESIGN.md section 4, "A step of a page"). Return presses it whenever it can be pressed.
+    static func spec(_ parts: CleanParts) -> (title: String, enabled: Bool, action: () -> Void) {
         switch parts.step {
         case .confirming(let p):
             // Named by what it does: the verb and what moves; just the verb when only a tool's own cleanup runs.
             let b = parts.flow.reviewFigure(of: p)
-            FilledButton(title: b > 0 ? "\(parts.flow.cleanVerb) \(Format.bytes(b))" : parts.flow.cleanVerb) { Task { await parts.flow.confirmClean() } }
-                .keyboardShortcut(.defaultAction)
+            return (b > 0 ? "\(parts.flow.cleanVerb) \(Format.bytes(b))" : parts.flow.cleanVerb, true,
+                    { Task { await parts.flow.confirmClean() } })
         case .cleaning, .freeing:
-            FilledButton(title: "Done", enabled: false) {}
+            return ("Done", false, {})
         default:
-            FilledButton(title: "Done") { Task { await parts.flow.done() } }
-                .keyboardShortcut(.defaultAction)
+            return ("Done", true, { Task { await parts.flow.done() } })
         }
     }
 }

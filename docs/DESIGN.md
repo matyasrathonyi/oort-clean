@@ -369,6 +369,52 @@ promise, nothing added on top of the page. A progress indicator, first left out,
   timeline (`ScanFilmShots.swift`), through the same model code the app runs (`ScanFilm`). The films draw the progress
   indicator from the same closed form the app plays (`ScanBarTrack`).
 
+### A step of a page
+
+Decided 2026-12-08 after the owner's report that Junk's pile becoming a clean's result, and back, was not smooth. The
+films of that change showed the old and the new words of the header on top of each other, the figure's digits
+blurring into a blank line, two filled buttons crossfading ("Clean" and "Done" read as one smudged word), the blocks
+set aside fading over the disk for 200 ms, and the disk's caption doubled. A step of a page (Junk's pile to a clean's
+steps and its result, and back; the review opening and closing) now follows one rule: the old leaves
+first and quickly, the new comes in after it, and nothing is read twice.
+
+- What gives way to something else in the same place swaps (`Design/Swap.swift`): the old fades out over half a fade
+  (100 ms) on an ease-out; then the new fades in over a fade (200 ms) on the curve. The whole step is 300 ms, and the
+  new shows only once the old is gone (`SwapTiming`). The opacities are drawn from the clock, as the stage's blocks
+  are: a view that comes in the same update its fade starts loses SwiftUI's delay, and the first build of this read
+  the new words over the old. Opacity only, so it is the same with Reduce Motion.
+- It covers the stage's title, its figure, its sentence and its note; the disk's "Free now" and "Of" captions; the
+  quiet controls of the lower left; and the filled button's name.
+- The room the words take is the new words' from the moment of the change and moves on the glide, while the old
+  words keep their own lines until they are gone (`SwapStack`). A sentence of two lines that becomes one closes up
+  once, on the glide; it never holds both, so the picture never moves down and then jumps up.
+- The figure, the sentence and the note are always in the header, as words or as nothing, each with the gap above it
+  inside. A part that goes and comes back within a step (a result's sentence, then a scan's) swaps instead of being
+  cut. A second change while a swap runs carries it on: the old words go on leaving, or the words coming in leave
+  from where they are.
+- A figure rolls only from a number to a number ("5.8 GB" to "6.1 GB"); a figure that becomes words or a blank line
+  swaps (`SwapKey.figure`). The words beside it swap on their own (`SwapKey.qualifier`; "so far" comes and goes
+  without a swap), so a figure that stays while its words change stays: Review's "12.45 GB can go" becoming
+  "12.45 GB chosen of 18.45 GB found" changes only the words. The first build swapped the whole line there, and the
+  page's top went blank for two frames.
+- One filled button through every step: Scan, Clean, then Done. It never leaves and comes back; its name rolls when
+  only its number changes ("Clean 12.45 GB" to "Clean 13 GB") and swaps when the name changes ("Clean" to "Done").
+- The pictures hand over as a tab change's pages do: the disk comes in at once on the glide, so the ticked blocks
+  that fly into it have it to land in, and the pile leaves in half a fade (`AnyTransition.picture`). Going back,
+  the pile comes in and the disk leaves the same way. Junk's pile and its lists (Review, a rule's items, every item)
+  hand over the same way: with the swap's order a picture that large left the stage blank for two frames.
+- Blocks that are not ticked fade where they are in 120 ms on an ease-out (`SceneMotion.setAside`), gone before the
+  disk is read; ticked blocks leave on the stage's spring, as before. With Reduce Motion every block fades in 200 ms.
+- Live films: `oortclean-shots <folder> --live-films-only [--only <film>]` plays the real app in a real window on the
+  screen of the Mac that runs it, on a dummy Mac, and records every frame the window server shows, at 2x and dark,
+  at the window's default size, with the app's motion slowed (`--slow`, 4 by default) so no frame is missed: a clean
+  that frees nothing and Done (`clean-zero`), a clean that frees space and Done (`clean-real`), the sidebar's tabs
+  (`sidebar`), the review opening and closing (`review`) and the Overview's Details (`details`). Each run then plays
+  the same presses at full speed and writes, per press, the longest main-thread busy span, the frames that came late
+  and the longest gap between two frames (`stalls.txt`). `--reduce-motion` plays them with Reduce Motion, and
+  `--stall-only` plays only the timed run, for a profiler. Reading the view back instead of the window server
+  (`--read-back`) misses SwiftUI's fades. Run it only where nobody works at the screen: it opens a window.
+
 ### Touch
 
 On macOS 27 a finger on the screen reaches the app in two ways. AppKit emulates the mouse for any view that takes
@@ -458,7 +504,8 @@ CleanMyMac's (the content area itself becomes the result, the sidebar stays, a q
 - Freeing: the held block empties in place (it fades out over about 120 ms while it keeps its room, so the room
   reads as free space), then the rest of the Map closes over the room on the usual springs.
 - Junk's scene, freeing at once (2026-12-05, round 3): the pile -> the ticked blocks leave into the disk picture,
-  each heading for the place where the block given back opens, while what is not ticked fades in place -> the block
+  each heading for the place where the block given back opens, while what is not ticked fades in place (in 120 ms
+  since 2026-12-08, section 4, "A step of a page") -> the block
   given back opens -> the figure. Nothing rests over the disk's blocks while the engine works (round 4, 2026-12-05;
   replaces the "Freeing" block that stood there).
 - Junk's scene with the switch on (2026-12-04, round 2 on 2026-12-05): moving and moved, in the pile's own frame:

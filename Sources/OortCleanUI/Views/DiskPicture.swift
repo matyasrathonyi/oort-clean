@@ -460,6 +460,7 @@ struct DiskPicture: View, Animatable {
         HStack {
             Text("Free before \(Format.bytes(before))").font(TypeStyle.amount).foregroundStyle(Palette.secondaryText)
             Spacer()
+            // "Of" gives way to "Free now" when the result comes (`Swap`).
             if let after {
                 HStack(spacing: Space.xxs) {
                     Text("Free now").font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
@@ -467,8 +468,10 @@ struct DiskPicture: View, Animatable {
                                 font: TypeStyle.emphasis.monospacedDigit(), lineHeight: Self.caption - Space.xs)
                         .foregroundStyle(Palette.text)
                 }
+                .transition(.swap)
             } else {
                 Text("Of \(Format.bytes(capacity))").font(TypeStyle.amount).foregroundStyle(Palette.secondaryText)
+                    .transition(.swap)
             }
         }
         .frame(height: Self.caption - Space.xs)
