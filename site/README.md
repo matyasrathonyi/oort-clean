@@ -20,24 +20,28 @@ springs (`js/fx.js`) and the soft form of drawn objects (`css/shade.css`).
 
 The ideas are oort clean's own. No section repeats an object of that website, and none is a picture of the app's
 window. Each section draws one idea and plays it by itself when it comes into view: a visitor who reads the heading
-and watches three seconds has the point. The visitor's hand is a layer on top, never a condition: no section has a
-button that starts, stops or replays its picture. No section states a limit of the app.
+and watches three seconds has the point. After its first play a picture does not stand dead: it loops (the hero,
+the waterline, the browser piece) or a tour names its parts in turn (System Data, the files, the Map). The
+visitor's hand is a layer on top, never a condition: a pointer or a press takes a picture over and it plays on
+after a quiet spell; no section has a button that starts, stops or replays its picture. No section states a limit
+of the app.
 
 - The hero: the free space as one large figure beside a heap of what can go, one piece for each thing, as large as
   its size. Pieces fall and stack under gravity; a clean takes the orange ones, their figures fly to the free space,
   what rested on them falls, and the figure grows into the room they left. It plays in a loop; a press on the
   button or on a piece makes it the visitor's.
 - "System Data, explained": the grey segment of the Storage settings bar lifts out, grows into one grey block and
-  breaks into nine named parts, each as large as its size. Pointing at a part shows its one line.
+  breaks into nine named parts, each as large as its size. A card then goes from part to part with its one line.
 - "Uninstall apps and their leftovers": a waterline. The app floats above it, what it keeps elsewhere hangs below,
-  and the figure goes from what Finder shows to the true size. Then one app is dragged to the Trash and what hung
-  below stays, another is removed whole, and the leftovers are cleared. A press on an app removes it whole.
+  and the figure goes from what Finder shows to the true size. Then one app is removed whole, another is dragged
+  to the Trash and what hung below stays, and the leftovers are cleared. A press on an app removes it whole.
 - "Find your biggest files": a grid of file icons, all one size as in Finder. A sweep passes and each file takes its
-  true size: twelve grow, the others shrink away. A press picks a file; nothing is removed.
-- "Where it all went": the Map, loose on the page, the one true picture of the app. A scan builds it; a press opens
-  a part; every block has a face.
-- "Free. No catch.": four drawn marks (no subscription, no account, open source, nothing uploaded) and one drawn
-  promise that plays in a loop: a clean never signs you out.
+  true size: twelve grow, the others shrink away. Then one file after another lifts and shows its note. A press
+  picks a file; nothing is removed.
+- "Where it all went": the Map, loose on the page, the one true picture of the app. A scan builds it, then block
+  after block is outlined and named; a press opens a part; every block has a face.
+- "Free. No catch.": four drawn marks (no subscription, no account, open source, nothing uploaded), each acting out
+  its words, and one drawn promise that plays in a loop: a clean never signs you out.
 
 Orange means the same thing everywhere: one press frees this.
 
