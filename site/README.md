@@ -26,7 +26,7 @@ window. Each section draws one idea and lets the visitor handle it:
   what rested on them falls, and the figure grows into the room they left. Nothing cleans by itself: the clean is
   the visitor's press.
 - "System Data, explained": one grey block that breaks into three named groups.
-- "Uninstall apps completely": a waterline. The app floats above it, what it keeps elsewhere hangs below, and the
+- "Uninstall apps and their leftovers": a waterline. The app floats above it, what it keeps elsewhere hangs below, and the
   figure goes from what Finder shows to the true size.
 - "Find your biggest files": one set of files, three ways to look at it.
 - "Where it all went": the Map, loose on the page, the one true picture of the app. A scan builds it; a press opens
@@ -51,7 +51,7 @@ of the System Data parts are the app's own (`Sources/OortCleanCore/SystemData/Sy
 | `css/digits.css`, `js/digits.js`, `assets/dg-grain-*.png` | the one number transition of the page |
 | `css/hero.css` | the first screen: masthead, title, button |
 | `css/pile.css`, `js/pile.js` | the hero's piece: the heap and the figure |
-| `css/apps.css`, `js/apps.js` | "Uninstall apps completely": the waterline |
+| `css/apps.css`, `js/apps.js` | "Uninstall apps and their leftovers": the waterline |
 | `css/system.css`, `js/system.js` | "System Data, explained": the block and its groups |
 | `css/files.css`, `js/files.js` | "Find your biggest files": the files and their three arrangements |
 | `css/map.css`, `js/map.js` | "Where it all went": the Map, the scan, the faces, opening a part |

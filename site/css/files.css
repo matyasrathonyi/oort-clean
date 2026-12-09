@@ -104,6 +104,8 @@
 .fl-card.is-keep .fl-keep{opacity:1;transition-delay:.25s}
 /* the word reaches away from the copy in front: its right end sits where the tick would */
 .fl-keep{translate:calc(-100% + var(--fl-tick)) 0}
+/* among stacks that stand close the word sits centred on the tick's place, so it does not reach the neighbour */
+@media (min-width:700px){.fl[data-view="dupes"] .fl-keep{translate:calc(-50% + var(--fl-tick) / 2) 0}}
 
 /* Old: the line of time and the band of the files not opened in a year; Duplicates: a tag over each set of copies */
 .fl-x{position:absolute;left:0;top:0;opacity:0;transition:opacity .18s var(--ease),transform .5s var(--ease)}

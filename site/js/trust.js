@@ -166,7 +166,7 @@ function initAsk() {
     done = !done;
     ask.classList.toggle('is-installed', done);
     btn.classList.toggle('is-quiet', done);
-    btnT.textContent = done ? 'Show again' : 'Press Install';
+    btnT.textContent = done ? 'Show again' : 'Show an update';
     if (pkN) setTimeout(() => swap(pkN, done ? 'Installed' : 'New version'), done && !still.matches ? 1000 : 0);
     live.textContent = done ? 'You pressed Install. Only now does the new version download from GitHub.'
       : 'The new version waits again until you press Install.';
