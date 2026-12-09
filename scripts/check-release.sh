@@ -8,9 +8,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 dd="build/DD"
+# How long to wait for the shared build lock, which other builds on the same Mac hold too. OORTCLEAN_LOCK_WAIT.
+wait="${OORTCLEAN_LOCK_WAIT:-3600}"
 
-lockf -k -t 900 /tmp/xcodebuild.lock xcodegen generate --quiet
-lockf -k -t 900 /tmp/xcodebuild.lock xcodebuild -project OortClean.xcodeproj -scheme OortClean \
+lockf -k -t "$wait" /tmp/xcodebuild.lock xcodegen generate --quiet
+lockf -k -t "$wait" /tmp/xcodebuild.lock xcodebuild -project OortClean.xcodeproj -scheme OortClean \
   OORTCLEAN_COMMIT="$(git rev-parse --short=12 HEAD 2>/dev/null)" \
   -configuration Release -derivedDataPath "$dd" -quiet build
 
