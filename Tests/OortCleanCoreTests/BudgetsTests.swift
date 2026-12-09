@@ -16,6 +16,10 @@ import Testing
 
     struct Budgets {
         var limits: [String: Int] = [:]
+        var embeds: [String: String] = [:]
+        var embedCommits: [String: String] = [:]
+        var executables: [String] = []
+        var plist: [String: String] = [:]
         var forbidden: [(word: String, why: String)] = []
         var allowed: [String: String] = [:]
         var urls: Set<String> = []
@@ -52,6 +56,9 @@ import Testing
             case "allow-elevation": b.elevationAllows.append(f[1])
             case "forbid-symbol": b.symbols.append((f[1], at(2)))
             case "forbid-string": b.strings.append((f[1], at(2)))
+            case "embed": b.embeds[f[1]] = at(2); b.embedCommits[f[1]] = at(3)
+            case "allow-exec": b.executables.append(f[1])
+            case "require-plist": b.plist[f[1]] = at(2)
             case "forbid-framework", "forbid-plist-key", "allow-in", "forbid-agent": break
             default: Issue.record("budgets.tsv: unknown entry \(f[0])")
             }
@@ -186,6 +193,36 @@ import Testing
         // The login item API is named in one file, Settings' switch.
         #expect(b.allowed["SMAppService"] == "Sources/OortCleanUI/Model/MenuAgentControl.swift")
         #expect(b.marks.contains("did finish launching"))
+    }
+
+    /// The updater (docs/RELEASE.md, "Updates"): Sparkle at the version project.yml pins, and the Info.plist values
+    /// budgets.tsv requires written in project.yml, so a change to either is a change to both.
+    @Test func theUpdaterIsPinnedAndItsSettingsAreTheBudgets() throws {
+        let b = try Self.load()
+        let yml = try String(contentsOf: Self.repo.appendingPathComponent("project.yml"), encoding: .utf8)
+        let sparkle = try #require(b.embeds["Sparkle"], "budgets.tsv embeds no Sparkle")
+        let commit = try #require(b.embedCommits["Sparkle"], "the embed line names no commit")
+        #expect(commit.count == 40 && commit.allSatisfy(\.isHexDigit), "a full commit id: \(commit)")
+        #expect(yml.contains("url: https://github.com/sparkle-project/Sparkle\n    revision: \(commit)\n"),
+                "project.yml must pin Sparkle \(sparkle) at the commit \(commit)")
+        #expect(yml.contains("the tag \(sparkle) pointed at"), "project.yml must say which version the commit is")
+        #expect(b.embeds.count == 1, "one embedded framework: \(b.embeds.keys.sorted())")
+        for (key, value) in b.plist {
+            #expect(yml.contains("        \(key): \(value)\n"), "project.yml must set \(key): \(value)")
+        }
+        #expect(b.plist["SUEnableSystemProfiling"] == "false", "never the system profile")
+        #expect(b.plist["SUFeedURL"] == "https://oortclean.com/appcast.xml")
+        #expect(b.plist["SURequireSignedFeed"] == "true" && b.plist["SUVerifyUpdateBeforeExtraction"] == "true")
+        #expect((b.limits["executables"] ?? 99) <= 4)
+        #expect(b.executables.count == b.limits["executables"], "each allowed executable is named: \(b.executables)")
+        // The feed the delegate returns is the Info.plist one, and the only feed the sources may name.
+        let updater = try String(contentsOf: Self.repo.appendingPathComponent("App/Updater.swift"), encoding: .utf8)
+        let feed = try #require(b.plist["SUFeedURL"])
+        #expect(updater.contains("static let feed = \"\(feed)\""), "App/Updater.swift must return \(feed)")
+        #expect(b.urls.contains(feed))
+        #expect(updater.contains("clearFeedURLFromUserDefaults()") && updater.contains("sendsSystemProfile = false"),
+                "the preferences must not override the feed or switch the system profile on")
+        #expect((b.limits["dmg-bytes"] ?? 0) <= 3_500_000, "Sparkle fits the download with an LZMA DMG")
     }
 
     @Test func noSourceNamesAForbiddenAPI() throws {

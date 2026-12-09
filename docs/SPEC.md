@@ -27,7 +27,7 @@ views on Overview that light the matching files, with their list beside the Map.
 Overview, Junk, Apps.").
 
 Not in the app: malware scan, privacy items (one exception: browser history of the Chromium family, unticked, in Junk,
-2026-12-05, below), "speed up" tasks (Tune up below is not one: it promises no speed), login items, an app updater, cloud or email cleanup,
+2026-12-05, below), "speed up" tasks (Tune up below is not one: it promises no speed), login items, an updater for other apps (oort clean updates itself: section 7, "Updates"), cloud or email cleanup,
 language-file removal, thinning of app binaries.
 
 A menu bar part, off by default (the owner chose "a small login item", 2026-12-05; it replaces "no menu bar monitor"
@@ -279,7 +279,7 @@ Built 2026-12-04.
   part; what is listed, what is ticked and what is removed did not change.
 - Last used is Spotlight's `kMDItemLastUsedDate` for the app, read without a prompt. It is missing when Spotlight is
   off for the disk or never saw the app open.
-- No updater and no app permissions manager (section 2).
+- No updater for other apps and no app permissions manager (section 2).
 - What runs in the background (built 2026-12-05). A quiet "Runs in
   the background" control opens a state of the Apps pane, not a tab: one block per item, in three sections, what
   removed apps left first, then what belongs to an installed app (each block with the app's icon), then what is
@@ -746,7 +746,46 @@ The scanner reads directories in bulk with `getattrlistbulk` on one thread per c
 - "Learn about oort in your browser" (named "Learn about oort" until 2026-12-07, when the owner chose option B)
   opens `https://oortdrive.com/?from=oortclean` in the default browser; "Open oort" opens oort when it is
   installed. Settings, About has "Open the source", which opens `https://github.com/matyasrathonyi/oort-clean` in the
-  browser. Nothing else leaves the Mac.
+  browser. Apart from the update check below, nothing else leaves the Mac.
+
+### Updates
+
+Chosen by the owner on 2026-12-09: "Sparkle, trimmed", with automatic checks "On by default". This replaces "the app
+does not update itself" (Settings, About, until 2026-12-09). How it is built and published: `docs/RELEASE.md`,
+"Updates".
+
+- The updater is Sparkle 2 (2.10.1, pinned by commit in `project.yml`), trimmed to what a non-sandboxed English
+  Apple silicon app uses (`scripts/trim-sparkle.sh`), with Sparkle's standard update window. Its MIT licence, with
+  bsdiff's BSD notice, ships in the app (`LICENSE-Sparkle.txt`) and is named in Settings, About and the README.
+- Fixed by the app, not by its preferences: the feed address is the one in `App/Updater.swift` (the updater's
+  delegate returns it, and any address written into the app's preferences is removed at start), and the system
+  profile is switched off at start with no key allowed in it. Sparkle would otherwise let a preference override both.
+  A test build for a guest may ask another feed (`scripts/release-local.sh --test-feed`); it is compiled for that,
+  and `scripts/check-release.sh` and `scripts/budgets.sh` refuse such a build as a release.
+- What leaves the Mac: once a day while "Check for updates automatically" is on (Settings, About; on by default), and
+  when the person chooses "Check for Updates…" or "Check now", the app asks `https://oortclean.com/appcast.xml` for
+  the newest version. The request carries the Mac's address on the internet, as any web request does, the Mac's
+  preferred languages (`Accept-Language`) and a user agent with the app's name and version and Sparkle's version
+  (seen in a guest on 2026-12-09: `oort clean/0.1.0 Sparkle/2.10.1`). Sparkle's system profile is off, so nothing
+  else about the Mac, and nothing about its disk or the person's files, is sent. When the person presses Install, the
+  new version's DMG is downloaded from the address the feed names (the GitHub Release of its tag, on github.com),
+  with the same headers. Nothing is downloaded or installed without that press (`SUAllowsAutomaticUpdates` and
+  `SUAutomaticallyUpdate` are off).
+- The privacy sentence, word for word the same under the switch in Settings (`Updates.promise`) and on the website:
+  "oort clean asks oortclean.com once a day whether a new version is out. The request carries the app's version and
+  your Mac's languages and internet address, nothing about your files. A new version downloads from github.com only
+  when you press Install. You can turn this off in Settings."
+- Trust: the feed and every DMG it names are signed with the owner's EdDSA key and checked against the public key in
+  the app before anything is unpacked (`SURequireSignedFeed`, `SUVerifyUpdateBeforeExtraction`); the DMG is also
+  Developer ID signed and notarised, so Gatekeeper checks it as it checks the first download.
+- No new prompt: `SUEnableAutomaticChecks` is set, so Sparkle never asks whether to check automatically. Replacing the
+  app needs no administrator's password when the person can write to the folder the app is in; otherwise macOS asks
+  for one, at the person's press.
+- Budgets with it (2026-12-09, `scripts/budgets.tsv`): the download limit stays 3,500,000 bytes, because the DMG is
+  compressed with LZMA since that day (the owner had agreed to 3,850,000 for Sparkle; LZMA made it unneeded);
+  executables from 1 to 4 (the app, Sparkle's framework, its Autoupdate and Updater.app), and the network lines now
+  say that the update check is Sparkle's, in its own framework; oort clean's own code still names no URL session,
+  socket or web view.
 
 ## 8. Permissions
 
@@ -845,10 +884,11 @@ screen of its own (`docs/shots/guest-first-*.png`). The card of 2026-12-09 is no
   the login item's record from the old copy and refuses the new one ("Launch Constraint Violation"). Settings then
   says "Not running now." and "Start again" registers it afresh, once more by itself about 12 s later, which starts
   it. Since 2026-12-07 the app's launch registers it afresh once by itself (`docs/MENU-BAR.md`, "After an update");
-  when macOS refuses that one try, Settings shows the refusal. Not checked in a guest yet, and not checked with a
-  Developer ID signed update, where macOS may match the record by team and start it as before (not confirmed). Who
-  it affects: a person who updates the app with the switch on. Close by: before testers (suggested), with an update
-  in a guest, ad-hoc and Developer ID signed (`docs/MENU-BAR.md`).
+  when macOS refuses that one try, Settings shows the refusal. Seen 2026-12-09 in a guest with a Developer ID
+  signed, notarised update through Sparkle (0.1.0 to 0.1.1): the menu bar part was running again from the new
+  bundle right after the relaunch, with no refusal (`docs/RELEASE.md`, "Updates"). Not checked yet: the ad-hoc case
+  with the launch step in place. Who it affects: a person who updates an ad-hoc copy with the switch on. Close by:
+  after release (suggested).
 - macOS keeps a disabled record of the menu bar part after the switch is turned off: Login Items lists "oort clean,
   Not running in background" until the app is removed. Nothing runs. Close by: after release (suggested).
 - The waiting card's relaunch offer comes after 12 s or when the app is active again. In a test guest on macOS 27.2
@@ -912,7 +952,7 @@ tab under it stays as it was. How it looks: `docs/DESIGN.md` section 10.
 | Menu bar | Remind me when the disk is nearly full: the menu bar part (with or without its icon) posts one notification when the free space falls below the threshold, and none again until it is back 2 GB above it. Its buttons open the app at Junk, or at Junk ready ("Clean junk", 2026-12-05); neither cleans, only the person's press in the window does. macOS asks for notifications only after this is turned on (`docs/MENU-BAR.md`) | `OortCleanLowDiskReminder` | off |
 | Menu bar | Nearly full below (named "Nearly full means" until 2026-12-07): less free space than 5, 10, 20 or 50 GB (10 GB decided by the builder 2026-12-05, revertible; parked for the owner) | `OortCleanLowDiskGB` | 10 GB |
 | oort | Show the offer of oort next to your own files (section 7). The counts as plain words, with "Set to zero" | `OortCleanShowOortOffer` | on |
-| About | No preference: version and build, the licence (GPL-3.0 or later) and the font's (SIL Open Font License 1.1), "Open the source", "Check" the signature of this copy (who signed it and whether a notarisation ticket is there, read on this Mac with no network), and that the app does not update itself | | |
+| About | Check for updates automatically: Sparkle asks the feed once a day (section 7, "Updates"); "Check now" asks at once and shows when it last asked. Also, with no preference: version and build, the licence (GPL-3.0 or later), the updater's (Sparkle, MIT License) and the font's (SIL Open Font License 1.1), "Open the source", "Check" the signature of this copy (who signed it and whether a notarisation ticket is there, read on this Mac with no network). The Dev build has no updater and says "This copy does not update itself" | `SUEnableAutomaticChecks` (Sparkle's own) | on |
 
 How the page says it (2026-12-07, presentation only, no default or meaning changed): each setting is one row with
 its control; a short clause under it only where it carries a promise or a caution. The keep and skip lists show their

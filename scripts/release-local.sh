@@ -8,21 +8,40 @@
 #   scripts/release-local.sh [--out <folder>] [--identity "<Developer ID Application: ...>"]
 #                            [--notary-key <AuthKey_ID.p8> --notary-issuer <issuer id> [--notary-key-id <id>]]
 #                            [--notary-profile <notarytool keychain profile>] [--no-notarize]
+#                            [--appcast-url-prefix <url>] [--sparkle-account <keychain account>]
+#                            [--test-feed <url>]
 #
 # Steps: refuse a tree with changes; build the released target through scripts/check-release.sh (which proves the
 # binary holds no Dev code); copy the app; set its build number from the commit count; sign it with the hardened
 # runtime, a secure timestamp and no entitlements; build a plain DMG (the app and a link to /Applications); sign
 # the DMG; notarise the DMG with Apple and staple the ticket to the DMG and to the app copy; write SHA-256 checksums
-# (after stapling, which changes the DMG) and BUILD.txt; verify. The signing key is used through the keychain and the
-# API key by its path; neither is read by this script, printed or exported, and neither path is written anywhere.
+# (after stapling, which changes the DMG) and BUILD.txt; verify; and for a notarised build, write the update feed
+# appcast.xml for this DMG, signed with the EdDSA key in the keychain. The signing keys are used through the keychain
+# and the API key by its path; none is read by this script, printed or exported, and no path is written anywhere.
 #
 # The API key: --notary-key or OORTCLEAN_NOTARY_KEY (the .p8 file, kept outside the repository), its key id from
 # --notary-key-id, OORTCLEAN_NOTARY_KEY_ID or the file name AuthKey_<id>.p8, and --notary-issuer or
 # OORTCLEAN_NOTARY_ISSUER. Or a profile stored once with `xcrun notarytool store-credentials`: --notary-profile or
 # OORTCLEAN_NOTARY_PROFILE. With neither, or with --no-notarize, the DMG is signed but not notarised, and BUILD.txt
 # says so.
+#
+# The feed (docs/RELEASE.md, "Updates"): Sparkle's generate_appcast, with the EdDSA key kept in the login keychain
+# under the account --sparkle-account or OORTCLEAN_SPARKLE_ACCOUNT (default oort-clean). The DMG's address in it is
+# --appcast-url-prefix or OORTCLEAN_APPCAST_URL_PREFIX followed by the DMG's name; the default is the GitHub Release of
+# the tag v<version>. Nothing is uploaded: appcast.xml goes to the output folder, to be put in site/ when publishing.
+#
+# Last, scripts/budgets.sh checks the signed app and the DMG, and the script fails on a miss: a build whose Sparkle is
+# not trimmed, not the pinned version or not set as budgets.tsv requires never comes out as a finished build.
+#
+# --test-feed <url>: a test build for a guest (docs/RELEASE.md, "Updates"), never released. It is compiled with
+# OORTCLEAN_TEST_FEED, so its updater asks the feed at <url>, written into its Info.plist as OortCleanTestFeed before
+# signing. Its DMG is named ...-test-feed.dmg, BUILD.txt says it is a test build, no appcast.xml is written, and the
+# budgets are not run, because they refuse it by design (forbid-plist-key and forbid-string OortCleanTestFeed).
 
 set -euo pipefail
+# Never traced: the notary key id and issuer id are arguments of the commands below, and `bash -x` would print them
+# into whatever log keeps this script's output.
+{ set +x; } 2>/dev/null
 cd "$(dirname "$0")/.."
 repo="$(pwd)"
 
@@ -33,6 +52,9 @@ notary_key_id="${OORTCLEAN_NOTARY_KEY_ID:-}"
 notary_issuer="${OORTCLEAN_NOTARY_ISSUER:-}"
 notary_profile="${OORTCLEAN_NOTARY_PROFILE:-}"
 notarize=auto
+appcast_prefix="${OORTCLEAN_APPCAST_URL_PREFIX:-}"
+sparkle_account="${OORTCLEAN_SPARKLE_ACCOUNT:-oort-clean}"
+test_feed=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --out) out="${2:?--out needs a folder}"; shift ;;
@@ -42,7 +64,10 @@ while [ $# -gt 0 ]; do
     --notary-issuer) notary_issuer="${2:?--notary-issuer needs an id}"; shift ;;
     --notary-profile) notary_profile="${2:?--notary-profile needs a name}"; shift ;;
     --no-notarize) notarize=no ;;
-    -h|--help) sed -n '5,23p' "$0"; exit 0 ;;
+    --appcast-url-prefix) appcast_prefix="${2:?--appcast-url-prefix needs a URL}"; shift ;;
+    --sparkle-account) sparkle_account="${2:?--sparkle-account needs a name}"; shift ;;
+    --test-feed) test_feed="${2:?--test-feed needs a URL}"; shift ;;
+    -h|--help) sed -n '5,40p' "$0"; exit 0 ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
   shift
@@ -82,7 +107,21 @@ if [ "$notarize" != no ]; then
 fi
 if [ "$notarize" = yes ]; then echo "Notarising: yes, with the key given"; else echo "Notarising: no (no notary key given, or --no-notarize)"; fi
 
-scripts/check-release.sh
+# Temporary folders are removed on any exit, also on Ctrl-C, a kill or a hang-up. A kill -9 or a power loss cannot
+# be caught: docs/RELEASE.md, "Updates", says what may be left and how to remove it.
+tmp_paths=()
+cleanup() { if [ "${#tmp_paths[@]}" -gt 0 ]; then rm -rf "${tmp_paths[@]}"; fi; }
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+if [ -n "$test_feed" ]; then
+  echo "Test feed build: asks $test_feed. Never to be released."
+  OORTCLEAN_TEST_FEED=1 scripts/check-release.sh
+else
+  scripts/check-release.sh
+fi
 
 built="build/DD/Build/Products/Release/oort clean.app"
 [ -d "$built" ] || { echo "No release app at $built" >&2; exit 1; }
@@ -97,25 +136,34 @@ version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/
 bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")"
 [ "$bundle_id" = "com.oortdrive.clean" ] || { echo "Unexpected bundle id: $bundle_id" >&2; exit 1; }
 
+# Sparkle as the app uses it (the Xcode build trims it already; a second run changes nothing). Signed below.
+scripts/trim-sparkle.sh "$app"
+if [ -n "$test_feed" ]; then
+  /usr/libexec/PlistBuddy -c "Add :OortCleanTestFeed string $test_feed" "$app/Contents/Info.plist"
+fi
+
 # Sign inside out: nested code first, then the app. No entitlements: the app is not sandboxed (README) and uses no
 # capability the hardened runtime withholds (no JIT, no unsigned libraries, no Apple events, no camera or microphone).
+# Sparkle's Autoupdate is a bare executable inside its framework, signed before the framework like its Updater.app.
 # A codesign that waits longer than 120 s is taken as a keychain prompt and stopped.
 sign() {
   timeout 120 codesign --force --options runtime --timestamp --sign "$identity" "$@"
 }
 while IFS= read -r -d '' nested; do
   sign "$nested"
-done < <(find "$app/Contents" -depth \( -name "*.framework" -o -name "*.dylib" -o -name "*.bundle" -o -name "*.xpc" -o -name "*.app" \) -print0)
+done < <(find "$app/Contents" -depth ! -type l \( -name "*.framework" -o -name "*.dylib" -o -name "*.bundle" -o -name "*.xpc" -o -name "*.app" -o \( -name Autoupdate -type f \) \) -print0)
 sign "$app"
 
 # The DMG: the app and a link to /Applications, nothing else.
-dmg="$out/oort-clean-$version-$build_number.dmg"
+dmg="$out/oort-clean-$version-$build_number${test_feed:+-test-feed}.dmg"
 stage="$(mktemp -d "${TMPDIR:-/tmp}/oortclean-dmg.XXXXXX")"
-trap 'rm -rf "$stage"' EXIT
+tmp_paths+=("$stage")
 ditto "$app" "$stage/oort clean.app"
 ln -s /Applications "$stage/Applications"
 rm -f "$dmg"
-hdiutil create -quiet -volname "oort clean" -srcfolder "$stage" -fs HFS+ -format UDZO -imagekey zlib-level=9 "$dmg"
+# LZMA (ULMO): read by macOS 10.15 and later, and the app needs 14. About 970,000 bytes smaller than zlib level 9
+# (UDZO) for the same app with Sparkle (measured 2026-12-09: 2,836,523 against 3,809,847 bytes, unsigned).
+hdiutil create -quiet -volname "oort clean" -srcfolder "$stage" -fs HFS+ -format ULMO "$dmg"
 timeout 120 codesign --force --timestamp --sign "$identity" "$dmg"
 
 # Notarising: the DMG goes to Apple's notary service, which checks the DMG and the app in it and issues a ticket. The
@@ -192,9 +240,54 @@ if [ "$notarize" = yes ]; then
     || { echo "spctl does not accept the DMG as notarised" >&2; exit 1; }
 fi
 
+# The update feed for this DMG, only for a notarised build: Sparkle refuses nothing that Gatekeeper would, but a feed
+# must never offer a DMG that macOS would block. The key's public half must be the one in the app, or every copy
+# would refuse the update.
+appcast_status="not written (not notarised)"
+[ -z "$test_feed" ] || appcast_status="not written (a test feed build)"
+if [ "$notarize" = yes ] && [ -z "$test_feed" ]; then
+  bin="build/DD/SourcePackages/artifacts/sparkle/Sparkle/bin"
+  [ -x "$bin/generate_appcast" ] || { echo "No Sparkle tools at $bin" >&2; exit 1; }
+  [ -n "$appcast_prefix" ] || appcast_prefix="https://github.com/matyasrathonyi/oort-clean/releases/download/v$version/"
+  case "$appcast_prefix" in */) ;; *) appcast_prefix="$appcast_prefix/" ;; esac
+  app_key="$(plutil -extract SUPublicEDKey raw -o - "$app/Contents/Info.plist")"
+  key="$(timeout 120 "$bin/generate_keys" --account "$sparkle_account" -p 2>/dev/null | tail -1 || true)"
+  [ -n "$key" ] && [ "$key" = "$app_key" ] \
+    || { echo "The keychain's EdDSA key (account $sparkle_account) is missing or is not the app's SUPublicEDKey" >&2; exit 1; }
+  feed_in="$(mktemp -d "${TMPDIR:-/tmp}/oortclean-appcast.XXXXXX")"
+  tmp_paths+=("$feed_in")
+  ditto "$dmg" "$feed_in/$(basename "$dmg")"
+  # The keychain item trusts only generate_keys, which made it; any other tool would raise a keychain question that
+  # nobody may be there to answer. So generate_keys exports the key into a new private folder (umask 077) for the two
+  # tools that sign and check, and the folder is removed as soon as they are done, also on failure. The key is never
+  # printed. (generate_keys refuses to write to a path that exists, so a pipe cannot carry it.)
+  key_dir="$(umask 077; mktemp -d "${TMPDIR:-/tmp}/oortclean-key.XXXXXX")"
+  tmp_paths+=("$key_dir")
+  (umask 077; timeout 120 "$bin/generate_keys" --account "$sparkle_account" -x "$key_dir/key" >/dev/null 2>&1) \
+    || { echo "The keychain's EdDSA key (account $sparkle_account) could not be read" >&2; exit 1; }
+  timeout 600 "$bin/generate_appcast" --ed-key-file "$key_dir/key" --download-url-prefix "$appcast_prefix" \
+    --maximum-deltas 0 --link "https://oortclean.com" -o "$out/appcast.xml" "$feed_in"
+  rm -rf "$feed_in"
+  # generate_appcast can leave an item unsigned without failing; a feed is accepted only fully signed.
+  enclosures="$(grep -c '<enclosure ' "$out/appcast.xml" || true)"
+  signed="$(grep -c '<enclosure [^>]*sparkle:edSignature="' "$out/appcast.xml" || true)"
+  [ "$enclosures" = 1 ] && [ "$signed" = 1 ] || { echo "appcast.xml: $enclosures item(s), $signed signed" >&2; exit 1; }
+  grep -q 'sparkle-signatures:' "$out/appcast.xml" || { echo "appcast.xml itself is not signed" >&2; exit 1; }
+  sig="$(sed -n -E 's/.*sparkle:edSignature="([^"]+)".*/\1/p' "$out/appcast.xml" | head -1)"
+  "$bin/sign_update" --ed-key-file "$key_dir/key" --verify "$dmg" "$sig" >/dev/null 2>&1 \
+    || { echo "The DMG's EdDSA signature does not verify" >&2; exit 1; }
+  rm -rf "$key_dir"
+  grep -q "url=\"$appcast_prefix$(basename "$dmg")\"" "$out/appcast.xml" || { echo "appcast.xml names another address" >&2; exit 1; }
+  appcast_status="appcast.xml, signed, DMG at $appcast_prefix$(basename "$dmg")"
+  echo "Feed: $appcast_status"
+fi
+
 app_kb="$(du -sk "$app" | cut -f1)"
 dmg_bytes="$(stat -f %z "$dmg")"
 {
+  if [ -n "$test_feed" ]; then
+    echo "TEST FEED BUILD, never to be released: its updater asks $test_feed."
+  fi
   if [ "$notarize" = yes ]; then
     echo "oort clean $version ($build_number), built locally. Notarised and stapled, not published."
   else
@@ -205,6 +298,7 @@ dmg_bytes="$(stat -f %z "$dmg")"
   echo "Identity: $identity"
   echo "Bundle id: $bundle_id"
   echo "Notarisation: $notary_status${notary_id:+ (submission $notary_id)}"
+  echo "Update feed: $appcast_status"
   echo "App on disk: $app_kb KB"
   echo "DMG: $(basename "$dmg"), $dmg_bytes bytes"
   echo "SHA-256: $(cut -d' ' -f1 "$out/SHA256SUMS.txt")"
@@ -212,4 +306,11 @@ dmg_bytes="$(stat -f %z "$dmg")"
   echo "Verification:"
   cat "$verify"
 } > "$out/BUILD.txt"
+
+# The budgets of the finished app and DMG (scripts/budgets.tsv). A miss stops here with a failure.
+if [ -n "$test_feed" ]; then
+  echo "Budgets: not run, a test feed build is refused by them by design"
+else
+  scripts/budgets.sh --app "$app" --dmg "$dmg" || { echo "The build breaks a budget (above). It is not a release." >&2; exit 1; }
+fi
 echo "Done: $dmg ($dmg_bytes bytes, $notary_status)"
