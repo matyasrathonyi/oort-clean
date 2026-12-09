@@ -210,18 +210,20 @@
 
 /* ---- phone: the six apps in one band, the removed apps in a band of their own, every name readable */
 @media (max-width:699.98px){
-  .wl{--ic:36px;--u:14px;--sink:5px;--ftop:104px;--ftop-r:104px;--pad:var(--s5)}
+  .wl{--ic:36px;--u:12px;--sink:5px;--ftop:104px;--ftop-r:104px;--pad:var(--s5)}
   .wl-say{font-size:17px}
   .wl-fin-n{font-size:28px}
   .wl-fin-w{font-size:17px}
   .wl-real{font-size:52px}
+  .wl-fin{margin-top:var(--s4)}
+  .wl-js .wl-real{margin-top:var(--s2)}
   .wl-parts{display:none}
   /* a phone: the figures say it; the caption goes, so the picture stands higher */
   .wl-real-cap{display:none}
-  .wl-js .wl-bar{margin-top:var(--s4)}
-  .wl-js .wl-field{margin-top:var(--s5)}
+  .wl-js .wl-bar{margin-top:var(--s3)}
+  .wl-js .wl-field{margin-top:var(--s4)}
   .wl-real-cap{font-size:16px}
-  .wl-field{grid-template-columns:minmax(0,1fr);row-gap:var(--s5)}
+  .wl-field{grid-template-columns:minmax(0,1fr);row-gap:var(--s3)}
   .wl-apps{column-gap:var(--s2)}
   .wl-gone{--deep:var(--deep-r,4.2);grid-template-columns:repeat(6,minmax(0,1fr));column-gap:var(--s2)}
   .wl-sea-r{display:block}

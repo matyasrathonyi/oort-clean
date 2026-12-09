@@ -7,7 +7,8 @@
 // the left end (what Finder shows sits on the line, what the apps take in all hangs under it), places the water and
 // plays a quiet film when the piece comes into view:
 //   the intro   the six apps stand on the line as Finder shows them, then app after app what each keeps elsewhere
-//               comes down and the figure rolls from 20.6 GB in Finder to 61.0 GB in all (done by about 1.3 s);
+//               comes down and the figure rolls from 20.6 GB in Finder to 61.0 GB in all (done by about 1 s, and
+//               it stands a second so it can be read);
 //   oort clean  one app is removed: the icon and everything below it go into the line together, the figure falls
 //               by the whole. This is the heading's point, so it is told inside the first three seconds;
 //   the Trash   another app is dragged to the Trash: a Trash appears above it, the icon goes into it, what hung
@@ -28,8 +29,8 @@ if (root && root.querySelector('.wl-field')) init(root);
 
 function init(root) {
   // ---- the film's timing, ms
-  const DROP0 = 320, DROP = 150;              // the intro: first part comes down, then one app after another
-  const PICK2_AT = 1450, CLEAN_AT = 1750;     // from scroll-in: one app is named, then removed by oort clean
+  const DROP0 = 240, DROP = 120;              // the intro: first part comes down, then one app after another
+  const PICK2_AT = 1900, CLEAN_AT = 2150;     // from scroll-in: the true size stands a second, then one app is named and removed by oort clean
   const TRASH_AT = 6400;                      // the Trash step
   const LEFT_AT = 11000;                      // what removed apps left is cleared
   const RESET_AT = 15800, AGAIN = 1000;       // everything stands again; the intro follows
