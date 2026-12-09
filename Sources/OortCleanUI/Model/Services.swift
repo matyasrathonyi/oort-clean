@@ -33,6 +33,10 @@ public struct Services: Sendable {
     public var savedJunk: @Sendable () -> SavedJunkRead? = { nil }
     /// Saves Junk's read for the next launch, unless Settings' "Keep the Map for an instant launch" is off.
     public var saveJunk: @Sendable (SavedJunkRead) -> Void = { _ in }
+    /// When each tool's own cleanup last ran from this app (`ToolRuns`), kept across launches in the app's own folder.
+    public var toolRuns: @Sendable () -> ToolRuns = { ToolRuns() }
+    /// Writes that record. Off the main thread.
+    public var saveToolRuns: @Sendable (ToolRuns) -> Void = { _ in }
     /// Matches the rules against the disk. Read-only.
     public var junkReport: @Sendable () throws -> JunkReport
     /// `junkReport` that also tells, as it reads, which rule it starts and each rule's group once matched
@@ -301,6 +305,11 @@ public struct Services: Sendable {
             guard prefStore.get(Prefs.keepSavedMap) else { return }
             try? indexStore.saveJSON(r, name: SavedJunkRead.name)
         }
+        // When each tool's own cleanup last ran, in the app's own folder: not a scan, so not under that switch, and
+        // "Forget what was scanned" keeps it.
+        let appFolder = supportHome + "/" + AppSupport.relative
+        s.toolRuns = { ToolRuns.load(folder: appFolder) }
+        s.saveToolRuns = { r in try? r.save(folder: appFolder) }
         s.snapshots = { PrivateSize.snapshots(forPath: $0, maxAge: 1) }
         s.access = access
         s.filesStorePath = FilesIndex.storePath(home: supportHome)

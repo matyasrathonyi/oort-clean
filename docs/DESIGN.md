@@ -654,10 +654,14 @@ Junk, by default (`docs/shots/junk-light.png`): the tab's name, the figure that 
 seen; Review, which has them, says "ticked"), the filled Clean button, a quiet "Review" and "Scan again", around the pile. Only ticked
 blocks (and the held block of a clean) take the large figure and mark; a block not ticked keeps one quiet size.
 With something found and nothing ticked (after a clean's Done, or by the person's choice) the figure is the headline
-"Nothing ticked" with no sentence, over the pale pile (2026-12-07); with only a tool's own cleanup ticked it is that
-tool's folder size "for its own tool to clean", as the review says it, over "Nothing on the pile goes. Unavailable
-simulators runs its own cleanup."; the Clean button and the sidebar then carry no figure, since the tool decides what
-goes (2026-12-08). A block an open app keeps pale adds the rule's own words: "Quit Chrome to clean Chrome cache." The Overview's line then reads "Nothing is
+"Nothing ticked" with no sentence, over the pale pile (2026-12-07), and the Clean button is not filled; with only a
+tool's own cleanup ticked it counts what Clean runs, "1 tool cleanup" or "2 tool cleanups" (the owner, 2026-12-09;
+before that day it was the words "Nothing on the pile", which contradicted the filled Clean, and from 2026-12-08 the
+tool's folder size "for its own tool to clean", which the tool may not free at all), the same in Review, on the
+Overview and on an empty read with a tool due, set as words that swap and never roll from a size, over
+"Unavailable simulators runs its own cleanup. Its own tool decides what goes."; the Clean button and the sidebar then
+carry no figure, since the tool decides what goes (2026-12-08). A tool whose cleanup ran is left unticked after Done
+until it is due (SPEC section 2, Junk), so the page after such a clean is "Nothing ticked", not a tool to run again. A block an open app keeps pale adds the rule's own words: "Quit Chrome to clean Chrome cache." The Overview's line then reads "Nothing is
 ticked to clean.", led by what a clean holds when it holds something ("2.5 GB is held for undo."), since that block of
 the Map is often too small to carry its name. The ticked
 blocks of the pile add up to the Clean button's figure (`StageSceneTests`); the tiles' figures, which the model still
@@ -834,7 +838,12 @@ not: no gradient, glass, 3D object or glow. The stage is `Design/Stage.swift`.
   (2026-12-07: the sentence above no longer says it too). Junk's sentence is one: "These 8 items rebuild by
   themselves and are deleted for good."; with browser history on the list it is the sentence that this cannot be
   undone (SPEC rule 8); with only a tool's cleanup there is none. When only a
-  tool's cleanup runs, the figure is its folder's size as the scan measured it and the button says "Clean".
+  tool's cleanup runs, the figure counts the tools ("1 tool cleanup", the owner, 2026-12-09) and the button says "Clean"; a tool's row shows
+  no size (2026-12-09: from 2026-12-07 it showed its folder's size, which the tool may not free). The done state of
+  a run in which only tools ran is "Space freed" with the disk's measured gain when it grew, else "Nothing was freed"
+  with no figure, and one sentence that names the tools and what the disk measured ("Go build cache and uv cache ran
+  their own cleanups. Measured on the disk before and after, the free space did not grow."); never "Zero KB" and
+  never "Nothing on the list could be removed", which stays the words of a clean whose items all failed.
   Duplicates use the stage's one headline (the figure copies take), not a second one of their own.
 - One row for every list (2026-12-07, `ItemRow` in `Design/Controls.swift`). A row is one line, so rows never
   overlap at any window size: a leading mark or the app's own icon, a readable name, quiet words beside it, a thin

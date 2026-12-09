@@ -375,6 +375,18 @@ Built 2026-12-04.
   detail line and the block's Copy Path.
   The exact list groups items under their rule, and a tool's own cleanup says once, on its group, that it cannot be
   put back. Rule 8's sentence that the person's own data cannot be undone stays the review's sentence.
+- A tool's own cleanup (2026-12-09, after a real clean: the read after Done ticked two tools that had just run, the page
+  offered their folders' 1.68 GB with a filled Clean, and the second run freed nothing). The tool decides what goes of
+  its folder, so no figure is promised for it (promise 2): its folder's size is never the headline, the Clean button's
+  or the exact list's figure; with only tools ticked the headline counts what Clean runs, "1 tool cleanup" or "2 tool
+  cleanups" (the owner, 2026-12-09; it replaces "Nothing on the pile", which contradicted the filled Clean). A tool's cleanup
+  that ran from the app and exited 0 is not ticked by default again until it is due: 7 days after the run, or once a
+  read measures its folder a tenth and at least 100 MB larger than after the run (decided by the builder, revertible).
+  Until then it is left unticked in Review like any item not ticked by default, and can be ticked there. The record
+  is `tool-runs.json` (section 10), so a relaunch keeps it. A first read ticks tools as before. When nothing oort
+  clean deletes is ticked and no tool is due, Clean is not offered. The result of a run in which only tools ran names
+  them and says what the disk measured ("Unavailable simulators and uv cache ran their own cleanups. Measured on the
+  disk before and after, the free space did not grow."), with the measured gain as "freed" only when it grew.
 - Browser history (added 2026-12-05, `docs/RULES.md`, "Browser history"): its own group, "Browser history", never
   ticked by default, whatever Settings say. For Chrome, Edge, Brave, Vivaldi and Arc it takes each profile's
   `History` database and its journal, only while that browser is closed; nothing else of the profile. Safari,
@@ -906,6 +918,7 @@ Written 2026-12-07. Everything is in the app's own folder, `~/Library/Applicatio
 | The saved Map and reads | `Index/` | the last scan of the disk, with the names of its folders; Junk's last read, with the paths of what its rules found and their sizes (`junk-read.json`, since 2026-12-07, shown at launch with its age, never cleaned from; not kept with "Keep the Map for an instant launch" off); the read of the folders of the person's own files that Largest, Old and Duplicates made, with the names of their files (`files.ocfiles`) |
 | The holding folder | `Held/` | what a clean holds, with each clean's receipt (rule 8); empty when nothing is held |
 | The agents' share | `Agents/read-folders.json` | the folders Largest, Old and Duplicates read, for `oortclean mcp` (named `chosen-folders.json`, with the folders chosen in Files, until 2026-12-07) |
+| When tools' own cleanups ran | `tool-runs.json` | per Junk rule, when its tool's own cleanup last ran and exited 0, and its folder's size after; it keeps a tool unticked until it is due (section 2, Junk; since 2026-12-09). "Forget what was scanned" keeps it |
 | The menu bar part's summary | `menu-summary.json` | what Junk's ticks would free and the own files' bytes for the offer, only while the menu bar part is on (`docs/MENU-BAR.md`) |
 | The journal of cleans | `Journal/` | one record per clean, free, put-back and Tune up task, below |
 
