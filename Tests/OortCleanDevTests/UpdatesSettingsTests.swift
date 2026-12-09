@@ -33,7 +33,7 @@ import Testing
     @Test func settingsShowsTheUpdaterBeforeSparkleStarts() async throws {
         let u = Updates(automatic: true, lastChecked: nil)
         let (w, probe) = try await about(u)
-        #expect(probe.switches["updates"] != nil, "no switch; drawn: \(probe.switches.keys.sorted())")
+        #expect(probe.switches["settings-updates"] != nil, "no switch; drawn: \(probe.switches.keys.sorted())")
         let button = try #require(checkNow(probe), "no Check now; drawn: \(probe.quietButtons.map(\.title))")
         #expect(!button.enabled, "Check now is on before Sparkle has started")
         #expect(u.checkedLine == "Not checked yet.")
