@@ -13,3 +13,4 @@ dist/
 # Generated from project.yml
 OortClean.xcodeproj/
 __pycache__/
+.wrangler/

@@ -1,0 +1,215 @@
+/* oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+   Licensed under the GNU General Public License version 3 or later. See LICENSE. */
+
+/* Trust: the last section before the questions. One heading, four marks, one film, in one grid:
+   - "Free. No catch." with four things you get, each a drawn object with a caption of two words, and the two links
+     that prove "Open source" in a quiet row under them;
+   - "A clean never signs you out": a tray of what a browser keeps (a stack of copies of pages in the page's orange,
+     and three things in its blue that stay: passwords, sign-ins, cookies) beside a small browser window where you
+     are signed in. js/trust.js plays it by itself: a clean takes the copies, the three stay, the page loads again
+     and you are still signed in; then the browser makes new copies, and again. Pointing holds it; a press on the
+     stack clears it or brings the copies back.
+   The drawing is made in its own units (--u, the board's width over the design's width), so it scales as one
+   picture. Objects you could pick up have form (css/shade.css); surfaces are flat. */
+
+/* ---------- the statement: four things you get, each a drawn object with a caption of two words ----------
+   No subscription: a price tag that reads 0. No account: a sign-up card left empty. Open source: an open box with
+   code coming out of it; its proof, the two links, sits right under the row. Nothing uploaded: a Mac with a folder
+   on its screen, at home. */
+.tr-defs{position:absolute;width:0;height:0;overflow:hidden}
+.tr-g-n{--sh-lit:#B9BCC6;--sh-deep:#000}
+.tr-g-o{--sh-lit:#FFB08A;--sh-deep:#A8340A}
+.tr-plain{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s7) var(--s5);margin:0;padding:0;list-style:none}
+.tr-p{display:flex;flex-direction:column;min-width:0}
+.tr-mk{display:block;width:min(100%, 232px);aspect-ratio:160 / 120;margin-bottom:var(--s5)}
+.tr-mk > svg{width:100%;height:100%;overflow:visible;filter:drop-shadow(0 10px 18px rgba(0,0,0,.4))}
+.tr-p-h{font:700 clamp(22px,2vw,28px)/1.15 var(--display);letter-spacing:-.018em;color:var(--on-ground);white-space:nowrap}
+.tr-m-blue{fill:var(--blue-hi)}
+.tr-m-t{font:700 44px/1 var(--display);letter-spacing:-.03em;fill:#fff}
+.tr-m-ghost{fill:none;stroke:#fff;stroke-width:2.4;stroke-dasharray:4 4;opacity:.75}
+.tr-m-field{fill:#fff;opacity:.28}
+.tr-m-code{fill:none;stroke:var(--blue-soft);stroke-width:7;stroke-linecap:round;stroke-linejoin:round}
+.tr-m-in{fill:var(--blue-deep)}
+.tr-m-flap{fill:var(--blue)}
+.tr-m-scr{fill:var(--blue-deep)}
+.tr-m-fold{fill:var(--blue-soft)}
+.tr-m-flapin{fill:#fff;opacity:.3}
+/* how a mark moves: js/trust.js runs --p on a soft spring, from 0 to 1 when the row comes into view, and past 1
+   and back when the mark gets its push (in turn, by itself, or from a pointer). At 1 every part stands where its
+   drawing puts it. Each mark acts out its words: the tag swings on its hole and its 0 drops onto it; the sign-up
+   card's fields run empty; the box's flaps open and the code comes out; the folder rises towards the edge of the
+   Mac's screen and stays inside. While the row is in view the marks are never quite still: the tag sways, the empty
+   outline's dashes march, the code and the folder float. */
+.tr-mk{--p:1}
+.tr-mk > svg{opacity:clamp(0, calc(var(--p) * 2.5), 1);translate:0 calc((1 - min(var(--p), 1)) * 16px)}
+.tr-m-tag{transform-box:view-box;transform-origin:42px 60px;transform:translate(.58px,6.6px) rotate(calc(-10deg - (1 - var(--p)) * 60deg))}
+.tr-m-t{transform:translateY(calc((1 - min(var(--p), 1)) * -34px));opacity:clamp(0, calc(var(--p) * 3 - 1.4), 1)}
+.tr-m-field{transform-box:fill-box;transform-origin:0 50%;transform:scaleX(clamp(.08, calc(1 - (var(--p) - 1) * 2.6), 1))}
+.tr-m-fl{transform-box:view-box;transform-origin:30px 58px;transform:rotate(calc(var(--p) * -24deg))}
+.tr-m-fr{transform-box:view-box;transform-origin:130px 58px;transform:rotate(calc(var(--p) * 24deg))}
+.tr-m-code{transform:translateY(calc((1 - var(--p)) * 46px));opacity:clamp(0, calc(var(--p) * 2 - .6), 1)}
+.tr-m-fold,.tr-m-flapin{transform-box:view-box;transform-origin:80px 52px;transform:translateY(calc((1 - max(var(--p), 1)) * 40px)) scale(calc(.45 + .55 * min(var(--p), 1)))}
+.tr-m-flapin{opacity:calc(.3 * clamp(0, var(--p), 1))}
+@keyframes tr-sway{0%,100%{rotate:0deg}50%{rotate:5deg}}
+@keyframes tr-march{to{stroke-dashoffset:-16}}
+@keyframes tr-float{0%,100%{translate:0 0}50%{translate:0 -5px}}
+.tr-plain.is-here .tr-m-tag{animation:tr-sway 3.4s ease-in-out infinite}
+.tr-plain.is-here .tr-m-ghost{animation:tr-march 1.4s linear infinite}
+.tr-plain.is-here .tr-m-code{animation:tr-float 3s ease-in-out infinite}
+.tr-plain.is-here :is(.tr-m-fold,.tr-m-flapin){animation:tr-float 3.8s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.tr-plain :is(.tr-m-tag,.tr-m-ghost,.tr-m-code,.tr-m-fold,.tr-m-flapin){animation:none}}
+@media (min-width:900px){.tr-plain{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (max-width:699.98px){
+  .tr-plain{gap:var(--s6) var(--s4)}
+  .tr-mk{width:min(100%, 150px);margin-bottom:var(--s3)}
+  .tr-p-h{font-size:20px;white-space:normal}
+}
+
+/* ---------- the film: words in four columns, the drawing in eight ---------- */
+.tr-beat{display:grid;gap:var(--s6);margin-top:var(--s10)}
+.tr-h{margin:0;font:700 clamp(30px,3.4vw,52px)/1.06 var(--display);letter-spacing:-.024em;text-wrap:balance;text-box:trim-both cap alphabetic}
+.tr-lede{max-width:30em;margin-top:var(--s5);color:var(--on-ground-muted);font-size:18px;line-height:1.5}
+@media (min-width:1200px){
+  .tr-beat{grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--s5);align-items:center}
+  .tr-say{grid-column:1 / span 4}
+  .tr-stage{grid-column:5 / -1}
+}
+@media (max-width:1199.98px){.tr-beat{gap:var(--s7)}}
+@media (max-width:699.98px){
+  .tr-beat{margin-top:var(--s9);gap:var(--s6)}
+  .tr-lede{font-size:17px}
+}
+/* the stack answers a press: it clears now, or the copies come back */
+.tr-js .tr-copies{cursor:pointer;-webkit-tap-highlight-color:transparent}
+
+/* ---------- the board ---------- */
+.tr-stage{container-type:inline-size;min-width:0}
+.tr-board{--dw:1000;--u:calc(100cqw / var(--dw));display:grid;grid-template-columns:calc(var(--u) * 560) calc(var(--u) * 416);
+  grid-template-rows:calc(var(--u) * 400);gap:calc(var(--u) * 24)}
+@container (max-width:639.98px){
+  .tr-board{--dw:560;grid-template-columns:calc(var(--u) * 560);grid-template-rows:calc(var(--u) * 540) calc(var(--u) * 330)}
+}
+.tr-tray,.tr-win{position:relative;min-width:0;border-radius:calc(var(--u) * 28);background:var(--raise) url(../assets/grain.webp);background-size:160px 160px}
+.tr-win{overflow:hidden}
+/* the tray does not clip: copies fly in from the window above everything else in it */
+.tr-tray{z-index:1}
+
+/* the tray's name */
+.tr-tray-h{position:absolute;left:calc(var(--u) * 26);top:calc(var(--u) * 26);display:flex;align-items:center;gap:calc(var(--u) * 8);margin:0;
+  font:500 max(12px, calc(var(--u) * 15))/1.2 var(--text);color:var(--on-ground-muted);white-space:nowrap}
+.tr-tray-h > .ic{width:max(14px, calc(var(--u) * 18));height:max(14px, calc(var(--u) * 18))}
+
+/* the copies of pages: a loose stack of cards, each a page in miniature. The outer card holds its rest place; js
+   moves the inner one. When they are gone, two outlines show where they stood. */
+.tr-copies{position:absolute;z-index:1;left:calc(var(--u) * 26);top:calc(var(--u) * 72);width:calc(var(--u) * 236);height:calc(var(--u) * 200)}
+.tr-card,.tr-ghost{position:absolute;left:calc(var(--u) * var(--x));top:calc(var(--u) * var(--y));width:calc(var(--u) * 124);height:calc(var(--u) * 156);
+  transform:rotate(calc(var(--r) * 1deg))}
+.tr-card:nth-of-type(1){--x:14;--y:30;--r:-11}
+.tr-card:nth-of-type(2){--x:98;--y:26;--r:9}
+.tr-card:nth-of-type(3){--x:36;--y:16;--r:-5}
+.tr-card:nth-of-type(4){--x:80;--y:12;--r:5}
+.tr-card:nth-of-type(5){--x:50;--y:22;--r:-1.5}
+.tr-card:nth-of-type(6){--x:64;--y:10;--r:2}
+.tr-ghost{--x:58;--y:20;--r:0;border-radius:calc(var(--u) * 14);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.14);opacity:0;transition:opacity .4s var(--ease)}
+.tr-ghost::before{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.08);transform:translate(calc(var(--u) * -12),calc(var(--u) * 8)) rotate(-6deg)}
+.tr-card-in{--sh-lit:#FFB08A;--sh-deep:#A8340A;position:absolute;inset:0;display:block;border-radius:calc(var(--u) * 14);background-color:var(--signal);
+  box-shadow:0 calc(var(--u) * 6) calc(var(--u) * 16) rgba(0,0,0,.28);will-change:transform,opacity}
+.tr-card-in > i{position:absolute;display:block;left:calc(var(--u) * 12);right:calc(var(--u) * 12);border-radius:calc(var(--u) * 4);background:rgba(60,14,0,.2)}
+.tr-card-in > .tr-c-bar{top:calc(var(--u) * 12);height:calc(var(--u) * 9);right:calc(var(--u) * 60)}
+.tr-card-in > .tr-c-pic{top:calc(var(--u) * 31);height:calc(var(--u) * 58);border-radius:calc(var(--u) * 7);background:rgba(255,236,224,.3)}
+.tr-card-in > .tr-c-l{top:calc(var(--u) * 102);height:calc(var(--u) * 8)}
+.tr-card-in > .tr-c-s{top:calc(var(--u) * 118);right:calc(var(--u) * 42)}
+
+/* the figure under the stack: what the copies take, and after a clean what was cleared */
+.tr-cap{position:absolute;left:calc(var(--u) * 26);bottom:calc(var(--u) * 28);display:flex;flex-direction:column;gap:calc(var(--u) * 12);margin:0}
+.tr-cap-n{font:500 max(12px, calc(var(--u) * 15))/1 var(--text);color:var(--on-ground-muted);text-box:trim-both cap alphabetic;transition:opacity .16s var(--ease)}
+.tr-cap-n.is-out{opacity:0}
+.tr-fig{font:700 max(26px, calc(var(--u) * 46))/1 var(--display);letter-spacing:-.03em;color:var(--on-ground);white-space:nowrap;text-box:trim-both cap alphabetic}
+.tr-fig small{font-size:.5em;letter-spacing:-.01em}
+
+/* what stays: three objects in the page's blue, each with its name, and "Kept" once a clean has run */
+.tr-keep{position:absolute;left:calc(var(--u) * 282);right:calc(var(--u) * 22);top:calc(var(--u) * 72);display:grid;gap:calc(var(--u) * 16);margin:0;padding:0;list-style:none}
+.tr-k{display:flex;align-items:center;gap:calc(var(--u) * 14);min-height:calc(var(--u) * 80);padding:0 calc(var(--u) * 14) 0 calc(var(--u) * 10);
+  border-radius:calc(var(--u) * 18);background:rgba(255,255,255,.03)}
+.tr-obj{flex:none;width:calc(var(--u) * 60);height:calc(var(--u) * 60)}
+.tr-obj > svg{width:100%;height:100%;overflow:visible;filter:drop-shadow(0 calc(var(--u) * 4) calc(var(--u) * 7) rgba(0,0,0,.35))}
+.tr-o-body{fill:var(--blue-hi)}
+.tr-o-hi{fill:var(--blue-soft)}
+.tr-o-ln{fill:var(--blue-deep);opacity:.7}
+.tr-o-dot{fill:var(--blue-deep)}
+.tr-o-pw{fill:#fff}
+.tr-o-caret{fill:var(--blue-soft)}
+.tr-k-n{flex:1;min-width:0;font:600 max(13px, calc(var(--u) * 18))/1.2 var(--text);color:var(--on-ground);white-space:nowrap}
+.tr-kept{display:inline-flex;align-items:center;gap:calc(var(--u) * 4);flex:none;height:max(20px, calc(var(--u) * 26));padding:0 calc(var(--u) * 9) 0 calc(var(--u) * 6);
+  border-radius:var(--r-pill); /* a pill: the one exception to the continuous corner */
+  background:rgba(74,114,234,.22);color:var(--blue-soft);font:600 max(11px, calc(var(--u) * 13))/1 var(--text);
+  opacity:0;transform:scale(.7);transition:opacity .2s var(--ease),transform .2s var(--ease)}
+.tr-kept > .ic{width:max(12px, calc(var(--u) * 15));height:max(12px, calc(var(--u) * 15))}
+/* stacked: the copies and the figure side by side, the three things in a row under them */
+@container (max-width:639.98px){
+  .tr-copies{left:calc(var(--u) * 30)}
+  .tr-cap{left:calc(var(--u) * 316);bottom:auto;top:calc(var(--u) * 196)}
+  .tr-fig{font-size:max(28px, calc(var(--u) * 56))}
+  .tr-keep{left:calc(var(--u) * 22);top:calc(var(--u) * 296);grid-template-columns:repeat(3,minmax(0,1fr));gap:calc(var(--u) * 12)}
+  .tr-k{flex-direction:column;justify-content:center;gap:calc(var(--u) * 12);min-height:calc(var(--u) * 180);padding:calc(var(--u) * 14) calc(var(--u) * 6)}
+  .tr-obj{width:calc(var(--u) * 72);height:calc(var(--u) * 72)}
+  .tr-k-n{flex:none;font-size:max(13px, calc(var(--u) * 20))}
+  .tr-kept{font-size:max(10.5px, calc(var(--u) * 14))}
+}
+
+/* the browser window: a site where you are signed in. Its page flickers when it loads again; the sign-in in its
+   corner does not. */
+.tr-win{background-color:#0C0D10}
+.tr-bar{position:absolute;left:0;right:0;top:0;height:calc(var(--u) * 50);display:flex;align-items:center;gap:calc(var(--u) * 16);padding:0 calc(var(--u) * 16);background:var(--raise)}
+.tr-lights{display:flex;gap:calc(var(--u) * 7);flex:none}
+.tr-lights > i{width:calc(var(--u) * 11);height:calc(var(--u) * 11);border-radius:50%;background:#3A3C44} /* circles */
+.tr-addr{flex:1;min-width:0;height:calc(var(--u) * 26);margin-right:calc(var(--u) * 40);border-radius:calc(var(--u) * 8);background:rgba(255,255,255,.06);display:flex;align-items:center;justify-content:center}
+.tr-addr > i{display:block;width:40%;height:calc(var(--u) * 7);border-radius:calc(var(--u) * 4);background:rgba(255,255,255,.16)}
+.tr-load{position:absolute;left:0;right:0;top:calc(var(--u) * 50);height:calc(var(--u) * 3);background:var(--blue-hi);transform:scaleX(0);transform-origin:0 50%;opacity:0}
+.tr-page{position:absolute;left:calc(var(--u) * 20);right:calc(var(--u) * 20);top:calc(var(--u) * 68);bottom:calc(var(--u) * 20);display:grid;
+  grid-template-columns:1fr 1fr;grid-template-rows:auto 5fr 1fr 1fr 3.2fr;gap:calc(var(--u) * 12)}
+.tr-nav{grid-column:1 / -1;display:flex;align-items:center;gap:calc(var(--u) * 10);min-height:calc(var(--u) * 34)}
+.tr-b{display:block;border-radius:calc(var(--u) * 8);background:#1E2026}
+.tr-b-logo{flex:none;width:calc(var(--u) * 24);height:calc(var(--u) * 24);border-radius:calc(var(--u) * 7);background:#3A4670}
+.tr-b-nav{flex:none;width:calc(var(--u) * 64);height:calc(var(--u) * 9);border-radius:calc(var(--u) * 5)}
+.tr-who{display:flex;align-items:center;gap:calc(var(--u) * 13);margin-left:auto;flex:none;font:600 max(12px, calc(var(--u) * 14))/1 var(--text);color:var(--on-ground);white-space:nowrap}
+.tr-av{position:relative;display:block;flex:none;width:calc(var(--u) * 28);height:calc(var(--u) * 28);border-radius:50%;background:var(--blue-hi);color:#fff} /* a circle */
+.tr-av > svg{width:100%;height:100%;padding:calc(var(--u) * 5);fill:currentColor}
+.tr-av::after{content:"";position:absolute;inset:calc(var(--u) * -4);border-radius:50%;box-shadow:0 0 0 calc(var(--u) * 2) var(--blue-soft);opacity:0;transform:scale(.8);
+  transition:opacity .3s var(--ease),transform .5s cubic-bezier(.34,1.56,.64,1)}
+.tr-b-hero{grid-column:1 / -1;border-radius:calc(var(--u) * 14);background:linear-gradient(135deg,#283766,#1B2240)}
+.tr-b-l1{grid-column:1 / -1;width:72%;justify-self:start;margin-block:calc(var(--u) * 3)}
+.tr-b-l2{grid-column:1 / -1;width:48%;justify-self:start;margin-block:calc(var(--u) * 3)}
+.tr-b-c1,.tr-b-c2{border-radius:calc(var(--u) * 12)}
+
+/* ---------- the states (js/trust.js sets them on the piece) ---------- */
+.is-clean .tr-ghost{opacity:1;transition-delay:.55s}
+.is-clean .tr-kept{opacity:1;transform:none;transition:opacity .2s var(--ease),transform .5s cubic-bezier(.34,1.7,.64,1)}
+.is-clean .tr-k:nth-child(1) .tr-kept{transition-delay:.72s}
+.is-clean .tr-k:nth-child(2) .tr-kept{transition-delay:.8s}
+.is-clean .tr-k:nth-child(3) .tr-kept{transition-delay:.88s}
+.is-clean .tr-av::after{opacity:1;transform:none;transition-delay:1.25s}
+.is-load .tr-load{animation:tr-load .9s var(--ease) both}
+.is-load .tr-b{animation:tr-blk 1s var(--ease) both;animation-delay:calc(var(--i, 0) * 60ms)}
+.tr-b-logo,.tr-b-nav{--i:0}.tr-b-hero{--i:1}.tr-b-l1{--i:2}.tr-b-l2{--i:3}.tr-b-c1{--i:4}.tr-b-c2{--i:5}
+@keyframes tr-load{0%{opacity:1;transform:scaleX(0)}70%{opacity:1;transform:scaleX(1)}100%{opacity:0;transform:scaleX(1)}}
+@keyframes tr-blk{0%{opacity:1}22%{opacity:.12}55%{opacity:.12}100%{opacity:1}}
+
+/* the entrance, once per visit: the tray first, then the window, then what stays (18 ms apart) */
+.tr-js .tr-tray,.tr-js .tr-win,.tr-js .tr-k{opacity:0;transform:translateY(calc(var(--u) * 22))}
+.tr-js .is-seen .tr-tray,.tr-js .is-seen .tr-win,.tr-js .is-seen .tr-k{opacity:1;transform:none;
+  transition:opacity .5s var(--ease),transform .7s cubic-bezier(.2,.9,.25,1);transition-delay:var(--d, 0ms)}
+.tr-win{--d:18ms}.tr-k:nth-child(1){--d:36ms}.tr-k:nth-child(2){--d:54ms}.tr-k:nth-child(3){--d:72ms}
+
+/* the proof of "Open source": the two links, one quiet row right under the four objects */
+.tr-links{display:flex;flex-wrap:wrap;gap:var(--s3);margin-top:var(--s6)}
+
+@media (prefers-reduced-motion:reduce){
+  .tr-js .tr-tray,.tr-js .tr-win,.tr-js .tr-k{opacity:1;transform:none}
+  .tr-ghost,.tr-kept,.tr-av::after{transition:none !important}
+  .is-load .tr-load,.is-load .tr-b{animation:none}
+}
+
+@container (max-width:639.98px){
+  .tr-board{grid-template-rows:calc(var(--u) * 500) calc(var(--u) * 300)}
+}

@@ -1,0 +1,102 @@
+/* oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+   Licensed under the GNU General Public License version 3 or later. See LICENSE. */
+
+/* "Find your biggest files" (js/files.js). The picture opens as a Finder window's calm grid: about three dozen file
+   icons, all one size, so nothing says which of them fill the disk. A sweep of light passes over the grid and every
+   file takes its true size: the sample Mac's twelve largest files (sample.js FILES) grow, area following their GB on
+   one scale, and settle in rows, largest first, with their names and sizes; every other file shrinks to a speck and
+   falls back. The figure rolls up to their sum.
+   Composition: wide, the words and the figure in a column at the left and the picture at the right; narrow, the
+   words, the picture, the figure. Colour: the person's files are paper-light pages with previews in the blue family
+   of "Your files" on the Map. Without scripts: the words, a plain list of the twelve files and the figure. */
+
+.fs{--fs-paper:#F2F4FB;--fs-fold:#D9E0F3;--fs-edge:rgba(27,47,134,.16);
+  --sh-lit:#FFFFFF;--sh-deep:var(--blue-deep);--sh-lit-a:.5;--sh-dark-a:.22}
+.fs-wrap{display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:"title" "lede" "stage" "list" "fig"}
+.fs-title{grid-area:title}
+#files .fs-title{margin-bottom:0}
+.fs-lede{grid-area:lede;max-width:30em;margin-top:var(--s5);color:var(--on-ground-muted);font-size:18px;line-height:1.5}
+.fs-stage{grid-area:stage}
+.fs-list{grid-area:list}
+.fs-fig{grid-area:fig;margin:var(--s7) 0 0}
+/* the figure waits for the first file to take its size, then rolls up from nothing */
+.fs-fig{transition:opacity .5s var(--ease)}
+.fs.is-grid .fs-fig{opacity:0}
+@media (min-width:1000px){
+  .fs-wrap{grid-template-columns:minmax(0,5fr) minmax(0,7fr);column-gap:var(--s7);
+    grid-template-areas:"title stage" "lede stage" "fig stage" "list list";grid-template-rows:auto auto 1fr auto;align-items:start}
+  .fs-fig{align-self:end;margin-top:var(--s7)}
+}
+
+/* the figure: one large number and its caption */
+.fs-big{display:flex;align-items:baseline;gap:.06em;font:700 clamp(64px,7vw,112px)/1 var(--display);letter-spacing:-.035em;
+  text-box:trim-both cap alphabetic}
+.fs-u{font-size:.36em;letter-spacing:-.01em}
+.fs-cap{margin-top:var(--s4);color:var(--on-ground);font-size:19px;line-height:1.35}
+
+/* without scripts: the twelve, plainly */
+.fs-list{margin:var(--s7) 0 0;padding:0;list-style:none;display:grid;gap:var(--s2);color:var(--on-ground-muted);font-size:17px;line-height:1.4}
+.fs-js .fs-list{display:none}
+.fs:not(.fs-js) .fs-stage{display:none}
+
+/* the picture: the script places every file with a transform and sets the stage's height */
+.fs-stage{position:relative;margin-top:var(--s7);contain:layout}
+@media (min-width:1000px){.fs-stage{margin-top:0}}
+.fs-files{position:absolute;inset:0}
+/* the sweep: a soft column of light the script moves across (--fs-x), cut to the picture and faded at its ends */
+.fs-sweep{position:absolute;inset:0;overflow:hidden;pointer-events:none;opacity:0;
+  -webkit-mask-image:linear-gradient(transparent,#000 14%,#000 86%,transparent);mask-image:linear-gradient(transparent,#000 14%,#000 86%,transparent)}
+.fs-sweep::before{content:"";position:absolute;top:0;bottom:0;left:0;width:34%;transform:translateX(var(--fs-x,-100%));will-change:transform;
+  background:linear-gradient(90deg,transparent,rgba(142,166,240,.06) 30%,rgba(142,166,240,.2) 49%,rgba(220,228,255,.3) 50%,rgba(142,166,240,.2) 51%,rgba(142,166,240,.06) 70%,transparent)}
+/* a file that fell back: a speck */
+.fs-sp{position:absolute;width:4px;height:4px;border-radius:50%;background:var(--blue-soft);opacity:0;pointer-events:none}
+/* the speck is a circle, the named exception */
+
+/* one file: a box at its slot, the icon standing on the box's icon line, the name and size under it */
+.fs-f{position:absolute;left:0;top:0;display:block;margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;
+  text-align:center;-webkit-tap-highlight-color:transparent;pointer-events:none}
+.fs-f.is-big{pointer-events:auto;cursor:pointer}
+.fs-f:focus-visible{outline:none}
+.fs-f:focus-visible .fs-ic{outline:2px solid var(--blue-hi);outline-offset:4px;border-radius:6px}
+.fs-ic{position:absolute;left:0;top:0;transform-origin:50% 100%;will-change:transform}
+.fs-ic > svg{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 7px 14px rgba(0,0,0,.5))}
+.fs-dot .fs-ic > svg{filter:none}
+.fs-l{position:absolute;left:0;display:flex;flex-direction:column;align-items:center;gap:1px;font:500 var(--fs-lpx,12.5px)/var(--fs-llh,16px) var(--text);
+  letter-spacing:.005em;color:rgba(255,255,255,.92);text-wrap:balance;pointer-events:none;opacity:0}
+.fs-l-n{display:block;max-width:100%;overflow-wrap:anywhere}
+.fs-l-s{display:block;color:var(--on-ground-muted);font-variant-numeric:tabular-nums;opacity:0}
+
+/* what pointing at a file shows: one note from the sample, on the file */
+.fs-note{position:absolute;left:50%;top:0;padding:3px 9px 4px;border-radius:var(--r-pill);background:#fff;color:#11131A;
+  font:600 12px/16px var(--text);white-space:nowrap;pointer-events:none;opacity:0;transform:translate(-50%,-50%) scale(.92);
+  box-shadow:0 6px 16px rgba(0,0,0,.35);transition:opacity .16s var(--ease),transform .3s cubic-bezier(.34,1.4,.64,1)}
+.fs-f.is-note .fs-note{opacity:1;transform:translate(-50%,-50%) scale(1)}
+/* the pill is a pill: its radius is the shape's half height, the exception the design rules name */
+
+/* a picked file: a tick on its corner (a circle, the named exception) and a ring */
+.fs-tick{position:absolute;width:24px;height:24px;border-radius:50%;background:var(--blue-hi);color:#fff;
+  box-shadow:0 0 0 2px #000,0 4px 10px rgba(0,0,0,.4);opacity:0;transform:scale(.4);pointer-events:none;
+  transition:opacity .14s var(--ease),transform .36s cubic-bezier(.34,1.56,.64,1)}
+.fs-tick > svg{width:100%;height:100%}
+.fs-f[aria-pressed="true"] .fs-tick{opacity:1;transform:scale(1)}
+.fs-ring{fill:none;stroke:var(--blue-hi);stroke-width:0;vector-effect:non-scaling-stroke;transition:stroke-width .2s var(--ease)}
+.fs-f[aria-pressed="true"] .fs-ring{stroke-width:3px}
+
+/* the drawing (js/files.js draws each page in an 80 by 100 box) */
+.fs-pg{fill:var(--fs-paper);stroke:var(--fs-edge);stroke-width:.6px;vector-effect:non-scaling-stroke}
+.fs-fold{fill:var(--fs-fold)}
+.fs-fold-s{fill:rgba(27,47,134,.12)}
+.k0{fill:var(--blue-deep)}.k1{fill:#2C4DB4}.k2{fill:var(--blue)}.k3{fill:var(--blue-hi)}.k4{fill:var(--blue-soft)}.k5{fill:#C7D3F7}
+.kp{fill:var(--fs-paper)}
+.ks{fill:none;stroke:var(--blue);stroke-linecap:round}
+.fs-gr{opacity:.55;mix-blend-mode:multiply}
+
+/* the rest: a slow breath on the twelve, only while the section is in view and at rest */
+@keyframes fs-breath{0%,100%{translate:0 0}50%{translate:0 -2px}}
+.fs.is-rest .fs-f.is-big .fs-ic > svg{animation:fs-breath 6.4s ease-in-out infinite;animation-delay:calc(var(--i, 0) * -0.53s)}
+@keyframes fs-twinkle{0%,100%{opacity:1}50%{opacity:.45}}
+.fs.is-rest .fs-dot .fs-ic > svg{animation:fs-twinkle 5.2s ease-in-out infinite;animation-delay:calc(var(--i, 0) * -0.37s)}
+@media (prefers-reduced-motion:reduce){
+  .fs.is-rest .fs-f .fs-ic > svg{animation:none}
+  .fs-note,.fs-tick,.fs-ring{transition:none}
+}

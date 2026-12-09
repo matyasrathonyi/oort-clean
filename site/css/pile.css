@@ -1,0 +1,141 @@
+/* oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+   Licensed under the GNU General Public License version 3 or later. See LICENSE. */
+
+/* The hero's piece: the heap and the figure. On one ground line stand the free space, as one very large figure, and
+   beside it a heap of what oort clean found: one piece for each thing, as large as its size. js/pile.js drops the
+   pieces, takes the ticked ones on a clean and lets the rest fall; the figure grows into the room they leave.
+   The scene is drawn in its own units: one unit is --u, the page's width over the design's width (1280 on a wide
+   screen, 360 under 900 px), and never more than the screen's height allows. Pieces are objects with form
+   (css/shade.css); the figure is the page's own type.
+   The colours: orange is what rebuilds by itself and goes in one press. Brown is the person's own choice; a brown
+   piece the person ticked keeps its colour and gets an orange ring. An orange piece the person unticked is hollow. */
+
+.hr-hero{--pl-h:clamp(220px, 34svh, 420px)}
+.pl{--dw:1280;--dh:300;--u:min(calc(100cqw / var(--dw)), calc(var(--pl-h) / var(--dh)));
+  position:relative;display:grid;grid-template-columns:minmax(0,1fr);width:calc(var(--u) * var(--dw));margin-inline:auto;padding-bottom:var(--s6)}
+/* the ground: one hairline under the figure and the heap */
+.pl::before{content:"";grid-row:2;height:1px;background:linear-gradient(90deg, rgba(255,255,255,.2), rgba(255,255,255,.2) 60%, rgba(255,255,255,.08))}
+
+/* ---------- the figure ---------- */
+.pl-yard{grid-row:1;position:relative;min-width:0;height:calc(var(--u) * var(--dh))}
+.pl-fig{position:absolute;left:0;bottom:calc(var(--u) * 22);z-index:1;pointer-events:none}
+.pl-cap{margin:0 0 calc(var(--u) * 15);font:400 max(14px, calc(var(--u) * 17))/1 var(--text);color:var(--on-ground-muted);text-box:trim-both cap alphabetic}
+.pl-num{display:flex;align-items:baseline;gap:.05em;margin:0;font:700 calc(var(--u) * 172)/1 var(--display);letter-spacing:-.04em;
+  white-space:nowrap;color:var(--on-ground);text-box:trim-both cap alphabetic;transform-origin:0 100%;will-change:transform}
+.pl-u{font-size:.3em;letter-spacing:-.01em}
+/* under 10 GB the figure has one blank leading position: it moves left by one figure (js/pile.js) */
+.pl-n{transition:margin-left .4s var(--ease)}
+
+/* ---------- the heap ---------- */
+.pl-space{position:absolute;inset:0;display:none}
+.pl-js .pl-space{display:block}
+.pl-js .pl-list{display:none}
+
+/* a piece: a thing you could pick up */
+.pl-b{--c:#6A3A2B;--k:#fff;--sh-lit:#B06A52;--sh-deep:#2B140D;--ring:0px;
+  position:absolute;left:0;top:0;display:block;box-sizing:border-box;margin:0;padding:0;border:0;border-radius:calc(var(--u) * 16);background-color:var(--c);color:var(--k);
+  box-shadow:inset 0 0 0 var(--ring) var(--signal);
+  font:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;transform-origin:50% 100%;will-change:transform;
+  transition:background-color .22s var(--ease),color .22s var(--ease),box-shadow .22s var(--ease),filter .16s var(--ease)}
+.pl-b.pl-auto{--c:var(--signal);--k:#1D1D1F;--sh-lit:#FFB08A;--sh-deep:#A8340A}
+.pl-b.pl-auto:not(.is-on){--c:#32170C;--k:#FF8A55;--sh-lit:#6A3218;--sh-deep:#140803;--ring:max(1.5px, calc(var(--u) * 1.8))}
+.pl-b:not(.pl-auto).is-on{--ring:max(2px, calc(var(--u) * 3))}
+.pl-b.is-hot{filter:brightness(1.1)}
+.pl-b.is-key{outline:2px solid #fff;outline-offset:2px}
+.pl-b:focus{outline:none}
+.pl-nm{position:absolute;left:calc(var(--u) * 14);top:calc(var(--u) * 13);right:calc(var(--u) * 12);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;
+  font:600 max(13px, calc(var(--u) * 15))/1.16 var(--text)}
+.pl-sz{position:absolute;left:calc(var(--u) * 14);bottom:calc(var(--u) * 12);font:700 max(17px, calc(var(--u) * 28))/1 var(--display);letter-spacing:-.02em;white-space:nowrap}
+.pl-sz > small{font-size:.58em;letter-spacing:0;margin-left:.12em}
+.pl-ic{position:absolute;right:calc(var(--u) * 13);bottom:calc(var(--u) * 12);width:max(16px, calc(var(--u) * 22));height:max(16px, calc(var(--u) * 22));opacity:.8}
+/* a middle piece: a short name over its size; a small one: its size, and its mark when there is room */
+.pl-b[data-size="m"] .pl-nm{left:calc(var(--u) * 10);top:calc(var(--u) * 9);right:calc(var(--u) * 8);font-size:max(11px, calc(var(--u) * 12.5))}
+.pl-b[data-size="m"] .pl-sz{left:calc(var(--u) * 10);bottom:calc(var(--u) * 9);font-size:max(13px, calc(var(--u) * 17))}
+.pl-b[data-size="m"] .pl-ic{display:none}
+.pl-b:is([data-size="s"],[data-size="n"]){border-radius:calc(var(--u) * 12)}
+.pl-b[data-size="s"] .pl-nm{display:none}
+.pl-b[data-size="n"] .pl-nm{left:7px;top:7px;right:6px;font-size:11px;line-height:1.1}
+.pl-b[data-size="n"] .pl-sz{left:7px;bottom:7px;font-size:13px}
+.pl-b[data-size="n"] .pl-ic{display:none}
+.pl-b[data-size="s"] .pl-sz{left:calc(var(--u) * 8);bottom:calc(var(--u) * 7);font-size:max(12px, calc(var(--u) * 13.5))}
+.pl-b[data-size="s"] .pl-ic{left:calc(var(--u) * 8);top:calc(var(--u) * 8);right:auto;bottom:auto;width:14px;height:14px}
+.pl-b.is-bare .pl-ic{display:none}
+/* the tick: a small box at the upper right of the largest piece of each kind; filled when the kind is ticked */
+.pl-tk{position:absolute;right:calc(var(--u) * 10);top:calc(var(--u) * 10);display:grid;place-items:center;width:max(15px, calc(var(--u) * 19));height:max(15px, calc(var(--u) * 19));
+  border-radius:30%;box-shadow:inset 0 0 0 1.5px currentColor;opacity:.6;transition:opacity .2s var(--ease),background-color .2s var(--ease),box-shadow .2s var(--ease),color .2s var(--ease)}
+.pl-tk > svg{width:76%;height:76%;opacity:0;transform:scale(.5);transition:opacity .16s var(--ease),transform .3s cubic-bezier(.34,1.56,.64,1)}
+.pl-b.is-on .pl-tk{opacity:1;box-shadow:none}
+.pl-b.is-on .pl-tk > svg{opacity:1;transform:none}
+.pl-b.pl-auto.is-on .pl-tk{background:#1D1D1F;color:var(--signal)}
+.pl-b:not(.pl-auto).is-on .pl-tk{background:var(--signal);color:#1D1D1F}
+.pl-b.is-hot .pl-tk{opacity:1}
+.pl-b[data-size="m"] .pl-nm{right:calc(var(--u) * 8)}
+.pl-b:has(> .pl-tk) .pl-nm{right:calc(var(--u) * 34)}
+@supports (corner-shape:squircle){.pl-b{corner-shape:squircle;border-radius:calc(var(--u) * 24)}.pl-b:is([data-size="s"],[data-size="n"]){border-radius:calc(var(--u) * 18)}}
+
+/* ---------- under the ground: the button and what the page says ---------- */
+.pl-act{grid-row:3;display:flex;align-items:center;gap:var(--s5);margin-top:var(--s5);min-height:48px}
+.pl-clean{display:inline-flex;align-items:center;justify-content:center;flex:none;height:44px;min-width:164px;margin:0;padding:0 var(--s5);border:0;border-radius:var(--r-pill);
+  background:var(--signal);color:#1D1D1F;font:700 16px/1 var(--text);white-space:nowrap;cursor:pointer;-webkit-tap-highlight-color:transparent;
+  transition:background-color .14s var(--ease),color .14s var(--ease),transform .34s cubic-bezier(.34,1.56,.64,1),opacity .2s var(--ease)}
+.pl-clean:active{transform:scale(.97);transition:background-color .14s var(--ease),transform .12s var(--ease)}
+.pl-clean:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.pl-clean[aria-disabled="true"]{background:var(--raise-hi);color:var(--on-ground-muted);cursor:default}
+.pl-clean[aria-disabled="true"]:active{transform:none}
+/* while the heap plays by itself the button is lit, and it goes down when the clean begins: one press */
+.pl-clean.is-lit[aria-disabled="true"]{background:var(--signal);color:#1D1D1F}
+.pl-clean.is-down{transform:scale(.94);transition:transform .1s var(--ease)}
+.pl-clean.is-quiet{background:var(--raise-hi);color:var(--on-ground)}
+@media (hover:hover) and (pointer:fine){.pl-clean:not([aria-disabled="true"]):not(.is-quiet):hover{background:#FF7440}.pl-clean.is-quiet:not([aria-disabled="true"]):hover{background:#2A2B31}}
+.pl-note{margin:0;min-width:0;font:400 16px/1.4 var(--text);color:var(--on-ground-muted);text-wrap:pretty}
+.pl-tell{transition:opacity .16s var(--ease)}
+.pl-tell.is-out{opacity:0}
+
+/* ---------- the air: a piece's figure on its way to the free space ---------- */
+.pl-air{position:absolute;inset:0;pointer-events:none;z-index:3}
+.pl-tok{position:absolute;left:0;top:0;display:flex;align-items:center;height:34px;padding:0 14px;border-radius:999px;   /* a pill */
+  background:var(--signal);color:#1D1D1F;font:700 17px/1 var(--display);letter-spacing:-.01em;white-space:nowrap;will-change:transform,opacity}
+
+/* ---------- without scripts: the same things as a plain list beside the figure ---------- */
+.pl-list{position:absolute;right:0;bottom:var(--s5);width:60%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s2);margin:0;padding:0;list-style:none}
+.pl-row{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:var(--s3);align-items:baseline;padding:var(--s3) var(--s4);border-radius:var(--r-m);background:#6A3A2B;color:#fff}
+.pl-row.is-go{background:var(--signal);color:#1D1D1F}
+.pl-rn{font:600 16px/1.2 var(--text)}
+.pl-rs{font:700 19px/1 var(--display);grid-row:span 2;align-self:center;white-space:nowrap}
+.pl-rw{font:400 14px/1.2 var(--text);opacity:.75}
+
+@media (max-width:899.98px){
+  /* a narrow screen: the caption and the button in one row, the figure under them, then the heap, five high. After
+     a clean the figure grows downward into the room over the heap (js/pile.js). */
+  .hr-hero{--pl-h:min(92vw, 440px)}
+  .pl{--dw:360;--dh:330;width:auto;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"cap btn" "num num" "yard yard" "line line" "note note";column-gap:var(--s4);align-items:center}
+  .pl-yard,.pl-act,.pl-fig{display:contents}
+  .pl::before{grid-area:line;grid-row:auto}
+  .pl-cap{grid-area:cap;margin:0;font-size:15px}
+  .pl-num{grid-area:num;justify-self:start;margin-top:var(--s3);font-size:clamp(56px, 17vw, 96px);transform-origin:0 0;position:relative;z-index:1;pointer-events:none}
+  .pl-space{position:relative;inset:auto;grid-area:yard;justify-self:center;width:calc(var(--u) * var(--dw));height:calc(var(--u) * var(--dh));margin-top:var(--s5)}
+  .pl-list{position:static;grid-area:yard;width:auto;grid-template-columns:minmax(0,1fr);margin:var(--s5) 0}
+  .pl-clean{grid-area:btn;min-width:0;padding:0 var(--s4)}
+  .pl-note{grid-area:note;margin-top:var(--s4);font-size:15px}
+  .pl-b{border-radius:calc(var(--u) * 13)}
+  .pl-b:is([data-size="s"],[data-size="n"]){border-radius:calc(var(--u) * 10)}
+  /* the type inside a piece keeps one size here: the unit grows with the screen, the words need not */
+  .pl-nm{left:12px;top:11px;right:10px;font-size:15px}
+  .pl-sz{left:12px;bottom:10px;font-size:26px}
+  .pl-ic{right:11px;bottom:10px;width:20px;height:20px}
+  .pl-tk{right:8px;top:8px;width:16px;height:16px}
+  .pl-b[data-size="m"] .pl-nm{left:8px;top:8px;right:6px;font-size:11px}
+  .pl-b[data-size="m"] .pl-sz{left:8px;bottom:8px;font-size:13px}
+  .pl-b[data-size="n"] .pl-nm{left:4px;top:4px;right:3px;font-size:11px;line-height:1.05}
+  .pl-b[data-size="n"] .pl-sz{left:4px;bottom:4px;font-size:12px}
+  .pl-b[data-size="s"] .pl-sz{left:7px;bottom:6px;font-size:12px}
+  .pl-b[data-size="s"] .pl-ic{left:7px;top:6px;width:13px;height:13px}
+  .pl-b:has(> .pl-tk) .pl-nm{right:28px}
+}
+@media (max-width:699.98px){
+  .pl-num{margin-top:var(--s2)}
+  .pl-space{margin-top:var(--s3)}
+}
+@supports (corner-shape:squircle){@media (max-width:899.98px){.pl-b{border-radius:calc(var(--u) * 19)}.pl-b:is([data-size="s"],[data-size="n"]){border-radius:calc(var(--u) * 15)}}}
+/* without scripts nothing can be pressed */
+.pl:not(.pl-js) .pl-clean{display:none}

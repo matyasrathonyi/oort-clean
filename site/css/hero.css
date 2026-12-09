@@ -1,0 +1,122 @@
+/* oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+   Licensed under the GNU General Public License version 3 or later. See LICENSE. */
+
+/* Hero: the first screen is one vertical axis, the composition of the oort website. A small masthead (the mark and
+   the name) at the top edge; one group of the title, the line under it and the download button; and under it, down
+   to the bottom edge, the page's own piece: the free space as one large figure and the heap of what can go
+   (css/pile.css).
+   Spacing only --s1 to --s11, page radii only --r-*; em values are type metrics of Funnel Display 700, measured on
+   the font (ink, not glyph boxes). */
+
+/* The line shown until a release exists (js/release.js): one quiet line over the page, no bar. */
+.rel-banner{margin:0;padding:var(--s2) var(--s4);color:var(--on-ground-muted);font:400 13px/20px var(--text);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  box-shadow:inset 0 -1px 0 rgba(255,255,255,.08)}
+
+/* while the line stands above the hero, the first screen is that much shorter (36 px: its 20 px line and padding) */
+body:has(> .rel-banner){--rel-h:36px}
+
+.ic-sprite{position:absolute}
+
+.hr-hero{
+  /* The title's small map in the app's own Map colours (docs/DESIGN.md section 2), and the orange of what can go. */
+  --hr-c-files:#345CD6;--hr-c-apps:#2A8371;--hr-c-deep:#2C4DB4;--hr-c-system:#8EA6F0;--hr-c-go:var(--signal);
+  /* the piece under the title (css/pile.css): its yard, the ground line's gap and the row of the button */
+  --hr-boxh:calc(min(var(--pl-h), 100cqw * 300 / 1280) + 1px + var(--s5) + 48px + var(--s6));
+  --hr-peek:var(--hr-boxh);
+  --hr-clear:calc(var(--s6) + 22px + var(--s7));
+  position:relative
+}
+
+/* The masthead: page furniture, not a label on the heading. The lockup alone, centred. */
+.hr-hero .hr-mast{--hr-line:22px;position:absolute;top:calc(var(--s6) - .14em);left:0;right:0;z-index:1;margin:0;font-size:var(--hr-line);line-height:1}
+.hr-hero .hr-mast-in{display:flex;justify-content:center}
+.hr-hero .hr-lock{display:flex;align-items:center;gap:10px;height:var(--hr-line)}
+.hr-hero .hr-mast .brand{font-size:inherit;opacity:.85}
+.hr-hero .hr-mast .by{translate:0 calc(var(--hr-line) / 3 - 5px)}
+/* "from the makers of oort": the name is the link's one bright word */
+.by .by-name{margin-left:-.12em;font:700 1.06em/1 var(--display);letter-spacing:-.015em}
+@media (max-width:419.98px){.hr-hero .hr-lock{flex-direction:column;gap:0;height:auto}.hr-hero .hr-mast .by{translate:none;min-height:32px}}
+
+.hr-hero .hr-wrap{container-type:inline-size}
+
+/* The stage is the first screen minus the piece under it. The group (title, line, button) is centred in it between
+   two spacers: the masthead's clearance above, a gap to the piece below. */
+.hr-hero .hr-stage{
+  --hr-tfs:calc(100cqi / 15.71);
+  --hr-pad:0px;
+  display:flex;flex-direction:column;align-items:center;min-height:calc(100svh - var(--hr-peek) - var(--rel-h, 0px));padding-top:var(--hr-pad)
+}
+.hr-hero .hr-stage > *{align-self:stretch}
+.hr-hero .hr-stage::before,.hr-hero .hr-stage::after{content:"";flex:1 1 0}
+.hr-hero[data-mark="top"] .hr-stage::before{min-height:max(0px, calc(var(--hr-clear) - var(--hr-pad)))}
+.hr-hero .hr-stage::after{min-height:var(--s7)}
+
+/* Title: two lines from 700 px, "See what fills [map] your Mac" and "Clear the junk in one press", centred on the
+   page's centre line. The widest line is 11.9 em, so at 15.71 it takes about three quarters of the content width.
+   Under 700 px four lines: "See what fills", "[map] your Mac", "Clear the junk", "in one press"; the widest is
+   6.2 em.
+   Centred on ink, not on boxes: each visual line moves by minus half of (its first glyph's left bearing plus what
+   its last glyph's ink reaches past its advance), in em, the same at every size. */
+.hr-hero .hr-title{margin:0;color:var(--on-ground);font-size:var(--hr-tfs);line-height:1.02;letter-spacing:-.032em;text-align:center}
+.hr-hero .hr-words{display:block;white-space:nowrap}
+.hr-hero .hr-t1,.hr-hero .hr-t2{display:block}
+.hr-hero .hr-t1{margin-top:-.21em}
+.hr-hero :is(.hr-t1,.hr-t2){margin-left:-.05em;margin-right:-.05em}
+.hr-hero .hr-t1{translate:-.0292em 0}
+.hr-hero .hr-t2{translate:-.0233em 0}
+@media (max-width:1023.98px){
+  .hr-hero .hr-stage{--hr-tfs:calc(100cqi / 13.78)}
+}
+/* under 900 px the piece is taller than what is left of the first screen: the group takes its own height, and the
+   figure, the button and the top of the heap follow it on the first screen */
+@media (max-width:899.98px){
+  .hr-hero{--hr-peek:100svh}
+  .hr-hero .hr-stage::after{min-height:var(--s6)}
+}
+@media (max-width:699.98px){
+  .hr-hero .hr-stage{--hr-tfs:min(12vw, calc(100cqi / 7.1))}
+  .hr-hero .hr-l{display:block;margin-left:-.05em;margin-right:-.05em}
+  .hr-hero :is(.hr-t1,.hr-t2){translate:none}
+  .hr-hero .hr-la{translate:-.0204em 0}
+  .hr-hero .hr-lb{translate:-.013em 0}
+  .hr-hero .hr-lc{translate:-.031em 0}
+  .hr-hero .hr-ld{translate:-.0296em 0}
+  /* a phone's first screen is short: less air between the title, the line, the button and the piece, so most of
+     the heap is on it */
+  .hr-hero .hr-stage::after{min-height:var(--s4)}
+  .hr-hero .hr-sub{margin-top:calc(.115 * var(--hr-tfs) + var(--s4))}
+  .hr-hero .hr-get{margin-top:var(--s4)}
+}
+@media (max-width:419.98px){
+  .hr-hero{--hr-clear:calc(var(--s5) + 54px + var(--s3))}
+  .hr-hero .hr-mast{top:calc(var(--s5) - .14em)}
+}
+
+/* The line under the title: what the title leaves unsaid, said quietly. */
+.hr-hero .hr-sub{flex:none;margin:calc(.115 * var(--hr-tfs) + var(--s5)) 0 0;
+  font:400 16px/24px var(--text);color:var(--on-ground-muted);text-align:center;text-box:trim-both cap alphabetic}
+/* the one link in the line: the source, as proof of the word */
+.hr-hero .hr-src{padding:10px 0;margin:-10px 0;text-decoration-color:rgba(255,255,255,.32);transition:color .14s var(--ease)}
+@media (hover:hover) and (pointer:fine){.hr-hero .hr-src:hover{color:var(--on-ground)}}
+.hr-hero .hr-get{flex:none;align-self:center;margin-top:var(--s6)}
+
+/* A button that leads nowhere yet (no release): the same shape, said plainly, with no hover, press or pointer. */
+.btn-mac[aria-disabled="true"]{cursor:default}
+.btn-mac[aria-disabled="true"]:active{transform:none}
+@media (hover:hover) and (pointer:fine){.btn-mac[aria-disabled="true"]:hover{transform:none}}
+
+/* The one chip: a small map of a disk, a drawing with no container (the shared .chip gives size and cap centring
+   only). Five blocks in the Map's colours; the orange one is what can go. fx.js writes --fx-p on each block: on
+   hover they move a little apart, on a press further, and the orange one gives way. */
+.hr-hero .hr-title .chip.hr-map{background:none;border-radius:0;overflow:visible;--chip-w:1em;margin:0 .03em 0 .01em;cursor:default}
+.hr-hero .hr-map svg{overflow:visible}
+.hr-hero .hr-m{transform-box:fill-box;transform-origin:50% 50%}
+.hr-hero .hr-m1{fill:var(--hr-c-files);transform:translate(calc(var(--fx-p, 0) * -5px), 0)}
+.hr-hero .hr-m2{fill:var(--hr-c-system);transform:translate(calc(var(--fx-p, 0) * 3.5px), calc(var(--fx-p, 0) * -4.5px))}
+.hr-hero .hr-m3{fill:var(--hr-c-apps);transform:translate(calc(var(--fx-p, 0) * -1px), calc(var(--fx-p, 0) * 4.5px))}
+/* the clean (js/pile.js sets --hr-clean on the hero, 0 to 1, with the pile): the orange block gives way and the block
+   above it takes its room, as the Map closes over what a clean took */
+.hr-hero .hr-m4{fill:var(--hr-c-deep);height:calc(19px + 23px * var(--hr-clean, 0));transform:translate(calc(var(--fx-p, 0) * 5px), calc(var(--fx-p, 0) * -1px))}
+.hr-hero .hr-m5{fill:var(--hr-c-go);transform-origin:50% 100%;
+  transform:translate(calc(var(--fx-p, 0) * 5.5px), calc(var(--fx-p, 0) * 5.5px)) scale(calc((1 - var(--fx-p, 0) * .12) * (1 - var(--hr-clean, 0))));
+  opacity:calc(1 - var(--hr-clean, 0) * var(--hr-clean, 0))}

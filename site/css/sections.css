@@ -1,0 +1,13 @@
+/* oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+   Licensed under the GNU General Public License version 3 or later. See LICENSE. */
+
+/* Small shared pieces that have no file of their own. The sections have theirs (pile, apps, system, files, map,
+   trust). */
+
+/* The footer's line for a browser without scripts */
+.ft-noscript{margin-top:var(--s5);max-width:36em;color:var(--on-ground-muted);font-size:16px;line-height:24px}
+
+/* The page for an address that holds nothing (404.html) */
+.nf{min-height:100svh;display:flex;align-items:center}
+.nf-title{font-size:var(--h2);line-height:1.04;letter-spacing:-.026em;margin-left:-.04em}
+.nf-say{margin-top:var(--s5);color:var(--on-ground-muted)}

@@ -1,0 +1,55 @@
+/* oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+   Licensed under the GNU General Public License version 3 or later. See LICENSE. */
+
+/* Footer: the page's end, as on the oort website. First the last statement from margin to margin, then the page's
+   second download button with the system requirement beside it. Then, quietly: one row (the lockup left, calm
+   buttons right) and the fine print. The statement is placed on ink: its size is the content width over the ink width
+   of its words (in em of its own size, measured on the font), and it moves left by its first letter's side bearing.
+   "Get your space back": ink from .0387 (the G) to 9.2574, so 9.2187 em wide. Where one line would be under 34 px it
+   breaks into "Get your" and "space back" (5.1287 em of ink, from .0317). */
+.ft-foot{padding:var(--sec-gap) 0 var(--s7)}
+.ft-wrap{container-type:inline-size}
+.ft-title{
+  font-size:calc(100cqw / 9.2187);line-height:1.02;letter-spacing:-.032em;white-space:nowrap;
+  margin:0 0 var(--s7) -.0387em;padding-bottom:.2em;text-box:trim-both cap alphabetic
+}
+@container (max-width:313.4px){
+  .ft-title{font-size:calc(100cqw / 5.1287);margin-left:0}
+  .ft-l1,.ft-l2{display:block}
+  .ft-l1{margin-left:-.0387em}
+  .ft-l2{margin-left:-.0317em}
+}
+/* The statement answers a press (js/foot.js): its own text keeps the layout and is painted transparent, and an
+   aria-hidden layer draws each letter at the place the shaped line gives it, moved by transform only. Not a control:
+   no role, no tab stop, no pointer cursor (nothing announces it). A vertical swipe still scrolls. */
+.ft-live{position:relative;-webkit-text-fill-color:transparent;user-select:none;-webkit-user-select:none;touch-action:pan-y;
+  -webkit-tap-highlight-color:transparent}
+.ft-glyphs{position:absolute;inset:0;pointer-events:none;-webkit-text-fill-color:currentcolor}
+.ft-ch{position:absolute;line-height:normal;white-space:pre}
+.ft-get{display:flex;align-items:center;gap:var(--s5)}
+.ft-dl{flex:none}
+.ft-req{min-width:0;color:var(--on-ground-muted);font-size:16px;line-height:24px;text-wrap:balance}
+@container (max-width:449.98px){
+  .ft-get{flex-direction:column;align-items:flex-start;gap:var(--s4)}
+}
+.ft-base{margin-top:var(--s10);color:var(--on-ground-muted)}
+@media (max-width:1199.98px){.ft-base{margin-top:var(--s9)}}
+@media (max-width:699.98px){.ft-base{margin-top:var(--s8)}}
+.ft-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s4) var(--s6)}
+.ft-lock{display:flex;align-items:center;gap:10px;margin-left:-.0824em}
+.ft-brand{min-height:44px}
+.ft-lock .by{translate:0 calc(26px / 3 - 5px)}   
+.ft-links{display:flex;flex-wrap:wrap;gap:var(--s3);margin:0;padding:0;list-style:none}
+@container (max-width:519.98px){.ft-links > :first-child{flex-basis:100%}}
+.ft-notes{display:grid;gap:var(--s3);margin-top:var(--s6);font-size:14px;line-height:20px}
+.ft-notes p{max-width:25em}
+@media (min-width:1200px){
+  .ft-base{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) max-content;gap:var(--s6) var(--s5);align-items:center}
+  .ft-row,.ft-notes{display:contents}
+  .ft-lock{grid-column:1 / 3}
+  .ft-links{grid-column:3;flex-wrap:nowrap}
+  .ft-notes p{align-self:start}
+}
+/* the version and the checksum of the download, once there is one (js/site.js) */
+.ft-notes .ft-sum{max-width:none;grid-column:1 / -1}
+.ft-sum code{font:400 13px/20px ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
