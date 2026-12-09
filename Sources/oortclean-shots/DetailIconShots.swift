@@ -13,36 +13,11 @@ import OortCleanUI
 import SwiftUI
 
 @MainActor enum DetailIconShots {
-    /// An invented icon: a plate inset as macOS insets its own, with a glyph.
-    static func icon(_ symbol: String, plate: [UInt32], glyph: UInt32) -> NSImage {
-        let side: CGFloat = 128
-        return NSImage(size: NSSize(width: side, height: side), flipped: false) { _ in
-            guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
-            let rect = NSRect(x: 12, y: 12, width: side - 24, height: side - 24)
-            ctx.saveGState()
-            ctx.addPath(Path(roundedRect: rect, cornerRadius: 24, style: .continuous).cgPath)
-            ctx.clip()
-            let colours = plate.map { MapTones.color($0) }
-            if colours.count == 1 {
-                ctx.setFillColor(colours[0]); ctx.fill(rect)
-            } else if let g = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: colours as CFArray, locations: nil) {
-                ctx.drawLinearGradient(g, start: CGPoint(x: rect.minX, y: rect.maxY), end: CGPoint(x: rect.maxX, y: rect.minY), options: [])
-            }
-            ctx.restoreGState()
-            if let s = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 46, weight: .semibold)) {
-                let tinted = NSImage(size: s.size, flipped: false) { r in
-                    s.draw(in: r); NSColor(cgColor: MapTones.color(glyph))?.set(); r.fill(using: .sourceAtop); return true
-                }
-                tinted.draw(in: NSRect(x: (side - s.size.width) / 2, y: (side - s.size.height) / 2, width: s.size.width, height: s.size.height))
-            }
-            return true
-        }
-    }
-
+    /// Invented icons from the dummy Macs' sample icons (`SampleAppIcons`): a light plate, a dark one, a vivid one.
     static let special: [String: NSImage] = [
-        "Paper Browser": icon("doc.text.magnifyingglass", plate: [0xF4F4F2], glyph: 0x3A3A3C),
-        "Northfold Terminal": icon("terminal", plate: [0x1C1C1E], glyph: 0x9BE38F),
-        "Marigold Photo Library": icon("camera.macro", plate: [0xFF9F0A, 0xFF375F, 0xBF5AF2, 0x0A84FF], glyph: 0xFFFFFF),
+        "Paper Browser": SampleAppIcons.icon(symbol: "doc.text.magnifyingglass", tint: 0xF4F4F2),
+        "Northfold Terminal": SampleAppIcons.icon(symbol: "terminal", tint: 0x1C1C1E),
+        "Marigold Photo Library": SampleAppIcons.icon(symbol: "camera.macro", tint: 0xFF375F),
     ]
 
     static let icons = AppIconSource { b in special[b.name] ?? SampleAppIcons.source.icon(b) }
