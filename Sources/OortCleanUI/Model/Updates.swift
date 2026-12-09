@@ -58,7 +58,7 @@ public final class Updates {
     public func check() { checkAction?() }
 
     /// What the check sends, under the switch. The same words as SPEC section 7, "Updates", and the website.
-    public static let promise = "oort clean asks oortclean.com once a day whether a new version is out. The request carries the app's version and your Mac's languages and internet address, nothing about your files. A new version downloads from github.com only when you press Install. You can turn this off in Settings."
+    public static let promise = "oort clean asks oortclean.com once a day whether a new version is out. The request carries the app's version and your Mac's languages and internet address, nothing about your files. A new version downloads from GitHub only when you press Install. You can turn this off in Settings."
 
     /// The line beside "Check now": when the feed was last asked, in words.
     public var checkedLine: String {

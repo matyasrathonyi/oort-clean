@@ -104,6 +104,6 @@ import Testing
         let flat = spec.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         #expect(flat.contains("\"\(Updates.promise)\""), "SPEC section 7 and Updates.promise differ")
         #expect(Updates.promise.contains("version") && Updates.promise.contains("languages")
-                && Updates.promise.contains("internet address") && Updates.promise.contains("github.com"))
+                && Updates.promise.contains("internet address") && Updates.promise.contains("GitHub"))
     }
 }

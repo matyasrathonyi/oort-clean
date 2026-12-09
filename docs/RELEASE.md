@@ -42,15 +42,21 @@ The script:
    Apple's answer in `notary-submit.json` and its log in `notary-log.json`, and stops unless the answer is
    `Accepted`. Then staples the ticket to the DMG and to the app copy (`xcrun stapler staple`, three tries 20 s
    apart, since the ticket can take a moment to reach Apple's ticket service).
-6. Writes `SHA256SUMS.txt` (the DMG, taken after stapling, which changes the DMG), `verify.txt` and `BUILD.txt`
-   (commit, date, identity name, whether it is notarised and the submission id, sizes, the verification output).
-   A notarised build stops with an error unless `spctl` accepts both the app and the DMG as
-   `source=Notarized Developer ID`.
-7. For a notarised build, writes the update feed `appcast.xml` for this DMG, signed with the EdDSA key in the login
-   keychain ("Updates", below).
-8. Runs `scripts/budgets.sh --app --dmg` on the signed app and the DMG, and stops with an error on any miss: an
+6. Writes `SHA256SUMS.txt` (the DMG, taken after stapling, which changes the DMG) and `verify.txt`. A notarised
+   build stops with an error unless `spctl` accepts both the app and the DMG as `source=Notarized Developer ID`.
+7. Runs `scripts/budgets.sh --app --dmg` on the signed app and the DMG, and stops with an error on any miss: an
    untrimmed Sparkle, another version or framework, an updater setting changed, an unnamed executable, a download
    over its limit.
+8. For a notarised build, writes the update feed `appcast.xml` for this DMG, signed with the EdDSA key in the login
+   keychain ("Updates", below).
+9. Last, writes `BUILD.txt` (commit, date, identity name, whether it is notarised and the submission id, sizes, the
+   verification output). Only a build that passed every step above has one.
+
+The output folder holds only one build. At the start the script removes the files it writes (`appcast.xml`,
+`BUILD.txt`, `FAILED.txt`, the checksums, the notary answers, earlier DMGs). When any step fails, or the script is
+stopped, it removes `appcast.xml`, `BUILD.txt` and `SHA256SUMS.txt`, renames the DMG to `...dmg.FAILED` and writes
+`FAILED.txt`, which says that nothing in the folder is a release. Publish only from a folder with `BUILD.txt` and no
+`FAILED.txt`.
 
 The script never traces itself (`set +x` at its start), so `bash -x` cannot write the notary key id or issuer id
 into a log.
