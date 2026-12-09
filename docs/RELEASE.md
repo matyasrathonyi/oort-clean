@@ -194,17 +194,21 @@ sees and what leaves the Mac: `docs/SPEC.md` section 7, "Updates".
 - Build numbers: Sparkle offers an update when the feed's `CFBundleVersion` is higher than the running copy's. The
   build number is the commit count on `main` (step 1 above), so a release built from another branch or after a
   rewritten history could go backwards.
-- Seen 2026-12-09 in a clean macOS 27.2 guest, with two notarised and stapled LZMA builds made by
-  `scripts/release-local.sh`: 0.1.0 (build 106, 2,846,239 bytes) and 0.1.1 (build 107, 2,846,711 bytes), the second
-  served with its signed feed from a local test server (`SUFeedURL` overridden in the guest's defaults). The 0.1.0
-  DMG opened with no question; the app, dragged to Applications with its quarantine kept, showed the usual "downloaded
-  from the Internet" dialog once. At launch the app asked the feed once by itself (`User-Agent: oort clean/0.1.0
-  Sparkle/2.10.1`, plus `Accept`, `Accept-Language` and `Accept-Encoding`; nothing else). "Check for Updates…" in the
-  app menu and "Check now" in Settings both opened Sparkle's window offering 0.1.1. "Install Update" downloaded the
-  DMG, "Install and Relaunch" replaced the copy in Applications with no password, and the app came back as 0.1.1
-  (build 107), which `spctl` accepts as "Notarized Developer ID". With "Show in the menu bar" on, the menu bar part
-  was running again from the new bundle (`docs/MENU-BAR.md`, "After an update"). Sparkle's window uses its own
-  English strings, which have an em dash and an exclamation mark.
+- Seen 2026-12-09 in a clean macOS 27.2 guest, twice, with two notarised and stapled LZMA builds made by
+  `scripts/release-local.sh` each time. The second time, after the review fixes: 0.1.0 (build 111, a `--test-feed`
+  build asking a local test server, 2,850,372 bytes) and 0.1.1 (build 112, a normal build with its signed feed,
+  2,850,382 bytes). The 0.1.0 DMG, marked as downloaded by Safari, opened with no question; the app, dragged to
+  Applications, showed the usual "downloaded from the Internet" dialog once. Before its first launch the guest's
+  preferences were given a foreign `SUFeedURL` and `SUEnableSystemProfiling` on: the app removed the address, wrote
+  Sparkle's profile setting off, and asked only its own feed, with no query string (`User-Agent: oort clean/0.1.0
+  Sparkle/2.10.1`, plus `Accept`, `Accept-Language` and `Accept-Encoding`). Sparkle offered 0.1.1 at launch. With
+  Settings open on About, "Check now" asked again and "Last checked" moved from 5:38 to 5:40 PM without leaving
+  Settings. "Install Update" downloaded the DMG, "Install and Relaunch" replaced the copy in Applications with no
+  password, and the app came back as 0.1.1 (build 112), which `spctl` accepts as "Notarized Developer ID". With "Show
+  in the menu bar" on, the old menu bar part was gone and a new one ran from the new bundle (`docs/MENU-BAR.md`,
+  "After an update"). The first time (builds 106 and 107, before the review fixes) gave the same result, with the
+  feed pointed at the test server through the preferences, which the app no longer allows. Sparkle's window uses its
+  own English strings, which have an em dash and an exclamation mark.
 
 ## Not done yet: open steps for the owner
 
