@@ -53,10 +53,34 @@ final class FakeMacOS: @unchecked Sendable {
         #expect(two.mapLine == "Desktop, Documents and the hatched part need Full Disk Access.")
     }
 
+    /// The card's words (SPEC section 8). The first promise is about the person's files, so it stays true while the
+    /// app asks whether a newer version exists; a promise that nothing at all leaves the Mac would not.
+    @Test func theCardsWordsAreTheSpecs() {
+        #expect(AccessModel.title == "Let oort clean see your disk")
+        #expect(AccessModel.promises.map(\.words) == ["Nothing about your files leaves this Mac.",
+                                                      "Nothing is removed until you press a button.",
+                                                      "Turn it off any time in System Settings."])
+        #expect(!AccessModel.promises.contains { $0.words.hasPrefix("Nothing leaves") })
+        #expect(AccessModel.why.contains("Full Disk Access"), "the explanation names the permission as macOS names it")
+        // The last words of a sentence that can wrap are tied, so its last line never holds one word alone.
+        #expect(AccessModel.why.hasSuffix("the\u{00A0}whole\u{00A0}disk."))
+        #expect(AccessModel.waitingLine.hasSuffix("closes\u{00A0}by\u{00A0}itself."))
+    }
+
+    /// The first screen of the card stays inside the simple page's word range (docs/DESIGN.md section 7): every word
+    /// on the card, its buttons counted.
+    @Test func theFirstScreenStaysInsideTheWordRange() {
+        let m = AccessModel(services: services(FakeMacOS(), store: .memory()))
+        let all = [AccessModel.title, AccessModel.why] + AccessModel.promises.map(\.words)
+            + [m.foldersLine, "Ask me folder by folder", "Allow full access"]
+        let words = all.flatMap { $0.split(whereSeparator: \.isWhitespace) }.count
+        #expect((19...70).contains(words), "\(words) words")
+    }
+
     @Test func theFirstLaunchShowsTheChoice() {
         let m = AccessModel(services: services(FakeMacOS(), store: .memory()))
         #expect(m.screen == .choice)
-        #expect(m.foldersLine == "macOS will ask three times: Desktop, Documents and Downloads.")
+        #expect(m.foldersLine == "Or let macOS ask three times: Desktop, Documents and Downloads.")
     }
 
     @Test func fullAccessIsReadFromMacOSNotFromTheSavedChoice() async {
@@ -125,7 +149,7 @@ final class FakeMacOS: @unchecked Sendable {
         let mac = FakeMacOS()
         let store = AccessStore.memory(AccessRecord(choice: .folders, answers: ["Desktop": .allowed]))
         let m = AccessModel(services: services(mac, store: store))
-        #expect(m.foldersLine == "macOS will ask twice: Documents and Downloads.")
+        #expect(m.foldersLine == "Or let macOS ask twice: Documents and Downloads.")
         _ = await m.askRemaining()
         #expect(mac.asked == ["Documents", "Downloads"])
     }

@@ -274,6 +274,23 @@ public final class AccessModel {
 
     // MARK: words
 
+    /// The card's words (SPEC section 8). The last words of a sentence are tied, so no line ends on one word alone.
+    public static let title = "Let oort clean see your disk"
+    public static let why = "macOS keeps Documents, Mail, the Trash and more closed to apps. Full Disk Access opens them, so the scan covers the\u{00A0}whole\u{00A0}disk."
+    /// What stays true with full access. The first is about the person's files, so it holds while the app asks whether
+    /// a newer version exists (SPEC section 7).
+    public static let promises: [(mark: OortIcon, words: String)] = [
+        (.privacy, "Nothing about your files leaves this Mac."),
+        (.check, "Nothing is removed until you press a button."),
+        (.settings, "Turn it off any time in System Settings."),
+    ]
+    public static let waitingTitle = "Turn on oort clean"
+    public static let waitingLine = "System Settings is open. Turn on oort clean in the list, and this closes\u{00A0}by\u{00A0}itself."
+    public static let waitingWords = "Waiting for full access"
+    public static let relaunchLine = "macOS may need oort clean to open again."
+    /// What VoiceOver reads for the picture of the list in System Settings.
+    public static let pictureLabel = "In the list, find oort clean and turn its switch on."
+
     /// "Desktop", "Desktop and Documents", "Desktop, Documents and Downloads".
     public static func list(_ names: [String]) -> String {
         switch names.count {
@@ -315,11 +332,11 @@ public final class AccessModel {
         }
     }
 
-    /// The line under "Ask me folder by folder": how many questions macOS will ask, and for what.
+    /// The line over "Ask me folder by folder": how many questions macOS will ask, and for what.
     public var foldersLine: String {
         let n = notAsked
         let words = ["no more times", "once", "twice", "three times"]
         if n.isEmpty { return "macOS asked already: \(Self.list(record.allowed).isEmpty ? "nothing was allowed" : Self.list(record.allowed) + " allowed")." }
-        return "macOS will ask \(words[min(n.count, 3)]): \(Self.list(n))."
+        return "Or let macOS ask \(words[min(n.count, 3)]): \(Self.list(n))."
     }
 }

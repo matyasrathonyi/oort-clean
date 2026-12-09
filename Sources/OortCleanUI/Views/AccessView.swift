@@ -1,15 +1,16 @@
 // oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 
-// The first-launch choice (SPEC section 8, the owner's decision of 2026-12-04): full access, or folder by folder,
-// as two choices of equal weight. Its waiting state shows a picture of oort clean's row in System Settings and
-// moves on by itself when access appears. Also the line under the Map that returns here, and the section in Settings.
+// The first open (SPEC section 8; the owner's decisions of 2026-12-04 and 2026-12-09): a card over the app explains
+// Full Disk Access and offers it as the one filled button, with folder by folder as the quiet one. Its waiting state
+// shows a picture of oort clean's row in System Settings and closes by itself when access appears. Also the line
+// under the Map that brings the card back, and the pictures it uses.
 
 import AppKit
 import OortCleanMenu
 import SwiftUI
 
-/// The window's content: the choice when it is up, the tabs otherwise.
+/// The window's content: the tabs, and over them the card while the access choice is up.
 public struct AppRoot: View {
     @Bindable var model: AppModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -17,162 +18,154 @@ public struct AppRoot: View {
     public init(model: AppModel) { self.model = model }
 
     public var body: some View {
+        let gate = model.access.screen != .none
         ZStack {
-            if model.access.screen == .none {
-                RootView(model: model).transition(.opacity)
-            } else {
-                AccessView(model: model.access).transition(.opacity)
+            // Under the card the app shows and does nothing: no click, no key and no VoiceOver element reaches it.
+            RootView(model: model)
+                .disabled(gate)
+                .allowsHitTesting(!gate)
+                .accessibilityHidden(gate)
+            if gate {
+                AccessVeil().transition(.opacity)
+                AccessCard(model: model.access)
+                    .transition(reduceMotion ? AnyTransition.opacity : AnyTransition.opacity.combined(with: .scale(scale: Motion.pressScale)))
             }
         }
-        .animation(Motion.reveal(reduceMotion: reduceMotion), value: model.access.screen == .none)
+        // The whole window, so the card is centred in it and not in the room under the title bar.
+        .ignoresSafeArea()
+        .animation(Motion.reveal(reduceMotion: reduceMotion), value: gate)
         // The menu bar part's summary follows the figures it shows, only while its switch is on (docs/MENU-BAR.md).
         .onChange(of: model.menuFigures) { model.settings.saveMenuSummary() }
     }
 }
 
-/// The choice and its waiting state, as states of one pane.
-public struct AccessView: View {
+/// The veil between the app and the card. It takes every click, so nothing under it is pressed; its top band moves
+/// the window, as the stage's header does.
+struct AccessVeil: View {
+    @Environment(\.live) private var live
+
+    var body: some View {
+        Rectangle().fill(Palette.veil)
+            .overlay(alignment: .top) {
+                if live { WindowDragArea().frame(height: Size.titleBar) }
+            }
+            .accessibilityHidden(true)
+    }
+}
+
+/// The card: why oort clean asks for Full Disk Access, what stays true, and the two choices; then its waiting state.
+/// Both are states of the one card.
+public struct AccessCard: View {
     var model: AccessModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.stageProbe) private var probe
-    @Environment(\.live) private var live
 
     public init(model: AccessModel) { self.model = model }
 
+    static let width: CGFloat = 520 // off-scale: the card
+
     public var body: some View {
-        let column = VStack(alignment: .leading, spacing: Space.l) {
-            switch model.screen {
-            case .waiting: waiting.transition(.opacity)
-            default: choice.transition(.opacity)
-            }
+        VStack(alignment: .leading, spacing: Space.l) {
+            if model.screen == .waiting { waiting.transition(.opacity) } else { choice.transition(.opacity) }
         }
-        // A least width as well, so the text never wraps into a column taller than the window. The window takes no
-        // size from its content at all (WindowShell.swift); a seen case grew it far taller than the screen.
-        .frame(minWidth: Size.windowMin.width - 2 * Space.xxl, maxWidth: Self.column, alignment: .leading)
-        .padding(Space.xxl)
-        .probed(probe, .pictureContent)
-        Group {
-            if live {
-                // In a short window the choice scrolls; it is centred when it fits.
-                GeometryReader { g in
-                    ScrollView {
-                        column.frame(maxWidth: .infinity, minHeight: g.size.height)
-                    }
-                    .scrollIndicators(.automatic)
-                }
-            } else {
-                column
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .probed(probe, .picture)
-        .background(Palette.windowGround)
+        .padding(Space.l)
+        .frame(width: Self.width, alignment: .leading)
+        .background(Palette.lifted, in: RoundedRectangle(cornerRadius: Radius.box, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Radius.box, style: .continuous).strokeBorder(Palette.quietEdgeWindow, lineWidth: 1))
+        .shadow(color: .black.opacity(0.22), radius: 28, y: 12) // off-scale: the card's shadow
+        .probed(probe, .card)
         .foregroundStyle(Palette.text)
-        .ignoresSafeArea()
         .focusEffectDisabled()
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
         .animation(Motion.reveal(reduceMotion: reduceMotion), value: model.screen)
         .animation(Motion.curve(Motion.fade), value: model.relaunchHint)
     }
 
-    static let column: CGFloat = 640 // off-scale: the choice's column
+    private func headline(_ title: String, _ sentence: String) -> some View {
+        VStack(alignment: .leading, spacing: Space.xs) {
+            Text(title).font(TypeStyle.title).accessibilityAddTraits(.isHeader)
+            Text(sentence).font(TypeStyle.sentence).foregroundStyle(Palette.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
 
     // MARK: the choice
 
-    private var choice: some View {
-        VStack(alignment: .leading, spacing: Space.l) {
-            VStack(alignment: .leading, spacing: Space.xs) {
-                Text("Let oort clean see your disk").font(TypeStyle.title)
-                Text("Nothing leaves this Mac, and nothing is removed until you press a button.")
-                    .font(TypeStyle.sentence).foregroundStyle(Palette.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            HStack(alignment: .top, spacing: Space.m) {
-                option(symbol: .drive, title: "Full access",
-                       line: "See the whole disk, with no more questions. Take it back any time in System Settings.",
-                       button: "Allow full access") { model.chooseFull() }
-                foldersOption
-            }
-            if model.canClose {
-                HStack {
-                    Spacer()
-                    QuietButton(title: "Not now") { model.close() }
-                        .keyboardShortcut(.cancelAction)
+    @ViewBuilder private var choice: some View {
+        headline(AccessModel.title, AccessModel.why)
+        VStack(alignment: .leading, spacing: Space.xs) {
+            ForEach(AccessModel.promises, id: \.words) { p in
+                MarkText(p.mark, face: .body, tone: Palette.press, column: Icon.box(TypeStyle.bodySize)) {
+                    Text(p.words).foregroundStyle(Palette.text).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
-    }
-
-    @ViewBuilder private var foldersOption: some View {
-        let refused = model.record.refused
-        if model.record.choice == .folders && model.notAsked.isEmpty && !refused.isEmpty {
-            // macOS asks once per folder; a refused one is allowed in System Settings, never asked again by the app.
-            option(symbol: .folder, title: "Folder by folder",
-                   line: AccessModel.refusedLine(refused),
-                   button: "Allow \(refused[0])") { model.allowLater(refused[0]) }
-        } else {
-            option(symbol: .folder, title: "Folder by folder", line: model.foldersLine,
-                   button: "Ask me folder by folder") { model.chooseFolders() }
-        }
-    }
-
-    private func option(symbol: OortIcon, title: String, line: String, button: String, action: @escaping () -> Void) -> some View {
-        Box {
-            VStack(alignment: .leading, spacing: Space.s) {
-                Icon(symbol, size: TypeStyle.titleSize - 6) // alone: the option's picture, above its words; off-scale
-                    .foregroundStyle(Palette.press)
-                    .frame(height: Space.xl, alignment: .leading)
-                    .accessibilityHidden(true)
-                Text(title).font(TypeStyle.heading)
-                // Two lines reserved in each box, so the two boxes stay the same height without stretching. A
-                // stretching box made the window's hosting view ask for a window thousands of points tall.
-                Text(line).font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
-                    .lineLimit(2, reservesSpace: true)
-                QuietButton(title: button, action: action)
+        VStack(alignment: .leading, spacing: Space.m) {
+            let refused = model.record.refused
+            let allowLater = model.record.choice == .folders && model.notAsked.isEmpty && !refused.isEmpty
+            // Folder by folder: how many questions macOS will ask and for what, or what to do after a refusal.
+            Text(allowLater ? AccessModel.refusedLine(refused) : model.foldersLine)
+                .font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: Space.xs) {
+                if allowLater {
+                    // macOS asks once per folder; a refused one is allowed in System Settings, never asked again by the app.
+                    QuietButton(title: "Allow \(refused[0])") { model.allowLater(refused[0]) }
+                } else {
+                    QuietButton(title: "Ask me folder by folder") { model.chooseFolders() }
+                }
+                Spacer(minLength: Space.m)
+                // Only when the card was opened again later: at the first open one of the two choices is the way in.
+                if model.canClose {
+                    QuietButton(title: "Not now") { model.close() }
+                        .keyboardShortcut(.cancelAction)
+                }
+                // The one filled button; Return presses it.
+                FilledButton(title: "Allow full access") { model.chooseFull() }
+                    .fixedSize()
             }
-            .padding(.vertical, Space.xs)
+            .frame(height: Size.control)
         }
-        .frame(maxWidth: .infinity)
     }
 
     // MARK: waiting for full access
 
-    private var waiting: some View {
-        VStack(alignment: .leading, spacing: Space.l) {
-            VStack(alignment: .leading, spacing: Space.xs) {
-                Text("Turn on full access").font(TypeStyle.title)
-                Text("System Settings is open. This page moves on by itself.")
-                    .font(TypeStyle.sentence).foregroundStyle(Palette.secondaryText)
+    @ViewBuilder private var waiting: some View {
+        headline(AccessModel.waitingTitle, AccessModel.waitingLine)
+        // The steps are the picture: the list in System Settings, oort clean's row with its switch on.
+        FullAccessListPicture()
+            .frame(maxWidth: .infinity)
+            .accessibilityElement()
+            .accessibilityLabel(AccessModel.pictureLabel)
+        VStack(alignment: .leading, spacing: Space.s) {
+            // One line, always there: the waiting dot and its words, or the sentence about opening again, so the
+            // filled button appearing moves nothing.
+            ZStack(alignment: .leading) {
+                if model.relaunchHint {
+                    Text(AccessModel.relaunchLine).font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
+                        .lineLimit(1)
+                        .transition(.opacity)
+                } else {
+                    HStack(spacing: Space.xs) {
+                        WaitingDot()
+                        Text(AccessModel.waitingWords).font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
+                            .lineLimit(1)
+                    }
+                    .transition(.opacity)
+                }
             }
-            // The steps are the picture: the list in System Settings, oort clean's row with its switch on.
-            FullAccessListPicture()
-                .frame(maxWidth: .infinity)
-                .accessibilityElement()
-                .accessibilityLabel("In the list, find oort clean and turn its switch on.")
-            // One button row. The waiting dot stands where the filled button comes; when macOS may need the app to
-            // open again, the dot becomes that sentence and "Open again", the one filled button, at the lower right.
+            .frame(height: Size.icon)
             HStack(spacing: Space.xs) {
                 QuietButton(title: "Back") { model.back() }
                     .keyboardShortcut(.cancelAction)
                 QuietButton(title: "Open System Settings") { model.openFullAccessSettings() }
                 Spacer(minLength: Space.m)
-                ZStack(alignment: .trailing) {
-                    if model.relaunchHint {
-                        HStack(spacing: Space.s) {
-                            Text("macOS may need oort clean to open again.")
-                                .font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
-                                .lineLimit(1)
-                            FilledButton(title: "Open again") { model.relaunch() }
-                                .fixedSize()
-                        }
+                // When macOS may need the app to open again: the one filled button, at the lower right.
+                if model.relaunchHint {
+                    FilledButton(title: "Open again") { model.relaunch() }
+                        .fixedSize()
                         .transition(.opacity)
-                    } else {
-                        HStack(spacing: Space.xs) {
-                            WaitingDot()
-                            Text("Waiting for full access").font(TypeStyle.body).foregroundStyle(Palette.secondaryText)
-                                .lineLimit(1)
-                        }
-                        .transition(.opacity)
-                    }
                 }
             }
             .frame(height: Size.control)
@@ -180,7 +173,7 @@ public struct AccessView: View {
     }
 }
 
-/// A small dot that breathes while the page waits: opacity only (docs/DESIGN.md section 4). Still with Reduce Motion
+/// A small dot that breathes while the card waits: opacity only (docs/DESIGN.md section 4). Still with Reduce Motion
 /// and off screen. A circle, the corner rule's exception.
 struct WaitingDot: View {
     @State private var dim = false

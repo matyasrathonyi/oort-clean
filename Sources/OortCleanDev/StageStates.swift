@@ -108,8 +108,23 @@ public struct StageState: Sendable, CustomStringConvertible {
     }
 
     public static let all: [StageState] = [
-        StageState(name: "access choice", kind: .accessChoice) { _ in },
-        StageState(name: "access waiting", kind: .accessChoice) { m in m.access.chooseFull() },
+        // The first open (SPEC section 8): the card over the Overview before any scan, with the free space read.
+        StageState(name: "access choice", kind: .accessChoice, read: false, edit: { $0.savedMap = false }) { m in await m.map.readFree() },
+        StageState(name: "access waiting", kind: .accessChoice, read: false, edit: { $0.savedMap = false }) { m in
+            await m.map.readFree(); m.access.chooseFull()
+        },
+        // Full access has not appeared after a while: the card offers "Open again".
+        StageState(name: "access open again", kind: .accessAllRefused, read: false, edit: { $0.savedMap = false }) { m in
+            await m.map.readFree()
+            m.access.pollSeconds = 0.05; m.access.hintSeconds = 0.05
+            m.access.chooseFull()
+            for _ in 0..<200 where !m.access.relaunchHint { try? await Task.sleep(for: .milliseconds(10)) }
+        },
+        // The card opened again from the Map's line, after Documents was refused: "Not now" closes it.
+        StageState(name: "access again", kind: .accessOneRefused) { m in
+            m.access.chooseFolders(); _ = await m.access.askRemaining(); await m.junk.scan(); await m.refreshMap()
+            m.access.reopen()
+        },
         // What a launch shows since 2026-12-07: nothing is read until the person presses Scan.
         StageState(name: "overview before a scan", read: false, edit: { $0.savedMap = false }) { m in await launched(m) },
         // Without Full Disk Access the first launch asks first; the person chose folder by folder.

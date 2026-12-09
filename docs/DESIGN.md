@@ -181,6 +181,9 @@ white. Folders alternate 16 % and 30 % toward white with depth (30 % and 55 % in
   (the whole disk), Junk canGo, Apps categoryApps. Settings, about no part of the disk, takes
   the bars' neutral `Palette.graphite` with a white glyph (2026-12-05; no new colour).
 - Every tint above keeps its label at 4.5:1 or more; `StageTests.everyStageTintKeepsItsLabelAt4_5To1` computes it.
+- The veil between the app and the card of the first open (`Palette.veil`; the owner chose the card on 2026-12-09)
+  is the text colour #1D1D1F at 22 % in light and black at 50 % in dark, made as the quiet button's shadow is. It is
+  the app's only dimming and not a new hue.
 - No other colour is added without the owner.
 
 ## 3. Corners
@@ -190,8 +193,8 @@ white. Folders alternate 16 % and 30 % toward white with depth (30 % and 55 % in
 - SwiftUI: `RoundedRectangle(cornerRadius:style: .continuous)`. Core Animation: `cornerCurve = .continuous` on
   every layer with a corner radius. Core Graphics: `blockPath` or `addBlock` in `MapRenderer.swift`, which use the
   system's own continuous shape.
-- A picture of a piece of macOS keeps macOS's own shapes (the owner's exception, AGENTS.md). The first-launch
-  screen's picture of the Full Disk Access list (`FullAccessListPicture` in `AccessView.swift`) is the one in the app;
+- A picture of a piece of macOS keeps macOS's own shapes (the owner's exception, AGENTS.md). The first open's
+  picture of the Full Disk Access list (`FullAccessListPicture` in `AccessView.swift`) is the one in the app;
   its box is still continuous, and its switches are pills and circles.
 - Nested corners are concentric: an inner radius is the outer radius minus the inset. The Map's radii are 10, 6 and
   2 pt with a 4 pt inset.
@@ -288,8 +291,9 @@ white. Folders alternate 16 % and 30 % toward white with depth (30 % and 55 % in
 - Apps: a removal shows the app's tile above the exact list; when the items move, the tile folds to its centre and
   fades on a spring with no bounce (280 ms), and the result is a state of the pane. Tiles that come or go when the
   list is read again grow from or shrink to their centre. With Reduce Motion they fade.
-- The first-launch screen changes between its choice and its waiting state as states of one pane, with the reveal
-  (a glide, or a fade with Reduce Motion), and fades into the app when the choice is made. Its waiting dot breathes
+- The card of the first open (section 7) comes and goes with its veil's fade and 3 % of scale, the press's own
+  step (a fade alone with Reduce Motion). It changes between its choice and its waiting state as states of the one
+  card, with the reveal (a glide, or a fade with Reduce Motion). Its waiting dot breathes
   in opacity only, 0.9 s each way; it is still with Reduce Motion. The calm outlines (`StageCalm`) breathe the same
   way while Apps is read, each block 0.18 s after the one before (2026-12-07); still with Reduce Motion. A scan on the
   Overview and Junk draws no breathing outlines since 2026-12-08: its picture is the result building itself ("A scan"
@@ -483,7 +487,8 @@ and SwiftUI gestures given `inputKinds: .directTouch`, see the touch itself from
 ## 5. A clean, and the freeing moment
 
 Freeing the space is the reward, not a notice. Rule (the owner, 2026-12-04): **the result of an action is a state of
-the pane, never an element on top.** No card, popup, sheet or dimming for a clean's review or result. The structure is
+the pane, never an element on top.** No card, popup, sheet or dimming for a clean's review or result. (The one card
+in the app is the first open's, section 7: it asks a question before anything is read, it is not a result.) The structure is
 CleanMyMac's (the content area itself becomes the result, the sidebar stays, a quiet action at the lower left and
 "Done" at the lower right); the look is oort's: no gradient, no 3D art, no exclamation mark.
 
@@ -760,17 +765,26 @@ The rest of the row opens its parts in place, under it, with the reason oort cle
 removed app its parts show at once. Nothing is ticked for the person: the ticks are empty and "Remove" is off until
 one is set; no sentence says it.
 
-The first-launch choice (SPEC section 8; 57 words in `docs/shots/access-choice-light.png`): the title "Let oort clean
-see your disk", one sentence (nothing leaves this Mac, nothing is removed until you press a button), and two boxes
-of equal weight side by side, each with a picture, a name, one or two lines and a quiet button: "Allow full access"
-and "Ask me folder by folder". Neither is filled, because neither is the default. When it is opened again later,
-"Not now" closes it, and after a refusal the second box offers to allow that folder in System Settings
-(`access-again-dark.png`). The waiting state (2026-12-07; 24 words in `access-waiting-dark.png`, 30 in
-`access-relaunch-light.png`): "Turn on full access", one sentence, and a picture of the list in System Settings with
-oort clean's row, its real icon and its switch on, between two faint rows that stand for other apps; no numbered
-steps. One button row: "Back" and "Open System Settings" at the left, and at the right "Waiting for full access" with
-the dot. When macOS may need the app to open again, the dot and its words become "macOS may need oort clean to open
-again." and "Open again", the one filled button, at the lower right. Under the Map, while part of the disk is not looked at: one line ("The hatched part needs Full
+The first open (SPEC section 8; the owner chose it on 2026-12-09 from three rendered options, "A, card over the
+app", with full access as the filled button; it replaces a screen of its own with two boxes of equal weight and no
+filled button, 2026-12-04). A card over the app: 520 pt wide, in the window's middle, on the lifted ground with a
+hairline edge, a continuous 16 pt corner and one soft shadow, over a veil (section 2) through which the Overview shows
+with the free space as its figure. It is the one card in the app; a clean's steps and every detail stay states of
+their pane (section 5). 70 words in `docs/shots/access-choice-light.png`, the card's own, its buttons counted: the title
+"Let oort clean see your disk"; one sentence that says why and names Full Disk Access; three lines, each a mark of
+the set beside its words (nothing about your files leaves this Mac, nothing is removed until you press a button,
+turn it off any time in System Settings); one quiet line for folder by folder, how many questions macOS will ask and
+for what; then "Ask me folder by folder", quiet, at the lower left and "Allow full access", filled, at the lower
+right. The last words of a sentence that wraps are tied, so no line holds one word alone. When the card is opened
+again later, a quiet "Not now" sits beside the filled button and closes it, and after a refusal the quiet button
+offers to allow that folder in System Settings (`access-again-dark.png`). The waiting state (2026-12-07;
+28 words in `access-waiting-dark.png`, 34 in `access-relaunch-light.png`): "Turn on oort clean", one sentence, and a
+picture of the list in System Settings with oort clean's row, its real icon and its switch on, between two faint rows
+that stand for other apps; no numbered steps. Under the picture one line, always there, "Waiting for full access"
+with the dot, then "Back" and "Open System Settings" at the lower left. When macOS may need the app to open again,
+the line becomes "macOS may need oort clean to open again." and "Open again", the one filled button, appears at the
+lower right; nothing else moves. At 800 by 520 the card keeps 24 pt or more to every edge (`AccessCardOverTheApp`).
+Under the Map, while part of the disk is not looked at: one line ("The hatched part needs Full
 Disk Access.", or "Documents and the hatched part need Full Disk Access."; 2026-12-08, named for the cause like the
 hatched block, it replaces "... not looked at.") and a quiet "See more" that returns to the choice, the same label as
 the line under a view's Map; while macOS asks, the line names the folder it
@@ -1011,6 +1025,10 @@ judgement call, the conventional Mac behaviour wins. `InteractionTests.swift` fa
   to their stage, a search to empty, Details to the simple page. At a tab's top layer and during a clean it does
   nothing. Settings is one layer over the tab it was opened from: Escape leaves it. It is one Back for the window (`AppModel.back()`, `AppCommands.swift`), also View > Back (Command-[); no
   view binds Escape itself, so two bindings never compete.
+- The card of the first open (section 7) binds its own keys while it is up, when the window's Back is off: Return
+  is "Allow full access" ("Open again" in the waiting state once it shows); Escape is "Back" in the waiting state and
+  "Not now" on a card opened again; at the first open Escape does nothing, since one of the two choices is the way
+  in. The app under the card takes no key, click or VoiceOver focus; the veil's top band moves the window.
 - Return presses the stage's filled button (`FilledButton`), except Junk's and the Overview's Clean, which remove at
   once with no list before them (the owner's one-press clean of PR 37). Every other filled button that removes opens
   the exact list first, whose own button Return presses.
