@@ -43,7 +43,7 @@ public final class Updates {
     public func check() { checkAction() }
 
     /// What the check sends, under the switch. The same words as SPEC section 7 and the website's privacy page.
-    public static let promise = "Once a day it asks oortclean.com for the newest version. Nothing about your files is sent."
+    public static let promise = "Once a day it asks oortclean.com whether a new version is out. Nothing about your Mac or your files is sent."
 
     /// The line beside "Check now": when the feed was last asked, in words.
     public var checkedLine: String {
