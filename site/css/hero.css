@@ -8,12 +8,12 @@
    Spacing only --s1 to --s11, page radii only --r-*; em values are type metrics of Funnel Display 700, measured on
    the font (ink, not glyph boxes). */
 
-/* The line shown until a release exists (js/release.js). Plain words on the deep blue, as on the oort website. */
-.rel-banner{margin:0;padding:var(--s3) var(--s4);background:var(--blue-deep);color:#fff;font:600 15px/20px var(--text);text-align:center;text-wrap:balance}
+/* The line shown until a release exists (js/release.js): one quiet line over the page, no bar. */
+.rel-banner{margin:0;padding:var(--s2) var(--s4);color:var(--on-ground-muted);font:400 13px/20px var(--text);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  box-shadow:inset 0 -1px 0 rgba(255,255,255,.08)}
 
-/* while the line stands above the hero, the first screen is that much shorter (44 px: its 20 px line and padding) */
-body:has(> .rel-banner){--rel-h:44px}
-@media (max-width:699.98px){body:has(> .rel-banner){--rel-h:84px}}
+/* while the line stands above the hero, the first screen is that much shorter (36 px: its 20 px line and padding) */
+body:has(> .rel-banner){--rel-h:36px}
 
 .ic-sprite{position:absolute}
 
@@ -86,6 +86,9 @@ body:has(> .rel-banner){--rel-h:44px}
 /* The line under the title: what the title leaves unsaid, said quietly. */
 .hr-hero .hr-sub{flex:none;margin:calc(.115 * var(--hr-tfs) + var(--s5)) 0 0;
   font:400 16px/24px var(--text);color:var(--on-ground-muted);text-align:center;text-box:trim-both cap alphabetic}
+/* the one link in the line: the source, as proof of the word */
+.hr-hero .hr-src{padding:10px 0;margin:-10px 0;text-decoration-color:rgba(255,255,255,.32);transition:color .14s var(--ease)}
+@media (hover:hover) and (pointer:fine){.hr-hero .hr-src:hover{color:var(--on-ground)}}
 .hr-hero .hr-get{flex:none;align-self:center;margin-top:var(--s6)}
 
 /* A button that leads nowhere yet (no release): the same shape, said plainly, with no hover, press or pointer. */

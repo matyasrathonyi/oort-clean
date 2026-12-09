@@ -23,20 +23,21 @@ window. Each section draws one idea and lets the visitor handle it:
 
 - The hero: the free space as one large figure beside a heap of what can go, one piece for each thing, as large as
   its size. Pieces fall and stack under gravity; a clean takes the orange ones, their figures fly to the free space,
-  what rested on them falls, and the figure grows into the room they left.
-- "Apps at their true size": a waterline. The app floats above it, what it keeps elsewhere hangs below, and the
-  figure goes from what Finder shows to the true size.
+  what rested on them falls, and the figure grows into the room they left. Nothing cleans by itself: the clean is
+  the visitor's press.
 - "System Data, explained": one grey block that breaks into three named groups.
-- "What is yours stays yours": one set of files, three ways to look at it.
+- "Uninstall apps completely": a waterline. The app floats above it, what it keeps elsewhere hangs below, and the
+  figure goes from what Finder shows to the true size.
+- "Find your biggest files": one set of files, three ways to look at it.
 - "Where it all went": the Map, loose on the page, the one true picture of the app. A scan builds it; a press opens
   a part; every block has a face.
-- "Free. No account.": what the app never does and what leaves the Mac, with one drawn promise: a clean never signs
-  you out.
+- "Free. No catch.": four drawn marks (no subscription, no account, no trial, open source) and two drawn promises:
+  a clean never signs you out, and your files never leave your Mac.
 
 Orange means the same thing everywhere: one press frees this.
 
-The page speaks to any Mac owner. The cleanups for people who build software are one quiet sentence at the end of
-"Free. No account.".
+The page speaks to any Mac owner. A section carries a heading, at most one short line and its picture; the detail
+lives in the questions at the foot, the cleanups for people who build software among them.
 
 Every figure on the page comes from one made-up Mac, `js/sample.js`: an ordinary person's Mac with a 500 GB disk,
 nearly full. It is a sample and the page says so. Its sums are checked when the file loads. The names and sentences
@@ -50,9 +51,9 @@ of the System Data parts are the app's own (`Sources/OortCleanCore/SystemData/Sy
 | `css/digits.css`, `js/digits.js`, `assets/dg-grain-*.png` | the one number transition of the page |
 | `css/hero.css` | the first screen: masthead, title, button |
 | `css/pile.css`, `js/pile.js` | the hero's piece: the heap and the figure |
-| `css/apps.css`, `js/apps.js` | "Apps at their true size": the waterline |
+| `css/apps.css`, `js/apps.js` | "Uninstall apps completely": the waterline |
 | `css/system.css`, `js/system.js` | "System Data, explained": the block and its groups |
-| `css/files.css`, `js/files.js` | "What is yours stays yours": the files and their three arrangements |
+| `css/files.css`, `js/files.js` | "Find your biggest files": the files and their three arrangements |
 | `css/map.css`, `js/map.js` | "Where it all went": the Map, the scan, the faces, opening a part |
 | `css/trust.css`, `js/trust.js` | "Free. No account.": the promises, the browser piece, what leaves the Mac |
 | `css/sections.css` | the footer's line without scripts, the 404 page |
@@ -93,7 +94,7 @@ wrangler pages deploy site --project-name oortclean --branch main
 
 - The system requirement in the footer and in the last question comes from `project.yml` (`LSMinimumSystemVersion`)
   and `docs/RELEASE.md` (the Release build is arm64 only). Change them together.
-- The privacy sentence is the one of `docs/SPEC.md` section 7, "Updates" (it comes to main with the updater): "oort clean asks oortclean.com once a day
-  whether a new version is out. Nothing about your Mac or your files is sent. You can turn this off in Settings."
-  It stands in "Free. No account." and in the question "What leaves my Mac?". It is true of an app that has the
-  updater. Change the page with the sentence.
+- The sentence about updates is the one of `docs/SPEC.md` section 7, "Updates". It stands in one constant,
+  `UPDATES_SAY` in `js/release.js`; `js/site.js` writes it into the question "What leaves my Mac?". The markup carries
+  the same words for a browser without scripts, and the console says so when the two differ. A section may carry
+  only a short true line such as "Your files never leave your Mac.".

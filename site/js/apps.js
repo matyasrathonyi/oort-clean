@@ -95,7 +95,7 @@ function init(root) {
   function counts(o) {
     const n = live().length;
     cap.textContent = n === 0 ? 'None of the six apps is left.'
-      : `${word(n)} of this Mac's apps, with what ${n === 1 ? 'it keeps' : 'they keep'} elsewhere.`;
+      : `${word(n)} ${n === 1 ? 'app' : 'apps'}, with what ${n === 1 ? 'it keeps' : 'they keep'} elsewhere.`;
     sumSay.textContent = n === 0 ? 'None of the six apps is left.'
       : `${word(n)} of this Mac's apps take ${g1(finderNow())} as Finder shows them, and ${g1(trueNow())} with what they keep elsewhere.`;
     const L = lefts(), k = L.length;
@@ -116,9 +116,9 @@ function init(root) {
     const c = pick, a = c.a;
     pickNm.textContent = a.name;
     parts.className = `wl-parts wl-c-${a.id}`;
-    if (c.state === 'here') pickA.textContent = `${g1(a.app)} in Finder, ${g1(truth(a))} at its true size.`;
-    else if (c.state === 'trash') pickA.textContent = `In the Trash. ${g1(below(a))} is still on the Mac.`;
-    else pickA.textContent = 'Removed, with everything that belonged to it.';
+    if (c.state === 'here') pickA.textContent = `${g1(a.app)} in Finder, ${g1(truth(a))} in all.`;
+    else if (c.state === 'trash') pickA.textContent = `In the Trash. ${g1(below(a))} stays on the Mac.`;
+    else pickA.textContent = c.way === 'clean' ? `Removed, with the ${g1(below(a))} it kept.` : 'Removed, with what it left.';
     partS.textContent = g1(a.support); partC.textContent = g1(a.caches);
     parts.toggleAttribute('data-none', c.state === 'gone' || c.state === 'cleared');
     const off = (b, v) => b.setAttribute('aria-disabled', v ? 'true' : 'false');
@@ -317,7 +317,9 @@ function init(root) {
     const P = piece.getBoundingClientRect(), A = bandA.getBoundingClientRect(), R = bandR.getBoundingClientRect();
     const topA = A.top - P.top + la;
     const endA = wide.matches ? P.height + 120 : (phone.matches ? A.bottom - P.top + 24 : Math.max(A.bottom, R.bottom) - P.top + 48);
-    seaA.style.top = `${topA}px`; seaA.style.height = `${Math.max(0, endA - topA)}px`;
+    // (the water ends inside the section: nothing of this piece reaches into the next one)
+    const floor = root.getBoundingClientRect().bottom - P.top;
+    seaA.style.top = `${topA}px`; seaA.style.height = `${Math.max(0, Math.min(endA, floor) - topA)}px`;
     if (phone.matches) {
       const topR = R.top - P.top + lr;
       seaR.style.top = `${topR}px`; seaR.style.height = `${Math.max(0, R.bottom - P.top + 24 - topR)}px`;

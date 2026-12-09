@@ -1,7 +1,7 @@
 // oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 
-// "What is yours stays yours": the sample Mac's twelve files of its own (sample.js FILES) on a table, each drawn with its
+// "Find your biggest files": the sample Mac's twelve files of its own (sample.js FILES) on a table, each drawn with its
 // own face (a film, an archive, a stack of prints, a waveform, a page, a slide), and the app's three views of them
 // (docs/SPEC.md, "Your own files: Largest, Old and Duplicates", and "Duplicates"):
 //   Largest     every file as large as its size (area follows GB, with a floor), biggest first, in rows
@@ -272,9 +272,9 @@ function start() {
     return { at, h: Math.max(0, y - ROW), order: order.map((f) => f.id) };
   }
 
-  // Old: the line of time runs downward at the left, marked Today, 1 year, 2 years, 3 years; each year's files stand
+  // Old: the line of time runs downward at the left, marked Today, 1 year, 2 years, 3 years and more; each year's files stand
   // in one row beside it, in the order they were last opened. The last row holds three years and more.
-  const BINS = [[0, 'Today'], [12, '1 year'], [24, '2 years'], [36, '3 years']];
+  const BINS = [[0, 'Today'], [12, '1 year'], [24, '2 years'], [36, '3 years and more']];
   function old(list) {
     const at = {}, byM = [...list].sort((a, b) => a.months - b.months || rank.get(a.id) - rank.get(b.id));
     const sOld = narrow ? .4 : .44, sNew = narrow ? .3 : .32;
@@ -521,7 +521,7 @@ function start() {
       act.append(go);
       if (focusWhat === 'go') go.focus({ preventScroll: true });
     } else {
-      act.append(para('fl-a-hint', view === 'dupes' && !VIEW.dupes.list().length ? 'No copies left to pick.' : 'Press a file to pick it. Nothing goes unless you pick it.'));
+      act.append(para('fl-a-hint', view === 'dupes' && !VIEW.dupes.list().length ? 'No copies left to pick.' : 'Press a file to pick it.'));
     }
     if (gone.size) {
       const back = btn('btn-quiet fl-a-back', 'Put the sample back', putBack);

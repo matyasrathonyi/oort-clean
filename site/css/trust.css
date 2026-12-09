@@ -15,38 +15,33 @@
    drawing: each is made in its own units (--u, the board's width over the design's width), so it scales as one
    picture. Objects you could pick up have form (css/shade.css); surfaces are flat. */
 
-/* ---------- the statement: four objects with captions ---------- */
+/* ---------- the statement: four things you get, each a drawn object with a caption of a few words ----------
+   No subscription: a price tag that reads 0. No account: a sign-up card left empty. No trial: a calendar with no end
+   date, only infinity. Open source: an open box with code coming out of it; its proof, the two links, sits right
+   under the row. */
 .tr-defs{position:absolute;width:0;height:0;overflow:hidden}
 .tr-g-n{--sh-lit:#B9BCC6;--sh-deep:#000}
 .tr-g-o{--sh-lit:#FFB08A;--sh-deep:#A8340A}
 .tr-plain{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s7) var(--s5);margin:0;padding:0;list-style:none}
 .tr-p{display:flex;flex-direction:column;min-width:0}
-.tr-mk{display:block;width:min(100%, 176px);aspect-ratio:160 / 112;margin-bottom:var(--s5)}
-.tr-mk > svg{width:100%;height:100%;overflow:visible;filter:drop-shadow(0 6px 12px rgba(0,0,0,.35))}
-.tr-p-h{font:600 21px/1.25 var(--display);letter-spacing:-.012em;color:var(--on-ground);text-wrap:balance}
-.tr-p-l{max-width:20em;margin-top:var(--s2);font-size:17px;line-height:1.45;color:var(--on-ground-muted);text-wrap:pretty}
-/* the marks: a price tag that reads 0; a disk with room gained; a shield left on the shelf; a menu bar and a switch, off */
+.tr-mk{display:block;width:min(100%, 232px);aspect-ratio:160 / 120;margin-bottom:var(--s5)}
+.tr-mk > svg{width:100%;height:100%;overflow:visible;filter:drop-shadow(0 10px 18px rgba(0,0,0,.4))}
+.tr-p-h{font:700 clamp(22px,2vw,28px)/1.15 var(--display);letter-spacing:-.018em;color:var(--on-ground);white-space:nowrap}
 .tr-m-blue{fill:var(--blue-hi)}
-.tr-m-t{font:700 34px/1 var(--display);letter-spacing:-.03em;fill:#fff}
-.tr-m-deep{fill:var(--blue)}
-.tr-m-track{fill:var(--blue-deep)}
-.tr-m-soft{fill:var(--blue-soft)}
-.tr-m-room{fill:none;stroke:#fff;stroke-width:1.6;stroke-dasharray:3 3;opacity:.75}
-.tr-m-led{fill:var(--blue-soft)}
-.tr-m-shelf{stroke:rgba(255,255,255,.28);stroke-width:2;stroke-linecap:round}
-.tr-m-grey{fill:#4B4E58}
-.tr-m-groove{stroke:rgba(0,0,0,.28);stroke-width:2;stroke-linecap:round}
-.tr-m-bar{fill:#2A2C33}
-.tr-m-gl{fill:rgba(255,255,255,.34)}
-.tr-m-slot{fill:none;stroke:rgba(255,255,255,.3);stroke-width:1.4;stroke-dasharray:2.4 2}
-.tr-m-sw{fill:#3A3C45}
-.tr-m-knob{fill:#C9CBD3}
+.tr-m-t{font:700 44px/1 var(--display);letter-spacing:-.03em;fill:#fff}
+.tr-m-ghost{fill:none;stroke:#fff;stroke-width:2.4;stroke-dasharray:4 4;opacity:.75}
+.tr-m-field{fill:#fff;opacity:.28}
+.tr-m-top{fill:var(--blue-deep)}
+.tr-m-ring{fill:var(--blue-soft)}
+.tr-m-inf{fill:none;stroke:#fff;stroke-width:7;stroke-linecap:round;stroke-linejoin:round}
+.tr-m-code{fill:none;stroke:var(--blue-soft);stroke-width:7;stroke-linecap:round;stroke-linejoin:round}
+.tr-m-in{fill:var(--blue-deep)}
+.tr-m-flap{fill:var(--blue)}
 @media (min-width:900px){.tr-plain{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media (max-width:699.98px){
-  .tr-plain{row-gap:var(--s6)}
-  .tr-mk{width:min(100%, 132px);margin-bottom:var(--s4)}
-  .tr-p-h{font-size:18px}
-  .tr-p-l{font-size:16px}
+  .tr-plain{gap:var(--s6) var(--s4)}
+  .tr-mk{width:min(100%, 150px);margin-bottom:var(--s3)}
+  .tr-p-h{font-size:20px;white-space:normal}
 }
 
 /* ---------- the two pieces: one layout ---------- */
@@ -55,16 +50,15 @@
 .tr-lede{max-width:30em;margin-top:var(--s5);color:var(--on-ground-muted);font-size:18px;line-height:1.5}
 .tr-act{display:none;align-items:center;flex-wrap:wrap;gap:var(--s3) var(--s5);margin-top:var(--s6)}
 .tr-js .tr-act{display:flex}
-.tr-go{display:inline-flex;align-items:center;justify-content:center;flex:none;height:48px;min-width:214px;margin:0;padding:0 var(--s5);border:0;border-radius:var(--r-pill);
+.tr-go{display:inline-flex;align-items:center;justify-content:center;flex:none;height:48px;width:232px;margin:0;padding:0 var(--s5);border:0;border-radius:var(--r-pill);
   background:var(--blue);color:#fff;font:600 17px/1 var(--text);white-space:nowrap;cursor:pointer;-webkit-tap-highlight-color:transparent;
   transition:background-color .14s var(--ease),color .14s var(--ease),transform .34s cubic-bezier(.34,1.56,.64,1)}
 .tr-go:active{transform:scale(.97);transition:background-color .14s var(--ease),transform .12s var(--ease)}
 .tr-go:focus-visible{outline:2px solid #fff;outline-offset:3px}
 .tr-go.is-quiet{background:var(--raise-hi);color:var(--on-ground)}
 @media (hover:hover) and (pointer:fine){.tr-go:hover{background:var(--blue-hi)}.tr-go.is-quiet:hover{background:#2A2B31}}
-.tr-go-t,.tr-note-t{transition:opacity .16s var(--ease)}
-.tr-go-t.is-out,.tr-note-t.is-out{opacity:0}
-.tr-note{margin:0;min-width:0;max-width:22em;font:400 16px/1.4 var(--text);color:var(--on-ground-muted);text-wrap:pretty}
+.tr-go-t{transition:opacity .16s var(--ease)}
+.tr-go-t.is-out{opacity:0}
 @media (min-width:1200px){
   .tr-beat{grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--s5);align-items:end}
   .tr-say{grid-column:1 / span 4;padding-bottom:var(--s2)}
@@ -287,23 +281,14 @@
 .is-installed .ta-pk{transform:translate(var(--px),var(--py))}
 .is-installed .ta-land{opacity:0}
 
-/* ---------- the code, and the line for people who build software ---------- */
-.tr-code{display:grid;gap:var(--s6);margin-top:var(--s9);color:var(--on-ground-muted);font-size:17px;line-height:1.55}
-.tr-code strong{color:var(--on-ground);font-weight:600}
-.tr-code-a > p:first-child{max-width:32em}
-.tr-links{display:flex;flex-wrap:wrap;gap:var(--s3);margin-top:var(--s5)}
-.tr-code-b{max-width:34em;font-size:16px}
-@media (min-width:1200px){
-  .tr-code{grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--s5);align-items:start}
-  .tr-code-a{grid-column:1 / span 6}
-  .tr-code-b{grid-column:8 / -1}
-}
+/* the proof of "Open source": the two links, one quiet row right under the four objects */
+.tr-links{display:flex;flex-wrap:wrap;gap:var(--s3);margin-top:var(--s6)}
 
 @media (prefers-reduced-motion:reduce){
   .tr-js .tr-tray,.tr-js .tr-win,.tr-js .tr-k{opacity:1;transform:none}
   .tr-js .ta-mac,.tr-js .ta-end,.tr-js .ta-pk-o,.tr-js .ta-q{opacity:1;transform:none}
   .ta-pk,.ta-land,.ta-pk-n{transition:none !important}
-  .tr-ghost,.tr-kept,.tr-av::after,.tr-go,.tr-go-t,.tr-note-t{transition:none !important}
+  .tr-ghost,.tr-kept,.tr-av::after,.tr-go,.tr-go-t{transition:none !important}
   .is-load .tr-load,.is-load .tr-b{animation:none}
 }
 

@@ -52,8 +52,11 @@
 .pl-b[data-size="m"] .pl-nm{left:calc(var(--u) * 10);top:calc(var(--u) * 9);right:calc(var(--u) * 8);font-size:max(11px, calc(var(--u) * 12.5))}
 .pl-b[data-size="m"] .pl-sz{left:calc(var(--u) * 10);bottom:calc(var(--u) * 9);font-size:max(13px, calc(var(--u) * 17))}
 .pl-b[data-size="m"] .pl-ic{display:none}
-.pl-b[data-size="s"]{border-radius:calc(var(--u) * 12)}
+.pl-b:is([data-size="s"],[data-size="n"]){border-radius:calc(var(--u) * 12)}
 .pl-b[data-size="s"] .pl-nm{display:none}
+.pl-b[data-size="n"] .pl-nm{left:7px;top:7px;right:6px;font-size:11px;line-height:1.1}
+.pl-b[data-size="n"] .pl-sz{left:7px;bottom:7px;font-size:13px}
+.pl-b[data-size="n"] .pl-ic{display:none}
 .pl-b[data-size="s"] .pl-sz{left:calc(var(--u) * 8);bottom:calc(var(--u) * 7);font-size:max(12px, calc(var(--u) * 13.5))}
 .pl-b[data-size="s"] .pl-ic{left:calc(var(--u) * 8);top:calc(var(--u) * 8);right:auto;bottom:auto;width:14px;height:14px}
 .pl-b.is-bare .pl-ic{display:none}
@@ -68,7 +71,7 @@
 .pl-b.is-hot .pl-tk{opacity:1}
 .pl-b[data-size="m"] .pl-nm{right:calc(var(--u) * 8)}
 .pl-b:has(> .pl-tk) .pl-nm{right:calc(var(--u) * 34)}
-@supports (corner-shape:squircle){.pl-b{corner-shape:squircle;border-radius:calc(var(--u) * 24)}.pl-b[data-size="s"]{border-radius:calc(var(--u) * 18)}}
+@supports (corner-shape:squircle){.pl-b{corner-shape:squircle;border-radius:calc(var(--u) * 24)}.pl-b:is([data-size="s"],[data-size="n"]){border-radius:calc(var(--u) * 18)}}
 
 /* ---------- under the ground: the button and what the page says ---------- */
 .pl-act{grid-row:3;display:flex;align-items:center;gap:var(--s5);margin-top:var(--s5);min-height:48px}
@@ -79,6 +82,8 @@
 .pl-clean:focus-visible{outline:2px solid #fff;outline-offset:3px}
 .pl-clean[aria-disabled="true"]{background:var(--raise-hi);color:var(--on-ground-muted);cursor:default}
 .pl-clean[aria-disabled="true"]:active{transform:none}
+/* while the heap falls in the button is already lit: it is the next thing to press */
+.pl-clean.is-wait[aria-disabled="true"]{background:var(--signal);color:#1D1D1F}
 .pl-clean.is-quiet{background:var(--raise-hi);color:var(--on-ground)}
 @media (hover:hover) and (pointer:fine){.pl-clean:not([aria-disabled="true"]):not(.is-quiet):hover{background:#FF7440}.pl-clean.is-quiet:not([aria-disabled="true"]):hover{background:#2A2B31}}
 .pl-note{margin:0;min-width:0;font:400 16px/1.4 var(--text);color:var(--on-ground-muted);text-wrap:pretty}
@@ -99,20 +104,20 @@
 .pl-rw{font:400 14px/1.2 var(--text);opacity:.75}
 
 @media (max-width:899.98px){
-  /* a narrow screen: the figure and the button in one row, the heap under them, four high */
-  .hr-hero{--pl-h:min(78vw, 400px)}
-  .pl{--dw:360;--dh:280;width:auto;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"fig btn" "yard yard" "line line" "note note";column-gap:var(--s4);align-items:end}
-  .pl-yard,.pl-act{display:contents}
+  /* a narrow screen: the caption and the button in one row, the figure under them, then the heap, five high. After
+     a clean the figure grows downward into the room over the heap (js/pile.js). */
+  .hr-hero{--pl-h:min(92vw, 440px)}
+  .pl{--dw:360;--dh:330;width:auto;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"cap btn" "num num" "yard yard" "line line" "note note";column-gap:var(--s4);align-items:center}
+  .pl-yard,.pl-act,.pl-fig{display:contents}
   .pl::before{grid-area:line;grid-row:auto}
-  .pl-fig{position:static;grid-area:fig;min-width:0}
-  .pl-cap{margin-bottom:var(--s3);font-size:15px}
-  .pl-num{font-size:clamp(56px, 17vw, 96px)}
+  .pl-cap{grid-area:cap;margin:0;font-size:15px}
+  .pl-num{grid-area:num;justify-self:start;margin-top:var(--s3);font-size:clamp(56px, 17vw, 96px);transform-origin:0 0;position:relative;z-index:1;pointer-events:none}
   .pl-space{position:relative;inset:auto;grid-area:yard;justify-self:center;width:calc(var(--u) * var(--dw));height:calc(var(--u) * var(--dh));margin-top:var(--s5)}
   .pl-list{position:static;grid-area:yard;width:auto;grid-template-columns:minmax(0,1fr);margin:var(--s5) 0}
   .pl-clean{grid-area:btn;min-width:0;padding:0 var(--s4)}
   .pl-note{grid-area:note;margin-top:var(--s4);font-size:15px}
   .pl-b{border-radius:calc(var(--u) * 13)}
-  .pl-b[data-size="s"]{border-radius:calc(var(--u) * 10)}
+  .pl-b:is([data-size="s"],[data-size="n"]){border-radius:calc(var(--u) * 10)}
   /* the type inside a piece keeps one size here: the unit grows with the screen, the words need not */
   .pl-nm{left:12px;top:11px;right:10px;font-size:15px}
   .pl-sz{left:12px;bottom:10px;font-size:26px}
@@ -120,10 +125,12 @@
   .pl-tk{right:8px;top:8px;width:16px;height:16px}
   .pl-b[data-size="m"] .pl-nm{left:8px;top:8px;right:6px;font-size:11px}
   .pl-b[data-size="m"] .pl-sz{left:8px;bottom:8px;font-size:13px}
+  .pl-b[data-size="n"] .pl-nm{left:4px;top:4px;right:3px;font-size:11px;line-height:1.05}
+  .pl-b[data-size="n"] .pl-sz{left:4px;bottom:4px;font-size:12px}
   .pl-b[data-size="s"] .pl-sz{left:7px;bottom:6px;font-size:12px}
   .pl-b[data-size="s"] .pl-ic{left:7px;top:6px;width:13px;height:13px}
   .pl-b:has(> .pl-tk) .pl-nm{right:28px}
 }
-@supports (corner-shape:squircle){@media (max-width:899.98px){.pl-b{border-radius:calc(var(--u) * 19)}.pl-b[data-size="s"]{border-radius:calc(var(--u) * 15)}}}
+@supports (corner-shape:squircle){@media (max-width:899.98px){.pl-b{border-radius:calc(var(--u) * 19)}.pl-b:is([data-size="s"],[data-size="n"]){border-radius:calc(var(--u) * 15)}}}
 /* without scripts nothing can be pressed */
 .pl:not(.pl-js) .pl-clean{display:none}

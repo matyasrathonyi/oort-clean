@@ -3,7 +3,13 @@
 
 // The page's own script: the Download buttons (the hero's heap is js/pile.js). It sends nothing and stores
 // nothing.
-import { RELEASE } from './release.js';
+import { RELEASE, UPDATES_SAY } from './release.js';
+
+// ---- 0. The sentence about updates: one constant, written wherever the page marks it.
+for (const el of document.querySelectorAll('[data-updates-say]')) {
+  if (el.textContent.trim() !== UPDATES_SAY) console.error('site.js: the markup\'s update sentence differs from UPDATES_SAY');
+  el.textContent = UPDATES_SAY;
+}
 
 // ---- 1. The download. The page is written for "not released yet"; a release in js/release.js turns it on.
 // A release counts only when it is whole: an https address, a version, and a checksum of 64 hex digits.

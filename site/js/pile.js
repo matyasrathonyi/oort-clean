@@ -16,15 +16,14 @@
 //   pieces left. A piece that rested on a taken one falls and settles.
 // - A press on a piece ticks or unticks its kind. The button always says what a press would free now. With nothing
 //   ticked and something gone, the button puts the sample back.
-// - It plays by itself while the hero is in view and nobody has touched it: the heap falls, rests, one clean, a
-//   longer rest, then the sample comes back. A press makes it the visitor's; after a quiet spell it plays again.
-//   Nothing plays under the keyboard's focus.
+// - Nothing cleans by itself. The heap falls once when the hero comes into view and rests, with the button lit; the
+//   clean is the visitor's press, and so is putting the sample back.
 // Keyboard: one button for each kind (its largest piece); the other pieces follow it.
-// Reduced motion: the heap stands from the start, nothing plays by itself, and a clean lands at once.
+// Reduced motion: the heap stands from the start, and a clean lands at once.
 // Frames run only while something moves. They write transforms and opacity.
 
 import { PILE, HEAP, FREE, GO, gb } from './sample.js';
-import { Spring, ticker, still, setDigits, icon, held, inView, H } from './motion.js';
+import { Spring, ticker, still, setDigits, icon, inView, H } from './motion.js';
 
 const root = document.getElementById('pile-demo');
 if (root) init(root);
@@ -39,14 +38,14 @@ function init(root) {
   // ---- the scene's design: its size in units, the scale of a piece (square units to a GB), and for each piece, in
   // the order they fall: where it falls (its left edge) and its shape (width over height). On a wide screen the
   // heap rises to the right of the figure, orange under brown, so a clean makes the brown pieces fall and leaves
-  // the figure room to grow. On a narrow screen the heap stands four high under the figure.
+  // the figure room to grow. On a narrow screen the heap stands five high under the figure.
   const YARD = {
     wide: { w: 1280, h: 300, k: 2700, drop: [['music', 879, 1.5], ['safari', 738, 1.45], ['trash', 1040, 1.55], ['game', 612, 1.2], ['browser', 894, 1.15],
       ['video', 480, 1.6], ['dmg1', 749, 1.3], ['left1', 611, 1.25], ['player', 372, 1.3], ['dmg2', 1040, 1.5], ['left2', 908, 1.4], ['dmg3', 791, 1.3],
       ['more', 528, 1.25], ['photo', 444, 1.35], ['left3', 662, 1.3], ['chat', 1155, 1.3]] },
-    narrow: { w: 360, h: 280, k: 1150, drop: [['music', 0, 1.5], ['safari', 105, 1.45], ['browser', 199, 1.15], ['game', 282, 1.2], ['trash', 20, 1.55],
-      ['dmg1', 195, 1.3], ['left1', 281, 1.25], ['player', 24, 1.3], ['dmg2', 95, 1.5], ['video', 200, 1.6], ['left2', 290, 1.4], ['more', 30, 1.25],
-      ['photo', 100, 1.35], ['dmg3', 210, 1.3], ['left3', 298, 1.3], ['chat', 216, 1.3]] },
+    narrow: { w: 360, h: 330, k: 1500, drop: [['music', 0, 1.4], ['safari', 115.4, 1.3], ['browser', 216.1, 1], ['more', 304.2, 1], ['trash', 10, 1.7],
+      ['game', 210, 1.2], ['left3', 305, 0.94], ['dmg1', 14, 1.3], ['left1', 111.6, 1.25], ['video', 208, 1.6], ['dmg3', 304, 1.1], ['chat', 308, 1.3],
+      ['player', 20, 1.3], ['dmg2', 115, 1.5], ['left2', 212, 1.4], ['photo', 308, 1]] },
   };
   let yard = narrow.matches ? YARD.narrow : YARD.wide;
 
@@ -73,20 +72,41 @@ function init(root) {
   });
   const by = (id) => bodies.find((b) => b.item.id === id);
   const unit = () => space.getBoundingClientRect().width / yard.w || 1;   // px to one unit
+  // how many lines (1 or 2) a name needs in the smallest type within a width, or 0 when it does not fit in two
+  const pen = document.createElement('canvas').getContext('2d');
+  function wrap(text, room, px = 11) {
+    pen.font = `600 ${px}px ${getComputedStyle(root).fontFamily}`;
+    const wide = (t) => pen.measureText(t).width;
+    if (wide(text) <= room) return 1;
+    const words = text.split(' ');
+    for (let i = 1; i < words.length; i++) if (wide(words.slice(0, i).join(' ')) <= room && wide(words.slice(i).join(' ')) <= room) return 2;
+    return 0;
+  }
   function shape() {
     const u = unit();
     for (const [id, x, a] of yard.drop) {
       const b = by(id);
       b.w = Math.sqrt(yard.k * b.item.gb * a); b.h = (yard.k * b.item.gb) / b.w; b.x = x;
       b.el.style.width = `calc(var(--u) * ${b.w.toFixed(1)})`; b.el.style.height = `calc(var(--u) * ${b.h.toFixed(1)})`;
-      // what a piece has room to say: its full name and mark, a short name, or its size alone
-      // (a middle piece must hold two lines of its name over its size, in the type css/pile.css gives it)
+      // what a piece has room to say: its full name and mark (l), a short name over its size (m), a short name
+      // in the smallest type over its size (n), or its mark and its size (s). The numbers are the type and the
+      // insets css/pile.css gives each kind; a name must fit whole, on one line or two.
       const wp = b.w * u, hp = b.h * u, tight = narrow.matches;
       const mid = tight ? 16 + 2 * 1.16 * 11 + 2 + 13 : 18 * u + 2 * 1.16 * Math.max(11, 12.5 * u) + 2 + Math.max(13, 17 * u);
-      const size = wp >= 140 && hp >= 88 ? 'l' : wp >= (tight ? 72 : 84) && hp >= mid ? 'm' : 's';
+      let size = wp >= 140 && hp >= 88 ? 'l' : wp >= (tight ? 72 : 84) && hp >= mid ? 'm' : 's';
+      if (size === 's') {
+        const pad = tight ? 4 : 7, lh = tight ? 1.05 : 1.1, sz = tight ? 12 : 13, room = wp - 2 * pad - 1;
+        const lines = wrap(b.item.short, room);
+        if (lines && hp >= 2 * pad + lines * 11 * lh + 1 + sz) size = 'n';
+      }
       b.el.dataset.size = size;
       b.el.classList.toggle('is-bare', size === 's' && hp < 46);
-      b.nm.textContent = size === 'l' ? b.item.name : b.item.short;
+      let name = size === 'l' ? b.item.name : b.item.short;
+      if (size === 'm' && b.item.tiny) {         // a middle piece with the tick box has less room for its name
+        const px = tight ? 11 : Math.max(11, 12.5 * u), room = wp - (tight ? 14 : 18 * u) - (b.lead ? (tight ? 22 : 26 * u) : 0) - 1;
+        if (!wrap(name, room, px)) name = b.item.tiny;
+      }
+      b.nm.textContent = name;
     }
   }
   function label(k) {
@@ -134,7 +154,7 @@ function init(root) {
   // ---- the figure: the free space, and how large it stands. On a wide screen it stands beside the heap and may
   // grow only as far as the heap's left edge; on a narrow one it has its own row and keeps its size.
   let free = FREE, digitW = 0;
-  const grow = new Spring(0.86, 26, 0.5);
+  const grow = new Spring(narrow.matches ? 1 : 0.86, 26, 0.5);
   const sizeFor = (f) => 0.86 + 0.14 * Math.min(1, (f - FREE) / GO) + 0.03 * Math.max(0, (f - FREE - GO) / GO);
   function nudge() {
     // under 10 GB the figure has one blank leading position: move it left by one figure, so its ink is on the margin
@@ -148,12 +168,19 @@ function init(root) {
   }
   function sized(instant) {
     let s = 1;
+    const wide = num.offsetWidth - (free < 9.95 ? digitW : 0), u = unit();
     if (!narrow.matches) {
       s = sizeFor(free);
       let edge = Infinity;                       // the heap's left edge, in units
       for (const b of bodies) if (!b.gone) edge = Math.min(edge, b.x);
-      const wide = num.offsetWidth - (free < 9.95 ? digitW : 0);
-      if (wide > 0 && edge < Infinity) s = Math.min(s, ((edge - 30) * unit()) / wide);
+      if (wide > 0 && edge < Infinity) s = Math.min(s, ((edge - 30) * u) / wide);
+    } else if (wide > 0) {
+      // under the figure lies the heap: the figure grows downward as far as the highest piece still there
+      s = 1 + 0.9 * Math.min(1, Math.max(0, (free - FREE) / GO));
+      let top = yard.h;
+      for (const b of bodies) if (!b.gone && b.shown) top = Math.min(top, b.y);
+      const high = num.offsetHeight, gap = space.getBoundingClientRect().top - num.getBoundingClientRect().top - high;
+      s = Math.max(1, Math.min(s, root.clientWidth / wide, (high + gap + top * u - 12) / high));
     }
     grow.to = s;
     if (instant) grow.jump(s);
@@ -209,8 +236,9 @@ function init(root) {
       b.out2 = out;
       const st = b.el.style;
       st.transform = `translate(calc(var(--u) * ${b.x.toFixed(1)}),calc(var(--u) * ${(b.y - b.h * 0.28 * e).toFixed(1)})) scale(${sx.toFixed(4)},${sy.toFixed(4)})`;
-      // a piece falling in shows only as it crosses the scene's upper edge, so it never passes over the title's button
-      const inn = Math.max(0, Math.min(1, (b.y + b.h) / 50));
+      // a piece falling in shows only once it is inside the scene, so it never passes over the title's button or,
+      // on a narrow screen, over the figure
+      const inn = Math.max(0, Math.min(1, (b.y + 6) / 26));
       st.opacity = b.shown ? ((1 - e * e) * inn).toFixed(3) : '0';
       st.visibility = !b.shown || e >= 1 ? 'hidden' : '';
     }
@@ -225,8 +253,8 @@ function init(root) {
   }
 
   // ---- what the button and the line say
-  const NOTE = tell.textContent, NOTE_DONE = 'What is left is yours to choose. Press a piece to tick it.';
-  let state = 'idle', mine = false, noteT = 0;   // idle, rest, clean; mine: the visitor pressed, so the scene is theirs
+  const NOTE = tell.textContent, NOTE_DONE = 'The rest is yours. Press a piece to tick it.';
+  let state = 'idle', noteT = 0;   // idle (the heap is falling in), rest, clean
   const left = (k) => k.bodies.some((b) => !b.gone);
   const ticked = () => kinds.filter((k) => k.ticked && left(k));
   const off = () => btn.getAttribute('aria-disabled') === 'true';
@@ -235,6 +263,7 @@ function init(root) {
     const back = !sum && anyGone;
     btn.textContent = sum ? `Clean ${gb(sum)}` : back ? 'Put the sample back' : 'Nothing is ticked';
     btn.classList.toggle('is-quiet', !sum);
+    btn.classList.toggle('is-wait', state === 'idle');   // lit while the heap falls in, ready when it rests
     btn.setAttribute('aria-disabled', state === 'clean' || state === 'idle' || (!sum && !back) ? 'true' : 'false');
   }
   function note(text) {
@@ -274,7 +303,7 @@ function init(root) {
     if (still.matches) {
       going.forEach((b) => { b.gone = true; b.solid = false; b.shown = false; });
       done(); settle(); setFree(free + sum, { instant: true }); button(); note(); draw(); loop.wake();
-      if (mine) say.textContent = `${gb(sum)} freed. ${gb(free)} free now.`;
+      say.textContent = `${gb(sum)} freed. ${gb(free)} free now.`;
       return;
     }
     state = 'clean'; button();
@@ -284,33 +313,15 @@ function init(root) {
     });
     loop.later((going.length - 1) * GAP + 90 + 700, () => {
       done();
-      state = 'rest'; button(); note();
-      if (mine) say.textContent = `${gb(sum)} freed. ${gb(free)} free now.`;
+      state = 'rest'; button(); note(); sized();
+      say.textContent = `${gb(sum)} freed. ${gb(free)} free now.`;
     });
   }
 
-  // ---- by itself, and the visitor
-  const REST = 2600, REST_DONE = 7000, QUIET = 14000;
-  let auto = 0, quiet = 0, onScreen = false, started = false;
-  const stop = () => { clearTimeout(auto); auto = 0; };
-  function play() {
-    stop();
-    if (mine || held(root) || !onScreen || still.matches || document.hidden) return;
-    const done = bodies.some((b) => b.gone);
-    auto = setTimeout(() => {
-      if (held(root) || state !== 'rest') { play(); return; }
-      if (done) stand(); else clean();
-      play();
-    }, done ? REST_DONE : state === 'idle' ? REST + 1900 : REST);
-  }
-  function theirs() {
-    mine = true; stop();
-    clearTimeout(quiet);
-    quiet = setTimeout(function again() { if (held(root)) { quiet = setTimeout(again, QUIET); return; } mine = false; play(); }, QUIET);
-  }
+  // ---- the visitor
+  let started = false;
   btn.addEventListener('click', () => {
     if (off()) return;
-    theirs();
     if (ticked().length) clean(); else { say.textContent = ''; stand(); }
   });
   for (const k of kinds) {
@@ -319,9 +330,10 @@ function init(root) {
     for (const b of k.bodies) {
       b.el.addEventListener('click', () => {
         if (!left(k) || state === 'clean' || state === 'idle') return;
-        theirs();
         k.ticked = !k.ticked; label(k); button();
         if (!still.matches) { k.bodies.forEach((o, i) => loop.later(i * 28, () => { o.sq.v += 1.1; })); }
+        // a press names the piece too: a phone has no pointer to point with
+        note(`${b.item.name}, ${gb(b.item.gb)}. ${k.ticked ? 'Ticked: a clean takes it.' : 'Not ticked: it stays.'}`);
       });
       b.el.addEventListener('pointerenter', (e) => {
         if (e.pointerType === 'touch' || b.gone) return;
@@ -337,8 +349,6 @@ function init(root) {
     });
     lead.addEventListener('blur', () => { k.bodies.forEach((b) => b.el.classList.remove('is-key')); note(); });
   }
-  root.addEventListener('focusin', () => { if (held(root)) stop(); });
-  root.addEventListener('focusout', () => setTimeout(play, 0));
 
   // ---- start
   root.classList.add('pl-js');
@@ -348,13 +358,10 @@ function init(root) {
   if (still.matches) stand(true);
   else { bodies.forEach((b) => { b.shown = false; }); setFree(FREE, { instant: true }); button(); draw(); }
   inView(root, (on) => {
-    onScreen = on;
     if (on && !started) { started = true; if (!still.matches) stand(); }
-    if (on) play(); else stop();
   }, 0.35);
-  document.addEventListener('visibilitychange', () => (document.hidden ? stop() : play()));
   narrow.addEventListener('change', () => { yard = narrow.matches ? YARD.narrow : YARD.wide; if (started) stand(true); else shape(); });
-  still.addEventListener('change', () => { stop(); if (still.matches) stand(true); else play(); });
+  still.addEventListener('change', () => { if (still.matches) stand(true); });
   // a piece's words follow its size on the screen
   let sizeT = 0;
   addEventListener('resize', () => { clearTimeout(sizeT); sizeT = setTimeout(() => { shape(); nudge(); sized(); loop.wake(); }, 120); });

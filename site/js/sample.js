@@ -23,7 +23,7 @@ export const PILE = [
 ];
 // The same pile, piece by piece, for the hero's heap: each cache named for its app, each installer and each removed
 // app on its own. `kind` is the id of its line in PILE; the pieces of a kind add up to it. `short` is the name on a
-// small piece. The caches agree with APPS below, the leftovers with REMOVED.
+// small piece, `tiny` a still shorter one for where `short` does not fit. The caches agree with APPS below, the leftovers with REMOVED.
 export const HEAP = [
   { id: 'music', kind: 'caches', name: 'Music Player cache', short: 'Music Player', gb: 5.8, icon: 'music' },
   { id: 'game', kind: 'caches', name: 'Game Launcher cache', short: 'Game Launcher', gb: 4.3, icon: 'cube' },
@@ -35,7 +35,7 @@ export const HEAP = [
   { id: 'safari', kind: 'browsers', name: 'Safari cache', short: 'Safari', gb: 4.7, icon: 'globe' },
   { id: 'browser', kind: 'browsers', name: 'Browser cache', short: 'Browser', gb: 4.6, icon: 'globe' },
   { id: 'trash', kind: 'trash', name: 'Trash', short: 'Trash', gb: 13.6, icon: 'trash' },
-  { id: 'dmg1', kind: 'installers', name: 'Video Editor installer', short: 'Video Editor installer', gb: 4.4, icon: 'download' },
+  { id: 'dmg1', kind: 'installers', name: 'Video Editor installer', short: 'Video Editor installer', tiny: 'Installer', gb: 4.4, icon: 'download' },
   { id: 'dmg2', kind: 'installers', name: 'Camera software installer', short: 'Camera software', gb: 2.9, icon: 'download' },
   { id: 'dmg3', kind: 'installers', name: 'Printer setup installer', short: 'Printer setup', gb: 1.9, icon: 'download' },
   { id: 'left1', kind: 'leftovers', name: 'Old Game, removed', short: 'Old Game', gb: 4.2, icon: 'app-missing' },
@@ -83,15 +83,15 @@ export const MAP = [
 // what only macOS can read.
 export const SYSTEM = 114.7;
 export const CAUSES = [
-  { id: 'caches', name: 'Caches and logs', gb: 36.2, what: 'Files apps and macOS keep to work faster, and records of what they did.', todo: 'oort clean frees 30.7 GB of it in one press.', act: 'clean' },
-  { id: 'backups', name: 'iPhone and iPad backups', gb: 27.2, what: 'Backups of devices made with this Mac, and their software updates.', todo: 'Open Finder, then the device, then Manage Backups.', act: 'you' },
-  { id: 'mail', name: 'Mail', gb: 11.6, what: "Mail's messages and attachments stored on this Mac.", todo: 'It stays until the messages are deleted.', act: 'you' },
-  { id: 'updates', name: 'macOS updates and installers', gb: 10.8, what: 'A macOS update downloaded and waiting, or a macOS installer app.', todo: 'macOS clears a waiting update when it needs the space.', act: 'macos' },
-  { id: 'messages', name: 'Messages', gb: 8.9, what: 'Messages and their attachments stored on this Mac.', todo: 'It goes only when Messages is set to keep messages for 30 days or a year.', act: 'you' },
-  { id: 'unread', name: 'Only macOS can read', gb: 6.4, what: 'Folders only an administrator can read, the file system\'s own bookkeeping, and 4 local snapshots.', todo: 'oort clean never asks for an administrator password to read them.', act: 'none' },
-  { id: 'sleep', name: 'Sleep image', gb: 5.6, what: 'Where macOS keeps a copy of memory so the Mac can sleep safely.', todo: 'Nothing to do. This is normal.', act: 'none' },
-  { id: 'other', name: 'Other app and system files', gb: 4.6, what: 'Named files of apps and macOS that belong to no cause above.', todo: 'Nothing to do.', act: 'none' },
-  { id: 'spotlight', name: 'Spotlight index', gb: 3.4, what: 'The index that makes Spotlight search fast.', todo: 'Nothing to do. This is normal.', act: 'none' },
+  { id: 'caches', name: 'Caches and logs', gb: 36.2, what: "Copies that apps make again, and records of what they did.", todo: 'One press frees 30.7 GB of it.', act: 'clean' },
+  { id: 'backups', name: 'iPhone and iPad backups', gb: 27.2, what: "Backups of your devices, made with this Mac.", todo: 'In Finder: the device, then Manage Backups.', act: 'you' },
+  { id: 'mail', name: 'Mail', gb: 11.6, what: "Mail's messages and attachments on this Mac.", todo: 'It stays until you delete messages.', act: 'you' },
+  { id: 'updates', name: 'macOS updates and installers', gb: 10.8, what: "A macOS update that waits, or an installer app.", todo: 'macOS clears a waiting update when it needs the space.', act: 'macos' },
+  { id: 'messages', name: 'Messages', gb: 8.9, what: "Messages and attachments on this Mac.", todo: 'It goes only if Messages keeps them for 30 days or a year.', act: 'you' },
+  { id: 'unread', name: 'Only macOS can read', gb: 6.4, what: "Folders, bookkeeping and 4 local snapshots that only macOS reads.", todo: 'Nothing to do.', act: 'none' },
+  { id: 'sleep', name: 'Sleep image', gb: 5.6, what: "A copy of memory, so the Mac can sleep safely.", todo: 'Nothing to do.', act: 'none' },
+  { id: 'other', name: 'Other app and system files', gb: 4.6, what: "Named files of apps and macOS that fit no part above.", todo: 'Nothing to do.', act: 'none' },
+  { id: 'spotlight', name: 'Spotlight index', gb: 3.4, what: "The index behind Spotlight search.", todo: 'Nothing to do.', act: 'none' },
 ];
 
 // Apps at their true size: the app itself, and what belongs to it elsewhere (the app's parts, docs/SPEC.md,

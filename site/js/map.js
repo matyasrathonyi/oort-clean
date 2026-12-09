@@ -404,9 +404,9 @@ function init(root) {
     if (hot) return;
     detail.classList.remove('is-on');
     detail.textContent = !zoom
-      ? (fine.matches ? 'Point at a block to name it. Press it to open.' : 'Press a block to name it and open it.')
+      ? 'Press a block to open it.'
       : zoom.kids.some((k) => k.kids.length)
-        ? (fine.matches ? 'Point at a block to name it. Press a folder to open it.' : 'Press a folder to open it.')
+        ? 'Press a folder to open it.'
         : (fine.matches ? 'Point at a block to name it.' : `${zoom.name}, ${gb(zoom.gb)}.`);
   }
   function point(b) {

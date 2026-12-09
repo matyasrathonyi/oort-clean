@@ -73,12 +73,12 @@ function init(root) {
   }
 
   // ---- what the note says for each part: [tag, tag look, name, size, sentence]
-  const TAG = { you: ['Yours to do', 'is-you'], macos: ['macOS does this by itself', ''], none: ['Normal', 'is-none'] };
+  const TAG = { you: ['Yours to clear', 'is-you'], macos: ['macOS does this by itself', ''], none: ['Normal', 'is-none'] };
   const NOTE = {
     caches: [`oort clean frees ${f(go)}`, 'is-clean', clean.name, clean.gb,
       `${clean.what} ${clean.todo}${restKids.length ? ` The other ${f(rest)} is ${restKids.map((k) => k.name.toLowerCase()).join(' and ')}.` : ''}`],
     os: ['Nothing to do', 'is-none', 'macOS looks after these', size.os,
-      `Nothing here needs you. macOS makes and uses these for itself. Press it to see its ${os.length} parts.`],
+      `macOS makes and uses these for itself. Press to see the ${os.length} parts.`],
   };
   for (const x of [...you, ...os]) NOTE[x.id] = [...TAG[x.act], x.name, x.gb, `${x.what} ${x.todo}`];
 
