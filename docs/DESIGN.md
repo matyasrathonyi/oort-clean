@@ -401,7 +401,8 @@ first and quickly, the new comes in after it, and nothing is read twice.
   only its number changes ("Clean 12.45 GB" to "Clean 13 GB") and swaps when the name changes ("Clean" to "Done").
 - The pictures hand over as a tab change's pages do: the disk comes in at once on the glide, so the ticked blocks
   that fly into it have it to land in, and the pile leaves in half a fade (`AnyTransition.picture`). Going back,
-  the pile comes in and the disk leaves the same way.
+  the pile comes in and the disk leaves the same way. Junk's pile and its lists (Review, a rule's items, every item)
+  hand over the same way: with the swap's order a picture that large left the stage blank for two frames.
 - Blocks that are not ticked fade where they are in 120 ms on an ease-out (`SceneMotion.setAside`), gone before the
   disk is read; ticked blocks leave on the stage's spring, as before. With Reduce Motion every block fades in 200 ms.
 - Live films: `oortclean-shots <folder> --live-films-only [--only <film>]` plays the real app in a real window on the
