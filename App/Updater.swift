@@ -2,7 +2,7 @@
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 
 // The updater of the released app: Sparkle 2 with its standard window (docs/RELEASE.md, "Updates"). Its settings are
-// in Info.plist (project.yml): the signed feed at https://oortclean.com/appcast.xml, checked once a day while the
+// in Info.plist (project.yml): the signed feed on oortclean.com (SUFeedURL), checked once a day while the
 // person leaves "Check for updates automatically" on, no system profile, and an update installed only when the
 // person presses Install. Settings and the menu reach it through `Updates` (OortCleanUI), so the view code needs no
 // Sparkle. The Dev build compiles none of this.
