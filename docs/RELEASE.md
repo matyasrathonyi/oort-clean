@@ -1,19 +1,30 @@
 # Building a release on a Mac
 
-Written 2026-12-05. Today a release is built and signed on one Mac and stays there. Build 26 was notarised and
-stapled by hand on 2026-12-05 (below). Nothing is uploaded, tagged or published. The open steps are at the end.
+Written 2026-12-05, notarising added to the script 2026-12-09. Today a release is built, signed, notarised and
+stapled on one Mac and stays there. Nothing is uploaded, tagged or published. How it would be published is in
+"Publishing: the plan"; the open steps are at the end.
 
 ## Build it
 
 ```sh
-scripts/release-local.sh                      # into build/release-local/
+scripts/release-local.sh                      # into build/release-local/, signed, not notarised
 scripts/release-local.sh --out <folder>
+scripts/release-local.sh --notary-key <AuthKey_ID.p8> --notary-issuer <issuer id>   # notarised and stapled
+scripts/release-local.sh --notary-profile <profile>                               # the same, from a stored profile
 ```
 
 It needs a tree with no changes (it builds the commit `git rev-parse HEAD` names), Xcode and `xcodegen`, and a valid
 "Developer ID Application" identity in the login keychain. It finds the identity with
 `security find-identity -v -p codesigning` and uses it by name; the key is never read, printed or exported. Another
 identity name: `--identity "<name>"` or `OORTCLEAN_SIGN_IDENTITY`.
+
+Notarising needs an App Store Connect API key (a `.p8` file with its key id and issuer id), kept outside this
+repository on the Mac that builds. The script takes its path with `--notary-key` or `OORTCLEAN_NOTARY_KEY`, the
+issuer with `--notary-issuer` or `OORTCLEAN_NOTARY_ISSUER`, and the key id from `--notary-key-id`,
+`OORTCLEAN_NOTARY_KEY_ID` or the file name `AuthKey_<id>.p8`. A profile stored once with
+`xcrun notarytool store-credentials` works too: `--notary-profile` or `OORTCLEAN_NOTARY_PROFILE`. The script never
+reads the key itself, prints it, or writes its path or ids into the output; it prints only whether a key was given.
+With no key, or with `--no-notarize`, it builds a signed DMG that is not notarised and `BUILD.txt` says so.
 
 The script:
 
@@ -25,8 +36,14 @@ The script:
    (`codesign --options runtime --timestamp`). The timestamp is Apple's timestamp service; nothing else is sent.
 4. Builds `oort-clean-<version>-<build>.dmg` with `hdiutil`: the app and a link to `/Applications`, no background.
    Signs the DMG.
-5. Writes `SHA256SUMS.txt` (the DMG), `verify.txt` and `BUILD.txt` (commit, date, identity name, sizes, the
-   verification output).
+5. With a key: sends the DMG to Apple's notary service (`xcrun notarytool submit --wait`, at most an hour), keeps
+   Apple's answer in `notary-submit.json` and its log in `notary-log.json`, and stops unless the answer is
+   `Accepted`. Then staples the ticket to the DMG and to the app copy (`xcrun stapler staple`, three tries 20 s
+   apart, since the ticket can take a moment to reach Apple's ticket service).
+6. Writes `SHA256SUMS.txt` (the DMG, taken after stapling, which changes the DMG), `verify.txt` and `BUILD.txt`
+   (commit, date, identity name, whether it is notarised and the submission id, sizes, the verification output).
+   A notarised build stops with an error unless `spctl` accepts both the app and the DMG as
+   `source=Notarized Developer ID`.
 
 A `codesign` call that takes longer than 120 s is stopped: it is waiting on a keychain prompt, which nobody may be
 there to answer.
@@ -48,8 +65,9 @@ codesign -d --entitlements - "build/release-local/oort clean.app"
 spctl -a -vv "build/release-local/oort clean.app"
 ```
 
-`spctl` rejects the app with `source=Unnotarized Developer ID` until it is notarised. `verify.txt` holds the output
-of a build.
+`spctl` rejects the app with `source=Unnotarized Developer ID` until it is notarised; a notarised build answers
+`accepted, source=Notarized Developer ID`, and `xcrun stapler validate` confirms the ticket on the DMG and the app.
+`verify.txt` holds the output of a build.
 
 What a person meets with a build that is not notarised, observed in a test guest on macOS 27.2 on 2026-12-05 (the DMG
 marked as downloaded by Safari, the app copied to `/Applications`):
@@ -70,16 +88,55 @@ macOS's usual question for an app downloaded from the internet (not observed yet
 Never open the release build on a development Mac; a VM guest is the place to see it start
 (`AGENTS.md`).
 
+## Publishing: the plan
+
+Written 2026-12-09. Nothing here has been done; each step that publishes waits for the owner's yes.
+
+1. The version. `project.yml` sets `CFBundleShortVersionString` (0.1.0 today); the owner picks the first public
+   number. The build number is the commit count on `main`, so it only grows as long as releases are built from `main`
+   and its history is never rewritten. An updater compares build numbers, so this matters once there is one.
+2. Build on the Mac that has the Developer ID identity, from a clean checkout of the commit to release:
+   `scripts/release-local.sh --notary-key <file> --notary-issuer <id>`. Keep `BUILD.txt`, `SHA256SUMS.txt`,
+   `verify.txt` and the notary log with the release notes, outside the repository.
+3. Open the notarised DMG in a clean guest, as below ("What a person meets"), before anyone else sees it.
+4. Tag the commit `BUILD.txt` names: `git tag -a v<version> <commit> -m "oort clean <version> (<build>)"`, and push the
+   tag.
+5. A GitHub Release of the public repository for that tag, with the DMG and `SHA256SUMS.txt` as its assets:
+   `gh release create v<version> <dmg> SHA256SUMS.txt --title "oort clean <version>" --notes-file <notes>`. The
+   DMG's address is then `https://github.com/matyasrathonyi/oort-clean/releases/download/v<version>/<dmg name>`.
+6. The download page on oortclean.com (built from `site/` by another builder) links that address and shows the
+   version, the size, "Apple silicon, macOS 14 or later" and the SHA-256 from `SHA256SUMS.txt`.
+7. The update feed, once an updater is chosen: a file in `site/` served from oortclean.com, never from GitHub, so the
+   address built into the app stays under the owner's domain whoever hosts the DMG. With Sparkle it is
+   `site/appcast.xml`, served as `https://oortclean.com/appcast.xml`; with an own check, `site/update.json` with its
+   signature `site/update.json.sig`. The feed names the GitHub address of each DMG, so the DMG host can change later
+   without changing the app. A feed must not be cached for long by the host, or a new version reaches people late.
+
+Why GitHub Releases for the DMG: the repository is public and GPL-3.0, so the binary sits next to the source and the
+tag it was built from; it costs nothing, needs no new account, and the asset address is permanent. What it does not
+give: download counts beyond GitHub's own per-asset count, and the address is github.com, not the owner's domain.
+The alternative is a file bucket behind oortclean.com on Cloudflare (R2): the owner's domain in the link, but a new
+service to set up and keep paying for. Neither changes the app as long as the feed lives on oortclean.com, so
+GitHub Releases first is the cheaper start.
+
 ## Not done yet: open steps for the owner
 
-- Put notarising into `scripts/release-local.sh`. It was done by hand for build 26 on 2026-12-05:
-  `xcrun notarytool submit <dmg> --key <key file> --key-id <id> --issuer <id> --wait` with an App Store Connect API
-  key kept outside this repository, then `xcrun stapler staple <dmg>`. Apple accepted it; `spctl` then answered
-  `accepted, source=Notarized Developer ID` for the DMG and for the app inside it. Stapling changes the DMG, so its
-  checksum is taken after stapling. Not observed yet: opening the notarised DMG on a Mac that has never seen it.
-- Publish: where the DMG is hosted, the download page and its checksum, a git tag for the version.
-- An update mechanism for oort clean itself. It has none today; how a person learns of a new version is open.
-- A Homebrew cask.
-- Intel Macs: the Release build is arm64 only today (`codesign -dvv` says `Mach-O thin (arm64)`). A universal build
-  would need `ARCHS` set and a check on an Intel Mac.
-- A DMG with a background picture and window layout.
+Checked 2026-12-09 for whether each blocks a first public release.
+
+- An update mechanism for oort clean itself. It has none today; SPEC section 7 says nothing leaves the Mac but the
+  browser's pages, and Settings, About says the app does not update itself. Not blocking for a first release in
+  itself: the first version can ship without one and say so, as it does. But a version shipped without an updater
+  can only learn of the next one from the website, so an updater added later reaches only people who download
+  again. Being chosen now (Sparkle, an own check, or a check only).
+- The menu bar part after an update (SPEC section 8, known limits): when the app is replaced with the switch on,
+  macOS may refuse to start the menu bar part until it is registered again. Checked only with ad-hoc signed copies.
+  Not blocking for a first release (there is no update yet); it should be checked with two Developer ID builds in a
+  guest before the first update ships.
+- A Homebrew cask. Not blocking: it needs a published DMG at a fixed address with its SHA-256, so it comes after
+  the first release. Homebrew's own cask repository asks that an app be notable; an own tap works at once.
+- Intel Macs. Not blocking, as long as the download page says Apple silicon. The Release build is arm64 only today
+  (`codesign -dvv` says `Mach-O thin (arm64)`); `LSMinimumSystemVersion` is 14.0, so Intel Macs that run macOS 14 or
+  later cannot run it. A universal build needs `ARCHS` set, a check on an Intel Mac, and room in the download
+  budget: the binary roughly doubles, and the DMG is within about 40,000 bytes of its 3,500,000 byte limit today.
+- A DMG with a background picture and window layout. Not blocking: the DMG today shows the app and a link to
+  Applications, which is what a person needs. It would cost bytes in the download budget.
