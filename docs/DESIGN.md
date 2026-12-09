@@ -388,6 +388,10 @@ first and quickly, the new comes in after it, and nothing is read twice.
 - The room the words take is the new words' from the moment of the change and moves on the glide, while the old
   words keep their own lines until they are gone (`SwapStack`). A sentence of two lines that becomes one closes up
   once, on the glide; it never holds both, so the picture never moves down and then jumps up.
+- The figure, the sentence and the note are always in the header, as words or as nothing, each with the gap above it
+  inside. A part that goes and comes back within a step (a result's sentence, then a scan's) swaps instead of being
+  cut. A second change while a swap runs carries it on: the old words go on leaving, or the words coming in leave
+  from where they are.
 - A figure rolls only from a number to a number with the same words beside it ("5.8 GB for its own tool to clean" to
   "6.1 GB for its own tool to clean"; "so far" comes and goes without a swap). A figure that becomes words or a blank
   line, or gets other words beside it ("can go" to "freed"), swaps (`SwapKey.figure`).
