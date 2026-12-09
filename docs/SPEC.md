@@ -1021,7 +1021,7 @@ and its receipt is deleted when nothing stays held. The removal engine and Tune 
 An example run, with made-up paths:
 
 ```json
-{"app":"com.oortdrive.clean","at":"2026-12-07T10:00:00.120Z","build":"cc3f027a1b2c","freeBefore":9123456000,"mode":"real","operation":"clean","origin":"junk","plannedCommands":0,"plannedItems":2,"run":"20261207T100000Z-1a2b3c4d","type":"start","v":1,"version":"0.1.0 (30)"}
+{"app":"com.oortdrive.clean","at":"2026-12-07T10:00:00.120Z","build":"cc3f027a1b2c","freeBefore":9123456000,"mode":"real","operation":"clean","origin":"junk","plannedCommands":0,"plannedItems":2,"run":"20261207T100000Z-1a2b3c4d","type":"start","v":1,"version":"1.0.0 (30)"}
 {"at":"2026-12-07T10:00:00.410Z","bytes":524288000,"i":0,"outcome":"held","path":"/Users/you/Library/Caches/com.example.editor","rule":"user-caches","run":"20261207T100000Z-1a2b3c4d","type":"item","v":1}
 {"at":"2026-12-07T10:00:00.415Z","bytes":2048,"i":1,"outcome":"skipped","path":"/Users/you/Library/Caches/com.example.player","reasons":[{"code":"ownerRunning","data":["com.example.player"],"text":"Must be closed first."}],"rule":"user-caches","run":"20261207T100000Z-1a2b3c4d","type":"item","v":1}
 {"at":"2026-12-07T10:00:00.900Z","i":0,"outcome":"freed","run":"20261207T100000Z-1a2b3c4d","type":"item","v":1}

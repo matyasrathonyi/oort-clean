@@ -15,7 +15,7 @@ extension Sandbox {
     var journalFolder: String { tmp.path + "/support/Journal" }
 
     func journal(_ edit: (inout CleanJournal) -> Void = { _ in }) -> CleanJournal {
-        var j = CleanJournal(folder: journalFolder, info: JournalInfo(app: "test", version: "0.1.0 (1)", build: "abc123"))
+        var j = CleanJournal(folder: journalFolder, info: JournalInfo(app: "test", version: "1.0.0 (1)", build: "abc123"))
         j.logsSummary = false
         edit(&j)
         return j
@@ -63,7 +63,7 @@ extension Sandbox {
         let start = try #require(lines.first)
         #expect(start["type"] as? String == "start" && start["operation"] as? String == "clean" && start["origin"] as? String == "junk")
         #expect(start["mode"] as? String == "real" && start["v"] as? Int == 1)
-        #expect(start["app"] as? String == "test" && start["version"] as? String == "0.1.0 (1)" && start["build"] as? String == "abc123")
+        #expect(start["app"] as? String == "test" && start["version"] as? String == "1.0.0 (1)" && start["build"] as? String == "abc123")
         #expect(start["plannedItems"] as? Int == 4 && start["freeBefore"] != nil)
         let end = try #require(lines.last)
         #expect(end["type"] as? String == "end" && end["freeAfter"] != nil)
