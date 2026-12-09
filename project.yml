@@ -15,11 +15,13 @@ options:
 packages:
   OortClean:
     path: .
-  # The updater (docs/RELEASE.md, "Updates"), chosen by the owner on 2026-12-09. An exact version: a new Sparkle is a
-  # reviewed change to this line and to the embed line of scripts/budgets.tsv.
+  # The updater (docs/RELEASE.md, "Updates"), chosen by the owner on 2026-12-09. Pinned by commit, not by tag, so a
+  # moved tag cannot change what is built: the commit the tag 2.10.1 pointed at on 2026-12-09. Its Package.swift
+  # names Sparkle's binary with a checksum, which Swift Package Manager checks. A new Sparkle is a reviewed change to
+  # this line and to the embed line of scripts/budgets.tsv (BudgetsTests checks they agree).
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
-    exactVersion: 2.10.1
+    revision: ab7d71291238df6e0492143b120c9b696a35f603
 settings:
   base:
     SWIFT_VERSION: "6.0"

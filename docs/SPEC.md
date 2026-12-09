@@ -754,19 +754,27 @@ Chosen by the owner on 2026-12-09: "Sparkle, trimmed", with automatic checks "On
 does not update itself" (Settings, About, until 2026-12-09). How it is built and published: `docs/RELEASE.md`,
 "Updates".
 
-- The updater is Sparkle 2 (an exact version, `project.yml`), trimmed to what a non-sandboxed English Apple silicon
-  app uses (`scripts/trim-sparkle.sh`), with Sparkle's standard update window.
+- The updater is Sparkle 2 (2.10.1, pinned by commit in `project.yml`), trimmed to what a non-sandboxed English
+  Apple silicon app uses (`scripts/trim-sparkle.sh`), with Sparkle's standard update window. Its MIT licence, with
+  bsdiff's BSD notice, ships in the app (`LICENSE-Sparkle.txt`) and is named in Settings, About and the README.
+- Fixed by the app, not by its preferences: the feed address is the one in `App/Updater.swift` (the updater's
+  delegate returns it, and any address written into the app's preferences is removed at start), and the system
+  profile is switched off at start with no key allowed in it. Sparkle would otherwise let a preference override both.
+  A test build for a guest may ask another feed (`scripts/release-local.sh --test-feed`); it is compiled for that,
+  and `scripts/check-release.sh` and `scripts/budgets.sh` refuse such a build as a release.
 - What leaves the Mac: once a day while "Check for updates automatically" is on (Settings, About; on by default), and
   when the person chooses "Check for Updates…" or "Check now", the app asks `https://oortclean.com/appcast.xml` for
-  the newest version. The request carries what any web request carries (the Mac's address on the internet, and the
-  Mac's preferred languages in `Accept-Language`) and a user agent with the app's name and version and Sparkle's
-  version (seen in a guest on 2026-12-09: `oort clean/0.1.0 Sparkle/2.10.1`). Sparkle's system profile is off
-  (`SUEnableSystemProfiling`), so nothing about the Mac, its disk or the person's files is sent. When the person
-  presses Install, the new version's DMG is downloaded from the address the feed names (the GitHub Release of its
-  tag). Nothing is downloaded or installed without that press (`SUAllowsAutomaticUpdates` and
+  the newest version. The request carries the Mac's address on the internet, as any web request does, the Mac's
+  preferred languages (`Accept-Language`) and a user agent with the app's name and version and Sparkle's version
+  (seen in a guest on 2026-12-09: `oort clean/0.1.0 Sparkle/2.10.1`). Sparkle's system profile is off, so nothing
+  else about the Mac, and nothing about its disk or the person's files, is sent. When the person presses Install, the
+  new version's DMG is downloaded from the address the feed names (the GitHub Release of its tag, on github.com),
+  with the same headers. Nothing is downloaded or installed without that press (`SUAllowsAutomaticUpdates` and
   `SUAutomaticallyUpdate` are off).
-- The privacy sentence, the same in the app's help and on the website: "oort clean asks oortclean.com once a day
-  whether a new version is out. Nothing about your Mac or your files is sent. You can turn this off in Settings."
+- The privacy sentence, word for word the same under the switch in Settings (`Updates.promise`) and on the website:
+  "oort clean asks oortclean.com once a day whether a new version is out. The request carries the app's version and
+  your Mac's languages and internet address, nothing about your files. A new version downloads from github.com only
+  when you press Install. You can turn this off in Settings."
 - Trust: the feed and every DMG it names are signed with the owner's EdDSA key and checked against the public key in
   the app before anything is unpacked (`SURequireSignedFeed`, `SUVerifyUpdateBeforeExtraction`); the DMG is also
   Developer ID signed and notarised, so Gatekeeper checks it as it checks the first download.
@@ -944,7 +952,7 @@ tab under it stays as it was. How it looks: `docs/DESIGN.md` section 10.
 | Menu bar | Remind me when the disk is nearly full: the menu bar part (with or without its icon) posts one notification when the free space falls below the threshold, and none again until it is back 2 GB above it. Its buttons open the app at Junk, or at Junk ready ("Clean junk", 2026-12-05); neither cleans, only the person's press in the window does. macOS asks for notifications only after this is turned on (`docs/MENU-BAR.md`) | `OortCleanLowDiskReminder` | off |
 | Menu bar | Nearly full below (named "Nearly full means" until 2026-12-07): less free space than 5, 10, 20 or 50 GB (10 GB decided by the builder 2026-12-05, revertible; parked for the owner) | `OortCleanLowDiskGB` | 10 GB |
 | oort | Show the offer of oort next to your own files (section 7). The counts as plain words, with "Set to zero" | `OortCleanShowOortOffer` | on |
-| About | Check for updates automatically: Sparkle asks the feed once a day (section 7, "Updates"); "Check now" asks at once and shows when it last asked. Also, with no preference: version and build, the licence (GPL-3.0 or later) and the font's (SIL Open Font License 1.1), "Open the source", "Check" the signature of this copy (who signed it and whether a notarisation ticket is there, read on this Mac with no network). The Dev build has no updater and says "This copy does not update itself" | `SUEnableAutomaticChecks` (Sparkle's own) | on |
+| About | Check for updates automatically: Sparkle asks the feed once a day (section 7, "Updates"); "Check now" asks at once and shows when it last asked. Also, with no preference: version and build, the licence (GPL-3.0 or later), the updater's (Sparkle, MIT License) and the font's (SIL Open Font License 1.1), "Open the source", "Check" the signature of this copy (who signed it and whether a notarisation ticket is there, read on this Mac with no network). The Dev build has no updater and says "This copy does not update itself" | `SUEnableAutomaticChecks` (Sparkle's own) | on |
 
 How the page says it (2026-12-07, presentation only, no default or meaning changed): each setting is one row with
 its control; a short clause under it only where it carries a promise or a caution. The keep and skip lists show their

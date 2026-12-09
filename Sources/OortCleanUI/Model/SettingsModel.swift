@@ -17,6 +17,9 @@ public final class SettingsModel {
     @ObservationIgnored unowned let app: AppModel
     /// The keep and skip lists. The app's row menus add to the keep list here too ("Never Touch This").
     public let lists: PersonalListsModel
+    /// The updater About shows when it is not the app's own (`Updates.shared`): the renders give a sample one, so
+    /// the alignment pass reaches its rows. Nil in the app.
+    public var updates: Updates?
 
     public private(set) var junkTicks: [String: Bool]
     public private(set) var askBeforeClean: Bool

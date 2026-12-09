@@ -204,11 +204,16 @@ check_bundle() { # check_bundle <app>
   else fail "app on disk: $kb KB ($bytes bytes), over $(limit app-bytes) bytes"; fi
 
   # The menu bar part in Contents/Library/LoginItems is counted on its own (check_agent).
+  # Each one must be named by an allow-exec line, by its path inside the bundle.
   execs=0
+  n=0
   while IFS= read -r -d '' f; do
-    file -b --no-dereference "$f" | head -1 | grep -q 'Mach-O' && execs=$((execs + 1))
+    file -b --no-dereference "$f" | head -1 | grep -q 'Mach-O' || continue
+    execs=$((execs + 1))
+    if ! entries allow-exec | grep -q -x -F -e "${f#"$a/"}"; then fail "executable not named by allow-exec: ${f#"$a/"}"; n=$((n + 1)); fi
   done < <(find "$a" -path "$a/Contents/Library/LoginItems" -prune -o -type f -print0)
-  if [ "$execs" -le "$(limit executables)" ]; then pass "executables in the bundle: $execs, limit $(limit executables)"
+  if [ "$execs" -le "$(limit executables)" ]; then
+    [ "$n" -gt 0 ] || pass "executables in the bundle: $execs, limit $(limit executables), each named by allow-exec"
   else fail "executables in the bundle: $execs, over $(limit executables)"; fi
 
   # Privileged parts: a bundled daemon, a helper tool for SMJobBless, a system extension.
@@ -481,7 +486,7 @@ selftest() {
   }
   selftest_fails=0
   for planted in daemon login-item two-login-items prompt-key helper-tool agent-dock no-icon agent-no-icon \
-                 sparkle-xpc sparkle-lproj other-framework profiling; do
+                 sparkle-xpc sparkle-lproj other-framework profiling unnamed-exec test-feed; do
     rm -rf "$t/app.app"; ditto "$a" "$t/app.app"
     case "$planted" in
       daemon) mkdir -p "$t/app.app/Contents/Library/LaunchDaemons"
@@ -512,6 +517,10 @@ selftest() {
               expect "a framework no embed line names" "not named by an embed line: Planted" check_bundle_only "$t/app.app" ;;
       profiling) plutil -replace SUEnableSystemProfiling -bool true "$t/app.app/Contents/Info.plist"
               expect "Sparkle's system profile turned on" "SUEnableSystemProfiling is true, budgets.tsv requires false" check_bundle_only "$t/app.app" ;;
+      unnamed-exec) cp /usr/bin/true "$t/app.app/Contents/Resources/planted"
+              expect "an executable no allow-exec line names" "executable not named by allow-exec: Contents/Resources/planted" check_bundle_only "$t/app.app" ;;
+      test-feed) plutil -insert OortCleanTestFeed -string "http://127.0.0.1/appcast.xml" "$t/app.app/Contents/Info.plist"
+              expect "a test build's feed" "Info.plist has OortCleanTestFeed" check_bundle_only "$t/app.app" ;;
       helper-tool) mkdir -p "$t/app.app/Contents/Library/LaunchServices"
               cp /usr/bin/true "$t/app.app/Contents/Library/LaunchServices/com.example.helper"
               expect "a planted privileged helper tool" "privileged part in the bundle" check_bundle_only "$t/app.app"

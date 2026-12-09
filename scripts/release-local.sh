@@ -9,6 +9,7 @@
 #                            [--notary-key <AuthKey_ID.p8> --notary-issuer <issuer id> [--notary-key-id <id>]]
 #                            [--notary-profile <notarytool keychain profile>] [--no-notarize]
 #                            [--appcast-url-prefix <url>] [--sparkle-account <keychain account>]
+#                            [--test-feed <url>]
 #
 # Steps: refuse a tree with changes; build the released target through scripts/check-release.sh (which proves the
 # binary holds no Dev code); copy the app; set its build number from the commit count; sign it with the hardened
@@ -28,8 +29,19 @@
 # under the account --sparkle-account or OORTCLEAN_SPARKLE_ACCOUNT (default oort-clean). The DMG's address in it is
 # --appcast-url-prefix or OORTCLEAN_APPCAST_URL_PREFIX followed by the DMG's name; the default is the GitHub Release of
 # the tag v<version>. Nothing is uploaded: appcast.xml goes to the output folder, to be put in site/ when publishing.
+#
+# Last, scripts/budgets.sh checks the signed app and the DMG, and the script fails on a miss: a build whose Sparkle is
+# not trimmed, not the pinned version or not set as budgets.tsv requires never comes out as a finished build.
+#
+# --test-feed <url>: a test build for a guest (docs/RELEASE.md, "Updates"), never released. It is compiled with
+# OORTCLEAN_TEST_FEED, so its updater asks the feed at <url>, written into its Info.plist as OortCleanTestFeed before
+# signing. Its DMG is named ...-test-feed.dmg, BUILD.txt says it is a test build, no appcast.xml is written, and the
+# budgets are not run, because they refuse it by design (forbid-plist-key and forbid-string OortCleanTestFeed).
 
 set -euo pipefail
+# Never traced: the notary key id and issuer id are arguments of the commands below, and `bash -x` would print them
+# into whatever log keeps this script's output.
+{ set +x; } 2>/dev/null
 cd "$(dirname "$0")/.."
 repo="$(pwd)"
 
@@ -42,6 +54,7 @@ notary_profile="${OORTCLEAN_NOTARY_PROFILE:-}"
 notarize=auto
 appcast_prefix="${OORTCLEAN_APPCAST_URL_PREFIX:-}"
 sparkle_account="${OORTCLEAN_SPARKLE_ACCOUNT:-oort-clean}"
+test_feed=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --out) out="${2:?--out needs a folder}"; shift ;;
@@ -53,7 +66,8 @@ while [ $# -gt 0 ]; do
     --no-notarize) notarize=no ;;
     --appcast-url-prefix) appcast_prefix="${2:?--appcast-url-prefix needs a URL}"; shift ;;
     --sparkle-account) sparkle_account="${2:?--sparkle-account needs a name}"; shift ;;
-    -h|--help) sed -n '5,30p' "$0"; exit 0 ;;
+    --test-feed) test_feed="${2:?--test-feed needs a URL}"; shift ;;
+    -h|--help) sed -n '5,40p' "$0"; exit 0 ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
   shift
@@ -93,7 +107,21 @@ if [ "$notarize" != no ]; then
 fi
 if [ "$notarize" = yes ]; then echo "Notarising: yes, with the key given"; else echo "Notarising: no (no notary key given, or --no-notarize)"; fi
 
-scripts/check-release.sh
+# Temporary folders are removed on any exit, also on Ctrl-C, a kill or a hang-up. A kill -9 or a power loss cannot
+# be caught: docs/RELEASE.md, "Updates", says what may be left and how to remove it.
+tmp_paths=()
+cleanup() { if [ "${#tmp_paths[@]}" -gt 0 ]; then rm -rf "${tmp_paths[@]}"; fi; }
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+if [ -n "$test_feed" ]; then
+  echo "Test feed build: asks $test_feed. Never to be released."
+  OORTCLEAN_TEST_FEED=1 scripts/check-release.sh
+else
+  scripts/check-release.sh
+fi
 
 built="build/DD/Build/Products/Release/oort clean.app"
 [ -d "$built" ] || { echo "No release app at $built" >&2; exit 1; }
@@ -110,6 +138,9 @@ bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Conten
 
 # Sparkle as the app uses it (the Xcode build trims it already; a second run changes nothing). Signed below.
 scripts/trim-sparkle.sh "$app"
+if [ -n "$test_feed" ]; then
+  /usr/libexec/PlistBuddy -c "Add :OortCleanTestFeed string $test_feed" "$app/Contents/Info.plist"
+fi
 
 # Sign inside out: nested code first, then the app. No entitlements: the app is not sandboxed (README) and uses no
 # capability the hardened runtime withholds (no JIT, no unsigned libraries, no Apple events, no camera or microphone).
@@ -124,9 +155,9 @@ done < <(find "$app/Contents" -depth ! -type l \( -name "*.framework" -o -name "
 sign "$app"
 
 # The DMG: the app and a link to /Applications, nothing else.
-dmg="$out/oort-clean-$version-$build_number.dmg"
+dmg="$out/oort-clean-$version-$build_number${test_feed:+-test-feed}.dmg"
 stage="$(mktemp -d "${TMPDIR:-/tmp}/oortclean-dmg.XXXXXX")"
-trap 'rm -rf "$stage"' EXIT
+tmp_paths+=("$stage")
 ditto "$app" "$stage/oort clean.app"
 ln -s /Applications "$stage/Applications"
 rm -f "$dmg"
@@ -213,7 +244,8 @@ fi
 # must never offer a DMG that macOS would block. The key's public half must be the one in the app, or every copy
 # would refuse the update.
 appcast_status="not written (not notarised)"
-if [ "$notarize" = yes ]; then
+[ -z "$test_feed" ] || appcast_status="not written (a test feed build)"
+if [ "$notarize" = yes ] && [ -z "$test_feed" ]; then
   bin="build/DD/SourcePackages/artifacts/sparkle/Sparkle/bin"
   [ -x "$bin/generate_appcast" ] || { echo "No Sparkle tools at $bin" >&2; exit 1; }
   [ -n "$appcast_prefix" ] || appcast_prefix="https://github.com/matyasrathonyi/oort-clean/releases/download/v$version/"
@@ -223,13 +255,14 @@ if [ "$notarize" = yes ]; then
   [ -n "$key" ] && [ "$key" = "$app_key" ] \
     || { echo "The keychain's EdDSA key (account $sparkle_account) is missing or is not the app's SUPublicEDKey" >&2; exit 1; }
   feed_in="$(mktemp -d "${TMPDIR:-/tmp}/oortclean-appcast.XXXXXX")"
+  tmp_paths+=("$feed_in")
   ditto "$dmg" "$feed_in/$(basename "$dmg")"
   # The keychain item trusts only generate_keys, which made it; any other tool would raise a keychain question that
   # nobody may be there to answer. So generate_keys exports the key into a new private folder (umask 077) for the two
   # tools that sign and check, and the folder is removed as soon as they are done, also on failure. The key is never
   # printed. (generate_keys refuses to write to a path that exists, so a pipe cannot carry it.)
   key_dir="$(umask 077; mktemp -d "${TMPDIR:-/tmp}/oortclean-key.XXXXXX")"
-  trap 'rm -rf "$stage" "$key_dir"' EXIT
+  tmp_paths+=("$key_dir")
   (umask 077; timeout 120 "$bin/generate_keys" --account "$sparkle_account" -x "$key_dir/key" >/dev/null 2>&1) \
     || { echo "The keychain's EdDSA key (account $sparkle_account) could not be read" >&2; exit 1; }
   timeout 600 "$bin/generate_appcast" --ed-key-file "$key_dir/key" --download-url-prefix "$appcast_prefix" \
@@ -252,6 +285,9 @@ fi
 app_kb="$(du -sk "$app" | cut -f1)"
 dmg_bytes="$(stat -f %z "$dmg")"
 {
+  if [ -n "$test_feed" ]; then
+    echo "TEST FEED BUILD, never to be released: its updater asks $test_feed."
+  fi
   if [ "$notarize" = yes ]; then
     echo "oort clean $version ($build_number), built locally. Notarised and stapled, not published."
   else
@@ -270,4 +306,11 @@ dmg_bytes="$(stat -f %z "$dmg")"
   echo "Verification:"
   cat "$verify"
 } > "$out/BUILD.txt"
+
+# The budgets of the finished app and DMG (scripts/budgets.tsv). A miss stops here with a failure.
+if [ -n "$test_feed" ]; then
+  echo "Budgets: not run, a test feed build is refused by them by design"
+else
+  scripts/budgets.sh --app "$app" --dmg "$dmg" || { echo "The build breaks a budget (above). It is not a release." >&2; exit 1; }
+fi
 echo "Done: $dmg ($dmg_bytes bytes, $notary_status)"

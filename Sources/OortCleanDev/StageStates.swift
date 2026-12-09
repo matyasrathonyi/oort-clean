@@ -19,6 +19,8 @@ public struct StageState: Sendable, CustomStringConvertible {
     /// How long the dummy's reads take: none, or as measured, for a state caught while a scan runs.
     public var timing: DummyTiming = .instant
     public var setup: @MainActor @Sendable (AppModel) async -> Void
+    /// Settings drawn scrolled to this section (`settingsScrolledTo`), for a state whose rows sit lower down.
+    public var settingsScrolledTo: SettingsSection? = nil
     public var description: String { name }
 
     public init(name: String, kind: DummyScenario.Kind = .typical256, read: Bool = true, timing: DummyTiming = .instant,
@@ -336,6 +338,16 @@ public struct StageState: Sendable, CustomStringConvertible {
         StageState(name: "leftovers") { m in m.tab = .apps; await m.apps.appear(); m.apps.leftoversOpen = true },
         // Settings, a place in the sidebar: the stage's header and a list that scrolls, no button row.
         StageState(name: "settings") { m in await m.junk.scan(); m.openSettings() },
+        // About with the released app's updater rows (a sample: the Dev build has no updater), scrolled to them.
+        {
+            var s = StageState(name: "settings about, updater") { m in
+                await m.junk.scan(); m.openSettings()
+                m.settings.updates = Updates(automatic: true, lastChecked: Date(timeIntervalSince1970: 1_796_830_000))
+                m.settings.updates?.refresh(automatic: true, canCheck: true, lastChecked: Date(timeIntervalSince1970: 1_796_830_000))
+            }
+            s.settingsScrolledTo = .about
+            return s
+        }(),
     ]
 }
 

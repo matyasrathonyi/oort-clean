@@ -69,6 +69,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppMenu.Target {
         try? forbidCloudDownloads()
         raiseOpenFileLimit()
         Fonts.register()
+        #if !OORTCLEAN_DEV
+        // Settings shows the updater from the first frame; Sparkle itself starts after the window (below).
+        updater.prepare()
+        #endif
         buildMenu()
 
         let content: NSView

@@ -97,3 +97,7 @@ GPL-3.0. See `LICENSE`. The name "oort clean" and the oort marks are not covered
 
 The app bundles the font Funnel Display, unmodified, under the SIL Open Font License 1.1
 (`Sources/OortCleanUI/Resources/OFL-FunnelDisplay.txt`). The font stays under that licence.
+
+The released app bundles the updater Sparkle 2.10.1, trimmed to the parts it uses (`scripts/trim-sparkle.sh`) and
+otherwise unmodified, under the MIT License with the BSD notice of bsdiff
+(`Sources/OortCleanUI/Resources/LICENSE-Sparkle.txt`). Sparkle stays under that licence.

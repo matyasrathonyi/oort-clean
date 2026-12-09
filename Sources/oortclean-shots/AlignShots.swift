@@ -49,7 +49,7 @@ enum AlignShots {
                     let m = await st.model()
                     let probe = StageProbe()
                     let view = AppRoot(model: m).drawnOffscreen().environment(\.appIcons, SampleAppIcons.source)
-                        .environment(\.stageProbe, probe)
+                        .environment(\.stageProbe, probe).environment(\.settingsScrolledTo, st.settingsScrolledTo)
                         .environment(\.colorScheme, dark ? .dark : .light).frame(width: w, height: h)
                     let r = ImageRenderer(content: view)
                     r.scale = 2

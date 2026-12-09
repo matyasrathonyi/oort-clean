@@ -24,10 +24,17 @@ import Testing
         return (m, w, probe)
     }
 
-    /// After a key or a click: the press shows before its action runs (PressTiming.actionDelay).
-    func settleAfterPress(_ w: NSWindow) async {
+    /// After a key or a click: the press shows before its action runs (PressTiming.actionDelay). With `until`, it
+    /// waits for that state, up to 5 s, so a Mac under load makes the test slower, never wrong.
+    func settleAfterPress(_ w: NSWindow, until done: (() -> Bool)? = nil) async {
         try? await Task.sleep(for: .milliseconds(250))
         await Hosted.settle(w)
+        guard let done else { return }
+        let end = ContinuousClock.now + .seconds(5)
+        while !done(), ContinuousClock.now < end {
+            try? await Task.sleep(for: .milliseconds(50))
+            await Hosted.settle(w)
+        }
     }
 
     /// Every state of the card is whole inside the window, with room around it, in the window's middle, at the least
@@ -68,7 +75,7 @@ import Testing
     @Test func returnAllowsFullAccess() async throws {
         let (m, w, _) = try await ready("access choice")
         #expect(Keys.returnKey(w), "Return was not taken")
-        await settleAfterPress(w)
+        await settleAfterPress(w, until: { m.access.screen == .waiting })
         #expect(m.access.screen == .waiting)
         #expect(!m.scanAsked, "Return reached the Scan under the card")
         m.access.back()
@@ -85,7 +92,7 @@ import Testing
         m.access.chooseFull()
         await Hosted.settle(w)
         #expect(Keys.escape(w), "Escape was not taken in the waiting state")
-        await settleAfterPress(w)
+        await settleAfterPress(w, until: { m.access.screen == .choice })
         #expect(m.access.screen == .choice, "Escape left the waiting state for \(m.access.screen)")
         #expect(m.access.record.choice == nil && !m.scanAsked)
     }
@@ -95,7 +102,7 @@ import Testing
         let (m, w, _) = try await ready("access again")
         #expect(m.access.canClose)
         #expect(Keys.escape(w), "Escape was not taken")
-        await settleAfterPress(w)
+        await settleAfterPress(w, until: { m.access.screen == .none })
         #expect(m.access.screen == .none)
     }
 
@@ -113,7 +120,7 @@ import Testing
         func hit() -> NSView? { fv.hitTest(fv.convert(NSPoint(x: p.x, y: w.frame.height - p.y), from: nil)) }
         #expect(!(hit() is DragAreaView), "a press under the card reached the page's header")
         m.access.chooseFolders()
-        await settleAfterPress(w)
+        await settleAfterPress(w, until: { m.access.screen == .none })
         #expect(m.access.screen == .none)
         #expect(hit() is DragAreaView, "without the card the header does not take the press: \(String(describing: hit()))")
     }

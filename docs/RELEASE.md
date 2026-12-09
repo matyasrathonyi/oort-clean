@@ -48,6 +48,12 @@ The script:
    `source=Notarized Developer ID`.
 7. For a notarised build, writes the update feed `appcast.xml` for this DMG, signed with the EdDSA key in the login
    keychain ("Updates", below).
+8. Runs `scripts/budgets.sh --app --dmg` on the signed app and the DMG, and stops with an error on any miss: an
+   untrimmed Sparkle, another version or framework, an updater setting changed, an unnamed executable, a download
+   over its limit.
+
+The script never traces itself (`set +x` at its start), so `bash -x` cannot write the notary key id or issuer id
+into a log.
 
 A `codesign` call that takes longer than 120 s is stopped: it is waiting on a keychain prompt, which nobody may be
 there to answer.
@@ -143,8 +149,10 @@ GitHub Releases first is the cheaper start.
 Built 2026-12-09, after the owner chose "Sparkle, trimmed" with automatic checks "On by default". What the person
 sees and what leaves the Mac: `docs/SPEC.md` section 7, "Updates".
 
-- Sparkle 2.10.1, pinned in `project.yml` and in the `embed` line of `scripts/budgets.tsv`; a test fails when they
-  differ. The Xcode build of the released target trims it (`scripts/trim-sparkle.sh`: no XPC services, no headers,
+- Sparkle 2.10.1, pinned in `project.yml` by commit (`ab7d71291238df6e0492143b120c9b696a35f603`, where the tag
+  2.10.1 pointed on 2026-12-09, read from GitHub), so a moved tag changes nothing. That commit's `Package.swift` names
+  Sparkle's binary with its SHA-256, which Swift Package Manager checks on download. The `embed` line of
+  `scripts/budgets.tsv` names the same version and commit; a test fails when they differ. The Xcode build of the released target trims it (`scripts/trim-sparkle.sh`: no XPC services, no headers,
   Base and en only, arm64 only) and `scripts/release-local.sh` runs the trim again before it signs;
   `scripts/budgets.sh` fails an app that is not trimmed, carries another framework, or has an updater setting other
   than the `require-plist` lines. The Dev build links no Sparkle.
@@ -162,8 +170,12 @@ sees and what leaves the Mac: `docs/SPEC.md` section 7, "Updates".
   is a refusal. So for each feed `scripts/release-local.sh` has `generate_keys` export the key into a new private
   folder (umask 077), signs and checks the feed with it, and removes the folder at once, also when a step fails. The
   key is on disk for those seconds only. (`generate_keys` refuses to write to a path that exists, so a pipe cannot
-  carry it.) The public key is
-  `SUPublicEDKey` in `project.yml`. Back the private key up once, by hand, into the owner's password manager:
+  carry it.) The folder and the copy of the DMG made for the feed are removed on any exit, also on Ctrl-C, a kill
+  or a hang-up. A `kill -9`, a crash of the shell or a power loss in those seconds cannot be caught: the key file
+  (`key`, mode 600, readable only by the account that ran the script) stays in a folder named
+  `oortclean-key.XXXXXX` in `$TMPDIR`, which macOS empties only at its own pace. After such a stop, remove it:
+  `rm -rf "$TMPDIR"/oortclean-key.* "$TMPDIR"/oortclean-appcast.*`. The public key is `SUPublicEDKey` in
+  `project.yml`. Back the private key up once, by hand, into the owner's password manager:
   `generate_keys --account oort-clean -x <file>` writes it to a file, which goes into the password manager and is then
   deleted. Without it, no copy in the world accepts another update signed with a new key until the app is shipped
   again with Sparkle's key rotation.
@@ -171,6 +183,14 @@ sees and what leaves the Mac: `docs/SPEC.md` section 7, "Updates".
   and the key in the keychain. It checks that the keychain's key is the app's `SUPublicEDKey`, that the one item is
   signed and its signature verifies against the DMG, that the feed itself is signed, and that it names the DMG at the
   GitHub Release of the tag `v<version>` (another address: `--appcast-url-prefix`). It uploads nothing.
+- Fixed by the app: the feed address is a constant the updater's delegate returns (`App/Updater.swift`), any feed
+  address in the app's preferences is removed at start, and the system profile is switched off at start. In Sparkle
+  2.10.1 a `SUFeedURL` in the preferences would otherwise win over Info.plist.
+- A test feed for a guest: `scripts/release-local.sh --test-feed <url>` builds the same app compiled with
+  `OORTCLEAN_TEST_FEED`, writes `<url>` into its Info.plist as `OortCleanTestFeed` before signing, and names its DMG
+  `...-test-feed.dmg`. Only such a build reads that key. It writes no feed and skips the budgets, which refuse it
+  (`forbid-plist-key` and `forbid-string OortCleanTestFeed`), as `scripts/check-release.sh` refuses its code in a
+  normal build.
 - Build numbers: Sparkle offers an update when the feed's `CFBundleVersion` is higher than the running copy's. The
   build number is the commit count on `main` (step 1 above), so a release built from another branch or after a
   rewritten history could go backwards.

@@ -103,7 +103,7 @@ public struct SettingsPlace: View {
         case .menuBar: MenuBarSection(model: m)
         case .agents: AgentsSection(model: m)
         case .oort: OortSection(app: app, model: m)
-        case .about: AboutSection(model: m, open: { app.files.services.openURL($0) })
+        case .about: AboutSection(model: m, updates: m.updates ?? Updates.shared, open: { app.files.services.openURL($0) })
         }
     }
 }
@@ -733,6 +733,7 @@ struct AboutSection: View {
                     QuietButton(title: "Check now", enabled: u.canCheck, action: u.check)
                         .accessibilityLabel("Check for updates now")
                 }
+                SettingsFactRow(title: "Updater") { SettingsValue(text: "Sparkle, MIT License") }
             } else {
                 SettingsFactRow(title: "Updates") { SettingsValue(text: "This copy does not update itself") }
             }
