@@ -82,8 +82,22 @@ marked as downloaded by Safari, the app copied to `/Applications`):
 4. "You are attempting to open an app that may cause harm to your Mac or compromise your privacy. Enter an
    administrator’s name and password to continue with Privacy & Security."
 
-So without notarising, a person needs an administrator's password to open it. A notarised build should show only
-macOS's usual question for an app downloaded from the internet (not observed yet).
+So without notarising, a person needs an administrator's password to open it.
+
+What a person meets with a notarised build, observed on 2026-12-09 in a clean test guest on macOS 27.2 with
+"Allow applications from" at its default, "App Store & Known Developers": build 102 made by
+`scripts/release-local.sh` with a notary key, the DMG marked as downloaded by Safari.
+
+1. Opening the DMG: no question. Finder shows the window with "Applications" and "oort clean".
+2. Dragging the app onto Applications: Finder copies it and keeps the download mark.
+3. Opening the app: macOS's usual question, once: "“oort clean” is an app downloaded from the Internet. Are you
+   sure you want to open it?" with "Safari downloaded this file today at 1:29 PM. Apple checked it for malicious
+   software and none was detected." Buttons: "Cancel" and "Open".
+4. After "Open": the app's first-launch choice ("Let oort clean see your disk"). No administrator's password.
+
+With "Allow applications from" set to "App Store" only, macOS refuses the DMG itself ("can't be opened because it
+was not downloaded from the App Store") and offers "Open Anyway" in Privacy & Security, as for any app from outside
+the App Store.
 
 Never open the release build on a development Mac; a VM guest is the place to see it start
 (`AGENTS.md`).
