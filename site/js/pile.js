@@ -175,7 +175,7 @@ function init(root) {
     air.append(el);
     const R = root.getBoundingClientRect(), r = b.el.getBoundingClientRect(), n = num.getBoundingClientRect(), t = el.getBoundingClientRect();
     const from = [r.left + r.width / 2 - R.left - t.width / 2, r.top + r.height / 2 - R.top - t.height / 2];
-    const to = [n.left + Math.min(n.width, 420) * 0.5 - R.left - t.width / 2, n.top + n.height * 0.42 - R.top - t.height / 2];
+    const to = [n.left + Math.min(n.width, 420) * 0.5 - R.left - t.width / 2, n.top - R.top - t.height * 1.15];   // just over the figure
     tokens.push({ el, from, to, lift: Math.min(from[1], to[1]) - 60 - Math.abs(from[0] - to[0]) * 0.07, t: 0, gb: b.item.gb });
   }
   const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
@@ -209,7 +209,9 @@ function init(root) {
       b.out2 = out;
       const st = b.el.style;
       st.transform = `translate(calc(var(--u) * ${b.x.toFixed(1)}),calc(var(--u) * ${(b.y - b.h * 0.28 * e).toFixed(1)})) scale(${sx.toFixed(4)},${sy.toFixed(4)})`;
-      st.opacity = b.shown ? (1 - e * e).toFixed(3) : '0';
+      // a piece falling in shows only as it crosses the scene's upper edge, so it never passes over the title's button
+      const inn = Math.max(0, Math.min(1, (b.y + b.h) / 50));
+      st.opacity = b.shown ? ((1 - e * e) * inn).toFixed(3) : '0';
       st.visibility = !b.shown || e >= 1 ? 'hidden' : '';
     }
     for (const k of tokens) {
@@ -217,7 +219,7 @@ function init(root) {
       const x = u * u * k.from[0] + 2 * u * t * ((k.from[0] + k.to[0]) / 2) + t * t * k.to[0];
       const y = u * u * k.from[1] + 2 * u * t * k.lift + t * t * k.to[1];
       k.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) scale(${(0.6 + 0.4 * Math.min(1, k.t * 5) - 0.15 * t).toFixed(3)})`;
-      k.el.style.opacity = (Math.min(1, k.t * 6) * (k.t > 0.86 ? (1 - k.t) / 0.14 : 1)).toFixed(3);
+      k.el.style.opacity = (Math.min(1, k.t * 6) * (k.t > 0.8 ? (1 - k.t) / 0.2 : 1)).toFixed(3);
     }
     num.style.transform = `scale(${grow.x.toFixed(4)})`;
   }

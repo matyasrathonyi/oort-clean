@@ -1,122 +1,208 @@
 /* oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
    Licensed under the GNU General Public License version 3 or later. See LICENSE. */
 
-/* System Data, explained (js/system.js). Storage settings' one grey block, "System Data", drawn as a thing with form
-   (css/shade.css). It breaks into three pieces, and each piece carries its own words:
-     what oort clean frees (Caches and logs, with the part one press frees in the page's orange),
-     what is yours to do (the app says where to look),
-     what macOS looks after (quiet; a press shows its parts with the app's names and sentences).
-   The two top pieces are as wide as their sizes (the script sets the columns from sample.js).
-   Without scripts: the pieces stand open in their tones and every part is listed. */
+/* System Data, explained (js/system.js). Before: what Storage settings shows, one grey bar that says "System Data".
+   After: one grey block with form (css/shade.css) that breaks into three pieces, each a picture first:
+     Caches and logs, with the part one press frees in the page's orange (the rest, logs, hatched),
+     Yours to do: three tiles, the iPhone backups, Mail and Messages, each as large as its size,
+     macOS looks after these: quiet; a press splits it into its five parts.
+   A piece shows its name, its size and one mark. Its sentence (what it is, the one thing to do) shows in one note
+   under the block, with a caret at the part that is pointed at, pressed or reached by keyboard.
+   Sizes: the top pieces and the tiles are as large as their sizes (the script sets the tracks from sample.js).
+   Without scripts: the block stands open and every sentence is listed under it. */
 #system{
-  --sy-gap:12px;--sy-r:var(--r-l);--sy-cut:8px;
+  --sy-gap:12px;--sy-r:var(--r-l);--sy-cut:8px;--sy-in:6px;
   --sy-slab:#3C3D43;
-  --sy-clean:#1B2F86;--sy-you:#345CD6;--sy-os:#2C2D33;
-  --sy-pad:var(--s5);
+  --sy-clean:#1B2F86;--sy-you:#2A4BB8;--sy-os:#2C2D33;
+  --sy-pad:20px;
+  --sy-h1:300px;--sy-h2:124px;
 }
 .sy{align-items:start}
 .sy-title{grid-column:1 / -1;grid-row:1;margin-bottom:var(--head-gap)}
-.sy-head{grid-column:1 / span 4;grid-row:2}
-.sy-say{max-width:22em;color:var(--on-ground-muted);font-size:18px;line-height:1.5}
+.sy-head{grid-column:1 / span 4;grid-row:2;display:flex;flex-direction:column;gap:var(--s7)}
 .sy-piece{grid-column:5 / -1;grid-row:2;min-width:0}
 
-/* the block: the three pieces in a grid; the face lies over them while the block is whole */
-.sy-block{position:relative;display:grid;gap:var(--sy-gap);grid-template-columns:36fr 48fr;transform-origin:50% 50%}
-.sy-p{position:relative;min-width:0;border-radius:var(--sy-cut);background-color:var(--tone);color:#fff;
+/* ---- before: Storage settings' bar and its legend, drawn dim. Every other part has a plain name; System Data is
+   one grey bar with a size and nothing else */
+.sy-head{align-self:stretch;justify-content:space-between}
+.sy-say{font:600 clamp(24px,2.1vw,30px)/1.3 var(--display);letter-spacing:-.012em;color:var(--on-ground-muted);max-width:15em}
+.sy-say-b{color:var(--on-ground)}
+.sy-before{margin:0;padding:var(--s5);border-radius:var(--r-l);background:var(--raise)}
+html .sy-before{background-image:url(../assets/grain.webp);background-size:160px 160px}
+.sy-bf-cap{margin-bottom:var(--s4);color:var(--on-ground-muted);font-size:14px;line-height:20px}
+.sy-bf-h{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s3);margin-bottom:var(--s3);font:600 17px/24px var(--text)}
+.sy-bf-u{color:var(--on-ground-muted);font-weight:500;font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sy-bar{display:flex;gap:2px;height:22px;border-radius:var(--r-pill);overflow:hidden}   /* a pill: the exception to continuous corners */
+.sy-bar > span{flex:1 1 0;min-width:0;background:var(--sw)}
+.sy-bar-a,.sy-bf-a{--sw:#4F5A78}.sy-bar-b,.sy-bf-b{--sw:#5E5472}.sy-bar-c,.sy-bf-c{--sw:#4D6560}
+.sy-bar-sd,.sy-bf-sd{--sw:var(--sy-slab)}
+.sy-bar > .sy-bar-a{flex-grow:262}.sy-bar > .sy-bar-b{flex-grow:93}.sy-bar > .sy-bar-c{flex-grow:18}.sy-bar > .sy-bar-sd{flex-grow:115}.sy-bar > .sy-bar-f{flex-grow:6}
+.sy-bar > .sy-bar-sd{background-color:#6B6D76;--sh-lit:#A3A5AE;--sh-deep:#000}
+.sy-bar > .sy-bar-f{background:transparent;box-shadow:inset 0 0 0 1px var(--line)}
+.sy-bf-l{display:grid;gap:var(--s2);margin:var(--s5) 0 0;padding:0;list-style:none}
+.sy-bf-l > li{display:flex;align-items:center;gap:10px;color:var(--on-ground-muted);font:500 15px/22px var(--text)}
+.sy-bf-v{margin-left:auto;font-variant-numeric:tabular-nums}
+.sy-sw{flex:none;width:12px;height:12px;border-radius:3px;background-color:var(--sw)}
+.sy-bf-l > .sy-bf-sd{margin-top:var(--s2);padding-top:var(--s3);box-shadow:inset 0 1px 0 var(--line);color:var(--on-ground);font:600 17px/24px var(--text)}
+.sy-bf-sd .sy-sw{background-color:#6B6D76;--sh-lit:#A3A5AE;--sh-deep:#000}
+
+/* ---- the row over the block: the sum, and the control that closes and opens it */
+.sy-top{display:flex;align-items:center;justify-content:space-between;gap:var(--s4);min-height:44px;margin-bottom:var(--s3)}
+.sy-sum{color:var(--on-ground-muted);font-size:16px;line-height:24px}
+.sy-sum-v{color:var(--on-ground);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sy-again{border:0;padding:0 var(--s4)}
+.sy-again[hidden]{display:none}
+.sy-js .sy-sum{transition:opacity .3s var(--ease)}
+.sy-js.is-shut .sy-sum{opacity:0}
+
+/* ---- the block */
+.sy-block{position:relative;display:grid;gap:var(--sy-gap);grid-template-columns:36fr 48fr;grid-template-rows:var(--sy-h1) var(--sy-h2);
+  transform-origin:50% 50%}
+.sy-p{position:relative;min-width:0;min-height:0;border-radius:var(--sy-cut);background-color:var(--tone);color:#fff;
   --sh-lit:color-mix(in srgb, var(--tone), #fff 30%);--sh-deep:color-mix(in srgb, var(--tone), #000 70%)}
 .sy-p-clean{--tone:var(--sy-clean);border-top-left-radius:var(--sy-r)}
 .sy-p-you{--tone:var(--sy-you);border-top-right-radius:var(--sy-r)}
 .sy-p-os{--tone:var(--sy-os);grid-column:1 / -1;border-bottom-left-radius:var(--sy-r);border-bottom-right-radius:var(--sy-r)}
 .sy-mute{position:absolute;inset:-1px;border-radius:inherit;background-color:var(--sy-slab);opacity:0;pointer-events:none;z-index:2;
   --sh-lit:#7A7C85;--sh-deep:#000}
-.sy-in{position:relative;display:flex;flex-direction:column;height:100%;padding:var(--sy-pad)}
-.sy-p-clean .sy-split{margin-top:auto}
-.sy-p-clean .sy-what{margin-bottom:var(--s5)}
+.sy-in{position:relative;height:100%;padding:var(--sy-in)}
 
 .sy-face{position:absolute;inset:0;z-index:3;border-radius:var(--sy-r);background-color:var(--sy-slab);opacity:0;pointer-events:none;
-  display:flex;flex-direction:column;justify-content:flex-end;gap:var(--s2);padding:var(--s6);--sh-lit:#8A8C95;--sh-deep:#000}
-.sy-face-n,.sy-face-v{font:700 clamp(28px,3.2vw,44px)/1.05 var(--display);letter-spacing:-.02em}
+  display:flex;flex-direction:column;gap:var(--s2);padding:var(--s6);--sh-lit:#8A8C95;--sh-deep:#000}
+.sy-face-n,.sy-face-v{font:700 clamp(30px,3.4vw,48px)/1.05 var(--display);letter-spacing:-.02em}
 .sy-face-v{color:rgba(255,255,255,.6);font-variant-numeric:tabular-nums}
 .sy-seam{position:absolute;background:rgba(0,0,0,.55);box-shadow:0 0 0 .5px rgba(255,255,255,.05)}
 .sy:not(.sy-js) .sy-face{display:none}
 
-/* a piece's head: its mark, its name, its size at the far end */
-.sy-ph{display:flex;align-items:flex-start;gap:10px;margin:0;font:700 22px/28px var(--display);letter-spacing:-.012em}
-.sy-pv{margin-left:auto;padding-left:var(--s3);white-space:nowrap;font-variant-numeric:tabular-nums;color:rgba(255,255,255,.72)}
-.sy-ic{flex:none;width:20px;height:20px;color:currentColor}
-.sy-ph .sy-ic{margin-top:calc((1lh - 20px) / 2)}  /* on the first line's capitals: mk-cap centres them in the line */
-.sy-what{margin-top:var(--s3);max-width:30em;color:rgba(255,255,255,.74);font-size:16px;line-height:24px}
+/* every part is a button: the whole part is its target; the shown one wears a ring */
+.sy-t{position:relative;display:flex;margin:0;padding:0;border:0;border-radius:inherit;background:transparent;color:inherit;font:inherit;
+  text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:box-shadow .18s var(--ease)}
+.sy-t:focus-visible{outline:2px solid var(--blue-hi);outline-offset:3px}
+.sy-t.is-sel{box-shadow:inset 0 0 0 2px rgba(255,255,255,.92)}
+.sy-hit{position:absolute;inset:0;flex-direction:column;padding:var(--sy-pad)}
 
-/* Caches and logs: the part one press frees, and the rest */
-.sy-split{display:flex;gap:6px;min-height:112px}
-.sy-go{flex:30.7 1 0;min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:var(--s2);padding:12px 14px;
+/* a piece's head: one mark, its name, and its size large */
+.sy-ph{display:flex;align-items:center;gap:10px;font:600 17px/24px var(--text)}
+.sy-mk{flex:none;width:22px;height:22px}
+.sy-pv{margin-top:var(--s2);font:700 clamp(34px,3.6vw,52px)/1 var(--display);letter-spacing:-.025em;font-variant-numeric:tabular-nums}
+
+/* Caches and logs: the part one press frees, in orange; the rest, logs, hatched */
+.sy-split{display:flex;gap:var(--sy-in);margin-top:auto;height:96px}
+.sy-go{flex:30.7 1 0;min-width:0;display:flex;flex-direction:column;justify-content:space-between;padding:12px 14px;
   border-radius:calc(var(--sy-cut) - 2px);background-color:var(--signal);color:#1D1D1F;transform-origin:0 50%;
   --sh-lit:#FFB48F;--sh-deep:#8A2A00}
 .sy-go-v{font:700 30px/1 var(--display);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
-.sy-go-t{font:600 14px/19px var(--text)}
-.sy-rest{flex:5.5 1 0;min-width:64px;display:flex;flex-direction:column;justify-content:space-between;padding:12px 10px;
-  border-radius:calc(var(--sy-cut) - 2px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.18);font:600 13px/17px var(--text);color:rgba(255,255,255,.74)}
-.sy-rest-v{font-variant-numeric:tabular-nums;color:#fff}
+.sy-go-t{font:600 14px/18px var(--text)}
+.sy-rest{flex:5.5 1 0;min-width:14px;border-radius:calc(var(--sy-cut) - 2px);
+  background:repeating-linear-gradient(135deg, rgba(255,255,255,.22) 0 1.5px, transparent 1.5px 7px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.2)}
 
-/* Yours to do */
-.sy-items{display:grid;gap:var(--s4);margin:var(--s5) 0 0;padding:0;list-style:none}
-.sy-ih{display:flex;align-items:flex-start;gap:10px;margin:0;font:600 17px/24px var(--text)}
-.sy-ih .sy-ic{width:18px;height:18px;margin-top:calc((1lh - 18px) / 2)}  /* on the first line's capitals: mk-cap centres them in the line */
-.sy-in-v{color:rgba(255,255,255,.72);font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums}
-.sy-todo{margin-top:2px;padding-left:28px;color:rgba(255,255,255,.82);font-size:15px;line-height:22px}
+/* Yours to do: the group's name, then three tiles as large as their sizes */
+.sy-p-you .sy-in{display:flex;flex-direction:column}
+.sy-gl{display:flex;align-items:center;gap:var(--s3);padding:10px 14px 12px;font:600 17px/24px var(--text)}
+.sy-gl-v{margin-left:auto;color:rgba(255,255,255,.72);font-variant-numeric:tabular-nums}
+.sy-tiles{flex:1 1 auto;min-height:0;display:grid;gap:var(--sy-in);grid-template-columns:27fr 20fr;grid-template-rows:12fr 9fr}
+.sy-tile{min-width:0;min-height:0;flex-direction:column;padding:14px;border-radius:calc(var(--sy-cut) - 2px);background-color:var(--tone);
+  container-type:size;--sh-lit:color-mix(in srgb, var(--tone), #fff 30%);--sh-deep:color-mix(in srgb, var(--tone), #000 70%)}
+.sy-c-backups{--tone:#4A72EA;grid-row:1 / span 2}
+.sy-c-mail{--tone:#3E66DD}
+.sy-c-messages{--tone:#3459CC}
+.sy-tile .sy-mk{width:clamp(26px,30cqmin,72px);height:clamp(26px,30cqmin,72px);margin-bottom:auto}
+.sy-tn{margin-top:var(--s2);font:600 16px/20px var(--text)}
+.sy-tv{font:700 22px/1.1 var(--display);letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+@container (max-height:80px){
+  .sy-tile .sy-mk{display:none}
+  .sy-tn{margin-top:auto;font-size:14px;line-height:18px}
+  .sy-tv{font-size:16px}
+}
 
-/* macOS looks after these */
-.sy-os-top{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:var(--s5);align-items:end}
-.sy-os-top .sy-ph{grid-column:1 / -1}
-.sy-os-top .sy-what{color:var(--on-ground-muted)}
-.sy-p-os .sy-pv{color:var(--on-ground-muted)}
-.sy-p-os .sy-ic{color:var(--on-ground-muted)}
-.sy-more{border:0;--q-bg:#3A3B42;--q-bg-hi:#45464E;padding:0 var(--s4)}
-.sy-more[hidden],.sy-again[hidden]{display:none}
-.sy-os-parts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:var(--s5) var(--s4);margin:0;padding:var(--s5) 0 0;list-style:none}
-.sy-os-part{padding-top:var(--s4);box-shadow:inset 0 1px 0 rgba(255,255,255,.1)}
-.sy-oh{margin:0;font:600 15px/20px var(--text)}
-.sy-ov{color:var(--on-ground-muted);white-space:nowrap;font-variant-numeric:tabular-nums}
-.sy-ow,.sy-ot{margin-top:6px;color:var(--on-ground-muted);font-size:14px;line-height:20px}
-.sy-ot{color:rgba(255,255,255,.82)}
-/* with the script the parts fold away until asked for: the row closes to nothing, the parts rise in one by one */
-.sy-js .sy-os-wrap{display:grid;grid-template-rows:0fr;transition:grid-template-rows .5s var(--ease)}
-.sy-js .sy-os-wrap > .sy-os-parts{min-height:0;overflow:hidden}
-.sy-js .is-more .sy-os-wrap{grid-template-rows:1fr}
-.sy-js .sy-os-part{opacity:0;transform:translate3d(0,8px,0);transition:opacity .16s linear,transform .16s linear}
-.sy-js .is-more .sy-os-part{opacity:1;transform:none;transition:opacity .36s var(--ease),transform .5s cubic-bezier(.34,1.4,.64,1)}
+/* macOS looks after these: one quiet face; a press splits it into its five parts */
+.sy-os-face{flex-direction:row;align-items:center;gap:var(--s5);padding:0 var(--sy-pad);transition:opacity .2s var(--ease),box-shadow .18s var(--ease)}
+.sy-os-face .sy-ph{flex:1 1 auto;min-width:0;font-size:17px}
+.sy-os-face .sy-pv{margin:0;font-size:clamp(28px,2.6vw,38px);color:rgba(255,255,255,.8)}
+.sy-os-face .sy-mk{color:var(--on-ground-muted)}
+.sy-os-go{flex:none;display:inline-flex;align-items:center;min-height:36px;padding:0 var(--s4);border-radius:var(--r-pill);
+  background:#3A3B42;font:500 15px/1 var(--text)}
+.sy-os-parts{position:absolute;inset:var(--sy-in);display:flex;flex-wrap:wrap;gap:var(--sy-in)}
+.sy-js .sy-os-parts{pointer-events:none}   /* the parts take the pointer themselves, once shown; the face under them until then */
+.sy-os-part{flex:1 1 0;min-width:96px;flex-direction:column;justify-content:flex-end;padding:10px 12px;border-radius:calc(var(--sy-cut) - 2px);
+  background:#3A3B42;font:600 14px/18px var(--text)}
+.sy-os-part.sy-c-unread{background:var(--sy-slab)}
+.sy-os-part.sy-c-updates{background:#44454D}
+.sy-ov{color:var(--on-ground-muted);font-weight:500;font-variant-numeric:tabular-nums}
+.sy-js .sy-os-part{opacity:0;transform:scale(.94);transition:opacity .16s linear,transform .16s linear,box-shadow .18s var(--ease);pointer-events:none}
+.sy-js .is-more .sy-os-part{opacity:1;transform:none;pointer-events:auto;
+  transition:opacity .3s var(--ease),transform .5s cubic-bezier(.34,1.5,.64,1),box-shadow .18s var(--ease)}
 .sy-js .is-more .sy-os-part:nth-child(2){transition-delay:.018s}
 .sy-js .is-more .sy-os-part:nth-child(3){transition-delay:.036s}
 .sy-js .is-more .sy-os-part:nth-child(4){transition-delay:.054s}
 .sy-js .is-more .sy-os-part:nth-child(5){transition-delay:.072s}
+.sy-js .is-more .sy-os-face{opacity:0;pointer-events:none}
+.sy:not(.sy-js) .sy-os-face{display:none}
 
-.sy-foot{display:flex;align-items:center;justify-content:space-between;gap:var(--s4);min-height:44px;margin-top:var(--s4)}
-.sy-sum{color:var(--on-ground-muted);font-size:16px;line-height:24px}
-.sy-sum-v{color:var(--on-ground);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
-.sy-again{border:0;padding:0 var(--s4)}
-.sy-js .sy-sum{transition:opacity .3s var(--ease)}
-.sy-js.is-shut .sy-sum{opacity:0}
+/* ---- the note: the shown part's sentence, in one place under the block; the caret points at the part */
+.sy-note{position:relative;margin-top:var(--s5);padding:var(--s5);border-radius:var(--r-l);background:var(--raise);min-height:128px}
+html .sy-note{background-image:url(../assets/grain.webp);background-size:160px 160px}
+.sy-caret{position:absolute;top:-7px;left:0;width:16px;height:16px;margin-left:-8px;border-radius:3px;background:var(--raise);
+  transform:rotate(45deg)}
+.sy-nh{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3);font:700 22px/28px var(--display);letter-spacing:-.01em}
+.sy-nv{color:var(--on-ground-muted);font-variant-numeric:tabular-nums}
+.sy-tag{display:inline-flex;align-items:center;min-height:28px;padding:0 12px;border-radius:var(--r-pill);
+  font:600 14px/20px var(--text);letter-spacing:0;color:var(--on-ground);background:#34353D}
+.sy-tag.is-clean{background:var(--signal);color:#1D1D1F}
+.sy-tag.is-you{background:var(--sy-you);color:#fff}
+.sy-tag.is-none{background:transparent;box-shadow:inset 0 0 0 1px var(--line);color:var(--on-ground-muted)}
+.sy-nt{margin-top:var(--s3);max-width:44em;color:var(--on-ground-muted);font-size:17px;line-height:26px}
+.sy-js .sy-note{transition:opacity .3s var(--ease)}
+.sy-js.is-shut .sy-note{opacity:0}
+.sy-js .sy-nh,.sy-js .sy-nt{transition:opacity .12s linear}
+.sy-note.is-swap .sy-nh,.sy-note.is-swap .sy-nt{opacity:0}
+
+/* every sentence, for a browser without scripts */
+.sy-all{display:grid;gap:var(--s4);margin:var(--s6) 0 0}
+.sy-all dt{font-weight:600}
+.sy-all dd{margin:var(--s1) 0 0;color:var(--on-ground-muted);font-size:16px;line-height:24px}
+.sy-js .sy-all{display:none}
 
 @media (max-width:1199.98px){
-  .sy-os-parts{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}
-  .sy-head{grid-column:1 / -1}
+  .sy-head{grid-column:1 / -1;flex-direction:row;align-items:flex-start;gap:var(--s6)}
+  .sy-head > *{flex:1 1 0}
   .sy-piece{grid-column:1 / -1;grid-row:3;margin-top:var(--s7)}
 }
+@media (max-width:767.98px){
+  .sy-head{flex-direction:column;align-items:stretch;gap:var(--s5)}
+  .sy-head > *{flex:none}
+}
 @media (max-width:699.98px){
-  #system{--sy-r:var(--r-l);--sy-pad:var(--s4);--sy-gap:10px}
-  .sy-block{grid-template-columns:minmax(0,1fr) !important}
+  #system{--sy-r:var(--r-l);--sy-gap:10px;--sy-pad:14px;--sy-h1:124px;--sy-h2:118px}
+  .sy-say{font-size:22px}
+  .sy-before{padding:var(--s4)}
+  .sy-piece{margin-top:var(--s6)}
+  .sy-block{grid-template-columns:minmax(0,1fr) !important;grid-template-rows:var(--sy-h1) 158px var(--sy-h2)}
   .sy-p-clean{border-top-right-radius:var(--sy-r)}
   .sy-p-you{border-top-right-radius:var(--sy-cut)}
-  .sy-say{font-size:17px}
-  .sy-piece{margin-top:var(--s6)}
-  .sy-ph{font-size:20px;line-height:26px}
-  .sy-what{font-size:15px;line-height:22px}
-  .sy-ih{font-size:16px}
-  .sy-os-top{grid-template-columns:minmax(0,1fr)}
-  .sy-more{justify-self:start;margin-top:var(--s4)}
-  .sy-os-parts{grid-template-columns:minmax(0,1fr)}
-  .sy-foot{flex-wrap:wrap}
+  .sy-face{padding:var(--s5)}
+  /* Caches and logs on a phone: name and size on the left, the orange part on the right */
+  .sy-p-clean .sy-hit{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto 1fr;column-gap:var(--s4)}
+  .sy-p-clean .sy-ph{grid-column:1;grid-row:1;font-size:15px}
+  .sy-p-clean .sy-pv{grid-column:1;grid-row:2;align-self:end;font-size:32px}
+  .sy-split{grid-column:2;grid-row:1 / span 2;height:auto;margin:0}
+  .sy-go{padding:10px 12px}
+  .sy-go-v{font-size:24px}
+  .sy-go-t{font-size:13px;line-height:16px}
+  .sy-gl{padding:6px 8px 8px;font-size:15px}
+  .sy-tile{padding:10px}
+  .sy-tile .sy-mk{width:24px;height:24px}
+  /* macOS's face on a phone: name over size on the left, the press on the right */
+  .sy-os-face{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;align-content:center;column-gap:var(--s3);row-gap:var(--s1)}
+  .sy-os-face .sy-ph{grid-column:1;grid-row:1;font-size:15px;line-height:20px}
+  .sy-os-face .sy-mk{width:18px;height:18px}
+  .sy-os-face .sy-pv{grid-column:1;grid-row:2;font-size:24px}
+  .sy-os-go{grid-column:2;grid-row:1 / span 2;align-self:center}
+  .sy-os-go{min-height:44px}
+  .sy-os-part{min-width:100px;padding:6px 8px;font-size:13px;line-height:16px}
+  .sy-nh{font-size:19px;line-height:24px}
+  .sy-nt{font-size:16px;line-height:24px}
 }
 @media (prefers-reduced-motion:reduce){
-  .sy-js .sy-os-wrap,.sy-js .sy-os-part,.sy-js .is-more .sy-os-part,.sy-js .sy-sum{transition:none}
+  .sy-js .sy-os-part,.sy-js .is-more .sy-os-part,.sy-js .sy-sum,.sy-js .sy-note,.sy-t,.sy-os-face{transition:none}
 }

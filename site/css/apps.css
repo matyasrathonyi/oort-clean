@@ -4,7 +4,7 @@
 /* Apps at their true size: a waterline. One composition around one line. On the left, the heading and the words,
    then what Finder shows sitting on the line ("20.6 GB in Finder") and the true size hanging under it ("61.0 GB
    really"), with the picked app and the two ways of removing it. On the right the apps float on the same line with
-   what each keeps elsewhere hanging below (support files, then caches), on one scale: a block is var(--gb) times
+   what each keeps elsewhere hanging below (its data, then its caches), on one scale: a block is var(--gb) times
    var(--u) tall. Then three removed apps: a dotted outline where the icon was, their name, what they left.
    js/apps.js builds the drawn parts, sets the line's height (--la for the apps, --lr for the removed apps) from the
    words on the left, places the water under it, tells the reveal once and plays the two ways of removing an app.
@@ -67,7 +67,7 @@
 .wl-act-go{--q-bg:var(--blue);--q-bg-hi:var(--blue-hi);--q-fg:#fff;--q-ic:#fff}
 .wl-act-go[aria-disabled="true"]{--q-fg:var(--on-ground-muted)}
 .wl-again{--q-bg:transparent;--q-bg-hi:var(--raise)}
-.wl-line{margin-top:var(--s3);min-height:24px;font-size:16px;line-height:24px;color:var(--on-ground)}
+.wl-line{margin-top:var(--s3);min-height:48px;font-size:16px;line-height:24px;color:var(--on-ground)}
 
 /* ---- the field: the apps, then the removed apps */
 .wl-field{display:grid;grid-template-columns:minmax(0,6fr) minmax(0,3fr);column-gap:var(--s6);margin-top:var(--s7)}

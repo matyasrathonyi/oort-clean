@@ -12,6 +12,7 @@ const released = typeof RELEASE.url === 'string' && /^https:\/\//.test(RELEASE.u
   && typeof RELEASE.sha256 === 'string' && /^[0-9a-f]{64}$/i.test(RELEASE.sha256);
 if (released) {
   document.querySelector('[data-unreleased]')?.remove();
+  for (const el of document.querySelectorAll('[data-released]')) el.hidden = false;
   for (const a of document.querySelectorAll('[data-download]')) {
     a.href = RELEASE.url;
     a.removeAttribute('aria-disabled');

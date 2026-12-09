@@ -1,7 +1,7 @@
 /* oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
    Licensed under the GNU General Public License version 3 or later. See LICENSE. */
 
-/* "Your files stay yours": the sample Mac's own files on a table, each drawn with its own face, and the app's three
+/* "What is yours stays yours": the sample Mac's own files on a table, each drawn with its own face, and the app's three
    views of them (Largest, Old, Duplicates). js/files.js draws the files and moves the same twelve between the views.
    Composition: on a wide screen the words, the views and the figure they change stand in a column at the left, the
    table at the right; the Photos library sits apart at the column's foot. On a narrow screen: words, views and

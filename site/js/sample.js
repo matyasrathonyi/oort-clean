@@ -18,7 +18,7 @@ export const PILE = [
   { id: 'caches', name: 'App caches', gb: 21.4, ticked: true, icon: 'caches', what: 'Files apps keep so they start or load faster. Apps make them again.' },
   { id: 'browsers', name: 'Browser caches', gb: 9.3, ticked: true, icon: 'globe', what: 'Copies of pages your browsers keep. Cookies, passwords and sign-ins are never touched.' },
   { id: 'trash', name: 'Trash', gb: 13.6, ticked: false, icon: 'trash', what: 'What is in the Trash now. It does not come back, so you tick it yourself.' },
-  { id: 'installers', name: 'Old installers', gb: 9.2, ticked: false, icon: 'download', what: 'Disk images and installer packages in Downloads older than 14 days.' },
+  { id: 'installers', name: 'Old installers', gb: 9.2, ticked: false, icon: 'download', what: 'Installers in Downloads that are older than 14 days.' },
   { id: 'leftovers', name: 'Leftovers of removed apps', gb: 7.9, ticked: false, icon: 'app-missing', what: 'What 3 apps you already removed left behind.' },
 ];
 // The same pile, piece by piece, for the hero's heap: each cache named for its app, each installer and each removed
@@ -28,16 +28,16 @@ export const HEAP = [
   { id: 'music', kind: 'caches', name: 'Music Player cache', short: 'Music Player', gb: 5.8, icon: 'music' },
   { id: 'game', kind: 'caches', name: 'Game Launcher cache', short: 'Game Launcher', gb: 4.3, icon: 'cube' },
   { id: 'video', kind: 'caches', name: 'Video Editor cache', short: 'Video Editor', gb: 3.7, icon: 'film' },
-  { id: 'player', kind: 'caches', name: 'Video Player cache', short: 'Video Player', gb: 2.9, icon: 'film' },
+  { id: 'player', kind: 'caches', name: 'TV cache', short: 'TV', gb: 2.9, icon: 'film' },
   { id: 'more', kind: 'caches', name: '3 more app caches', short: '3 more', gb: 1.8, icon: 'caches' },
   { id: 'photo', kind: 'caches', name: 'Photo Studio cache', short: 'Photo Studio', gb: 1.7, icon: 'image' },
   { id: 'chat', kind: 'caches', name: 'Chat cache', short: 'Chat', gb: 1.2, icon: 'cloud' },
   { id: 'safari', kind: 'browsers', name: 'Safari cache', short: 'Safari', gb: 4.7, icon: 'globe' },
   { id: 'browser', kind: 'browsers', name: 'Browser cache', short: 'Browser', gb: 4.6, icon: 'globe' },
   { id: 'trash', kind: 'trash', name: 'Trash', short: 'Trash', gb: 13.6, icon: 'trash' },
-  { id: 'dmg1', kind: 'installers', name: 'Video Editor 3.dmg', short: 'Video Editor 3.dmg', gb: 4.4, icon: 'download' },
-  { id: 'dmg2', kind: 'installers', name: 'Game installer.pkg', short: 'Game installer.pkg', gb: 2.9, icon: 'download' },
-  { id: 'dmg3', kind: 'installers', name: 'Printer setup.dmg', short: 'Printer setup', gb: 1.9, icon: 'download' },
+  { id: 'dmg1', kind: 'installers', name: 'Video Editor installer', short: 'Video Editor installer', gb: 4.4, icon: 'download' },
+  { id: 'dmg2', kind: 'installers', name: 'Camera software installer', short: 'Camera software', gb: 2.9, icon: 'download' },
+  { id: 'dmg3', kind: 'installers', name: 'Printer setup installer', short: 'Printer setup', gb: 1.9, icon: 'download' },
   { id: 'left1', kind: 'leftovers', name: 'Old Game, removed', short: 'Old Game', gb: 4.2, icon: 'app-missing' },
   { id: 'left2', kind: 'leftovers', name: 'Scanner Tool, removed', short: 'Scanner Tool', gb: 2.3, icon: 'app-missing' },
   { id: 'left3', kind: 'leftovers', name: 'Trial Editor, removed', short: 'Trial Editor', gb: 1.4, icon: 'app-missing' },
@@ -72,7 +72,7 @@ export const MAP = [
     { name: 'Spotlight index', gb: 3.4 },
   ] },
   { id: 'apps', name: 'Apps', gb: 92.6, kids: [
-    { name: 'Applications', gb: 54.2, kids: [{ name: 'Video Editor', gb: 7.4 }, { name: 'Office', gb: 4.6 }, { name: 'Photo Studio', gb: 4.1 }, { name: 'Music Maker', gb: 3.2 }, { name: 'Game Launcher', gb: 11.6 }, { name: 'Design Suite', gb: 9.2 }, { name: 'Music Player', gb: 7.7 }, { name: '41 more apps', gb: 6.4 }] },
+    { name: 'Applications', gb: 54.2, kids: [{ name: 'Video Editor', gb: 7.4 }, { name: 'Office', gb: 4.6 }, { name: 'Photo Studio', gb: 4.1 }, { name: 'Music Maker', gb: 3.2 }, { name: 'Game Launcher', gb: 11.6 }, { name: 'Design Suite', gb: 9.2 }, { name: 'Music Player', gb: 7.5 }, { name: '41 more apps', gb: 6.6 }] },
     { name: 'App data', gb: 38.4, kids: [{ name: 'Music Maker sounds', gb: 10.6 }, { name: 'Video Editor', gb: 6.1 }, { name: 'Photo Studio', gb: 3.9 }, { name: 'Chat', gb: 3.6 }, { name: 'Game Launcher', gb: 7.9 }, { name: 'Other apps', gb: 6.3 }] },
   ] },
 ];

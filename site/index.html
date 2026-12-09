@@ -110,7 +110,7 @@
           <p class="wl-real-cap" aria-hidden="true">Six of this Mac's apps, with what they keep elsewhere.</p>
           <div class="wl-bar">
             <p class="wl-pick" aria-hidden="true"><b class="wl-pick-nm">Video Editor</b> <span class="wl-pick-a">7.4 GB in Finder, 17.2 GB at its true size.</span></p>
-            <p class="wl-parts" aria-hidden="true"><span class="wl-part"><i class="wl-sw wl-sw-sup"></i><span class="mk-cap">Support files <b class="wl-part-s">6.1 GB</b></span></span><span class="wl-part"><i class="wl-sw wl-sw-cac"></i><span class="mk-cap">Caches <b class="wl-part-c">3.7 GB</b></span></span></p>
+            <p class="wl-parts" aria-hidden="true"><span class="wl-part"><i class="wl-sw wl-sw-sup"></i><span class="mk-cap">App data <b class="wl-part-s">6.1 GB</b></span></span><span class="wl-part"><i class="wl-sw wl-sw-cac"></i><span class="mk-cap">Caches <b class="wl-part-c">3.7 GB</b></span></span></p>
             <div class="wl-acts">
               <button type="button" class="btn-quiet wl-act" data-wl="trash"><svg class="ic" viewBox="0 0 24 24" focusable="false" aria-hidden="true"><use href="#a-trash"/></svg>Drag to the Trash</button>
               <button type="button" class="btn-quiet wl-act wl-act-go" data-wl="remove"><svg class="ic" viewBox="0 0 24 24" focusable="false" aria-hidden="true"><use href="#a-clean"/></svg>Remove with oort clean</button>
@@ -156,64 +156,87 @@
 
 <!-- SYSTEM START -->
 <section class="section" id="system" aria-labelledby="system-title">
-  <!-- System Data, explained: Storage settings' one grey block, which breaks into three named pieces (css/system.css,
-       js/system.js). Every figure and sentence is sample.js's CAUSES and MAP; the script writes them again from there. -->
+  <!-- System Data, explained (css/system.css, js/system.js): what Storage settings shows (one grey bar) beside one grey
+       block that breaks into three pieces. Every figure and sentence is sample.js's CAUSES and MAP; the script writes
+       them again from there. -->
   <svg class="ic-sprite" width="0" height="0" aria-hidden="true" focusable="false"><symbol id="a-mail" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M5.5 4.5L18.5 4.5A3 3 0 0 1 21.5 7.5L21.5 16.5A3 3 0 0 1 18.5 19.5L5.5 19.5A3 3 0 0 1 2.5 16.5L2.5 7.5A3 3 0 0 1 5.5 4.5ZM6.6 7.4A1 1 0 0 0 5.4 9L10.8 13A2 2 0 0 0 13.2 13L18.6 9A1 1 0 0 0 17.4 7.4L12 11.4Z" fill="currentColor"/></symbol></svg>
   <div class="wrap">
     <div class="grid sy" id="system-demo">
       <h2 class="sy-title" id="system-title">System Data, explained</h2>
       <div class="sy-head">
-        <p class="sy-say">Storage settings shows one grey bar called System Data and stops there. oort clean opens it: what is inside, how big each part is, and what you can do about it.</p>
+        <p class="sy-say">Storage settings shows one grey bar called System Data, and nothing more. <span class="sy-say-b">oort clean opens it.</span></p>
+        <figure class="sy-before">
+          <figcaption class="sy-bf-cap">Storage settings today</figcaption>
+          <p class="sy-bf-h"><span>Macintosh HD</span><span class="sy-bf-u">488.1 of 494.4 GB used</span></p>
+          <div class="sy-bar" aria-hidden="true"><span class="sy-bar-a"></span><span class="sy-bar-b"></span><span class="sy-bar-c"></span><span class="sy-bar-sd sh-box sh-small"></span><span class="sy-bar-f"></span></div>
+          <ul class="sy-bf-l">
+            <li class="sy-bf-a"><span class="sy-sw" aria-hidden="true"></span><span class="mk-cap">Your files</span><span class="mk-cap sy-bf-v">262.4 GB</span></li>
+            <li class="sy-bf-b"><span class="sy-sw" aria-hidden="true"></span><span class="mk-cap">Apps</span><span class="mk-cap sy-bf-v">92.6 GB</span></li>
+            <li class="sy-bf-c"><span class="sy-sw" aria-hidden="true"></span><span class="mk-cap">macOS</span><span class="mk-cap sy-bf-v">18.4 GB</span></li>
+            <li class="sy-bf-sd"><span class="sy-sw sh-box sh-small" aria-hidden="true"></span><span class="mk-cap">System Data</span><span class="mk-cap sy-bf-v">114.7 GB</span></li>
+          </ul>
+        </figure>
       </div>
       <div class="sy-piece">
-        <div class="sy-block">
-          <div class="sy-face sh-box" aria-hidden="true"><span class="sy-face-n">System Data</span><span class="sy-face-v">114.7 GB</span></div>
-          <article class="sy-p sy-p-clean sh-box" aria-labelledby="sy-h-clean">
-            <span class="sy-mute sh-box" aria-hidden="true"></span>
-            <div class="sy-in">
-              <h3 class="sy-ph" id="sy-h-clean"><svg class="sy-ic" aria-hidden="true" focusable="false"><use href="#a-caches"/></svg><span class="mk-cap sy-pn">Caches and logs</span><span class="mk-cap sy-pv">36.2 GB</span></h3>
-              <p class="sy-what">Files apps and macOS keep to work faster, and records of what they did.</p>
-              <div class="sy-split">
-                <div class="sy-go sh-box sh-small"><span class="sy-go-v">30.7 GB</span><span class="sy-go-t">App and browser caches. oort clean frees them in one press.</span></div>
-                <div class="sy-rest"><span class="sy-rest-v">5.5 GB</span><span class="sy-rest-n">Logs</span></div>
-              </div>
-            </div>
-          </article>
-          <article class="sy-p sy-p-you sh-box" aria-labelledby="sy-h-you">
-            <span class="sy-mute sh-box" aria-hidden="true"></span>
-            <div class="sy-in">
-              <h3 class="sy-ph" id="sy-h-you"><span class="mk-cap sy-pn">Yours to do</span><span class="mk-cap sy-pv">47.7 GB</span></h3>
-              <ul class="sy-items">
-                <li class="sy-item sy-c-backups"><p class="sy-ih"><svg class="sy-ic" aria-hidden="true" focusable="false"><use href="#a-phone"/></svg><span class="mk-cap"><span class="sy-in-n">iPhone and iPad backups</span> <span class="sy-in-v">27.2 GB</span></span></p><p class="sy-todo">Open Finder, then the device, then Manage Backups.</p></li>
-                <li class="sy-item sy-c-mail"><p class="sy-ih"><svg class="sy-ic" aria-hidden="true" focusable="false"><use href="#a-mail"/></svg><span class="mk-cap"><span class="sy-in-n">Mail</span> <span class="sy-in-v">11.6 GB</span></span></p><p class="sy-todo">It stays until the messages are deleted.</p></li>
-                <li class="sy-item sy-c-messages"><p class="sy-ih"><svg class="sy-ic" aria-hidden="true" focusable="false"><use href="#i-message"/></svg><span class="mk-cap"><span class="sy-in-n">Messages</span> <span class="sy-in-v">8.9 GB</span></span></p><p class="sy-todo">It goes only when Messages is set to keep messages for 30 days or a year.</p></li>
-              </ul>
-            </div>
-          </article>
-          <article class="sy-p sy-p-os sh-box" aria-labelledby="sy-h-os">
-            <span class="sy-mute sh-box" aria-hidden="true"></span>
-            <div class="sy-in">
-              <div class="sy-os-top">
-                <h3 class="sy-ph" id="sy-h-os"><svg class="sy-ic" aria-hidden="true" focusable="false"><use href="#i-system"/></svg><span class="mk-cap sy-pn">macOS looks after these</span><span class="mk-cap sy-pv">30.8 GB</span></h3>
-                <p class="sy-what">Nothing here needs you. macOS makes and uses these for itself.</p>
-                <button class="btn-quiet sy-more" type="button" aria-expanded="false" aria-controls="sy-os-parts" hidden>Show the 5 parts</button>
-              </div>
-              <div class="sy-os-wrap" id="sy-os-parts">
-                <ul class="sy-os-parts">
-                  <li class="sy-os-part sy-c-updates"><p class="sy-oh"><span class="sy-on">macOS updates and installers</span> <span class="sy-ov">10.8 GB</span></p><p class="sy-ow">A macOS update downloaded and waiting, or a macOS installer app.</p><p class="sy-ot">macOS clears a waiting update when it needs the space.</p></li>
-                  <li class="sy-os-part sy-c-unread"><p class="sy-oh"><span class="sy-on">Only macOS can read</span> <span class="sy-ov">6.4 GB</span></p><p class="sy-ow">Folders only an administrator can read, the file system's own bookkeeping, and 4 local snapshots.</p><p class="sy-ot">oort clean never asks for an administrator password to read them.</p></li>
-                  <li class="sy-os-part sy-c-sleep"><p class="sy-oh"><span class="sy-on">Sleep image</span> <span class="sy-ov">5.6 GB</span></p><p class="sy-ow">Where macOS keeps a copy of memory so the Mac can sleep safely.</p></li>
-                  <li class="sy-os-part sy-c-other"><p class="sy-oh"><span class="sy-on">Other app and system files</span> <span class="sy-ov">4.6 GB</span></p><p class="sy-ow">Named files of apps and macOS that belong to no cause above.</p></li>
-                  <li class="sy-os-part sy-c-spotlight"><p class="sy-oh"><span class="sy-on">Spotlight index</span> <span class="sy-ov">3.4 GB</span></p><p class="sy-ow">The index that makes Spotlight search fast.</p></li>
-                </ul>
-              </div>
-            </div>
-          </article>
-        </div>
-        <div class="sy-foot">
-          <p class="sy-sum">The three add up to <b class="sy-sum-v"><span class="sy-sum-n" data-digits data-digits-int="3" data-digits-dec="1">114.7</span> GB</b></p>
+        <div class="sy-top">
+          <p class="sy-sum">Three parts, <b class="sy-sum-v"><span class="sy-sum-n" data-digits data-digits-int="3" data-digits-dec="1">114.7</span> GB</b></p>
           <button class="btn-quiet sy-again" type="button" hidden>Close it</button>
         </div>
+        <div class="sy-block" role="group" aria-label="What is in System Data">
+          <div class="sy-face sh-box" aria-hidden="true"><span class="sy-face-n">System Data</span><span class="sy-face-v">114.7 GB</span></div>
+          <div class="sy-p sy-p-clean sh-box">
+            <span class="sy-mute sh-box" aria-hidden="true"></span>
+            <button class="sy-t sy-hit" type="button" data-k="caches" aria-describedby="sy-note">
+              <span class="sy-ph"><svg class="sy-mk" aria-hidden="true" focusable="false"><use href="#a-caches"/></svg><span class="sy-pn">Caches and logs</span></span>
+              <span class="sy-pv">36.2 GB</span>
+              <span class="sy-split"><span class="sy-go sh-box sh-small"><span class="sy-go-v">30.7 GB</span><span class="sy-go-t">One press frees it, on this sample Mac</span></span><span class="sy-rest" aria-hidden="true"></span></span>
+            </button>
+          </div>
+          <div class="sy-p sy-p-you sh-box">
+            <span class="sy-mute sh-box" aria-hidden="true"></span>
+            <div class="sy-in">
+              <p class="sy-gl"><span class="mk-cap">Yours to do</span><span class="mk-cap sy-gl-v">47.7 GB</span></p>
+              <div class="sy-tiles">
+                <button class="sy-t sy-tile sy-c-backups sh-box sh-small" type="button" data-k="backups" aria-describedby="sy-note"><svg class="sy-mk" aria-hidden="true" focusable="false"><use href="#a-phone"/></svg><span class="sy-tn">iPhone and iPad backups</span><span class="sy-tv">27.2 GB</span></button>
+                <button class="sy-t sy-tile sy-c-mail sh-box sh-small" type="button" data-k="mail" aria-describedby="sy-note"><svg class="sy-mk" aria-hidden="true" focusable="false"><use href="#a-mail"/></svg><span class="sy-tn">Mail</span><span class="sy-tv">11.6 GB</span></button>
+                <button class="sy-t sy-tile sy-c-messages sh-box sh-small" type="button" data-k="messages" aria-describedby="sy-note"><svg class="sy-mk" aria-hidden="true" focusable="false"><use href="#i-message"/></svg><span class="sy-tn">Messages</span><span class="sy-tv">8.9 GB</span></button>
+              </div>
+            </div>
+          </div>
+          <div class="sy-p sy-p-os sh-box">
+            <span class="sy-mute sh-box" aria-hidden="true"></span>
+            <div class="sy-in">
+              <button class="sy-t sy-hit sy-os-face" type="button" data-k="os" aria-describedby="sy-note" aria-expanded="false" aria-controls="sy-os-parts">
+                <span class="sy-ph"><svg class="sy-mk" aria-hidden="true" focusable="false"><use href="#i-system"/></svg><span class="sy-pn">macOS looks after these</span></span>
+                <span class="sy-pv">30.8 GB</span>
+                <span class="sy-os-go">Show the 5 parts</span>
+              </button>
+              <div class="sy-os-parts" id="sy-os-parts">
+                <button class="sy-t sy-os-part sy-c-updates" type="button" data-k="updates" aria-describedby="sy-note"><span class="sy-on">macOS updates and installers</span><span class="sy-ov">10.8 GB</span></button>
+                <button class="sy-t sy-os-part sy-c-unread" type="button" data-k="unread" aria-describedby="sy-note"><span class="sy-on">Only macOS can read</span><span class="sy-ov">6.4 GB</span></button>
+                <button class="sy-t sy-os-part sy-c-sleep" type="button" data-k="sleep" aria-describedby="sy-note"><span class="sy-on">Sleep image</span><span class="sy-ov">5.6 GB</span></button>
+                <button class="sy-t sy-os-part sy-c-other" type="button" data-k="other" aria-describedby="sy-note"><span class="sy-on">Other app and system files</span><span class="sy-ov">4.6 GB</span></button>
+                <button class="sy-t sy-os-part sy-c-spotlight" type="button" data-k="spotlight" aria-describedby="sy-note"><span class="sy-on">Spotlight index</span><span class="sy-ov">3.4 GB</span></button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="sy-note" id="sy-note" hidden>
+          <span class="sy-caret" aria-hidden="true"></span>
+          <p class="sy-nh"><span class="sy-tag"><span class="mk-cap sy-tag-t"></span></span><span class="mk-cap sy-nn"></span><span class="mk-cap sy-nv"></span></p>
+          <p class="sy-nt"></p>
+        </div>
+        <dl class="sy-all">
+          <div><dt>Caches and logs, 36.2 GB</dt><dd>Files apps and macOS keep to work faster, and records of what they did. oort clean frees 30.7 GB of it in one press.</dd></div>
+          <div><dt>iPhone and iPad backups, 27.2 GB</dt><dd>Backups of devices made with this Mac, and their software updates. Open Finder, then the device, then Manage Backups.</dd></div>
+          <div><dt>Mail, 11.6 GB</dt><dd>Mail's messages and attachments stored on this Mac. It stays until the messages are deleted.</dd></div>
+          <div><dt>Messages, 8.9 GB</dt><dd>Messages and their attachments stored on this Mac. It goes only when Messages is set to keep messages for 30 days or a year.</dd></div>
+          <div><dt>macOS updates and installers, 10.8 GB</dt><dd>A macOS update downloaded and waiting, or a macOS installer app. macOS clears a waiting update when it needs the space.</dd></div>
+          <div><dt>Only macOS can read, 6.4 GB</dt><dd>Folders only an administrator can read, the file system's own bookkeeping, and 4 local snapshots. oort clean never asks for an administrator password to read them.</dd></div>
+          <div><dt>Sleep image, 5.6 GB</dt><dd>Where macOS keeps a copy of memory so the Mac can sleep safely. Nothing to do. This is normal.</dd></div>
+          <div><dt>Other app and system files, 4.6 GB</dt><dd>Named files of apps and macOS that belong to no cause above. Nothing to do.</dd></div>
+          <div><dt>Spotlight index, 3.4 GB</dt><dd>The index that makes Spotlight search fast. Nothing to do. This is normal.</dd></div>
+        </dl>
       </div>
     </div>
   </div>
@@ -224,7 +247,7 @@
 <section class="section fl" id="files" aria-labelledby="files-title">
   <div class="wrap fl-grid">
     <div class="fl-side">
-      <h2 id="files-title">Your files stay yours</h2>
+      <h2 id="files-title">What is yours stays yours</h2>
       <p class="fl-lede">A clean never touches your photos, films or documents. For those, oort clean shows you three ways to look, and you pick what goes.</p>
       <div class="fl-lens">
         <div class="fl-views" role="group" aria-label="Look at your files by">
@@ -272,7 +295,7 @@
       </div>
       <div class="mp-figs" aria-hidden="true">
         <p class="mp-fig"><span class="mp-num"><span class="mp-n" data-digits data-digits-int="3" data-digits-dec="1">488.1</span><small>GB</small></span><span class="mp-cap">in use. 6.3&nbsp;GB of 494.4&nbsp;GB is free.</span></p>
-        <p class="mp-fig mp-fig-go"><span class="mp-num"><span class="mp-g" data-digits data-digits-int="2" data-digits-dec="1">30.7</span><small>GB</small></span><span class="mp-cap">in orange. Clean frees it in one press.</span></p>
+        <p class="mp-fig mp-fig-go"><span class="mp-num"><span class="mp-g" data-digits data-digits-int="2" data-digits-dec="1">30.7</span><small>GB</small></span><span class="mp-cap">in orange on this sample Mac. One press frees it.</span></p>
       </div>
     </div>
     <p class="vh">The sample Mac has 488.1 GB in use and 6.3 GB of 494.4 GB free: your files 262.4 GB, macOS and system 133.1 GB, apps 92.6 GB. The biggest single thing is the Photos Library, 114.6 GB. In orange, 30.7 GB of app caches and browser caches, which Clean frees in one press.</p>
@@ -302,15 +325,54 @@
 <!-- TRUST START -->
 <section class="section tr" id="trust" aria-labelledby="trust-title">
   <div class="wrap">
+    <svg class="tr-defs" width="0" height="0" aria-hidden="true" focusable="false">
+      <linearGradient id="tr-sh" class="sh-form" x1="0" y1="0" x2="1" y2="1"><stop class="sh-0" offset="0"/><stop class="sh-1" offset=".45"/><stop class="sh-2" offset="1"/></linearGradient>
+      <linearGradient id="tr-sh-n" class="sh-form tr-g-n" x1="0" y1="0" x2="1" y2="1"><stop class="sh-0" offset="0"/><stop class="sh-1" offset=".45"/><stop class="sh-2" offset="1"/></linearGradient>
+      <linearGradient id="tr-sh-o" class="sh-form tr-g-o" x1="0" y1="0" x2="1" y2="1"><stop class="sh-0" offset="0"/><stop class="sh-1" offset=".45"/><stop class="sh-2" offset="1"/></linearGradient>
+    </svg>
     <h2 id="trust-title" class="tr-title">Free. No account.</h2>
     <ul class="tr-plain" role="list">
-      <li><strong>No paywall, no trial.</strong> Nothing to sign up for and nothing to unlock.</li>
-      <li><strong>Space, not speed.</strong> After a clean it says what the disk gained, as measured. It does not claim a faster Mac.</li>
-      <li><strong>Not an antivirus.</strong> It frees space. It does not scan for malware.</li>
-      <li><strong>Nothing in the background.</strong> It installs nothing extra. Its menu bar item is off until you turn it on.</li>
+      <li class="tr-p">
+        <span class="tr-mk" aria-hidden="true"><svg viewBox="0 0 160 112" focusable="false">
+          <g transform="rotate(-10 80 60)"><path class="tr-m-blue" fill-rule="evenodd" d="M52 36h74a10 10 0 0 1 10 10v28a10 10 0 0 1-10 10H52L32 64a6 6 0 0 1 0-8zM46 54a6 6 0 1 0 0 12a6 6 0 0 0 0-12z"/><path class="sh-over" fill="url(#tr-sh)" fill-rule="evenodd" d="M52 36h74a10 10 0 0 1 10 10v28a10 10 0 0 1-10 10H52L32 64a6 6 0 0 1 0-8zM46 54a6 6 0 1 0 0 12a6 6 0 0 0 0-12z"/>
+          <text class="tr-m-t" x="98" y="73" text-anchor="middle">0</text></g>
+        </svg></span>
+        <strong class="tr-p-h">No paywall, no trial.</strong>
+        <span class="tr-p-l">Nothing to sign up for.</span>
+      </li>
+      <li class="tr-p">
+        <span class="tr-mk" aria-hidden="true"><svg viewBox="0 0 160 112" focusable="false">
+          <rect class="tr-m-deep" x="14" y="30" width="132" height="56" rx="14"/><rect class="sh-over" fill="url(#tr-sh)" x="14" y="30" width="132" height="56" rx="14"/>
+          <rect class="tr-m-track" x="28" y="50" width="104" height="16" rx="8"/>
+          <rect class="tr-m-soft" x="28" y="50" width="48" height="16" rx="8"/>
+          <rect class="tr-m-room" x="80" y="50" width="30" height="16" rx="8"/>
+          <circle class="tr-m-led" cx="132" cy="40" r="2.6"/>
+        </svg></span>
+        <strong class="tr-p-h">Space, not speed.</strong>
+        <span class="tr-p-l">It reports the space gained, as measured, never a faster Mac.</span>
+      </li>
+      <li class="tr-p">
+        <span class="tr-mk" aria-hidden="true"><svg viewBox="0 0 160 112" focusable="false">
+          <path class="tr-m-shelf" d="M20 92h120"/>
+          <g transform="rotate(14 92 92)"><path class="tr-m-grey" d="M80 22l30 10v24c0 18-12 30-30 36c-18-6-30-18-30-36V32z"/><path class="sh-over" fill="url(#tr-sh-n)" d="M80 22l30 10v24c0 18-12 30-30 36c-18-6-30-18-30-36V32z"/><path class="tr-m-groove" d="M80 34v46"/></g>
+        </svg></span>
+        <strong class="tr-p-h">Not an antivirus.</strong>
+        <span class="tr-p-l">It frees space. It does not scan for malware.</span>
+      </li>
+      <li class="tr-p">
+        <span class="tr-mk" aria-hidden="true"><svg viewBox="0 0 160 112" focusable="false">
+          <rect class="tr-m-bar" x="10" y="20" width="140" height="26" rx="9"/><rect class="sh-over" fill="url(#tr-sh-n)" x="10" y="20" width="140" height="26" rx="9"/>
+          <rect class="tr-m-gl" x="92" y="29" width="8" height="8" rx="2"/><rect class="tr-m-gl" x="108" y="29" width="8" height="8" rx="4"/><rect class="tr-m-gl" x="124" y="29" width="16" height="8" rx="2"/>
+          <rect class="tr-m-slot" x="70" y="27.5" width="11" height="11" rx="3"/>
+          <rect class="tr-m-sw" x="52" y="62" width="56" height="32" rx="16"/><rect class="sh-over" fill="url(#tr-sh-n)" x="52" y="62" width="56" height="32" rx="16"/>
+          <circle class="tr-m-knob" cx="68" cy="78" r="12"/>
+        </svg></span>
+        <strong class="tr-p-h">Nothing extra in the background.</strong>
+        <span class="tr-p-l">Its menu bar item is off until you turn it on.</span>
+      </li>
     </ul>
 
-    <div class="tr-promise" id="trust-demo">
+    <div class="tr-beat tr-promise" id="trust-demo">
       <div class="tr-say">
         <h3 class="tr-h">A clean never signs you out</h3>
         <p class="tr-lede">Browser caches are copies of pages, kept so sites open faster. A clean clears them. Cookies, passwords and sign-ins are never touched, so you stay signed in everywhere.</p>
@@ -337,7 +399,7 @@
             <p class="tr-cap"><span class="tr-cap-n">Copies of pages</span><span class="tr-fig"><span class="tr-n">9.3</span><small> GB</small></span></p>
             <ul class="tr-keep" role="list">
               <li class="tr-k">
-                <span class="tr-obj"><svg viewBox="0 0 64 64" focusable="false"><path class="tr-o-body" fill-rule="evenodd" d="M21 18a14 14 0 1 1 0 28a14 14 0 0 1 0-28zm0 8.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 0 0 0-11zM33 28.5h24a3.5 3.5 0 0 1 0 7h-2v6a3 3 0 0 1-6 0v-6h-3v4a3 3 0 0 1-6 0v-4h-7z"/><path class="sh-over" fill="url(#tr-sh)" fill-rule="evenodd" d="M21 18a14 14 0 1 1 0 28a14 14 0 0 1 0-28zm0 8.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 0 0 0-11zM33 28.5h24a3.5 3.5 0 0 1 0 7h-2v6a3 3 0 0 1-6 0v-6h-3v4a3 3 0 0 1-6 0v-4h-7z"/></svg></span>
+                <span class="tr-obj"><svg viewBox="0 0 64 64" focusable="false"><rect class="tr-o-body" x="4" y="19" width="56" height="26" rx="8"/><rect class="sh-over" fill="url(#tr-sh)" x="4" y="19" width="56" height="26" rx="8"/><g class="tr-o-pw"><circle cx="14" cy="32" r="3.2"/><circle cx="23" cy="32" r="3.2"/><circle cx="32" cy="32" r="3.2"/><circle cx="41" cy="32" r="3.2"/></g><rect class="tr-o-caret" x="48.5" y="25" width="2.4" height="14" rx="1.2"/></svg></span>
                 <span class="tr-k-n mk-cap">Passwords</span>
                 <span class="tr-kept"><svg class="ic" focusable="false"><use href="#a-check"/></svg><span class="mk-cap">Kept</span></span>
               </li>
@@ -370,36 +432,52 @@
             </div>
           </div>
         </div>
-        <svg class="tr-defs" width="0" height="0" focusable="false"><linearGradient id="tr-sh" class="sh-form" x1="0" y1="0" x2="1" y2="1"><stop class="sh-0" offset="0"/><stop class="sh-1" offset=".45"/><stop class="sh-2" offset="1"/></linearGradient></svg>
       </div>
       <p class="vh">The drawing shows what a browser keeps: a stack of copies of pages, 9.3 gigabytes, and beside it passwords, sign-ins and cookies. A clean takes the copies of pages. Passwords, sign-ins and cookies stay, and a site open in the browser shows you still signed in.</p>
     </div>
 
-    <div class="tr-out">
-      <div class="tr-out-say">
-        <h3 class="tr-h3">What leaves your Mac</h3>
-        <p class="tr-word">oort clean asks oortclean.com once a day whether a new version is out. Nothing about your Mac or your files is sent. You can turn this off in Settings.</p>
-        <p class="tr-more">What it scans and what it removes stay on your Mac. That one question carries what any web request carries: your Mac's address on the internet, and the versions of the app and of its updater. A new version is downloaded from its release on GitHub, and only when you press Install.</p>
-      </div>
-      <div class="tr-pic" aria-hidden="true">
-        <div class="tr-mac">
-          <span class="tr-mac-n mk-cap">Your Mac</span>
-          <span class="tr-stay"><svg class="ic" focusable="false"><use href="#a-folder"/></svg><span class="mk-cap">Your files</span></span>
-          <span class="tr-stay"><svg class="ic" focusable="false"><use href="#a-search"/></svg><span class="mk-cap">What it scans</span></span>
-          <span class="tr-stay"><svg class="ic" focusable="false"><use href="#a-trash"/></svg><span class="mk-cap">What it removes</span></span>
+    <div class="tr-beat tr-ask" id="trust-ask">
+      <div class="tr-say">
+        <h3 class="tr-h">What leaves your Mac</h3>
+        <p class="tr-lede tr-word">oort clean asks oortclean.com once a day whether a new version is out. Nothing about your Mac or your files is sent. You can turn this off in Settings.</p>
+        <div class="tr-act">
+          <button class="tr-go ta-go" type="button"><span class="tr-go-t">Press Install</span></button>
+          <p class="tr-note" aria-hidden="true"><span class="tr-note-t">A new version waits until you press Install.</span></p>
         </div>
-        <div class="tr-wire">
-          <span class="tr-q-w"><span class="tr-q mk-cap">New version?</span></span>
-          <span class="tr-once">Once a day</span>
-        </div>
-        <div class="tr-site"><span class="tr-site-dot"><svg class="ic" focusable="false"><use href="#a-globe"/></svg></span><span class="tr-site-n">oortclean.com</span></div>
+        <p class="vh ta-live" aria-live="polite"></p>
       </div>
-      <p class="vh">The picture shows your Mac with your files, what it scans and what it removes inside it. Only one question, whether a new version is out, goes to oortclean.com, once a day.</p>
+
+      <div class="tr-stage" aria-hidden="true">
+        <div class="ta-board">
+          <div class="ta-mac">
+            <p class="ta-mac-h"><svg class="ic" focusable="false"><use href="#a-drive"/></svg><span class="mk-cap">Your Mac</span></p>
+            <ul class="ta-has" role="list">
+              <li class="ta-o"><span class="ta-obj"><svg viewBox="0 0 64 64" focusable="false"><path class="tr-o-body" d="M8 18a5 5 0 0 1 5-5h12.5a4 4 0 0 1 2.8 1.2L32 18h19a5 5 0 0 1 5 5v24a5 5 0 0 1-5 5H13a5 5 0 0 1-5-5z"/><path class="sh-over" fill="url(#tr-sh)" d="M8 18a5 5 0 0 1 5-5h12.5a4 4 0 0 1 2.8 1.2L32 18h19a5 5 0 0 1 5 5v24a5 5 0 0 1-5 5H13a5 5 0 0 1-5-5z"/><path class="tr-o-flap" d="M8 27h48v20a5 5 0 0 1-5 5H13a5 5 0 0 1-5-5z"/></svg></span><span class="ta-o-n">Your files</span></li>
+              <li class="ta-o"><span class="ta-obj"><svg viewBox="0 0 64 64" focusable="false"><rect class="tr-o-body" x="8" y="10" width="28" height="44" rx="5"/><rect class="tr-o-mid" x="39" y="10" width="17" height="21" rx="5"/><rect class="tr-o-deep" x="39" y="34" width="17" height="20" rx="5"/><rect class="sh-over" fill="url(#tr-sh)" x="8" y="10" width="48" height="44" rx="5"/></svg></span><span class="ta-o-n">What it scans</span></li>
+              <li class="ta-o"><span class="ta-obj"><svg viewBox="0 0 64 64" focusable="false"><g transform="rotate(-9 30 32)"><rect class="tr-o-or" x="12" y="10" width="30" height="40" rx="5"/><rect class="sh-over" fill="url(#tr-sh-o)" x="12" y="10" width="30" height="40" rx="5"/></g><g transform="rotate(7 36 34)"><rect class="tr-o-or" x="22" y="14" width="30" height="40" rx="5"/><rect class="sh-over" fill="url(#tr-sh-o)" x="22" y="14" width="30" height="40" rx="5"/><rect class="tr-o-orl" x="27" y="20" width="20" height="12" rx="3"/><rect class="tr-o-orl" x="27" y="37" width="16" height="3" rx="1.5"/><rect class="tr-o-orl" x="27" y="44" width="11" height="3" rx="1.5"/></g></svg></span><span class="ta-o-n">What it removes</span></li>
+            </ul>
+            <p class="ta-stays"><svg class="ic" focusable="false"><use href="#a-check"/></svg><span class="mk-cap">All of this stays on your Mac</span></p>
+            <span class="ta-land"></span>
+          </div>
+          <i class="ta-lane ta-lane-q"></i>
+          <i class="ta-lane ta-lane-v"></i>
+          <span class="ta-once">Once a day</span>
+          <div class="ta-q">
+            <span class="ta-pill"><span class="mk-cap">Is a new version out?</span></span>
+            <span class="ta-tags"><span class="ta-tag-h">With it, what any web request carries:</span><span class="ta-tag">Your Mac's address on the internet</span><span class="ta-tag">The app's version</span><span class="ta-tag">Its updater's version</span></span>
+          </div>
+          <div class="ta-end ta-site"><span class="ta-big"><svg viewBox="0 0 64 64" focusable="false"><circle class="tr-o-body" cx="32" cy="32" r="26"/><circle class="sh-over" fill="url(#tr-sh)" cx="32" cy="32" r="26"/><g class="tr-o-mer"><ellipse cx="32" cy="32" rx="11" ry="26"/><path d="M6 32h52M10 19h44M10 45h44M32 6v52"/></g></svg></span><span class="ta-end-n">oortclean.com</span></div>
+          <div class="ta-end ta-rel"><span class="ta-big"><svg viewBox="0 0 64 64" focusable="false"><rect class="tr-o-grey" x="10" y="6" width="44" height="52" rx="7"/><rect class="sh-over" fill="url(#tr-sh-n)" x="10" y="6" width="44" height="52" rx="7"/><rect class="tr-o-gl" x="17" y="14" width="22" height="4" rx="2"/><rect class="tr-o-gl" x="17" y="23" width="30" height="3" rx="1.5"/><rect class="tr-o-gl" x="17" y="30" width="26" height="3" rx="1.5"/><rect class="tr-o-gb" x="17" y="40" width="30" height="11" rx="3"/></svg></span><span class="ta-end-n">Its release page</span></div>
+          <div class="ta-pk"><span class="ta-pk-o"><svg viewBox="0 0 64 64" focusable="false"><rect class="tr-o-body" x="9" y="20" width="46" height="36" rx="6"/><rect class="sh-over" fill="url(#tr-sh)" x="9" y="20" width="46" height="36" rx="6"/><rect class="tr-o-hi" x="6" y="12" width="52" height="13" rx="5"/><rect class="tr-o-tape" x="28" y="12" width="8" height="44" rx="2"/></svg></span><span class="ta-pk-n">New version</span></div>
+          <span class="ta-only">Downloaded only when you press Install</span>
+        </div>
+      </div>
+      <p class="vh">The picture shows your Mac holding your files, what oort clean scans and what it removes; all of it stays on your Mac. Once a day one question, whether a new version is out, goes to oortclean.com. It carries only what any web request carries: your Mac's address on the internet, the app's version and its updater's version. A new version waits on its release page and is downloaded only when you press Install.</p>
     </div>
 
     <div class="tr-code">
       <div class="tr-code-a">
-        <p><strong>The code is public.</strong> The app, the rules it cleans by and the list of what it must never touch are on GitHub under the GPL-3.0 licence. Anyone can read them and build the app.</p>
+        <p><strong>The code is public.</strong> The app, the rules it cleans by and the list of what it must never touch are on GitHub under the GPL-3.0 licence. Anyone can read them and build the app. New versions are downloaded from its releases there.</p>
         <p class="tr-links"><a class="btn-quiet" href="https://github.com/matyasrathonyi/oort-clean"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-code"/></svg>Source on GitHub</a><a class="btn-quiet" href="https://github.com/matyasrathonyi/oort-clean/blob/main/docs/SPEC.md"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-documents"/></svg>The rules it keeps</a></p>
       </div>
       <p class="tr-code-b"><strong>If you build software:</strong> Xcode build data, old simulators and the caches of package managers are junk that rebuilds too. Where a tool has its own cleanup command, oort clean runs that, so the tool decides what goes.</p>
@@ -479,7 +557,7 @@
         <ul class="ft-links" role="list">
           <li><a class="btn-quiet" href="https://github.com/matyasrathonyi/oort-clean"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-code"/></svg>Source</a></li>
           <li><a class="btn-quiet" href="https://github.com/matyasrathonyi/oort-clean/blob/main/LICENSE"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-documents"/></svg>Licence</a></li>
-          <li><a class="btn-quiet" href="https://github.com/matyasrathonyi/oort-clean/releases"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-download"/></svg>Releases</a></li>
+          <li data-released hidden><a class="btn-quiet" href="https://github.com/matyasrathonyi/oort-clean/releases"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-download"/></svg>Releases</a></li>
         </ul>
       </div>
       <div class="ft-notes">

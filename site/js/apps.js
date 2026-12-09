@@ -58,7 +58,7 @@ function init(root) {
     const ic = el('span', 'wl-ic sh-box');
     ic.append(icon(a.icon), el('span', 'wl-wet'));
     const buoy = el('span', 'wl-buoy', [ic]);
-    const drop = el('span', 'wl-drop', [block('wl-sup', a.support, 0, 'Support files'), block('wl-cac', a.caches, a.support, 'Caches')]);
+    const drop = el('span', 'wl-drop', [block('wl-sup', a.support, 0, 'App data'), block('wl-cac', a.caches, a.support, 'Caches')]);
     const plus = el('span', 'wl-plus');
     b.prepend(el('span', 'wl-ring'));
     b.append(el('span', 'wl-ghost', [icon('app-missing')]), buoy, el('span', 'wl-hang', [drop]), plus);

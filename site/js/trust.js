@@ -11,7 +11,7 @@
 // - A clean takes the copies, top of the stack first: each lifts and dissolves upward. The figure's name says it was cleared.
 //   The three blue things stay where they are and say "Kept". The window loads its page again, and its corner says
 //   you are still signed in.
-// - "Browse a while" lets the browser make new copies: the window loads its page and the copies fly from it into
+// - "Browse again" lets the browser make new copies: the window loads its page and the copies fly from it into
 //   the tray on an arc.
 // - When the piece is first seen it arrives (tray, window, then the three things, 18 ms apart) and, unless the
 //   visitor has pressed or the keyboard's focus is inside, it runs one clean by itself and stays in that state.
@@ -26,7 +26,7 @@ const demo = root && root.querySelector('.tr-promise');
 if (demo) init();
 
 function init() {
-  const q = (s) => root.querySelector(s);
+  const q = (s) => demo.querySelector(s);
   const BR = PILE.find((p) => p.id === 'browsers').gb;
   const btn = q('.tr-go'), btnT = q('.tr-go-t'), noteT = q('.tr-note-t'), live = q('.tr-live');
   const fig = q('.tr-n'), capN = q('.tr-cap-n'), who = q('.tr-who-t'), win = q('.tr-win'), page = q('.tr-page'), tray = q('.tr-tray');
@@ -87,8 +87,8 @@ function init() {
     unit();
     demo.classList.add('is-clean');
     btn.classList.add('is-quiet');
-    swap(btnT, 'Browse a while', now);
-    swap(noteT, `${fmt} GB freed. Passwords, sign-ins and cookies stayed.`, now);
+    swap(btnT, 'Browse again', now);
+    swap(noteT, `${fmt} GB freed. The copies come back by themselves as you browse.`, now);
     if (now || still.matches) {
       for (const c of cards) { c.mode = 'out'; c.g.jump(1); }
       draw();
@@ -103,7 +103,7 @@ function init() {
       loop.later(560, reload);
       loop.later(1250, () => { who.textContent = 'Still signed in'; });
     }
-    btn.setAttribute('aria-label', 'Browse a while: the browser makes new copies of pages');
+    btn.setAttribute('aria-label', 'Browse again: the browser makes new copies of pages by itself');
     if (byVisitor) live.textContent = `Browser caches cleared, ${fmt} GB. Passwords, sign-ins and cookies were kept. You are still signed in.`;
   }
 
@@ -158,6 +158,37 @@ function init() {
   }, 0.55);
   addEventListener('resize', () => { unit(); draw(); });
 
-  const pic = root.querySelector('.tr-pic');
-  if (pic) inView(pic, (on) => { if (on) pic.classList.add('is-seen'); }, 0.8);
+}
+
+// "What leaves your Mac" (css/trust.css, "what leaves your Mac"). When first seen, your Mac and the two places
+// arrive and the one question travels out on its lane, once. A new version waits on its release page; it comes in
+// only on the visitor's press of Install, which is the point: nothing here happens by itself. A second press puts
+// the picture back. The motion is css transitions on transforms and opacity; reduced motion lands at once.
+const ask = root && root.querySelector('.tr-ask');
+if (ask) initAsk();
+
+function initAsk() {
+  const q = (s) => ask.querySelector(s);
+  const btn = q('.ta-go'), btnT = q('.tr-go-t'), noteT = q('.tr-note-t'), live = q('.ta-live'), pkN = q('.ta-pk-n');
+  if (!btn) return;
+  root.classList.add('tr-js');
+  let done = false;
+  const swap = (el, text) => {
+    if (!el || el.textContent === text) return;
+    if (still.matches) { el.textContent = text; return; }
+    el.classList.add('is-out');
+    setTimeout(() => { el.textContent = text; el.classList.remove('is-out'); }, 160);
+  };
+  btn.addEventListener('click', () => {
+    done = !done;
+    ask.classList.toggle('is-installed', done);
+    btn.classList.toggle('is-quiet', done);
+    swap(btnT, done ? 'Show again' : 'Press Install');
+    swap(noteT, done ? 'Downloaded and installed, only because you pressed Install.' : 'A new version waits until you press Install.');
+    if (pkN) setTimeout(() => swap(pkN, done ? 'Installed' : 'New version'), done && !still.matches ? 1000 : 0);
+    live.textContent = done ? 'You pressed Install. Only now is the new version downloaded from its release page and installed.'
+      : 'The new version waits again until you press Install.';
+  });
+  if (still.matches) ask.classList.add('is-seen');
+  inView(ask, (on) => { if (on) ask.classList.add('is-seen'); }, 0.45);
 }

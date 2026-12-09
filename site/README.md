@@ -27,7 +27,7 @@ window. Each section draws one idea and lets the visitor handle it:
 - "Apps at their true size": a waterline. The app floats above it, what it keeps elsewhere hangs below, and the
   figure goes from what Finder shows to the true size.
 - "System Data, explained": one grey block that breaks into three named groups.
-- "Your files stay yours": one set of files, three ways to look at it.
+- "What is yours stays yours": one set of files, three ways to look at it.
 - "Where it all went": the Map, loose on the page, the one true picture of the app. A scan builds it; a press opens
   a part; every block has a face.
 - "Free. No account.": what the app never does and what leaves the Mac, with one drawn promise: a clean never signs
@@ -52,7 +52,7 @@ of the System Data parts are the app's own (`Sources/OortCleanCore/SystemData/Sy
 | `css/pile.css`, `js/pile.js` | the hero's piece: the heap and the figure |
 | `css/apps.css`, `js/apps.js` | "Apps at their true size": the waterline |
 | `css/system.css`, `js/system.js` | "System Data, explained": the block and its groups |
-| `css/files.css`, `js/files.js` | "Your files stay yours": the files and their three arrangements |
+| `css/files.css`, `js/files.js` | "What is yours stays yours": the files and their three arrangements |
 | `css/map.css`, `js/map.js` | "Where it all went": the Map, the scan, the faces, opening a part |
 | `css/trust.css`, `js/trust.js` | "Free. No account.": the promises, the browser piece, what leaves the Mac |
 | `css/sections.css` | the footer's line without scripts, the 404 page |

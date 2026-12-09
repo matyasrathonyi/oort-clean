@@ -1,7 +1,7 @@
 // oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 
-// "Your files stay yours": the sample Mac's twelve files of its own (sample.js FILES) on a table, each drawn with its
+// "What is yours stays yours": the sample Mac's twelve files of its own (sample.js FILES) on a table, each drawn with its
 // own face (a film, an archive, a stack of prints, a waveform, a page, a slide), and the app's three views of them
 // (docs/SPEC.md, "Your own files: Largest, Old and Duplicates", and "Duplicates"):
 //   Largest     every file as large as its size (area follows GB, with a floor), biggest first, in rows
