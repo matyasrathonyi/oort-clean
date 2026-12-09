@@ -122,7 +122,7 @@ struct Stage<Picture: View, Quiet: View, Filled: View>: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: Space.xxs) {
+        VStack(alignment: .leading, spacing: 0) {
             TextLine(face: .heading, spacing: Space.xs) {
                 if let titleImage {
                     titleImage.resizable().interpolation(.high).aspectRatio(contentMode: .fit)
@@ -141,10 +141,13 @@ struct Stage<Picture: View, Quiet: View, Filled: View>: View {
                         .accessibilityHidden(true)
                 }
             }
-            if let figure {
-                // The figure and its caption on one baseline. A number rolls to a new number; a figure that becomes
-                // words, or gets other words beside it, swaps (`SwapKey.figure`).
-                Swap(figure, key: { SwapKey.figure($0.text, qualifier: $0.qualifier) }) { f in
+            // The figure, the sentence and the note are always there, as words or as nothing, so one that goes and
+            // comes back within a step (a result's sentence, then a scan's) swaps instead of cutting. Each keeps the
+            // gap above it inside, so nothing takes room when it is nothing.
+            Swap(figure, key: { $0.map { AnyHashable(SwapKey.figure($0.text, qualifier: $0.qualifier)) } ?? AnyHashable(0) }) { f in
+                if let f {
+                    // The figure and its caption on one baseline. A number rolls to a new number; a figure that
+                    // becomes words, or gets other words beside it, swaps (`SwapKey.figure`).
                     TextLine(face: .figure, spacing: Space.xs) {
                         figureText(f)
                         if !f.qualifier.isEmpty {
@@ -152,23 +155,24 @@ struct Stage<Picture: View, Quiet: View, Filled: View>: View {
                                 .lineLimit(1)
                         }
                     }
+                    .padding(.top, Space.xxs)
                 }
-                .accessibilityElement(children: .combine)
-                .transition(.swap)
             }
-            if let sentence {
-                Swap(sentence) { t in
+            .accessibilityElement(children: .combine)
+            .accessibilityHidden(figure == nil)
+            Swap(sentence) { t in
+                if let t {
                     Text(t).font(TypeStyle.body).monospacedDigit().foregroundStyle(Palette.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, Space.xxs)
                 }
-                .transition(.swap)
             }
-            if let note {
-                Swap(note) { t in
+            Swap(note) { t in
+                if let t {
                     Text(t).font(TypeStyle.body).monospacedDigit().foregroundStyle(noteTone)
                         .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, Space.xxs)
                 }
-                .transition(.swap)
             }
         }
     }

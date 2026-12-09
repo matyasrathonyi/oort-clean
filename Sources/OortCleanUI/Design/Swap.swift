@@ -76,6 +76,7 @@ struct Swap<Value: Equatable, Content: View>: View {
                         .id(key(old))
                         .transition(.identity)
                         .opacity(o.old)
+                        .layoutValue(key: SwapOld.self, value: true)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
@@ -97,18 +98,39 @@ struct Swap<Value: Equatable, Content: View>: View {
             shown = v
             return
         }
-        generation += 1
-        let g = generation
+        let now = Date()
         var still = Transaction()
         still.disablesAnimations = true
+        if old != nil, let began = startedAt {
+            let t = now.timeIntervalSince(began)
+            if SwapTiming.opacities(at: t).new == 0 {
+                // A second change while the old one is still leaving and the first new one not yet shown: the old one
+                // goes on leaving and the newest takes the place it leaves.
+                withAnimation(Motion.curve(Motion.glide)) { shown = v }
+                return
+            }
+            if t < SwapTiming.length {
+                // The first new one is coming in: it leaves from the opacity it has, with no jump.
+                let o = SwapTiming.opacities(at: t).new
+                start(from: s, to: v, at: now.addingTimeInterval(-(1 - o.squareRoot()) * SwapTiming.half), still)
+                return
+            }
+        }
+        start(from: s, to: v, at: now, still)
+    }
+
+    private func start(from s: Value, to v: Value, at began: Date, _ still: Transaction) {
+        generation += 1
+        let g = generation
         withTransaction(still) {
             old = s
-            startedAt = Date()
+            startedAt = began
         }
         // The room follows the new one on the glide; the old one is drawn over it, outside the layout.
         withAnimation(Motion.curve(Motion.glide)) { shown = v }
+        let left = max(0, began.addingTimeInterval(SwapTiming.length).timeIntervalSinceNow)
         Task { @MainActor in
-            try? await Task.sleep(for: .seconds(SwapTiming.length))
+            try? await Task.sleep(for: .seconds(left))
             guard generation == g else { return }
             var t = Transaction()
             t.disablesAnimations = true
@@ -117,21 +139,24 @@ struct Swap<Value: Equatable, Content: View>: View {
     }
 }
 
-/// Lays its first view out as usual and the others over it, from the same corner with the same offer: the size is
-/// the first one's alone.
+/// Marks the view that is leaving, so its size never counts.
+private struct SwapOld: LayoutValueKey { static let defaultValue = false }
+
+/// Lays out the view that stays as usual and the one that leaves over it, from the same corner with the same offer: the
+/// size is the one that stays alone, nothing when it is nothing.
 struct SwapStack: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        subviews.first?.sizeThatFits(proposal) ?? .zero
+        subviews.first { !$0[SwapOld.self] }?.sizeThatFits(proposal) ?? .zero
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         for s in subviews { s.place(at: bounds.origin, anchor: .topLeading, proposal: proposal) }
     }
 
-    /// The first view's baselines, so a swapping text sits on its line like a text.
+    /// The staying view's baselines, so a swapping text sits on its line like a text.
     func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews,
                            cache: inout ()) -> CGFloat? {
-        guard let first = subviews.first else { return nil }
+        guard let first = subviews.first(where: { !$0[SwapOld.self] }) else { return nil }
         let d = first.dimensions(in: proposal)
         return bounds.minY + d[guide]
     }
@@ -140,6 +165,13 @@ struct SwapStack: Layout {
 extension Swap where Value == String {
     /// Words that swap whenever they change.
     init(_ text: String, @ViewBuilder content: @escaping (String) -> Content) {
+        self.init(text, key: { AnyHashable($0) }, content: content)
+    }
+}
+
+extension Swap where Value == String? {
+    /// Words, or nothing, that swap whenever they change: words that go leave as any old words do.
+    init(_ text: String?, @ViewBuilder content: @escaping (String?) -> Content) {
         self.init(text, key: { AnyHashable($0) }, content: content)
     }
 }
