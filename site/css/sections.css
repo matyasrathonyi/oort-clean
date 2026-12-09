@@ -1,0 +1,100 @@
+/* oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+   Licensed under the GNU General Public License version 3 or later. See LICENSE. */
+
+/* The sections between the hero and the questions, in the oort website's language: a heading on the grid's first
+   column, one visual, space between sections and no lines. */
+
+/* A picture of the app: a real render of a 960 by 640 pt window (oortclean-shots, docs/DEV.md), light or dark after
+   the visitor's own setting, as the app itself follows it. The frame is the shared window chrome: macOS's 16 pt
+   corner and the hairline with one soft shadow. The render is drawn off screen, where macOS adds no window buttons,
+   so the three lights are drawn here, where the app puts them: inside the sidebar's panel, 20 pt from the window's
+   top and left, 14 pt wide, 20 pt apart (TrafficLights in WindowShell.swift). Every measure is a share of the
+   picture's width (cqi), so the frame scales with it. */
+.shot{position:relative;container-type:inline-size;margin:0;border-radius:calc(100cqi * 16 / 960);box-shadow:var(--win-shadow);background:#1E1E1E}
+.shot picture,.shot img{display:block;width:100%;height:auto}
+.shot img{aspect-ratio:3 / 2;border-radius:calc(100cqi * 16 / 960)}
+.shot-lights{position:absolute;left:calc(100cqi * 20 / 960);top:calc(100cqi * 20 / 960);display:flex;gap:calc(100cqi * 6 / 960)}
+.shot-lights > i{display:block;width:calc(100cqi * 14 / 960);height:calc(100cqi * 14 / 960);border-radius:50%;
+  background:linear-gradient(#FE6B60,#F48A80);box-shadow:inset 0 0 0 .5px rgba(0,0,0,.2)}
+.shot-lights > :nth-child(2){background:linear-gradient(#FAB522,#FED242)}
+.shot-lights > :nth-child(3){background:linear-gradient(#5CCD23,#97D975)}
+@media (prefers-color-scheme:light){.shot{background:#FFFFFF}}
+@supports (corner-shape:squircle){
+  /* the continuous corner where the browser can draw it; a superellipse spans about 1.5 times the circular radius */
+  .shot,.shot img{corner-shape:squircle;border-radius:calc(100cqi * 24 / 960)}
+}
+
+/* A section with a picture: the heading and one sentence stand in columns 1 to 4, the window in columns 5 to 12,
+   from 1100 px. The heading's capitals share a line with the window's top edge, the sentence's last baseline with
+   its bottom edge. Below 1100 px one column: the heading, the window, then the sentence. */
+.sc h2{--h2:clamp(34px,4.45vw,68px);font-size:var(--h2);margin-left:-.04em}
+.sc-say{max-width:21em;color:var(--on-ground-muted);font-size:18px;line-height:1.5;text-box:trim-both cap alphabetic}
+@media (min-width:1100px){
+  .sc-rail{grid-column:1 / span 4;display:flex;flex-direction:column}
+  .sc-stage{grid-column:5 / -1}
+  .sc-say{margin-top:auto;padding-top:var(--s6)}
+}
+@media (max-width:1099.98px){
+  .sc-rail{display:contents}
+  .sc h2{order:1;margin-bottom:var(--head-gap)}
+  .sc-stage{order:2}
+  .sc-say{order:3;margin-top:var(--s6)}
+  .sc-grid{display:flex;flex-direction:column}
+}
+@media (max-width:699.98px){.sc-say{font-size:17px;margin-top:var(--s5)}}
+
+/* What it never does: the heading in columns 1 to 4, as the questions' heading stands, and in columns 5 to 12 four
+   large words, each struck through in the page's one orange, which here as everywhere marks what is taken away.
+   Each word has one sentence under it. Rows are set apart by space. */
+.nv h2{font-size:40px;line-height:1.1;letter-spacing:-.02em;margin-left:-.031em}
+.nv-list{display:grid;row-gap:var(--s8);margin:0;padding:0;list-style:none}
+.nv-word{margin:0 0 0 -.04em;font:700 clamp(40px,6.4vw,104px)/1 var(--display);letter-spacing:-.036em;white-space:nowrap;
+  padding-bottom:.2em;text-box:trim-both cap alphabetic}
+/* the strike: one bar with round ends between the middle of the capitals and of the lowercase (the line box is 1em, its baseline .875em down),
+   a little longer than the word's ink */
+.nv-s{position:relative;display:inline-block}
+.nv-s::after{content:"";position:absolute;left:-.035em;right:-.045em;top:.515em;height:.085em;border-radius:var(--r-pill);background:var(--signal)}
+.nv-say{max-width:26em;margin-top:calc(var(--s5) + var(--s2));color:var(--on-ground-muted);font-size:18px;line-height:1.5;text-box:trim-both cap alphabetic}
+@media (min-width:900px){
+  .nv h2{grid-column:1 / span 4;margin-bottom:0;align-self:start}
+  .nv-list{grid-column:5 / -1}
+}
+@media (max-width:899.98px){
+  .nv h2{margin-bottom:var(--s7)}
+  .nv-list{row-gap:var(--s7)}
+  .nv-word{font-size:clamp(34px,11vw,80px)}
+}
+@media (max-width:699.98px){.nv h2{font-size:32px}.nv-say{font-size:17px}}
+
+/* Free and open source: the heading in columns 1 to 4, two plain facts in columns 5 to 12, each a --raise shape like
+   a row of the questions. */
+.op-fact{padding:var(--s5);border-radius:var(--r-m);background:var(--raise)}
+.op-h{margin:0;font:600 22px/28px var(--display);text-box:trim-both cap alphabetic}
+.op-fact > p{margin-top:var(--s5);color:var(--on-ground-muted);font-size:18px;line-height:1.55;text-wrap:pretty}
+.op-fact > p:first-of-type{text-box:trim-start cap alphabetic}
+.op-fact > .op-links{display:flex;flex-wrap:wrap;gap:var(--s3)}
+.op-links .btn-quiet{--q-bg:var(--raise-hi);--q-bg-hi:#26272D}
+@media (min-width:900px){
+  .op h2{grid-column:1 / span 4;font-size:40px;line-height:1.1;letter-spacing:-.02em;margin:0 0 0 -.031em}
+  .op-a{grid-column:5 / span 4}
+  .op-b{grid-column:9 / -1}
+}
+@media (max-width:899.98px){
+  .op h2{font-size:40px;line-height:1.1;letter-spacing:-.02em;margin-bottom:var(--s6)}
+  .op-b{margin-top:var(--s3)}
+}
+@media (max-width:699.98px){
+  .op h2{font-size:32px}
+  .op-fact{padding:var(--s4)}
+  .op-h{font-size:20px;line-height:26px}
+  .op-fact > p{margin-top:var(--s4);font-size:17px}
+}
+html .op-fact{background-image:url(../assets/grain.webp);background-size:160px 160px}
+
+/* The footer's line for a browser without scripts */
+.ft-noscript{margin-top:var(--s5);max-width:36em;color:var(--on-ground-muted);font-size:16px;line-height:24px}
+
+/* The page for an address that holds nothing (404.html) */
+.nf{min-height:100svh;display:flex;align-items:center}
+.nf-title{font-size:var(--h2);line-height:1.04;letter-spacing:-.026em;margin-left:-.04em}
+.nf-say{margin-top:var(--s5);color:var(--on-ground-muted)}

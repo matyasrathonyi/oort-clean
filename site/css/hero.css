@@ -1,0 +1,179 @@
+/* oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+   Licensed under the GNU General Public License version 3 or later. See LICENSE. */
+
+/* Hero: the first screen is one vertical axis, the composition of the oort website. A small masthead (the mark and
+   the name) at the top edge; one group of the title, the line under it and the download button, with its centre a
+   little above the middle; and at the bottom edge a quiet centred box: a sample Mac's disk, which a clean frees.
+   Spacing only --s1 to --s11, page radii only --r-*; em values are type metrics of Funnel Display 700, measured on
+   the font (ink, not glyph boxes). */
+
+/* The line shown until a release exists (js/release.js). Plain words on the deep blue, as on the oort website. */
+.rel-banner{margin:0;padding:var(--s3) var(--s4);background:var(--blue-deep);color:#fff;font:600 15px/20px var(--text);text-align:center;text-wrap:balance}
+
+/* while the line stands above the hero, the first screen is that much shorter (44 px: its 20 px line and padding) */
+body:has(> .rel-banner){--rel-h:44px}
+@media (max-width:699.98px){body:has(> .rel-banner){--rel-h:84px}}
+
+.ic-sprite{position:absolute}
+
+.hr-hero{
+  /* The disk's parts in the app's own Map colours (docs/DESIGN.md section 2): your files, apps, developer and tools,
+     macOS and system, and the orange of what can go. The free part and the gaps are the greys of the oort website's
+     box. */
+  --hr-c-files:#345CD6;--hr-c-apps:#2A8371;--hr-c-dev:#F2C94C;--hr-c-system:#8EA6F0;--hr-c-go:var(--signal);
+  --hr-c-free:#424242;
+  --hr-boxh:calc(2 * var(--s6) + .675 * 22px + var(--s4) + var(--s5) + var(--s1) + var(--s4) + 40px - .3 * 15px);
+  --hr-peek:calc(var(--hr-boxh) + var(--s7));
+  --hr-clear:calc(var(--s6) + 22px + var(--s8));
+  position:relative
+}
+
+/* The masthead: page furniture, not a label on the heading. The lockup alone, centred. */
+.hr-hero .hr-mast{--hr-line:22px;position:absolute;top:calc(var(--s6) - .14em);left:0;right:0;z-index:1;margin:0;font-size:var(--hr-line);line-height:1}
+.hr-hero .hr-mast-in{display:flex;justify-content:center}
+.hr-hero .hr-lock{display:flex;align-items:center;gap:10px;height:var(--hr-line)}
+.hr-hero .hr-mast .brand{font-size:inherit;opacity:.85}
+.hr-hero .hr-mast .by{translate:0 calc(var(--hr-line) / 3 - 5px)}
+/* "from the makers of oort": the name is the link's one bright word */
+.by .by-name{margin-left:-.12em;font:700 1.06em/1 var(--display);letter-spacing:-.015em}
+@media (max-width:419.98px){.hr-hero .hr-lock{flex-direction:column;gap:0;height:auto}.hr-hero .hr-mast .by{translate:none;min-height:32px}}
+
+.hr-hero .hr-wrap{container-type:inline-size}
+
+/* The stage is the first screen minus the box. The group (title, line, button) is centred in it between two equal
+   spacers; the top padding moves that centre to 44 % of the screen height. */
+.hr-hero .hr-stage{
+  --hr-tfs:calc(100cqi / 15.71);
+  --hr-pad:max(0px, calc(var(--hr-peek) - 12svh));
+  display:flex;flex-direction:column;align-items:center;min-height:calc(100svh - var(--hr-peek) - var(--rel-h, 0px));padding-top:var(--hr-pad)
+}
+.hr-hero .hr-stage > *{align-self:stretch}
+.hr-hero .hr-stage::before,.hr-hero .hr-stage::after{content:"";flex:1 1 0}
+.hr-hero[data-mark="top"] .hr-stage::before{min-height:max(0px, calc(var(--hr-clear) - var(--hr-pad)))}
+.hr-hero .hr-stage::after{min-height:var(--s7)}
+
+/* Title: two lines from 700 px, "See where your [map] space went" and "Free it in one press", centred on the page's
+   centre line. The first line's ink is 13.73 em wide, so at 15.71 it takes about 87 % of the content width, as the
+   oort website's title does; from 700 to 1023 px it runs from margin to margin. Under 700 px four lines: "See where
+   your", "[map] space went", "Free it", "in one press"; the widest is 7.03 em of ink.
+   Centred on ink, not on boxes: each visual line moves by minus half of (its first glyph's left bearing plus what
+   its last glyph's ink reaches past its advance), in em, the same at every size. */
+.hr-hero .hr-title{margin:0;color:var(--on-ground);font-size:var(--hr-tfs);line-height:1.02;letter-spacing:-.032em;text-align:center}
+.hr-hero .hr-words{display:block;white-space:nowrap}
+.hr-hero .hr-t1,.hr-hero .hr-t2{display:block}
+.hr-hero .hr-t1{margin-top:-.21em}
+.hr-hero :is(.hr-t1,.hr-t2){margin-left:-.05em;margin-right:-.05em}
+.hr-hero .hr-t1{translate:-.0223em 0}
+.hr-hero .hr-t2{translate:-.0395em 0}
+@media (max-width:1023.98px){
+  .hr-hero .hr-stage{--hr-tfs:calc(100cqi / 13.78)}
+}
+@media (max-width:699.98px){
+  .hr-hero .hr-stage{--hr-tfs:min(12vw, calc(100cqi / 7.1))}
+  .hr-hero .hr-l{display:block;margin-left:-.05em;margin-right:-.05em}
+  .hr-hero :is(.hr-t1,.hr-t2){translate:none}
+  .hr-hero .hr-la{translate:-.0223em 0}
+  .hr-hero .hr-lb{translate:-.011em 0}
+  .hr-hero .hr-lc{translate:-.041em 0}
+  .hr-hero .hr-ld{translate:-.0296em 0}
+}
+
+/* The line under the title: what the title leaves unsaid, said quietly. */
+.hr-hero .hr-sub{flex:none;margin:calc(.115 * var(--hr-tfs) + var(--s5)) 0 0;
+  font:400 16px/24px var(--text);color:var(--on-ground-muted);text-align:center;text-box:trim-both cap alphabetic}
+.hr-hero .hr-get{flex:none;align-self:center;margin-top:var(--s6)}
+
+/* A button that leads nowhere yet (no release): the same shape, said plainly, with no hover, press or pointer. */
+.btn-mac[aria-disabled="true"]{cursor:default}
+.btn-mac[aria-disabled="true"]:active{transform:none}
+@media (hover:hover) and (pointer:fine){.btn-mac[aria-disabled="true"]:hover{transform:none}}
+
+/* The one chip: a small map of a disk, a drawing with no container (the shared .chip gives size and cap centring
+   only). Five blocks in the Map's colours; the orange one is what can go. fx.js writes --fx-p on each block: on
+   hover they move a little apart, on a press further, and the orange one gives way. */
+.hr-hero .hr-title .chip.hr-map{background:none;border-radius:0;overflow:visible;--chip-w:1em;margin:0 .03em 0 .01em;cursor:default}
+.hr-hero .hr-map svg{overflow:visible}
+.hr-hero .hr-m{transform-box:fill-box;transform-origin:50% 50%}
+.hr-hero .hr-m1{fill:var(--hr-c-dev);transform:translate(calc(var(--fx-p, 0) * -1.6px), 0)}
+.hr-hero .hr-m2{fill:var(--hr-c-system);transform:translate(calc(var(--fx-p, 0) * 1.2px), calc(var(--fx-p, 0) * -1.4px))}
+.hr-hero .hr-m3{fill:var(--hr-c-apps);transform:translate(0, calc(var(--fx-p, 0) * 1.4px))}
+.hr-hero .hr-m4{fill:var(--hr-c-files);transform:translate(calc(var(--fx-p, 0) * 1.6px), 0)}
+.hr-hero .hr-m5{fill:var(--hr-c-go);transform:translate(calc(var(--fx-p, 0) * 1.6px), calc(var(--fx-p, 0) * 1.6px)) scale(calc(1 - var(--fx-p, 0) * .09))}
+
+/* The box: a slim supporting object centred under the title, seven of the twelve columns wide from 1200 px, eight
+   from 900, the full width below. */
+.hr-hero .hr-box{
+  --hr-col:calc((100cqi - 11 * var(--s5)) / 12);
+  width:100%;margin-inline:auto;padding:var(--s6);border-radius:var(--r-l);background:var(--raise)
+}
+@media (min-width:900px){.hr-hero .hr-box{width:calc(8 * var(--hr-col) + 7 * var(--s5))}}
+@media (min-width:1200px){.hr-hero .hr-box{width:calc(7 * var(--hr-col) + 6 * var(--s5))}}
+
+.hr-hero .hr-top{display:flex;justify-content:space-between;align-items:baseline;column-gap:var(--s4);
+  font-size:22px;line-height:1;text-box:trim-both cap alphabetic}
+.hr-hero .hr-name{font:700 1em/1 var(--display);letter-spacing:-.01em;color:var(--on-ground)}
+.hr-hero .hr-used{font:400 17px/1 var(--text);font-variant-numeric:tabular-nums;color:var(--on-ground-muted)}
+
+/* Two states share one place: before the clean (.hr-sw-a) and after it (.hr-sw-b). They cross-fade; the box they
+   share is as wide as the wider one, so nothing around them moves. */
+.hr-hero .hr-sw{display:inline-grid}
+.hr-hero .hr-sw > *{grid-area:1 / 1;white-space:nowrap;transition:opacity .2s var(--ease)}
+.hr-hero .hr-used .hr-sw > *{justify-self:end}
+.hr-hero .hr-sw-b{opacity:0}
+.hr-hero .hr-box.is-clean .hr-sw-a{opacity:0}
+.hr-hero .hr-box.is-clean .hr-sw-b{opacity:1}
+
+/* The bar: one rounded outline that clips flat segments, the sample Mac of the pictures below (245.11 GB). Each
+   segment runs from its start --a to its end --b, in percent of the disk; the free part is the bar's own ground. As
+   on the Map, what can go lies inside its own part: 4.15 GB of caches at the end of macOS and system, 8.3 GB of
+   build leftovers at the end of developer and tools. A clean folds both orange segments away toward their left edges
+   and draws what follows the first one up by its width, by transform only, so the free part grows and nothing else
+   moves. cqi is one percent of the bar's width. */
+.hr-hero .hr-bar{position:relative;container-type:inline-size;height:calc(var(--s5) + var(--s1));margin-top:var(--s4);border-radius:calc(var(--r-s) / 2);
+  background-color:var(--hr-c-free);overflow:hidden}
+.hr-hero .hr-seg{position:absolute;top:0;bottom:0;left:calc(var(--a) * 1cqi);width:calc((var(--b) - var(--a)) * 1cqi - 1px);background:var(--c);
+  transform-origin:0 50%;transition:transform .52s var(--ease)}
+.hr-hero .hr-s1,.hr-hero .hr-i1{--c:var(--hr-c-files)}
+.hr-hero .hr-s2,.hr-hero .hr-i2{--c:var(--hr-c-apps)}
+.hr-hero .hr-s3,.hr-hero .hr-i3{--c:var(--hr-c-system)}
+.hr-hero .hr-s4,.hr-hero .hr-i4{--c:var(--hr-c-dev)}
+.hr-hero .hr-go,.hr-hero .hr-i5{--c:var(--hr-c-go)}
+.hr-hero .hr-s1{--a:0;--b:45.775}
+.hr-hero .hr-s2{--a:45.775;--b:66.215}
+.hr-hero .hr-s3{--a:66.215;--b:82.518}
+.hr-hero .hr-g1{--a:82.518;--b:84.211}
+.hr-hero .hr-s4{--a:84.211;--b:91.759}
+.hr-hero .hr-g2{--a:91.759;--b:95.145}
+.hr-hero .hr-box.is-clean .hr-g1{transform:scaleX(0)}
+.hr-hero .hr-box.is-clean .hr-s4{transform:translateX(-1.693cqi)}
+.hr-hero .hr-box.is-clean .hr-g2{transform:translateX(-1.693cqi) scaleX(0)}
+
+.hr-hero .hr-legend{display:flex;justify-content:space-between;column-gap:var(--s4);margin:var(--s4) 0 0;padding:0;list-style:none;
+  font:400 15px/20px var(--text);text-box:trim-both cap alphabetic}
+.hr-hero .hr-in{position:relative;display:grid;grid-template-columns:auto auto;justify-content:start;column-gap:var(--s2);white-space:nowrap}
+.hr-hero .hr-size{grid-column:2;justify-self:start;color:var(--on-ground-muted);font-variant-numeric:tabular-nums}
+.hr-hero .hr-ic{grid-row:1;align-self:center;width:17px;height:17px;max-width:none;color:var(--c)}
+.hr-hero button.hr-in{appearance:none;margin:0;padding:0;border:0;background:none;font:inherit;color:inherit;text-align:left;
+  -webkit-tap-highlight-color:transparent;transition:transform .34s cubic-bezier(.34,1.56,.64,1)}
+.hr-hero button.hr-in::before{content:"";position:absolute;inset:-12px -8px}
+.hr-hero button.hr-in:focus-visible{outline:2px solid var(--blue-hi);outline-offset:6px;border-radius:2px}
+.hr-hero.hr-js button.hr-in{cursor:pointer}
+.hr-hero.hr-js button.hr-in:active{transform:scale(.97);transition:transform .12s var(--ease)}
+@media (hover:hover) and (pointer:fine){
+  .hr-hero.hr-js button.hr-in:hover .hr-ic{color:color-mix(in srgb, var(--c), #fff 16%)}
+  .hr-hero.hr-js button.hr-in:hover .hr-size{color:var(--on-ground)}
+}
+@media (max-width:1023.98px){
+  .hr-hero .hr-legend{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:var(--s4)}
+}
+@media (max-width:699.98px){
+  .hr-hero .hr-box{padding:var(--s5)}
+  .hr-hero .hr-top{font-size:20px}
+  .hr-hero .hr-used{font-size:15px}
+  .hr-hero .hr-legend{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .hr-hero .hr-more{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  .hr-hero .hr-seg,.hr-hero .hr-sw > *{transition:none}
+  .hr-hero.hr-js button.hr-in:active{transform:none}
+}

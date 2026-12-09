@@ -1,0 +1,217 @@
+<!doctype html>
+<!-- oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+     Licensed under the GNU General Public License version 3 or later. See LICENSE.
+     The site of oort clean: one static page. No build step, no tracking, nothing loaded from another host.
+     The download's address, version and checksum live in js/release.js; site/README.md says how the page uses them. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>oort clean: a free Mac cleaner</title>
+<meta name="description" content="oort clean is a free, open source Mac cleaner. It shows where your disk went in true numbers and frees what rebuilds by itself in one press.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/FunnelDisplay.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/FunnelSans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/kit.css">
+<link rel="stylesheet" href="css/grain.css">
+<link rel="stylesheet" href="css/fx.css">
+<link rel="stylesheet" href="css/hero.css">
+<link rel="stylesheet" href="css/sections.css">
+<link rel="stylesheet" href="css/faq.css">
+<link rel="stylesheet" href="css/foot.css">
+<script type="module" src="js/fx.js"></script>
+<script type="module" src="js/faq.js"></script>
+<script type="module" src="js/site.js"></script>
+</head>
+<body>
+<!-- Shown until js/release.js names a download; js/site.js removes it then. -->
+<p class="rel-banner" data-unreleased>Early version of this website. oort clean is not released yet, so you cannot download it yet. Details may change.</p>
+<main id="top">
+<section class="hr-hero" data-mark="top" aria-labelledby="hero-title">
+  <svg class="ic-sprite" width="0" height="0" aria-hidden="true" focusable="false"><symbol id="i-apple" viewBox="0 0 24 24"><path fill="currentColor" d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M13.75 11L19 11A1 1 0 0 1 19 13L13.75 13A0.75 0.75 0 0 0 13 13.75L13 19A1 1 0 0 1 11 19L11 13.75A0.75 0.75 0 0 0 10.25 13L5 13A1 1 0 0 1 5 11L10.25 11A0.75 0.75 0 0 0 11 10.25L11 5A1 1 0 0 1 13 5L13 10.25A0.75 0.75 0 0 0 13.75 11Z" fill="currentColor"/></symbol><symbol id="i-file" viewBox="0 0 24 24"><path d="M15 3.5L15.086 3.5A1 1 0 0 1 15.793 3.793L16.707 4.707A1 1 0 0 1 17 5.414L17 5.5A1 1 0 0 1 16 6.5L15 6.5A1 1 0 0 1 14 5.5L14 4.5A1 1 0 0 1 15 3.5Z" fill="currentColor" opacity="0.45"/><path d="M18.5 9L18.5 19.25A2.75 2.75 0 0 1 15.75 22L8.25 22A2.75 2.75 0 0 1 5.5 19.25L5.5 4.75A2.75 2.75 0 0 1 8.25 2L11.5 2A1 1 0 0 1 12.5 3L12.5 7.25A0.75 0.75 0 0 0 13.25 8L17.5 8A1 1 0 0 1 18.5 9Z" fill="currentColor"/></symbol><symbol id="i-apps" viewBox="0 0 24 24"><path d="M20.75 7.75A3 3 0 0 1 17.75 10.75L16.25 10.75A3 3 0 0 1 13.25 7.75L13.25 6.25A3 3 0 0 1 16.25 3.25L17.75 3.25A3 3 0 0 1 20.75 6.25L20.75 7.75Z" fill="currentColor" opacity="0.45"/><path d="M10.75 7.75A3 3 0 0 1 7.75 10.75L6.25 10.75A3 3 0 0 1 3.25 7.75L3.25 6.25A3 3 0 0 1 6.25 3.25L7.75 3.25A3 3 0 0 1 10.75 6.25L10.75 7.75ZM10.75 17.75A3 3 0 0 1 7.75 20.75L6.25 20.75A3 3 0 0 1 3.25 17.75L3.25 16.25A3 3 0 0 1 6.25 13.25L7.75 13.25A3 3 0 0 1 10.75 16.25L10.75 17.75ZM20.75 17.75A3 3 0 0 1 17.75 20.75L16.25 20.75A3 3 0 0 1 13.25 17.75L13.25 16.25A3 3 0 0 1 16.25 13.25L17.75 13.25A3 3 0 0 1 20.75 16.25L20.75 17.75Z" fill="currentColor"/></symbol><symbol id="i-terminal" viewBox="0 0 24 24"><path d="M21.5 16.75A3.25 3.25 0 0 1 18.25 20L5.75 20A3.25 3.25 0 0 1 2.5 16.75L2.5 7.25A3.25 3.25 0 0 1 5.75 4L18.25 4A3.25 3.25 0 0 1 21.5 7.25L21.5 16.75ZM6.32 9.483L8.241 11.267A1 1 0 0 1 8.241 12.733L6.32 14.517A1 1 0 0 0 7.68 15.983L9.602 14.198A3 3 0 0 0 9.602 9.802L7.68 8.017A1 1 0 0 0 6.32 9.483ZM12.75 16.25L17 16.25A1 1 0 0 0 17 14.25L12.75 14.25A1 1 0 0 0 12.75 16.25Z" fill="currentColor"/></symbol><symbol id="i-system" viewBox="0 0 24 24"><path d="M18.739 11.62A6.75 6.75 0 0 1 18.739 12.38A0.75 0.75 0 0 0 19.145 13.089L20.764 13.924A1 1 0 0 1 21.23 15.195L20.786 16.267A1 1 0 0 1 19.557 16.837L17.822 16.282A0.75 0.75 0 0 0 17.034 16.496A6.75 6.75 0 0 1 16.496 17.034A0.75 0.75 0 0 0 16.282 17.822L16.837 19.557A1 1 0 0 1 16.267 20.786L15.195 21.23A1 1 0 0 1 13.924 20.764L13.089 19.145A0.75 0.75 0 0 0 12.38 18.739A6.75 6.75 0 0 1 11.62 18.739A0.75 0.75 0 0 0 10.911 19.145L10.076 20.764A1 1 0 0 1 8.805 21.23L7.733 20.786A1 1 0 0 1 7.163 19.557L7.718 17.822A0.75 0.75 0 0 0 7.504 17.034A6.75 6.75 0 0 1 6.966 16.496A0.75 0.75 0 0 0 6.178 16.282L4.443 16.837A1 1 0 0 1 3.214 16.267L2.77 15.195A1 1 0 0 1 3.236 13.924L4.855 13.089A0.75 0.75 0 0 0 5.261 12.38A6.75 6.75 0 0 1 5.261 11.62A0.75 0.75 0 0 0 4.855 10.911L3.236 10.076A1 1 0 0 1 2.77 8.805L3.214 7.733A1 1 0 0 1 4.443 7.163L6.178 7.718A0.75 0.75 0 0 0 6.966 7.504A6.75 6.75 0 0 1 7.504 6.966A0.75 0.75 0 0 0 7.718 6.178L7.163 4.443A1 1 0 0 1 7.733 3.214L8.805 2.77A1 1 0 0 1 10.076 3.236L10.911 4.855A0.75 0.75 0 0 0 11.62 5.261A6.75 6.75 0 0 1 12.38 5.261A0.75 0.75 0 0 0 13.089 4.855L13.924 3.236A1 1 0 0 1 15.195 2.77L16.267 3.214A1 1 0 0 1 16.837 4.443L16.282 6.178A0.75 0.75 0 0 0 16.496 6.966A6.75 6.75 0 0 1 17.034 7.504A0.75 0.75 0 0 0 17.822 7.718L19.557 7.163A1 1 0 0 1 20.786 7.733L21.23 8.805A1 1 0 0 1 20.764 10.076L19.145 10.911A0.75 0.75 0 0 0 18.739 11.62ZM15.25 12A3.25 3.25 0 0 0 8.75 12A3.25 3.25 0 0 0 15.25 12Z" fill="currentColor"/></symbol><symbol id="i-clean" viewBox="0 0 24 24"><path d="M18.629 3.073A1.625 1.625 0 0 1 20.927 5.371L16.419 9.879A1.625 1.625 0 0 1 14.121 7.581L18.629 3.073ZM13.226 18.852L11.002 23.097A1.5 1.5 0 0 1 8.613 23.462L0.538 15.387A1.5 1.5 0 0 1 0.903 12.998L5.148 10.774A1.75 1.75 0 0 1 7.198 11.087L12.913 16.802A1.75 1.75 0 0 1 13.226 18.852ZM9.153 8.676L9.255 8.623A1.5 1.5 0 0 1 11.012 8.891L15.109 12.988A1.5 1.5 0 0 1 15.377 14.745L15.324 14.847A0.837 0.837 0 0 1 13.99 15.051L8.949 10.01A0.837 0.837 0 0 1 9.153 8.676Z" fill="currentColor"/></symbol><symbol id="i-code" viewBox="0 0 24 24"><path d="M7.526 6.06A1 1 0 1 1 8.974 7.44L5.616 10.966A1.5 1.5 0 0 0 5.616 13.034L8.974 16.56A1 1 0 1 1 7.526 17.94L4.168 14.414A3.5 3.5 0 0 1 4.168 9.586L7.526 6.06ZM15.026 7.44A1 1 0 1 1 16.474 6.06L19.832 9.586A3.5 3.5 0 0 1 19.832 14.414L16.474 17.94A1 1 0 1 1 15.026 16.56L18.384 13.034A1.5 1.5 0 0 0 18.384 10.966L15.026 7.44ZM13.038 4.725A1 1 0 0 1 14.962 5.275L10.962 19.275A1 1 0 0 1 9.038 18.725L13.038 4.725Z" fill="currentColor"/></symbol><symbol id="i-documents" viewBox="0 0 24 24"><path d="M15 3.5L15.086 3.5A1 1 0 0 1 15.793 3.793L16.707 4.707A1 1 0 0 1 17 5.414L17 5.5A1 1 0 0 1 16 6.5L15 6.5A1 1 0 0 1 14 5.5L14 4.5A1 1 0 0 1 15 3.5Z" fill="currentColor" opacity="0.45"/><path d="M18.5 9L18.5 19.25A2.75 2.75 0 0 1 15.75 22L8.25 22A2.75 2.75 0 0 1 5.5 19.25L5.5 4.75A2.75 2.75 0 0 1 8.25 2L11.5 2A1 1 0 0 1 12.5 3L12.5 7.25A0.75 0.75 0 0 0 13.25 8L17.5 8A1 1 0 0 1 18.5 9ZM9 12.75L15 12.75A1 1 0 0 0 15 10.75L9 10.75A1 1 0 0 0 9 12.75ZM9 17L15 17A1 1 0 0 0 15 15L9 15A1 1 0 0 0 9 17Z" fill="currentColor"/></symbol><symbol id="i-message" viewBox="0 0 24 24"><path d="M4.305 15.789A6 6 0 0 1 2.5 11.5L2.5 9.5A6 6 0 0 1 8.5 3.5L15.5 3.5A6 6 0 0 1 21.5 9.5L21.5 11.5A6 6 0 0 1 15.5 17.5L9.56 17.5A1.5 1.5 0 0 0 8.646 17.811L7.118 18.986A1.5 1.5 0 0 1 4.706 17.704L4.753 16.955A1.5 1.5 0 0 0 4.305 15.789Z" fill="currentColor"/></symbol><symbol id="i-download" viewBox="0 0 24 24"><path d="M2.5 11.25A1.375 1.375 0 0 1 5.25 11.25L5.25 18A0.75 0.75 0 0 0 6 18.75L18 18.75A0.75 0.75 0 0 0 18.75 18L18.75 11.25A1.375 1.375 0 0 1 21.5 11.25L21.5 18A3.5 3.5 0 0 1 18 21.5L6 21.5A3.5 3.5 0 0 1 2.5 18L2.5 11.25ZM10.586 14.836L8.561 12.811A1.5 1.5 0 0 1 9.621 10.25L9.75 10.25A0.75 0.75 0 0 0 10.5 9.5L10.5 3.65A1.4 1.4 0 0 1 11.9 2.25L12.1 2.25A1.4 1.4 0 0 1 13.5 3.65L13.5 9.5A0.75 0.75 0 0 0 14.25 10.25L14.379 10.25A1.5 1.5 0 0 1 15.439 12.811L13.414 14.836A2 2 0 0 1 10.586 14.836Z" fill="currentColor"/></symbol></svg>
+  <div class="hr-mast"><div class="wrap hr-mast-in"><span class="hr-lock"><span class="brand" data-fx><svg class="mark" viewBox="4 5 56 54" aria-hidden="true"><defs><mask id="mk1-n" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><rect width="64" height="64" fill="#fff"/><circle class="mark-n" data-fx-part data-fx-stiff="200" cx="23.1" cy="39.9" r="17.6" fill="#000"/></mask><mask id="mk1-m" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><rect width="64" height="64" fill="#fff"/><circle class="mark-m" data-fx-part data-fx-stiff="225" data-fx-delay="25" cx="35.5" cy="22.2" r="12.6" fill="#000"/></mask><clipPath id="mk1-k"><path d="M0 0H64V39.9H23.1V64H0Z"/></clipPath><clipPath id="mk1-s"><rect x="25.1" y="41.9" width="32" height="32"/></clipPath></defs><g mask="url(#mk1-m)"><circle class="mark-f" data-fx-part data-fx-stiff="250" data-fx-delay="50" cx="49.3" cy="15.8" r="6.6" fill="currentColor" opacity=".4"/></g><g mask="url(#mk1-n)"><circle class="mark-m" data-fx-part data-fx-stiff="225" data-fx-delay="25" cx="35.5" cy="22.2" r="10" fill="currentColor" opacity=".66"/></g><g class="mark-n" data-fx-part data-fx-stiff="200"><circle cx="23.1" cy="39.9" r="15" fill="currentColor" clip-path="url(#mk1-k)"/><circle cx="23.1" cy="39.9" r="15" fill="currentColor" opacity=".4" clip-path="url(#mk1-s)"/></g></svg><span>oort clean</span></span><a class="by" href="https://oortdrive.com/" aria-label="from the makers of oort">from the makers of <span class="by-name">oort</span></a></span></div></div>
+  <div class="wrap hr-wrap">
+    <div class="hr-stage">
+      <h1 id="hero-title" class="hr-title"><span class="vh">See where your space went. Free it in one press.</span><span class="hr-words" aria-hidden="true"><span class="hr-t1"><span class="hr-l hr-la">See where your</span> <span class="hr-l hr-lb"><span class="chip hr-map" data-fx><svg viewBox="0 0 100 80" focusable="false"><rect class="hr-m hr-m1" data-fx-part data-fx-stiff="200" data-fx-damp="16" x="0" y="0" width="44" height="80" rx="9"/><rect class="hr-m hr-m2" data-fx-part data-fx-stiff="230" data-fx-damp="17" data-fx-delay="20" x="48" y="0" width="52" height="34" rx="9"/><rect class="hr-m hr-m3" data-fx-part data-fx-stiff="240" data-fx-damp="17" data-fx-delay="30" x="48" y="38" width="24" height="42" rx="9"/><rect class="hr-m hr-m4" data-fx-part data-fx-stiff="250" data-fx-damp="18" data-fx-delay="40" x="76" y="38" width="24" height="19" rx="8"/><rect class="hr-m hr-m5" data-fx-part data-fx-stiff="260" data-fx-damp="18" data-fx-delay="50" x="76" y="61" width="24" height="19" rx="8"/></svg></span> space went</span></span><span class="hr-t2"><span class="hr-l hr-lc">Free it</span> <span class="hr-l hr-ld">in one press</span></span></span></h1>
+      <p class="hr-sub">A free, open source cleaner for your Mac.</p>
+      <a class="btn btn-mac hr-get" data-download aria-disabled="true"><svg class="ic ic-fill" aria-hidden="true" focusable="false"><use href="#i-apple"/></svg><span data-download-label>Coming soon</span></a>
+    </div>
+    <div class="hr-box" id="mac">
+      <p class="vh">A sample Mac with a 245.11 GB disk and 9.4 GB free: your files take 112.2 GB, apps 50.1 GB, macOS and system 44.11 GB, developer and tools 26.8 GB. 12.45 GB of that is junk that rebuilds by itself. After a clean, 21.85 GB is free.</p>
+      <div aria-hidden="true">
+        <p class="hr-top"><span class="hr-name">Your Mac</span><span class="hr-used"><span class="hr-sw"><span class="hr-sw-a">9.4 GB free of 245.11 GB</span><span class="hr-sw-b">21.85 GB free of 245.11 GB</span></span></span></p>
+        <div class="hr-bar"><i class="hr-seg hr-s1"></i><i class="hr-seg hr-s2"></i><i class="hr-seg hr-s3"></i><i class="hr-seg hr-go hr-g1"></i><i class="hr-seg hr-s4"></i><i class="hr-seg hr-go hr-g2"></i></div>
+      </div>
+      <ul class="hr-legend" role="list">
+        <li class="hr-item hr-i1"><span class="hr-in"><svg class="ic hr-ic" aria-hidden="true" focusable="false"><use href="#i-file"/></svg>Your files <span class="hr-size">112.2 GB</span></span></li>
+        <li class="hr-item hr-i2"><span class="hr-in"><svg class="ic hr-ic" aria-hidden="true" focusable="false"><use href="#i-apps"/></svg>Apps <span class="hr-size">50.1 GB</span></span></li>
+        <li class="hr-item hr-i3"><span class="hr-in"><svg class="ic hr-ic" aria-hidden="true" focusable="false"><use href="#i-system"/></svg><span class="hr-nm">macOS<span class="hr-more"> and system</span></span> <span class="hr-size"><span class="hr-sw"><span class="hr-sw-a">44.11 GB</span><span class="hr-sw-b">39.96 GB</span></span></span></span></li>
+        <li class="hr-item hr-i4"><span class="hr-in"><svg class="ic hr-ic" aria-hidden="true" focusable="false"><use href="#i-terminal"/></svg><span class="hr-nm">Developer<span class="hr-more"> and tools</span></span> <span class="hr-size"><span class="hr-sw"><span class="hr-sw-a">26.8 GB</span><span class="hr-sw-b">18.5 GB</span></span></span></span></li>
+        <li class="hr-item hr-i5"><button class="hr-in" type="button" aria-pressed="false" aria-label="Clean the junk"><svg class="ic hr-ic" aria-hidden="true" focusable="false"><use href="#i-clean"/></svg>Can go <span class="hr-size"><span class="hr-sw"><span class="hr-sw-a">12.45 GB</span><span class="hr-sw-b">Freed</span></span></span></button></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="section sc" id="map" aria-labelledby="map-title">
+  <div class="wrap"><div class="grid sc-grid">
+    <div class="sc-rail">
+      <h2 id="map-title">Where it all went</h2>
+      <p class="sc-say">Your whole disk as one map. A bigger block takes more space, and orange is what can go.</p>
+    </div>
+    <figure class="sc-stage shot">
+      <picture><source srcset="assets/shots/overview-light.webp" media="(prefers-color-scheme: light)"><img src="assets/shots/overview-dark.webp" width="1920" height="1280" alt="The Overview of oort clean on a sample Mac: the disk drawn as a map of coloured blocks, the figure of what can go, and the Clean button." decoding="async"></picture>
+      <span class="shot-lights" aria-hidden="true"><i></i><i></i><i></i></span>
+    </figure>
+  </div></div>
+</section>
+
+<section class="section sc" id="junk" aria-labelledby="junk-title">
+  <div class="wrap"><div class="grid sc-grid">
+    <div class="sc-rail">
+      <h2 id="junk-title">Junk that rebuilds itself</h2>
+      <p class="sc-say">Caches, logs and build leftovers. Only what your Mac makes again is ticked. The Trash and old installers wait for your tick.</p>
+    </div>
+    <figure class="sc-stage shot">
+      <picture><source srcset="assets/shots/junk-light.webp" media="(prefers-color-scheme: light)"><img src="assets/shots/junk-dark.webp" width="1920" height="1280" alt="The Junk tab of oort clean on a sample Mac: one block for each kind of junk, sized by what it frees, and the Clean button." decoding="async" fetchpriority="low"></picture>
+      <span class="shot-lights" aria-hidden="true"><i></i><i></i><i></i></span>
+    </figure>
+  </div></div>
+</section>
+
+<section class="section sc" id="tools" aria-labelledby="tools-title">
+  <div class="wrap"><div class="grid sc-grid">
+    <div class="sc-rail">
+      <h2 id="tools-title">Tools do their own cleanup</h2>
+      <p class="sc-say">Where a tool has its own cleanup command, oort clean runs that command and lets the tool decide what goes.</p>
+    </div>
+    <figure class="sc-stage shot">
+      <picture><source srcset="assets/shots/tools-light.webp" media="(prefers-color-scheme: light)"><img src="assets/shots/tools-dark.webp" width="1920" height="1280" alt="The review list of oort clean on a sample developer's Mac, with a tool's own cleanup among the items." decoding="async" fetchpriority="low"></picture>
+      <span class="shot-lights" aria-hidden="true"><i></i><i></i><i></i></span>
+    </figure>
+  </div></div>
+</section>
+
+<section class="section sc" id="apps" aria-labelledby="apps-title">
+  <div class="wrap"><div class="grid sc-grid">
+    <div class="sc-rail">
+      <h2 id="apps-title">Apps at their true size</h2>
+      <p class="sc-say">Each app with what belongs to it. Removing one takes only what evidence ties to it, after you saw the list.</p>
+    </div>
+    <figure class="sc-stage shot">
+      <picture><source srcset="assets/shots/apps-light.webp" media="(prefers-color-scheme: light)"><img src="assets/shots/apps-dark.webp" width="1920" height="1280" alt="The Apps tab of oort clean on a sample Mac: one tile for each app, sized by the app and its data." decoding="async" fetchpriority="low"></picture>
+      <span class="shot-lights" aria-hidden="true"><i></i><i></i><i></i></span>
+    </figure>
+  </div></div>
+</section>
+
+<section class="section nv" id="never" aria-labelledby="never-title">
+  <div class="wrap"><div class="grid nv-grid">
+    <h2 id="never-title">What it never does</h2>
+    <ul class="nv-list" role="list">
+      <li class="nv-item"><h3 class="nv-word"><span class="vh">No </span><span class="nv-s">Cleared cookies</span></h3><p class="nv-say">Browser caches go. Cookies, sessions and passwords stay, so a clean never signs you out of a site.</p></li>
+      <li class="nv-item"><h3 class="nv-word"><span class="vh">No </span><span class="nv-s">Malware scans</span></h3><p class="nv-say">oort clean frees space. It is not an antivirus and does not act like one.</p></li>
+      <li class="nv-item"><h3 class="nv-word"><span class="vh">No </span><span class="nv-s">Speed promises</span></h3><p class="nv-say">After a clean it says what the disk gained, as measured. It does not claim a faster Mac.</p></li>
+      <li class="nv-item"><h3 class="nv-word"><span class="vh">No </span><span class="nv-s">Bloat</span></h3><p class="nv-say">No account, no paywall, no trial. Nothing runs in the background unless you turn it on.</p></li>
+    </ul>
+  </div></div>
+</section>
+
+<section class="section op" id="open" aria-labelledby="open-title">
+  <div class="wrap"><div class="grid op-grid">
+    <h2 id="open-title">Free and open source</h2>
+    <div class="op-fact op-a">
+      <h3 class="op-h">The code is public</h3>
+      <p>The app, the rules it cleans by and the list of what it must never touch are on GitHub under the GPL-3.0 licence. Anyone can read them, build the app and check what it does.</p>
+      <p class="op-links"><a class="btn-quiet" href="https://github.com/matyasrathonyi/oort-clean"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-code"/></svg>Source on GitHub</a><a class="btn-quiet" href="https://github.com/matyasrathonyi/oort-clean/blob/main/docs/SPEC.md"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-documents"/></svg>The rules it keeps</a></p>
+    </div>
+    <div class="op-fact op-b">
+      <h3 class="op-h">Nothing leaves your Mac</h3>
+      <p>The app has no networking code, and a check in the repository fails the build if any appears. What it scans and what it removes stay on your Mac. Two buttons open a page in your browser: one leads to the website of oort and tells it you came from oort clean, the other leads to the source.</p>
+    </div>
+  </div></div>
+</section>
+
+<section class="section fq-sec" id="answers" aria-labelledby="answers-title">
+  <script src="js/faq-early.js"></script>
+  <div class="wrap fq-wrap">
+    <div class="grid fq-cols">
+      <div class="fq-head">
+        <h2 id="answers-title" class="fq-title">Questions and answers</h2>
+        <a class="btn-quiet fq-ask" href="https://github.com/matyasrathonyi/oort-clean/issues"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-message"/></svg>Ask on GitHub</a>
+      </div>
+      <div class="fq-list">
+        <div class="fq-item is-on">
+          <h3 class="fq-h"><button class="fq-q" type="button" id="fq-q1" aria-controls="fq-a1"><span data-faq-q>What is oort clean?</span><span class="fq-icon" aria-hidden="true"><svg class="ic" focusable="false"><use href="#i-plus"/></svg></span></button></h3>
+          <div class="fq-a" id="fq-a1"><p data-faq-a>A free Mac cleaner. It shows where your disk went in true numbers, and it frees what rebuilds by itself in one press. Your own files and apps are removed only after you saw the list.</p></div>
+        </div>
+        <div class="fq-item">
+          <h3 class="fq-h"><button class="fq-q" type="button" id="fq-q2" aria-controls="fq-a2"><span data-faq-q>Is it really free?</span><span class="fq-icon" aria-hidden="true"><svg class="ic" focusable="false"><use href="#i-plus"/></svg></span></button></h3>
+          <div class="fq-a" id="fq-a2"><p data-faq-a>Yes. No paywall, no account, no trial and no newsletter box. It is made by the people behind oort. When your own files fill the disk and little can be cleaned, it shows one quiet line about oort next to them. A switch in Settings hides it.</p></div>
+        </div>
+        <div class="fq-item">
+          <h3 class="fq-h"><button class="fq-q" type="button" id="fq-q3" aria-controls="fq-a3"><span data-faq-q>Will it remove something I need?</span><span class="fq-icon" aria-hidden="true"><svg class="ic" focusable="false"><use href="#i-plus"/></svg></span></button></h3>
+          <div class="fq-a" id="fq-a3"><p data-faq-a>Junk holds only what a rule names, and only what rebuilds by itself is ticked. Your own files, an app with its parts, and browser history are removed only after you saw the exact list and that it cannot be undone. A setting keeps removed things for 7 days, so they can be put back. Nothing inside iCloud Drive or another cloud folder is ever removed.</p></div>
+        </div>
+        <div class="fq-item">
+          <h3 class="fq-h"><button class="fq-q" type="button" id="fq-q4" aria-controls="fq-a4"><span data-faq-q>What does it do with my browsers?</span><span class="fq-icon" aria-hidden="true"><svg class="ic" focusable="false"><use href="#i-plus"/></svg></span></button></h3>
+          <div class="fq-a" id="fq-a4"><p data-faq-a>It clears their caches, each only while that browser is closed. It never touches cookies, site storage, sessions, passwords, autofill, extensions, bookmarks or settings. History is offered for Chrome, Edge, Brave, Vivaldi and Arc, and is never ticked for you.</p></div>
+        </div>
+        <div class="fq-item">
+          <h3 class="fq-h"><button class="fq-q" type="button" id="fq-q5" aria-controls="fq-a5"><span data-faq-q>Does it need Full Disk Access?</span><span class="fq-icon" aria-hidden="true"><svg class="ic" focusable="false"><use href="#i-plus"/></svg></span></button></h3>
+          <div class="fq-a" id="fq-a5"><p data-faq-a>No. At first launch you choose: full access, or macOS asks you folder by folder. With every request refused it still works on what it may read, and draws the rest as a hatched block.</p></div>
+        </div>
+        <div class="fq-item">
+          <h3 class="fq-h"><button class="fq-q" type="button" id="fq-q6" aria-controls="fq-a6"><span data-faq-q>Does it run in the background?</span><span class="fq-icon" aria-hidden="true"><svg class="ic" focusable="false"><use href="#i-plus"/></svg></span></button></h3>
+          <div class="fq-a" id="fq-a6"><p data-faq-a>No. Nothing is scanned until you press Scan. It installs no helper and never runs as root. A small menu bar part is in the app, and it stays off until you turn it on in Settings.</p></div>
+        </div>
+        <div class="fq-item">
+          <h3 class="fq-h"><button class="fq-q" type="button" id="fq-q7" aria-controls="fq-a7"><span data-faq-q>What leaves my Mac?</span><span class="fq-icon" aria-hidden="true"><svg class="ic" focusable="false"><use href="#i-plus"/></svg></span></button></h3>
+          <div class="fq-a" id="fq-a7"><p data-faq-a>Nothing. The app has no networking code. Two buttons open a page in your browser: one leads to the website of oort and tells it you came from oort clean, the other leads to the source on GitHub.</p></div>
+        </div>
+        <div class="fq-item">
+          <h3 class="fq-h"><button class="fq-q" type="button" id="fq-q8" aria-controls="fq-a8"><span data-faq-q>Which Macs does it run on?</span><span class="fq-icon" aria-hidden="true"><svg class="ic" focusable="false"><use href="#i-plus"/></svg></span></button></h3>
+          <div class="fq-a" id="fq-a8"><p data-faq-a>Macs with Apple silicon, on macOS 14 or later.</p></div>
+        </div>
+      </div>
+    </div>
+    <a class="btn-quiet fq-ask fq-ask-end" href="https://github.com/matyasrathonyi/oort-clean/issues"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-message"/></svg>Ask on GitHub</a>
+  </div>
+  <script src="js/faq-reserve.js"></script>
+</section>
+</main>
+
+<footer class="ft-foot">
+  <div class="wrap ft-wrap">
+    <div class="ft-end">
+      <h2 id="ft-title" class="ft-title"><span class="ft-l1">Get your</span> <span class="ft-l2">space back</span></h2>
+      <div class="ft-get">
+        <a class="btn btn-mac ft-dl" data-download aria-disabled="true"><svg class="ic ic-fill" aria-hidden="true" focusable="false"><use href="#i-apple"/></svg><span data-download-label>Coming soon</span></a>
+        <!-- macOS 14: the app's LSMinimumSystemVersion in project.yml. Apple silicon: the Release build is arm64 only
+             today (docs/RELEASE.md). -->
+        <p class="ft-req">Needs macOS&nbsp;14 or later, on a Mac with Apple&nbsp;silicon.</p>
+      </div>
+      <noscript><p class="ft-noscript">Without scripts this page cannot show the newest download. Every release is listed on <a href="https://github.com/matyasrathonyi/oort-clean/releases">GitHub</a>.</p></noscript>
+    </div>
+    <div class="ft-base">
+      <div class="ft-row">
+        <span class="ft-lock"><span class="brand ft-brand" data-fx><svg class="mark" viewBox="4 5 56 54" aria-hidden="true"><defs><mask id="mk2-n" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><rect width="64" height="64" fill="#fff"/><circle class="mark-n" data-fx-part data-fx-stiff="200" cx="23.1" cy="39.9" r="17.6" fill="#000"/></mask><mask id="mk2-m" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><rect width="64" height="64" fill="#fff"/><circle class="mark-m" data-fx-part data-fx-stiff="225" data-fx-delay="25" cx="35.5" cy="22.2" r="12.6" fill="#000"/></mask><clipPath id="mk2-k"><path d="M0 0H64V39.9H23.1V64H0Z"/></clipPath><clipPath id="mk2-s"><rect x="25.1" y="41.9" width="32" height="32"/></clipPath></defs><g mask="url(#mk2-m)"><circle class="mark-f" data-fx-part data-fx-stiff="250" data-fx-delay="50" cx="49.3" cy="15.8" r="6.6" fill="currentColor" opacity=".4"/></g><g mask="url(#mk2-n)"><circle class="mark-m" data-fx-part data-fx-stiff="225" data-fx-delay="25" cx="35.5" cy="22.2" r="10" fill="currentColor" opacity=".66"/></g><g class="mark-n" data-fx-part data-fx-stiff="200"><circle cx="23.1" cy="39.9" r="15" fill="currentColor" clip-path="url(#mk2-k)"/><circle cx="23.1" cy="39.9" r="15" fill="currentColor" opacity=".4" clip-path="url(#mk2-s)"/></g></svg><span>oort clean</span></span><a class="by" href="https://oortdrive.com/" aria-label="from the makers of oort">from the makers of <span class="by-name">oort</span></a></span>
+        <ul class="ft-links" role="list">
+          <li><a class="btn-quiet" href="https://github.com/matyasrathonyi/oort-clean"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-code"/></svg>Source</a></li>
+          <li><a class="btn-quiet" href="https://github.com/matyasrathonyi/oort-clean/blob/main/LICENSE"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-documents"/></svg>Licence</a></li>
+          <li><a class="btn-quiet" href="https://github.com/matyasrathonyi/oort-clean/releases"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-download"/></svg>Releases</a></li>
+        </ul>
+      </div>
+      <div class="ft-notes">
+        <p>The pictures show the app with sample data. They are drawn by the app's own code, off screen, in light and in dark.</p>
+        <p>This website sets no cookies, runs no analytics and loads nothing from another host.</p>
+        <p data-release-note>oort clean is free software under the GPL-3.0 licence. The name and the oort marks are not covered by it.</p>
+      </div>
+    </div>
+  </div>
+</footer>
+</body>
+</html>
