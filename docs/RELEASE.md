@@ -174,6 +174,17 @@ sees and what leaves the Mac: `docs/SPEC.md` section 7, "Updates".
 - Build numbers: Sparkle offers an update when the feed's `CFBundleVersion` is higher than the running copy's. The
   build number is the commit count on `main` (step 1 above), so a release built from another branch or after a
   rewritten history could go backwards.
+- Seen 2026-12-09 in a clean macOS 27.2 guest, with two notarised and stapled LZMA builds made by
+  `scripts/release-local.sh`: 0.1.0 (build 106, 2,846,239 bytes) and 0.1.1 (build 107, 2,846,711 bytes), the second
+  served with its signed feed from a local test server (`SUFeedURL` overridden in the guest's defaults). The 0.1.0
+  DMG opened with no question; the app, dragged to Applications with its quarantine kept, showed the usual "downloaded
+  from the Internet" dialog once. At launch the app asked the feed once by itself (`User-Agent: oort clean/0.1.0
+  Sparkle/2.10.1`, plus `Accept`, `Accept-Language` and `Accept-Encoding`; nothing else). "Check for Updates…" in the
+  app menu and "Check now" in Settings both opened Sparkle's window offering 0.1.1. "Install Update" downloaded the
+  DMG, "Install and Relaunch" replaced the copy in Applications with no password, and the app came back as 0.1.1
+  (build 107), which `spctl` accepts as "Notarized Developer ID". With "Show in the menu bar" on, the menu bar part
+  was running again from the new bundle (`docs/MENU-BAR.md`, "After an update"). Sparkle's window uses its own
+  English strings, which have an em dash and an exclamation mark.
 
 ## Not done yet: open steps for the owner
 
@@ -181,10 +192,6 @@ Checked 2026-12-09 for whether each blocks a first public release.
 
 - Back up the EdDSA private key ("Updates", above). Blocking: without a backup, losing that one Mac's keychain stops
   every future update.
-- The menu bar part after an update (SPEC section 8, known limits): when the app is replaced with the switch on,
-  macOS may refuse to start the menu bar part until it is registered again. Checked only with ad-hoc signed copies.
-  Not blocking for a first release (there is no update yet); it should be checked with two Developer ID builds in a
-  guest before the first update ships.
 - A Homebrew cask. Not blocking: it needs a published DMG at a fixed address with its SHA-256, so it comes after
   the first release. Homebrew's own cask repository asks that an app be notable; an own tap works at once.
 - Intel Macs. Not blocking, as long as the download page says Apple silicon. The Release build is arm64 only today

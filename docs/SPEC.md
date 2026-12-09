@@ -758,8 +758,9 @@ does not update itself" (Settings, About, until 2026-12-09). How it is built and
   app uses (`scripts/trim-sparkle.sh`), with Sparkle's standard update window.
 - What leaves the Mac: once a day while "Check for updates automatically" is on (Settings, About; on by default), and
   when the person chooses "Check for Updates…" or "Check now", the app asks `https://oortclean.com/appcast.xml` for
-  the newest version. The request carries what any web request carries (the Mac's address on the internet) and a
-  user agent with the app's name and version and Sparkle's version. Sparkle's system profile is off
+  the newest version. The request carries what any web request carries (the Mac's address on the internet, and the
+  Mac's preferred languages in `Accept-Language`) and a user agent with the app's name and version and Sparkle's
+  version (seen in a guest on 2026-12-09: `oort clean/0.1.0 Sparkle/2.10.1`). Sparkle's system profile is off
   (`SUEnableSystemProfiling`), so nothing about the Mac, its disk or the person's files is sent. When the person
   presses Install, the new version's DMG is downloaded from the address the feed names (the GitHub Release of its
   tag). Nothing is downloaded or installed without that press (`SUAllowsAutomaticUpdates` and
@@ -875,10 +876,11 @@ screen of its own (`docs/shots/guest-first-*.png`). The card of 2026-12-09 is no
   the login item's record from the old copy and refuses the new one ("Launch Constraint Violation"). Settings then
   says "Not running now." and "Start again" registers it afresh, once more by itself about 12 s later, which starts
   it. Since 2026-12-07 the app's launch registers it afresh once by itself (`docs/MENU-BAR.md`, "After an update");
-  when macOS refuses that one try, Settings shows the refusal. Not checked in a guest yet, and not checked with a
-  Developer ID signed update, where macOS may match the record by team and start it as before (not confirmed). Who
-  it affects: a person who updates the app with the switch on. Close by: before testers (suggested), with an update
-  in a guest, ad-hoc and Developer ID signed (`docs/MENU-BAR.md`).
+  when macOS refuses that one try, Settings shows the refusal. Seen 2026-12-09 in a guest with a Developer ID
+  signed, notarised update through Sparkle (0.1.0 to 0.1.1): the menu bar part was running again from the new
+  bundle right after the relaunch, with no refusal (`docs/RELEASE.md`, "Updates"). Not checked yet: the ad-hoc case
+  with the launch step in place. Who it affects: a person who updates an ad-hoc copy with the switch on. Close by:
+  after release (suggested).
 - macOS keeps a disabled record of the menu bar part after the switch is turned off: Login Items lists "oort clean,
   Not running in background" until the app is removed. Nothing runs. Close by: after release (suggested).
 - The waiting card's relaunch offer comes after 12 s or when the app is active again. In a test guest on macOS 27.2
