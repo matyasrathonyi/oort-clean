@@ -38,9 +38,10 @@
 #                                   trimmed: no XPC services, no headers, only Base and en localisations, arm64 only
 #   require-plist <key> <value>     the app's Info.plist must hold this key with this value (raw, as plutil prints it)
 
-# Sizes. 1 MB = 1,000,000 bytes. The download was 3,500,000 until 2026-12-09, when the owner chose Sparkle, trimmed,
-# as the updater: it adds about 347,000 bytes to the download and 1 MB on disk (docs/RELEASE.md, "Updates").
-limit	dmg-bytes	3850000
+# Sizes. 1 MB = 1,000,000 bytes. Sparkle, trimmed (the updater the owner chose on 2026-12-09), adds about 1 MB on disk;
+# it fits the download because the DMG is compressed with LZMA since that day (docs/RELEASE.md, "Updates"). The owner
+# had agreed to 3,850,000 for it; with LZMA the original limit holds and stays.
+limit	dmg-bytes	3500000
 limit	app-bytes	11000000
 # Running app, measured in a guest or on the iMac only (scripts/budgets.sh --runtime). footprint's MB.
 limit	memory-map-mb	70

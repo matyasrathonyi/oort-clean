@@ -208,7 +208,7 @@ import Testing
         #expect(b.plist["SUFeedURL"] == "https://oortclean.com/appcast.xml")
         #expect(b.plist["SURequireSignedFeed"] == "true" && b.plist["SUVerifyUpdateBeforeExtraction"] == "true")
         #expect((b.limits["executables"] ?? 99) <= 4)
-        #expect((b.limits["dmg-bytes"] ?? 0) <= 3_850_000)
+        #expect((b.limits["dmg-bytes"] ?? 0) <= 3_500_000, "Sparkle fits the download with an LZMA DMG")
     }
 
     @Test func noSourceNamesAForbiddenAPI() throws {

@@ -772,7 +772,8 @@ does not update itself" (Settings, About, until 2026-12-09). How it is built and
 - No new prompt: `SUEnableAutomaticChecks` is set, so Sparkle never asks whether to check automatically. Replacing the
   app needs no administrator's password when the person can write to the folder the app is in; otherwise macOS asks
   for one, at the person's press.
-- Budgets changed with it (2026-12-09, `scripts/budgets.tsv`): the download limit from 3,500,000 to 3,850,000 bytes,
+- Budgets with it (2026-12-09, `scripts/budgets.tsv`): the download limit stays 3,500,000 bytes, because the DMG is
+  compressed with LZMA since that day (the owner had agreed to 3,850,000 for Sparkle; LZMA made it unneeded);
   executables from 1 to 4 (the app, Sparkle's framework, its Autoupdate and Updater.app), and the network lines now
   say that the update check is Sparkle's, in its own framework; oort clean's own code still names no URL session,
   socket or web view.

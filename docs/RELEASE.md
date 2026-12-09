@@ -35,8 +35,9 @@ The script:
 3. Trims Sparkle again (`scripts/trim-sparkle.sh`), then signs the nested code (the resource bundles and
    Sparkle's parts), then the app, with the hardened runtime and a secure timestamp
    (`codesign --options runtime --timestamp`). The timestamp is Apple's timestamp service; nothing else is sent.
-4. Builds `oort-clean-<version>-<build>.dmg` with `hdiutil`: the app and a link to `/Applications`, no background.
-   Signs the DMG.
+4. Builds `oort-clean-<version>-<build>.dmg` with `hdiutil`: the app and a link to `/Applications`, no background,
+   compressed with LZMA (`-format ULMO`, read by macOS 10.15 and later; zlib level 9 until 2026-12-09). Signs the
+   DMG.
 5. With a key: sends the DMG to Apple's notary service (`xcrun notarytool submit --wait`, at most an hour), keeps
    Apple's answer in `notary-submit.json` and its log in `notary-log.json`, and stops unless the answer is
    `Accepted`. Then staples the ticket to the DMG and to the app copy (`xcrun stapler staple`, three tries 20 s
@@ -147,13 +148,21 @@ sees and what leaves the Mac: `docs/SPEC.md` section 7, "Updates".
   Base and en only, arm64 only) and `scripts/release-local.sh` runs the trim again before it signs;
   `scripts/budgets.sh` fails an app that is not trimmed, carries another framework, or has an updater setting other
   than the `require-plist` lines. The Dev build links no Sparkle.
-- What it cost, measured 2026-12-09 on main at a37ff2b, unsigned: the download 3,461,197 bytes without it, 3,808,669
-  with it trimmed (4,322,523 untrimmed); the app on disk 6,976 KB without it, 7,992 KB trimmed.
+- What it cost, measured 2026-12-09 on main at a37ff2b, unsigned, DMG with zlib level 9: the download 3,461,197
+  bytes without it, 3,808,669 with it trimmed (4,322,523 untrimmed); the app on disk 6,976 KB without it, 7,992 KB
+  trimmed. Signed, notarised and stapled, the zlib DMG with Sparkle was 3,872,795 bytes, over even the 3,850,000 the
+  owner had agreed to for it, so the DMG moved to LZMA: 2,836,523 bytes for the same app, unsigned, and the download
+  limit stays 3,500,000.
 - Signing: Sparkle's `Autoupdate`, its `Updater.app` and the framework are signed with the Developer ID identity,
   inside out, like the app's own parts.
 - The EdDSA key: made with Sparkle's `generate_keys --account oort-clean` on the Mac that holds the Developer ID
-  identity. The private key is only in that Mac's login keychain, as a password item of the service
-  `https://sparkle-project.org`, account `oort-clean`; it was never printed or written to a file. The public key is
+  identity. The private key is kept only in that Mac's login keychain, as a password item of the service
+  `https://sparkle-project.org`, account `oort-clean`; it is never printed. The item trusts only `generate_keys`,
+  which made it; any other tool that reads it raises a keychain question, and on a Mac nobody watches that question
+  is a refusal. So for each feed `scripts/release-local.sh` has `generate_keys` export the key into a new private
+  folder (umask 077), signs and checks the feed with it, and removes the folder at once, also when a step fails. The
+  key is on disk for those seconds only. (`generate_keys` refuses to write to a path that exists, so a pipe cannot
+  carry it.) The public key is
   `SUPublicEDKey` in `project.yml`. Back the private key up once, by hand, into the owner's password manager:
   `generate_keys --account oort-clean -x <file>` writes it to a file, which goes into the password manager and is then
   deleted. Without it, no copy in the world accepts another update signed with a new key until the app is shipped
@@ -181,6 +190,6 @@ Checked 2026-12-09 for whether each blocks a first public release.
 - Intel Macs. Not blocking, as long as the download page says Apple silicon. The Release build is arm64 only today
   (`codesign -dvv` says `Mach-O thin (arm64)`); `LSMinimumSystemVersion` is 14.0, so Intel Macs that run macOS 14 or
   later cannot run it. A universal build needs `ARCHS` set, a check on an Intel Mac, and room in the download
-  budget: the binary roughly doubles, and with Sparkle the DMG is about 40,000 bytes under its 3,850,000 byte limit.
+  budget: the binary roughly doubles; the DMG's limit is 3,500,000 bytes.
 - A DMG with a background picture and window layout. Not blocking: the DMG today shows the app and a link to
   Applications, which is what a person needs. It would cost bytes in the download budget.
