@@ -1,174 +1,161 @@
 // oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 
-// The Map section: the app's Overview, redrawn live in the window of css/app.css.
+// "Where it all went": the Map, drawn loose on the page (css/map.css). It is the app's idea, not its window: the
+// disk's used space as blocks, a bigger block for more space, orange for what Clean frees in one press.
 //
-// What it shows is the app's own sample Mac ("A 256 GB Mac, nearly full", Sources/OortCleanDev/Dummy), and every
-// block's place at rest is measured on the app's render of it (2x pixels of overview-dark, origin 560, 274): the
-// page lays nothing out at rest. Only while the scan plays are the top blocks laid out here, by the usual squarified
-// treemap, which lands on the measured places at the end.
+// What it shows is the sample Mac of js/sample.js. The page lays the blocks out itself, with the usual squarified
+// treemap, as the app does: a block's area follows its size at every level.
 //
-// The motion is the app's (docs/DESIGN.md, section 4):
-// - Blocks move on a critically damped spring, 38 rad/s: no overshoot, within half a point by 300 ms. A new target
-//   keeps a block's position and speed.
-// - A scan is the result building itself. The top blocks arrive out of their centres, biggest first, 18 ms apart.
-//   The used space not read yet is one outlined block, last in the order, that gives way as the others grow. The
-//   headline is what can go so far and rolls up rule by rule; the line under it names the rule read now; a slim
-//   track shows how far the scan is. At the end the folders grow into their blocks, the outline leaves, "so far"
-//   goes and the buttons wake.
-// - A label shows only on a block within 10 percent of its resting size.
-// - The block pointed at is outlined inside its own edge and named on the detail line under the Map. Nothing lifts.
-//   A press gives by 3 percent.
-// - A clean takes the orange away and the Map closes over the room; "Done" puts the sample back.
-// The scan plays once, when the window comes into view, and again on "Scan again". Before that the window shows
-// the scan's first frame. Reduced motion: no film; the Map stands at rest and a clean lands at once.
+// Every block that holds no folders has a face, drawn quietly in its own colour, so a visitor finds their own Mac in
+// it: the Photos Library is a mosaic of pictures, a film has the film mark, Music a waveform, an app is an app
+// tile. The two orange blocks carry the marks of the hero's orange pieces (the same caches, the same 30.7 GB).
+//
+// How it moves (the app's own rules, docs/DESIGN.md, section 4):
+// - Blocks move on a critically damped spring, 38 rad/s. A new target keeps a block's place and speed.
+// - A scan is the result building itself. The three parts arrive out of their centres and grow as they are read;
+//   what is not read yet is one outlined block that gives way to them; the figure counts what was read. At the end
+//   the folders grow into their parts, biggest first, 18 ms apart, and the orange figure rolls up as orange lands.
+// - A label shows only on a block within a tenth of its resting size, and only where it fits.
+// - The block pointed at is outlined inside its own edge and named on the line under the Map. A press gives.
+// - A press opens the part the block is in. Inside an opened part a press opens the folder pressed, when it holds
+//   anything, and does nothing otherwise. "The whole disk" and Escape go back.
+// The scan plays once, when the Map comes into view, and again on "Scan again". Reduced motion: the Map stands.
 // Frames run only while something moves; they write transforms, sizes and opacity.
+
+import { MAP, USED, FREE, DISK, GO, gb } from './sample.js';
+import { still, setDigits, inView, held, OMEGA, H } from './motion.js';
+
+// ---- the faces: what a block looks like, by its name
+// mark: one mark of the sprite in the middle of the block; app: the mark on an app tile; pat: a pattern over the
+// block (mosaic, lines, hatch, apps, dots).
+const APP = { 'Video Editor': 'film', 'Office': 'folder', 'Photo Studio': 'image', 'Music Maker': 'music', 'Game Launcher': 'cube',
+  'Design Suite': 'settings', 'Music Player': 'music', 'Chat': 'cloud' };
+const FACE = {
+  'Photos Library': { pat: 'mosaic' }, 'Screenshots': { mark: 'image' },
+  'Work': { mark: 'folder' }, 'Scans': { mark: 'mp-doc' }, 'Taxes': { mark: 'mp-doc' }, 'Old installers': { mark: 'download' },
+  'Trash': { mark: 'trash' }, 'Music': { mark: 'mp-wave' }, 'Desktop': { mark: 'folder' },
+  'App caches': { mark: 'caches' }, 'Browser caches': { mark: 'globe' }, 'Logs': { pat: 'lines' },
+  'iPhone and iPad backups': { mark: 'phone' }, 'macOS itself': { mark: 'drive' }, 'Mail': { mark: 'mp-mail' },
+  'macOS updates': { mark: 'reload' }, 'Messages': { mark: 'mp-bubble' }, 'Only macOS can read': { pat: 'hatch', mark: 'mp-lock' },
+  'Sleep image': { mark: 'mp-moon' }, 'Other system files': { mark: 'tools' }, 'Spotlight index': { mark: 'search' },
+  '41 more apps': { pat: 'apps' }, 'Music Maker sounds': { mark: 'mp-wave' }, 'Other apps': { mark: 'box' },
+};
+function faceOf(n, parent) {
+  if (!n.name) return { pat: 'dots' };
+  if (parent?.name === 'Applications' && APP[n.name]) return { app: APP[n.name] };
+  if (parent?.name === 'App data' && APP[n.name]) return { mark: APP[n.name] };
+  if (FACE[n.name]) return FACE[n.name];
+  if (/\.mov$/.test(n.name)) return { mark: 'film' };
+  if (/\.zip$/.test(n.name)) return { mark: 'box' };
+  return { pat: 'dots' };
+}
+
+const NS = 'http://www.w3.org/2000/svg';
+const svg = (tag, at = {}) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); return e; };
+const use = (name, cls) => { const s = svg('svg', { class: cls, viewBox: '0 0 24 24', focusable: 'false', 'aria-hidden': 'true' }); s.append(svg('use', { href: `#a-${name}` })); return s; };
+let pid = 0;
+// a pattern in the Map's own units, as big as the whole frame; the block shows the part of it that it covers
+function pattern(kind) {
+  const id = `mp-pt${++pid}`, s = svg('svg', { class: `mp-pat mp-pat-${kind}`, focusable: 'false', 'aria-hidden': 'true' });
+  let p;
+  if (kind === 'mosaic') {
+    // a wall of small pictures, a few with a hill and a sun; tones from a fixed seed, so every visit is the same
+    const T = 26, C = 7, R = 5;
+    p = svg('pattern', { id, width: T * C, height: T * R, patternUnits: 'userSpaceOnUse' });
+    let seed = 11;
+    const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+    for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
+      const x = c * T, y = r * T, w = T - 3;
+      p.append(svg('rect', { x, y, width: w, height: w, rx: 3.5, fill: 'currentColor', opacity: (0.08 + rnd() * 0.14).toFixed(3) }));
+      const k = rnd();
+      if (k < 0.34) p.append(svg('path', { d: `M${x + 3} ${y + w - 3}L${x + 9} ${y + w - 10}L${x + 13} ${y + w - 6}L${x + 16} ${y + w - 9}L${x + w - 3} ${y + w - 3}Z`, fill: 'currentColor', opacity: '.2' }),
+        svg('circle', { cx: x + w - 6.5, cy: y + 6.5, r: 2.4, fill: 'currentColor', opacity: '.24' }));
+      else if (k < 0.5) p.append(svg('circle', { cx: x + w / 2, cy: y + w / 2 - 1.5, r: 4.5, fill: 'currentColor', opacity: '.16' }),
+        svg('path', { d: `M${x + w / 2 - 8} ${y + w}A8 7 0 0 1 ${x + w / 2 + 8} ${y + w}Z`, fill: 'currentColor', opacity: '.16' }));
+    }
+  } else if (kind === 'lines') {
+    p = svg('pattern', { id, width: 150, height: 44, patternUnits: 'userSpaceOnUse' });
+    [128, 92, 112, 64].forEach((w, i) => p.append(svg('rect', { x: 0, y: i * 11 + 2, width: w, height: 3.5, rx: 1.75, fill: 'currentColor', opacity: '.26' })));
+  } else if (kind === 'hatch') {
+    p = svg('pattern', { id, width: 9, height: 9, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' });
+    p.append(svg('rect', { x: 0, y: 0, width: 2.6, height: 9, fill: 'currentColor', opacity: '.17' }));
+  } else if (kind === 'apps') {
+    p = svg('pattern', { id, width: 24, height: 24, patternUnits: 'userSpaceOnUse' });
+    p.append(svg('rect', { x: 0, y: 0, width: 19, height: 19, rx: 5, fill: 'currentColor', opacity: '.2' }));
+  } else {
+    p = svg('pattern', { id, width: 7, height: 7, patternUnits: 'userSpaceOnUse' });
+    p.append(svg('circle', { cx: 2, cy: 2, r: 1.2, fill: 'currentColor', opacity: '.3' }));
+  }
+  const defs = svg('defs');
+  defs.append(p);
+  s.append(defs, svg('rect', { width: '100%', height: '100%', fill: `url(#${id})` }));
+  return s;
+}
 
 const root = document.getElementById('map-demo');
 if (root) init(root);
 
 function init(root) {
-  const still = matchMedia('(prefers-reduced-motion: reduce)');
   const q = (s) => root.querySelector(s);
-  const win = q('.aw'), pic = q('.mp-pic');
-  if (!win || !pic) return;
+  const pic = q('.mp-pic');
+  if (!pic) return;
+  const narrow = matchMedia('(max-width:699.98px)');
+  const fine = matchMedia('(hover:hover) and (pointer:fine)');
+  const GAP = 3, PAD = 6;
+  let W = 1200, Hh = 500;
 
-  // ---- the sample Mac's Map, measured on the render: [x0, y0, x1, y1] in 2x pixels, both ends inside the block
-  const OX = 560, OY = 274, MW = 632, MH = 383, GAP = 3;
-  const TREE = [
-    { id: 'f', cat: 'files', name: 'Your files', gb: 112.2, r: [560, 274, 1164, 1039], kids: [
-      { name: 'Pictures', gb: 48.9, r: [571, 353, 1153, 643], kids: [
-        { name: 'Photos Library.photoslibrary', gb: 44.8, r: [582, 432, 1094, 632] }, { r: [1101, 432, 1142, 632] }] },
-      { name: 'Movies', gb: 19.7, r: [571, 650, 928, 837] },
-      { name: 'Downloads', gb: 19.4, r: [571, 844, 928, 1028] },
-      { name: 'Documents', gb: 15.2, r: [935, 650, 1153, 885], kids: [{ r: [946, 729, 1050, 874] }, { r: [1057, 729, 1142, 865] }] },
-      { name: 'Music', gb: 6, r: [935, 892, 1078, 1028] },
-      { r: [1085, 892, 1153, 1028] }] },
-    { id: 'a', cat: 'apps', name: 'Apps', gb: 50.1, r: [1171, 274, 1514, 868], kids: [
-      { name: 'Applications', gb: 27.3, r: [1182, 353, 1503, 624], kids: [
-        { r: [1193, 432, 1283, 613] }, { r: [1290, 432, 1408, 539] }, { r: [1290, 546, 1408, 613] },
-        { r: [1415, 432, 1492, 523] }, { r: [1415, 530, 1492, 596] }, { r: [1415, 603, 1492, 613] }] },
-      { name: 'App data', gb: 13.1, r: [1182, 631, 1364, 857], kids: [
-        { r: [1193, 710, 1253, 787] }, { r: [1193, 794, 1253, 846] }, { r: [1260, 710, 1312, 766] },
-        { r: [1319, 710, 1353, 766] }, { r: [1260, 773, 1312, 806] }, { r: [1319, 773, 1353, 806] },
-        { r: [1260, 813, 1312, 846] }, { r: [1319, 813, 1339, 846] }, { r: [1346, 813, 1353, 846] }] },
-      { gb: 7.4, r: [1371, 631, 1503, 802] },
-      { gb: 2.3, r: [1371, 809, 1503, 857] }] },
-    { id: 's', cat: 'system', name: 'macOS and system', gb: 44.11, after: 39.96, r: [1521, 274, 1823, 868], kids: [
-      { name: 'macOS itself', gb: 17.6, r: [1532, 353, 1812, 550] },
-      { name: 'Caches', gb: 9.7, after: 5.55, r: [1532, 557, 1700, 734], kids: [
-        { r: [1543, 636, 1615, 723] }, { id: 'go', go: true, r: [1622, 636, 1689, 712] }] },
-      { r: [1707, 557, 1812, 734] }, { r: [1532, 741, 1628, 857] }, { r: [1635, 741, 1709, 857] },
-      { r: [1716, 741, 1812, 796] }, { r: [1716, 803, 1769, 857] }, { r: [1776, 803, 1812, 857] }] },
-    { id: 'd', cat: 'dev', name: 'Developer and tools', gb: 26.8, after: 18.5, r: [1171, 875, 1823, 1039], kids: [
-      { id: 'dm', gb: 16.4, after: 8.1, mark: true, r: [1182, 954, 1565, 1028] },
-      { gb: 9.3, r: [1572, 954, 1786, 1028] },
-      { r: [1793, 954, 1812, 1028] }] },
-  ];
-  const CAN_GO = 12.45, FREE = 9.4, DISK = 245.11, USED = 235.71;
-  // what the rules find, in the order they are read: the rule's short name for the line, and its part of what can go
-  const RULES = [['app caches', 4.15], ['Xcode build data', 4], ['old iOS device support', 4.3]];
-
-  const gbText = (v) => `${+v.toFixed(2)} GB`;
-  const setDigits = (el, v, o) => (el.digitsSet ? el.digitsSet(v, o)
-    : (el.textContent = typeof v === 'number' ? v.toFixed(+el.dataset.digitsDec || 0) : v));
-
-  // ---- the blocks
-  const all = [], tops = [], byId = {};
+  // ---- the blocks, nested as the folders are
+  const all = [], tops = [], pats = [];
+  const blank = () => ({ rest: [0, 0, 0, 0], cur: [0, 0, 0, 0], vel: [0, 0, 0, 0], to: [0, 0, 0, 0], at: 0, shown: false, out: '', kids: [] });
   function make(n, parent, level, cat) {
-    const px = parent ? parent.abs[0] : OX, py = parent ? parent.abs[1] : OY;
-    const b = {
-      parent, level, cat, name: n.name || '', gb: n.gb || 0, after: n.after, go: !!n.go, kids: [],
-      abs: n.r, rest: [(n.r[0] - px) / 2, (n.r[1] - py) / 2, (n.r[2] - n.r[0] + 1) / 2, (n.r[3] - n.r[1] + 1) / 2],
-      cur: [0, 0, 0, 0], vel: [0, 0, 0, 0], to: [0, 0, 0, 0], at: 0, shown: false, out: '',
-    };
+    const b = { ...blank(), parent, level, cat, name: n.name || '', gb: n.gb, go: !!n.go, id: n.id };
     const el = document.createElement('div');
-    el.className = `a-b c-${cat} l${level}${n.go ? ' is-go' : ''}`;
-    if (b.name || b.gb) {
-      const lab = document.createElement('span');
-      if (b.name) lab.append(b.name);
-      const s = document.createElement('b');
-      s.textContent = gbText(b.gb);
-      lab.append(s);
-      el.append(lab);
-      b.size = s;
-    }
-    if (n.mark) el.append(document.createElement('i'));
+    el.className = `mp-b c-${cat} l${level}${n.go ? ' is-go' : ''}`;
     b.el = el;
+    if (!n.kids) {
+      const f = faceOf(n, parent);
+      el.classList.add('is-leaf');
+      if (f.pat) { const p = pattern(f.pat); pats.push(p); el.append(p); }
+      if (f.mark) el.append(use(f.mark, 'mp-mark'));
+      if (f.app) { const t = document.createElement('span'); t.className = 'mp-app'; t.append(use(f.app, 'mp-app-g')); el.append(t); }
+    }
+    if (b.name) {
+      const lab = document.createElement('span');
+      lab.className = 'mp-lab';
+      // a long name of a block without folders may take two lines: split where the two halves are most even
+      const w = b.name.split(' ');
+      if (!n.kids && w.length > 1) {
+        let at = 1, best = Infinity;
+        for (let i = 1; i < w.length; i++) { const d = Math.max(w.slice(0, i).join(' ').length, w.slice(i).join(' ').length); if (d < best) { best = d; at = i; } }
+        const a = document.createElement('span'); a.className = 'mp-n1'; a.textContent = w.slice(0, at).join(' ');
+        lab.append(a, ` ${w.slice(at).join(' ')}`);
+        b.split = true;
+      } else lab.append(b.name);
+      b.size = document.createElement('b');
+      b.size.textContent = gb(b.gb);
+      lab.append(b.size);
+      el.append(lab);
+      b.lab = lab;
+    }
     (parent ? parent.el : pic).append(el);
-    if (n.id) byId[n.id] = b;
     all.push(b);
     if (parent) parent.kids.push(b); else tops.push(b);
     (n.kids || []).forEach((k) => make(k, b, level + 1, cat));
     return b;
   }
-  TREE.forEach((n) => make(n, null, 1, n.cat));
-  // the outline of what is not read yet
-  const unread = { level: 1, kids: [], rest: [0, 0, 0, 0], cur: [0, 0, 0, 0], vel: [0, 0, 0, 0], to: [0, 0, 0, 0], at: 0, shown: false, out: '' };
+  MAP.forEach((n) => make(n, null, 1, n.id));
+  const gos = all.filter((b) => b.go);
+  const unread = { ...blank(), level: 1, name: 'Not read yet' };
   unread.el = document.createElement('div');
-  unread.el.className = 'a-b a-unread is-gone';
-  { const lab = document.createElement('span'); lab.append('Not read yet'); unread.size = document.createElement('b'); lab.append(unread.size); unread.el.append(lab); }
+  unread.el.className = 'mp-b mp-unread is-gone';
+  { const lab = document.createElement('span'); lab.className = 'mp-lab'; lab.append(unread.name); unread.size = document.createElement('b'); lab.append(unread.size); unread.el.append(lab); unread.lab = lab; }
   pic.append(unread.el);
 
-  const place = (b) => {
-    const [x, y, w, h] = b.cur;
-    const out = `${x.toFixed(2)},${y.toFixed(2)},${w.toFixed(2)},${h.toFixed(2)}`;
-    if (out === b.out) return;
-    b.out = out;
-    const s = b.el.style;
-    s.transform = `translate(calc(var(--pt) * ${x.toFixed(2)}),calc(var(--pt) * ${y.toFixed(2)}))`;
-    s.width = `calc(var(--pt) * ${Math.max(0, w).toFixed(2)})`;
-    s.height = `calc(var(--pt) * ${Math.max(0, h).toFixed(2)})`;
-  };
-  const centre = (r) => [r[0] + r[2] / 2, r[1] + r[3] / 2, 0, 0];
-  const jump = (b, r) => { b.cur = r.slice(); b.to = r.slice(); b.vel = [0, 0, 0, 0]; place(b); };
-  const show = (b, on) => { b.shown = on; b.el.classList.toggle('is-gone', !on); };
-  // a label shows only within 10 percent of the block's resting size
-  const bare = (b) => {
-    const [, , w, h] = b.cur, [, , tw, th] = b.to;
-    b.el.classList.toggle('is-bare', !(tw > 0 && th > 0 && Math.abs(w - tw) <= .1 * tw && Math.abs(h - th) <= .1 * th));
-  };
-
-  // ---- the spring: critically damped, fixed 1/240 s steps
-  const OMEGA = 38, H = 1 / 240;
-  const moving = new Set();
-  let raf = 0, last = 0, acc = 0, clock = 0;
-  const go = (b, to, at = 0) => { b.to = to.slice(); b.at = clock + at; moving.add(b); wake(); };
-  function step(b) {
-    let rest = true;
-    for (let i = 0; i < 4; i++) {
-      b.vel[i] += (OMEGA * OMEGA * (b.to[i] - b.cur[i]) - 2 * OMEGA * b.vel[i]) * H;
-      b.cur[i] += b.vel[i] * H;
-      if (Math.abs(b.to[i] - b.cur[i]) > .05 || Math.abs(b.vel[i]) > 1) rest = false;
-    }
-    return rest;
-  }
-  // ---- one clock for the springs and the film's events
-  let events = [];
-  const later = (ms, fn) => { events.push([clock + ms, fn]); events.sort((a, b) => a[0] - b[0]); wake(); };
-  function frame(now) {
-    acc += Math.min(.05, (now - last) / 1000);
-    last = now;
-    while (acc >= H) {
-      acc -= H;
-      clock += H * 1000;
-      while (events.length && events[0][0] <= clock) events.shift()[1]();
-      for (const b of moving) {
-        if (clock < b.at) continue;
-        if (step(b)) { b.cur = b.to.slice(); b.vel = [0, 0, 0, 0]; moving.delete(b); if (b.leaving) { b.leaving = false; show(b, false); } }
-      }
-    }
-    for (const b of all) if (moving.has(b) || b.out === '') { place(b); bare(b); }
-    place(unread); bare(unread);
-    raf = moving.size || events.length ? requestAnimationFrame(frame) : 0;
-    if (!raf) for (const b of all) { place(b); bare(b); }
-  }
-  function wake() { if (!raf) { last = performance.now(); acc = 0; raf = requestAnimationFrame(frame); } }
-
-  // ---- the layout of the top blocks while a scan runs: a squarified treemap of [id, value] in the Map's box
-  function squarify(items) {
-    const total = items.reduce((s, i) => s + i[1], 0), out = {};
-    let x = 0, y = 0, w = MW + GAP, h = MH + GAP;
+  // ---- the layout: a squarified treemap of [key, value] in a box; returns key -> [x, y, w, h]
+  function squarify(items, bw, bh) {
+    const total = items.reduce((s, i) => s + i[1], 0), out = new Map();
+    let x = 0, y = 0, w = bw + GAP, h = bh + GAP;
     let rest = items.filter((i) => i[1] > 0).map((i) => [i[0], (i[1] / total) * w * h]);
     const worst = (row, sum, side) => {
       let mx = 0, mn = Infinity;
@@ -184,240 +171,333 @@ function init(root) {
       }
       if (w >= h) {
         const cw = sum / h; let yy = y;
-        for (const r of row) { const hh = r[1] / cw; out[r[0]] = [x, yy, cw - GAP, hh - GAP]; yy += hh; }
+        for (const r of row) { const hh = r[1] / cw; out.set(r[0], [x, yy, Math.max(0, cw - GAP), Math.max(0, hh - GAP)]); yy += hh; }
         x += cw; w -= cw;
       } else {
         const ch = sum / w; let xx = x;
-        for (const r of row) { const ww = r[1] / ch; out[r[0]] = [xx, y, ww - GAP, ch - GAP]; xx += ww; }
+        for (const r of row) { const ww = r[1] / ch; out.set(r[0], [xx, y, Math.max(0, ww - GAP), Math.max(0, ch - GAP)]); xx += ww; }
         y += ch; h -= ch;
       }
       rest = rest.slice(k);
     }
     return out;
   }
-  const TOPS = ['f', 'a', 's', 'd'];
-  // the resting arrangement for other sizes: your files a column at the left, apps and system a row above developer
-  function arrange(v) {
-    const W = MW + GAP, Hh = MH + GAP, cw = (W * v.f) / (v.f + v.a + v.s + v.d), rw = W - cw;
-    const th = (Hh * (v.a + v.s)) / (v.a + v.s + v.d), aw = (rw * v.a) / (v.a + v.s);
-    return { f: [0, 0, cw - GAP, Hh - GAP], a: [cw, 0, aw - GAP, th - GAP], s: [cw + aw, 0, rw - aw - GAP, th - GAP], d: [cw, th, rw - GAP, Hh - th - GAP] };
+  // a label needs this much room (in the frame's units); a block's folders start under its label's band
+  // (never less than the label's own measured height: below a certain width the label's type stops shrinking)
+  const band = (b) => Math.max(b.level === 1 ? 54 : 48, (b.lh || 0) + 14);
+  // a label fits where the block is as wide as its words (measured, in units) and as tall as its lines: 1 when it
+  // fits on one line of name, 2 when it fits only with its name on two lines, 0 when it does not fit
+  const roomy = (b, w, h) => {
+    if (!b.name) return 0;
+    if (w >= (b.lw || 92) + 20 && h >= Math.max(b.go ? 58 : 46, (b.lh || 0) + 12)) return 1;
+    if (b.split && w >= b.lw2 + 20 && h >= Math.max(b.go ? 76 : 64, (b.lh2 || 0) + 12)) return 2;
+    return 0;
+  };
+  function measure() {
+    const u = pic.getBoundingClientRect().width / W;
+    if (!(u > 0)) return;
+    for (const b of [...all, unread]) {
+      if (!b.lab) continue;
+      const two = b.el.classList.contains('is-two');
+      b.el.classList.remove('is-two');
+      let r = b.lab.getBoundingClientRect();
+      b.lw = r.width / u; b.lh = (r.height + b.lab.offsetTop) / u;
+      if (b.split) { b.el.classList.add('is-two'); r = b.lab.getBoundingClientRect(); b.lw2 = r.width / u; b.lh2 = (r.height + b.lab.offsetTop) / u; }
+      b.el.classList.toggle('is-two', two);
+    }
+  }
+  // lays a block's folders out in a room of w by h; put(kid, rect) receives each one, nested ones too
+  function nest(b, w, h, put) {
+    if (!b.kids.length) return;
+    const top = roomy(b, w, h) ? band(b) : PAD;
+    const at = squarify(b.kids.map((k) => [k, k.gb]).sort((p, r) => r[1] - p[1]), Math.max(0, w - 2 * PAD), Math.max(0, h - top - PAD));
+    for (const k of b.kids) { const r = at.get(k); const rr = [r[0] + PAD, r[1] + top, r[2], r[3]]; put(k, rr); nest(k, rr[2], rr[3], put); }
+  }
+  // the design width: 1200 units on a wide page, fewer on a middle one so the type keeps its size, 360 on a phone
+  const designW = () => (narrow.matches ? 360 : Math.round(Math.min(1200, Math.max(800, pic.parentElement.clientWidth / 0.9))));
+  function layout() {
+    W = designW(); Hh = narrow.matches ? 540 : 500;
+    pic.style.setProperty('--mw', W); pic.style.setProperty('--mh', Hh);
+    for (const p of pats) p.setAttribute('viewBox', `0 0 ${W} ${Hh}`);
+    measure();
+    const at = squarify(tops.map((t) => [t, t.gb]), W, Hh);
+    for (const t of tops) { t.rest = at.get(t); nest(t, t.rest[2], t.rest[3], (k, r) => { k.rest = r; }); }
+  }
+  // where every block stands with `zoom` opened (null: the whole disk), and which blocks step away
+  function targets(zoom) {
+    const to = new Map(), away = new Set();
+    for (const b of all) to.set(b, b.rest);
+    if (!zoom) return { to, away };
+    const chain = [];
+    for (let b = zoom; b; b = b.parent) chain.unshift(b);
+    for (const t of tops) if (t !== chain[0]) away.add(t);
+    chain.forEach((a, i) => {
+      to.set(a, [0, 0, W, Hh]);
+      nest(a, W, Hh, (k, r) => to.set(k, r));
+      if (i < chain.length - 1) for (const k of a.kids) if (k !== chain[i + 1]) away.add(k);
+    });
+    return { to, away };
   }
 
-  // ---- what the header, the sidebar and the rail say
-  const fig = q('.mp-fig'), qual = q('.mp-q'), line = q('.mp-line'), title = q('.mp-title'), bar = q('.a-scan > i');
-  const readN = q('.mp-n'), again = q('.mp-again'), clean = q('.mp-clean'), junkFig = q('.mp-jf');
-  const keys = [...root.querySelectorAll('.mp-key')], keyOf = (id) => keys.find((k) => k.dataset.b === id);
-  const keySize = (id, t) => { const k = keyOf(id); if (k) k.querySelector('.mp-sz').textContent = t; };
-  let lineT = 0;
-  function say(text, instant) {
-    clearTimeout(lineT);
-    if (instant || still.matches) { line.textContent = text; line.classList.remove('is-out'); return; }
-    line.classList.add('is-out');
-    lineT = setTimeout(() => { line.textContent = text; line.classList.remove('is-out'); }, 120);
+  const place = (b) => {
+    const [x, y, w, h] = b.cur;
+    const out = `${x.toFixed(2)},${y.toFixed(2)},${w.toFixed(2)},${h.toFixed(2)}`;
+    if (out === b.out) return;
+    b.out = out;
+    const s = b.el.style;
+    s.transform = `translate(calc(var(--u) * ${x.toFixed(2)}),calc(var(--u) * ${y.toFixed(2)}))`;
+    s.width = `calc(var(--u) * ${Math.max(0, w).toFixed(2)})`;
+    s.height = `calc(var(--u) * ${Math.max(0, h).toFixed(2)})`;
+  };
+  const centre = (r) => [r[0] + r[2] / 2, r[1] + r[3] / 2, 0, 0];
+  const jump = (b, r) => { b.cur = r.slice(); b.to = r.slice(); b.vel = [0, 0, 0, 0]; place(b); };
+  const show = (b, on) => { b.shown = on; b.el.classList.toggle('is-gone', !on); };
+  // a label shows only within a tenth of the block's resting size, and only where it fits
+  const bare = (b) => {
+    const [, , w, h] = b.cur, [, , tw, th] = b.to;
+    const near = tw > 0 && th > 0 && Math.abs(w - tw) <= 0.1 * tw && Math.abs(h - th) <= 0.1 * th;
+    const r = roomy(b, tw, th);
+    b.el.classList.toggle('is-bare', !(near && r));
+    if (r) b.el.classList.toggle('is-two', r === 2);
+  };
+
+  // ---- the spring, and one clock for it and the film's events
+  const moving = new Set();
+  let raf = 0, last = 0, acc = 0, clock = 0, events = [];
+  const go = (b, to, at = 0) => { b.to = to.slice(); b.at = clock + at; moving.add(b); wake(); };
+  function step(b) {
+    let rest = true;
+    for (let i = 0; i < 4; i++) {
+      b.vel[i] += (OMEGA * OMEGA * (b.to[i] - b.cur[i]) - 2 * OMEGA * b.vel[i]) * H;
+      b.cur[i] += b.vel[i] * H;
+      if (Math.abs(b.to[i] - b.cur[i]) > 0.05 || Math.abs(b.vel[i]) > 1) rest = false;
+    }
+    return rest;
   }
-  const scanTo = (k) => { bar.style.transform = `scaleX(${k.toFixed(3)})`; };
-  // a button that is off keeps the keyboard's focus: it is marked off and ignores the press
-  const enable = (on) => { for (const b of [again, clean]) b.setAttribute('aria-disabled', on ? 'false' : 'true'); };
+  const later = (ms, fn) => { events.push([clock + ms, fn]); events.sort((a, b) => a[0] - b[0]); wake(); };
+  let visible = true;
+  function frame(now) {
+    raf = 0;
+    if (!visible || document.hidden) return;   // off screen or in a hidden tab: no frames; wake() resumes
+    acc += Math.min(0.05, Math.max(0, (now - last) / 1000));
+    last = Math.max(last, now);
+    while (acc >= H) {
+      acc -= H; clock += H * 1000;
+      while (events.length && events[0][0] <= clock) events.shift()[1]();
+      for (const b of moving) {
+        if (clock < b.at) continue;
+        if (step(b)) { b.cur = b.to.slice(); b.vel = [0, 0, 0, 0]; moving.delete(b); if (b.leaving) { b.leaving = false; show(b, false); } }
+      }
+    }
+    for (const b of all) { place(b); bare(b); }
+    place(unread); bare(unread);
+    if (moving.size || events.length) raf = requestAnimationFrame(frame);
+  }
+  function wake() { if (!raf && visible && !document.hidden) { last = performance.now(); acc = 0; raf = requestAnimationFrame(frame); } }
+  document.addEventListener('visibilitychange', wake);
+
+  // ---- what stands around the Map
+  const readN = q('.mp-n'), goN = q('.mp-g'), readCap = q('.mp-fig .mp-cap'), detail = q('.mp-detail'), again = q('.mp-again'), whole = q('.mp-whole'), live = q('.mp-live');
+  const keys = [...root.querySelectorAll('.mp-key')], topOf = (k) => tops.find((t) => t.id === k.dataset.b), keyOf = (t) => keys.find((k) => k.dataset.b === t.id);
+  const capRest = readCap.textContent;
   const off = (b) => b.getAttribute('aria-disabled') === 'true';
+  // a button that is off keeps the keyboard's focus: it is marked off and ignores the press
+  const enable = (on) => { for (const b of [again, ...keys]) b.setAttribute('aria-disabled', on ? 'false' : 'true'); };
+  const keySize = (t, v) => { const k = keyOf(t); if (k) k.querySelector('.mp-sz').textContent = gb(v); };
 
   // ---- the states
-  let state = 'idle';   // idle (the scan's first frame), film, rest, freed
-  function restAll(freed) {
+  let state = 'idle', zoom = null;   // idle (before the scan), film, rest; zoom: the block that is opened
+  const topIn = (b) => { while (b?.parent) b = b.parent; return b; };
+  function arrange(instant) {        // the resting Map, whole or opened on one block
+    whole.hidden = !zoom;
+    const t0 = topIn(zoom);
+    keys.forEach((k) => k.setAttribute('aria-pressed', t0 && keyOf(t0) === k ? 'true' : 'false'));
+    const { to, away } = targets(zoom);
+    for (const b of all) {
+      b.el.classList.toggle('is-away', away.has(b));
+      if (instant || still.matches) jump(b, to.get(b)); else go(b, to.get(b));
+    }
+    if (instant || still.matches) for (const b of all) bare(b);
+    hint();
+    wake();
+  }
+  function restAll() {
     events = []; moving.clear();
-    for (const b of all) { b.leaving = false; jump(b, b.rest); show(b, true); b.el.classList.remove('is-bare'); if (b.size) b.size.textContent = gbText(b.gb); }
+    for (const b of all) { b.leaving = false; show(b, true); b.el.classList.remove('is-sheen'); if (b.size) b.size.textContent = gb(b.gb); }
     show(unread, false);
     state = 'rest';
-    root.classList.remove('is-looking', 'is-scanning', 'is-freed');
-    root.classList.add('is-rest');
-    title.textContent = 'Overview'; qual.textContent = 'can go';
-    setDigits(fig, CAN_GO, { instant: true }); setDigits(readN, USED, { instant: true });
-    say(`${FREE} GB free of ${DISK} GB.`, true);
-    junkFig.style.opacity = '';
-    clean.textContent = `Clean ${CAN_GO} GB`;
-    keys.forEach((k) => k.classList.remove('is-wait'));
-    TOPS.forEach((id) => keySize(id, gbText(byId[id].gb)));
-    keySize('g', gbText(CAN_GO));
+    root.classList.remove('is-scanning');
+    setDigits(readN, USED, { instant: true });
+    setDigits(goN, GO, { instant: true });
+    readCap.textContent = capRest;
+    keys.forEach((k) => { k.classList.remove('is-wait'); keySize(topOf(k), topOf(k).gb); });
     enable(true);
-    if (freed) free(true);
+    arrange(true);
   }
   function first() {
     events = []; moving.clear();
-    state = 'idle';
-    for (const b of all) { b.leaving = false; jump(b, b.parent ? centre(b.rest) : [MW / 2, MH / 2, 0, 0]); show(b, false); if (b.size) b.size.textContent = gbText(b.gb); }
-    jump(unread, [0, 0, MW, MH]); show(unread, false);
-    root.classList.remove('is-rest', 'is-freed');
-    root.classList.add('is-looking', 'is-scanning');
-    title.textContent = 'Overview'; qual.textContent = 'can go so far';
-    setDigits(fig, 0, { instant: true }); setDigits(readN, 0, { instant: true });
-    say('Reading the disk.', true);
-    scanTo(0);
-    junkFig.style.opacity = '0';
-    clean.textContent = 'Clean';
-    keys.forEach((k) => k.classList.add('is-wait'));
+    state = 'idle'; zoom = null; whole.hidden = true;
+    for (const b of all) { b.leaving = false; b.el.classList.remove('is-away', 'is-sheen'); jump(b, b.parent ? centre(b.rest) : [W / 2, Hh / 2, 0, 0]); show(b, false); if (b.size) b.size.textContent = gb(b.gb); }
+    jump(unread, [0, 0, W, Hh]); show(unread, false);
+    root.classList.add('is-scanning');
+    setDigits(readN, 0, { instant: true });
+    setDigits(goN, 0, { instant: true });
+    readCap.textContent = 'read so far';
+    keys.forEach((k) => { k.classList.add('is-wait'); k.setAttribute('aria-pressed', 'false'); });
     enable(false);
+    point(null);
   }
 
-  // ---- the film of a first scan
+  // ---- the film of a scan: each part is read over its own stretch of the walk
   const N = 13, EVERY = 1000 / 6;
-  // each category is read over its own part of the walk (0 to 1)
-  const SPAN = { s: [0, .42], a: [.06, .6], d: [.3, .78], f: [.14, 1] };
-  const readAt = (id, p) => { const [a, b] = SPAN[id]; return byId[id].gb * Math.min(1, Math.max(0, (p - a) / (b - a))); };
+  const SPAN = { system: [0, 0.45], apps: [0.08, 0.62], files: [0.16, 1] };
+  const readAt = (t, p) => { const [a, b] = SPAN[t.id]; return t.gb * Math.min(1, Math.max(0, (p - a) / (b - a))); };
   function film() {
     first();
     state = 'film';
-    let rules = 0, walk = 0;
-    const bars = () => scanTo(.6 * walk + .4 * (rules / RULES.length));
     for (let k = 1; k <= N; k++) {
       later(260 + k * EVERY, () => {
         const p = k / N;
-        walk = p;
-        const got = TOPS.map((id) => [id, readAt(id, p)]);
-        const sum = got.reduce((s, g) => s + g[1], 0), left = Math.max(0, 233.21 - sum);
-        const at = squarify([...got, ['u', left]]);
+        const got = tops.map((t) => [t, readAt(t, p)]);
+        const sum = got.reduce((s, g) => s + g[1], 0), left = Math.max(0, USED - sum);
+        const at = squarify([...got, [unread, left]], W, Hh);
         // arrivals grow out of their centres, biggest first, 18 ms apart
-        const fresh = got.filter(([id, v]) => v > 0 && !byId[id].shown).sort((x, y) => y[1] - x[1]);
-        got.forEach(([id, v]) => {
-          const b = byId[id];
-          if (!at[id]) return;
-          if (!b.shown) { jump(b, centre(at[id])); show(b, true); go(b, at[id], Math.min(140, 18 * fresh.findIndex((f) => f[0] === id))); keyOf(id).classList.remove('is-wait'); }
-          else go(b, at[id]);
-          b.size.textContent = gbText(+v.toFixed(1));
-          keySize(id, gbText(+v.toFixed(1)));
+        const fresh = got.filter(([t, v]) => v > 0 && !t.shown).sort((x, y) => y[1] - x[1]);
+        got.forEach(([t, v]) => {
+          const r = at.get(t);
+          if (!r) return;
+          if (!t.shown) { jump(t, centre(r)); show(t, true); go(t, r, Math.min(140, 18 * fresh.findIndex((f) => f[0] === t))); keyOf(t)?.classList.remove('is-wait'); }
+          else go(t, r);
+          t.size.textContent = gb(+v.toFixed(1));
+          keySize(t, +v.toFixed(1));
         });
-        if (at.u) { if (!unread.shown) { jump(unread, at.u); show(unread, true); } else go(unread, at.u); unread.size.textContent = gbText(+left.toFixed(1)); moving.add(unread); }
+        const u = at.get(unread);
+        if (u) { if (!unread.shown) { jump(unread, u); show(unread, true); } else go(unread, u); unread.size.textContent = gb(+left.toFixed(1)); moving.add(unread); }
         else if (unread.shown) { unread.leaving = true; go(unread, centre(unread.cur)); }
-        setDigits(readN, +sum.toFixed(2));
-        bars();
+        setDigits(readN, +sum.toFixed(1));
       });
     }
-    // the rules: the headline rolls up, the line names the rule read now
-    let found = 0;
-    RULES.forEach(([name, gb], i) => {
-      later(260 + 640 + i * 620, () => { say(`Reading ${name}…`); });
-      later(260 + 1180 + i * 620, () => {
-        found = +(found + gb).toFixed(2);
-        rules = i + 1;
-        root.classList.remove('is-looking');
-        setDigits(fig, found, i === RULES.length - 1 ? { last: true } : undefined);
-        keyOf('g').classList.remove('is-wait');
-        keySize('g', gbText(found));
-        bars();
-      });
-    });
-    // the end: the folders grow into their blocks, the outline leaves, "so far" goes
-    later(260 + N * EVERY + 520, () => {
-      tops.forEach((b) => { go(b, b.rest); b.size.textContent = gbText(b.gb); keySize(byIdOf(b), gbText(b.gb)); });
+    // the end: the folders grow into their parts, the outline leaves, orange lands and its figure rolls up
+    const END = 260 + N * EVERY + 420;
+    later(END, () => {
+      tops.forEach((t) => { go(t, t.rest); t.size.textContent = gb(t.gb); keySize(t, t.gb); });
       if (unread.shown) { unread.leaving = true; go(unread, centre(unread.cur)); moving.add(unread); }
       let i = 0;
-      const grow = (b, at) => { jump(b, centre(b.rest)); show(b, true); go(b, b.rest, at); b.kids.slice().sort((x, y) => y.rest[2] * y.rest[3] - x.rest[2] * x.rest[3]).forEach((k, j) => grow(k, at + 70 + Math.min(140, 18 * j))); };
-      tops.forEach((t) => t.kids.slice().sort((x, y) => y.rest[2] * y.rest[3] - x.rest[2] * x.rest[3]).forEach((k) => grow(k, Math.min(140, 18 * i++))));
+      const area = (b) => b.rest[2] * b.rest[3];
+      const grow = (b, at) => { jump(b, centre(b.rest)); show(b, true); go(b, b.rest, at); b.kids.slice().sort((x, y) => area(y) - area(x)).forEach((k, j) => grow(k, at + 70 + Math.min(140, 18 * j))); };
+      tops.forEach((t) => t.kids.slice().sort((x, y) => area(y) - area(x)).forEach((k) => grow(k, Math.min(140, 18 * i++))));
       setDigits(readN, USED, { last: true });
-      scanTo(1);
-      qual.textContent = 'can go';
-      say(`${FREE} GB free of ${DISK} GB.`);
-      junkFig.style.opacity = '';
-      clean.textContent = `Clean ${CAN_GO} GB`;
+      readCap.textContent = capRest;
       root.classList.remove('is-scanning');
-      root.classList.add('is-rest');
       state = 'rest';
       enable(true);
+      hint();
     });
+    later(END + 380, () => setDigits(goN, GO, { last: true }));
+    later(END + 520, () => gos.forEach((b) => b.el.classList.add('is-sheen')));
   }
-  const byIdOf = (b) => TOPS.find((id) => byId[id] === b);
+  for (const b of gos) b.el.addEventListener('animationend', () => b.el.classList.remove('is-sheen'));
 
-  // ---- a clean: the orange leaves, the Map closes over the room; "Done" puts the sample back
-  function free(instant) {
-    const freed = state !== 'freed';
-    state = freed ? 'freed' : 'rest';
-    root.classList.toggle('is-freed', freed);
-    title.textContent = freed ? 'Space freed' : 'Overview';
-    qual.textContent = freed ? 'freed' : 'can go';
-    say(`${freed ? +(FREE + CAN_GO).toFixed(2) : FREE} GB free of ${DISK} GB.`, instant);
-    junkFig.style.opacity = freed ? '0' : '';
-    clean.textContent = freed ? 'Done' : `Clean ${CAN_GO} GB`;
-    setDigits(readN, freed ? +(USED - CAN_GO).toFixed(2) : USED, instant ? { instant: true } : undefined);
-    for (const b of all) if (b.after !== undefined && b.size) b.size.textContent = gbText(freed ? b.after : b.gb);
-    TOPS.forEach((id) => keySize(id, gbText(freed && byId[id].after !== undefined ? byId[id].after : byId[id].gb)));
-    keySize('g', freed ? 'Freed' : gbText(CAN_GO));
-    // the same arrangement with the new sizes, so every block stays where it was and only gives or takes room
-    const at = freed ? arrange(Object.fromEntries(TOPS.map((id) => [id, byId[id].after ?? byId[id].gb]))) : null;
-    const move = (b, r) => (instant || still.matches ? jump(b, r) : go(b, r));
-    tops.forEach((t) => {
-      const r = at ? at[byIdOf(t)] : t.rest, sx = r[2] / t.rest[2], sy = r[3] / t.rest[3];
-      move(t, r);
-      const kids = (p) => p.kids.forEach((k) => {
-        const kr = [k.rest[0] * sx, k.rest[1] * sy, k.rest[2] * sx, k.rest[3] * sy];
-        if (k.go) { if (freed) { k.leaving = !(instant || still.matches); if (k.leaving) go(k, centre(kr)); else { jump(k, centre(kr)); show(k, false); } } else { show(k, true); k.leaving = false; move(k, kr); } }
-        else move(k, kr);
-        kids(k);
-      });
-      kids(t);
-    });
-    if (instant || still.matches) for (const b of all) bare(b);
-  }
-
-  // ---- the pointer: the block pointed at is outlined and named on the detail line
-  const detail = q('.mp-detail'), named = all.filter((b) => b.name);
+  // ---- the pointer: the block pointed at is outlined and named under the Map
   let hot = null;
+  function hint() {
+    if (hot) return;
+    detail.classList.remove('is-on');
+    detail.textContent = !zoom
+      ? (fine.matches ? 'Point at a block to name it. Press it to open.' : 'Press a block to name it and open it.')
+      : zoom.kids.some((k) => k.kids.length)
+        ? (fine.matches ? 'Point at a block to name it. Press a folder to open it.' : 'Press a folder to open it.')
+        : (fine.matches ? 'Point at a block to name it.' : `${zoom.name}, ${gb(zoom.gb)}.`);
+  }
   function point(b) {
     if (b === hot) return;
-    if (hot) { hot.el.classList.remove('is-hot'); }
-    keys.forEach((k) => k.classList.remove('is-hot'));
+    hot?.el.classList.remove('is-hot');
     hot = b;
-    // the orange block has no name of its own: it is outlined, and the detail line stays out
-    detail.classList.toggle('is-on', !!(b && b.size));
-    if (!b) return;
+    if (!b) { hint(); return; }
+    detail.classList.add('is-on');
     b.el.classList.add('is-hot');
-    if (!b.size) return;
-    let t = b; while (t.parent) t = t.parent;
-    keyOf(byIdOf(t))?.classList.add('is-hot');
-    detail.children[0].style.background = getComputedStyle(b.el).backgroundColor;
-    detail.children[1].textContent = b.name;
-    detail.children[2].textContent = b.level === 1 ? '' : t.name;
-    detail.children[3].textContent = b.size.textContent;
+    const sw = document.createElement('i'); sw.className = `mp-sw c-${b.cat}${b.go ? ' is-go' : ''}`;
+    const nm = document.createElement('b'); nm.textContent = b.name;
+    const where = document.createElement('span'); where.textContent = b.go ? 'Clean frees it in one press' : b.level === 1 ? '' : `in ${b.parent.name}`;
+    const sz = document.createElement('em'); sz.textContent = b.size.textContent;
+    detail.replaceChildren(sw, nm, sz, where);
   }
-  const under = (e) => {
-    let best = null;
-    for (const b of named) {
-      if (!b.shown) continue;
-      const r = b.el.getBoundingClientRect();
-      if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom && (!best || b.level > best.level)) best = b;
-    }
-    return best;
-  };
-  const calm = () => state === 'rest' || state === 'freed';
-  pic.addEventListener('pointermove', (e) => { if (calm()) point(under(e)); });
+  const named = (el) => { let b = all.find((x) => x.el === el); while (b && !b.name) b = b.parent; return b || null; };
+  const under = (e) => { const el = e.target.closest?.('.mp-b'); return el && el !== unread.el && !el.classList.contains('is-away') ? named(el) : null; };
+  pic.addEventListener('pointermove', (e) => { if (state === 'rest' && e.pointerType === 'mouse') point(under(e)); });
   pic.addEventListener('pointerleave', () => point(null));
   pic.addEventListener('pointerdown', (e) => {
-    if (!calm()) return;
+    if (state !== 'rest') return;
     const b = under(e);
     point(b);
     if (!b || still.matches) return;
-    b.el.classList.add('is-press');
-    setTimeout(() => b.el.classList.remove('is-press'), 140);
+    const t = target(b) || b;
+    t.el.classList.add('is-press');
+    setTimeout(() => t.el.classList.remove('is-press'), 140);
   });
-  keys.forEach((k) => {
-    k.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'touch' && calm()) point(byId[k.dataset.b === 'g' ? 'go' : k.dataset.b]?.shown ? byId[k.dataset.b === 'g' ? 'go' : k.dataset.b] : null); if (k.dataset.b === 'g') k.classList.add('is-hot'); });
-    k.addEventListener('pointerleave', () => { point(null); k.classList.remove('is-hot'); });
-  });
-
-  again.addEventListener('click', () => { if (off(again)) return; point(null); if (still.matches) restAll(); else film(); });
-  clean.addEventListener('click', () => { if (!off(clean) && calm()) { point(null); free(); } });
-
-  // ---- start: the live window takes the render's place
-  win.classList.add('is-live');
-  again.removeAttribute('tabindex'); clean.removeAttribute('tabindex');
-  win.removeAttribute('aria-hidden');
-  for (const e of [q('.aw-side'), pic, detail, q('.aw-pane > .a-title'), q('.aw-pane > .a-head'), line]) e?.setAttribute('aria-hidden', 'true');
-  if (still.matches || !('IntersectionObserver' in window)) restAll();
-  else {
-    first();
-    let played = false;
-    new IntersectionObserver((es) => {
-      const on = es[es.length - 1].isIntersecting;
-      if (on && !played) { played = true; film(); }
-      else if (!on && state === 'film') restAll();
-    }, { threshold: .4 }).observe(win);
+  // what a press on b opens: its part on the whole disk; inside an opened block, the folder of it that b is in,
+  // when that folder holds anything; nothing otherwise
+  function target(b) {
+    if (!zoom) return topIn(b);
+    let c = b;
+    while (c && c.parent !== zoom) c = c.parent;
+    return c && c.kids.length ? c : null;
   }
-  still.addEventListener('change', () => { if (still.matches && state !== 'freed') restAll(); });
+  function open(b, said) {
+    zoom = b; hot?.el.classList.remove('is-hot'); hot = null; arrange();
+    if (said) live.textContent = b ? `${b.name} opened, ${gb(b.gb)}.` : 'The whole disk.';
+  }
+  pic.addEventListener('click', (e) => {
+    if (state !== 'rest') return;
+    const b = under(e);
+    const t = b && target(b);
+    if (t) open(t, true);
+    // on a touch screen nothing points: the block pressed stays named after its part opens
+    if (t && !fine.matches) point(b);
+  });
+  keys.forEach((k) => k.addEventListener('click', () => {
+    if (off(k) || state !== 'rest') return;
+    const t = topOf(k);
+    open(zoom === t ? null : t, true);
+  }));
+  whole.addEventListener('click', () => {
+    if (!zoom) return;
+    const back = root.contains(document.activeElement) && document.activeElement === whole;
+    open(null, true);
+    if (back) keys[0].focus();
+  });
+  // Escape goes back one level: while the keyboard is in the section, or while the pointer is over the Map
+  let over = false;
+  pic.addEventListener('pointerenter', () => { over = true; });
+  pic.addEventListener('pointerleave', () => { over = false; });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !zoom || state !== 'rest' || !(over || root.contains(document.activeElement))) return;
+    const back = document.activeElement === whole;
+    open(zoom.parent || null, true);
+    if (!zoom && back) keys[0].focus();
+  });
+  pic.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') root.classList.add('is-pointing'); });
+  again.addEventListener('click', () => { if (off(again)) return; if (still.matches) { zoom = null; restAll(); } else film(); });
+  fine.addEventListener?.('change', hint);
+
+  // ---- start
+  root.classList.add('mp-js');
+  layout();
+  let played = false;
+  if (still.matches) restAll();
+  else first();
+  inView(pic, (on) => {
+    visible = on;
+    if (on) { if (!played && !still.matches && !held(root)) { played = true; film(); } wake(); }
+    else if (state === 'film') { restAll(); }
+  }, 0.4);
+  narrow.addEventListener('change', () => { zoom = null; layout(); restAll(); });
+  // a new page width that changes the design width lays the Map out again where it stands
+  if ('ResizeObserver' in window) new ResizeObserver(() => {
+    if (narrow.matches || designW() === W) return;
+    if (state === 'film') { layout(); restAll(); } else { layout(); if (state === 'rest') arrange(true); else first(); }
+  }).observe(pic.parentElement);
+  // the labels are measured in the page's font: lay the Map out again once it has loaded
+  document.fonts?.ready.then(() => { if (state === 'film') { measure(); return; } layout(); if (state === 'rest') arrange(true); else first(); });
+  still.addEventListener('change', () => { if (still.matches) { zoom = null; restAll(); } });
 }

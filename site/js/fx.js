@@ -135,17 +135,5 @@ still.addEventListener("change", () => {
 });
 
 // Focus rings are for the keyboard only: after a pointer click the browser's :focus-visible shows none, and a clicked
-// control keeps its focus, so a screen magnifier or a switch user stays where they were and the next Tab goes on from
-// there. (A later key press, even Shift alone, makes the browser light the ring on it: the visitor now uses the
-// keyboard.) Two kinds of control still give their focus up after a pointer click (detail > 0), because their sections
-// read focus inside them as "the keyboard is here": the hero's legend entries (hero.js does not resume the demo while
-// the focus is in the legend) and the race film's controls (race.css keeps them shown while the focus is inside).
-// Take a selector out once its section tells a click from the keyboard itself.
-const GIVES_UP_FOCUS = ".hr-in, .rc-ctl button";
-document.addEventListener("click", (e) => {
-  if (!e.detail || !(e.target instanceof Element)) return;
-  const el = e.target.closest(GIVES_UP_FOCUS);
-  if (!el) return;
-  // after the control's own handlers have run, whatever they do with the event
-  setTimeout(() => { if (document.activeElement === el) el.blur(); }, 0);
-}, true);
+// control keeps its focus. The page's pieces tell the keyboard from a click by :focus-visible themselves (js/motion.js,
+// `held`), so nothing here takes the focus away.

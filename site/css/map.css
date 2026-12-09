@@ -1,103 +1,174 @@
 /* oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
    Licensed under the GNU General Public License version 3 or later. See LICENSE. */
 
-/* The Map section. The rail (columns 1 to 4) holds the heading, the Map's colours with their sizes, and the figure of
-   what the scan has read; the app's window fills columns 5 to 12, as the drive's window does on the oort website.
-   The window is the app redrawn (css/app.css); js/map.js plays the scan and answers the pointer. */
+/* "Where it all went": the heading with the two figures that matter set large beside it (what is in use, and the
+   orange that Clean frees), then the Map across the whole page, loose, with no window around it, and under it one
+   row: the three parts as buttons that open them, the line that names the block pointed at, and "Scan again".
+   js/map.js lays the blocks out and moves them. The Map is data, so the blocks are flat: no form, no grain. Their
+   faces are quiet drawings in each block's own colour. One unit is --u, the Map's width over its design width
+   (--mw, set by the script). */
 
-.mp{position:relative}
-.mp .nb{white-space:nowrap}
-.mp-rail{display:flex;flex-direction:column;min-width:0}
-.mp-rail h2{margin-left:-.04em}
+/* ---------- the head: heading and lede, the figures ---------- */
+.mp-head{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--s5);align-items:end;margin-bottom:var(--s7)}
+.mp-say{grid-column:1 / span 7;min-width:0}
+.mp-say > h2{margin:0}
+.mp-lede{margin:var(--s5) 0 0;max-width:30em;font:400 18px/1.5 var(--text);color:var(--on-ground-muted);text-wrap:pretty}
+.mp-figs{grid-column:8 / -1;display:flex;justify-content:flex-end;align-items:flex-end;gap:var(--s7);min-width:0}
+.mp-fig{display:flex;flex-direction:column;gap:var(--s3);min-width:0;margin:0}
+.mp-num{display:flex;align-items:baseline;font:700 clamp(44px,4.7vw,76px)/.9 var(--display);letter-spacing:-.035em;color:var(--on-ground);white-space:nowrap;font-variant-numeric:tabular-nums}
+.mp-num > small{margin-left:.06em;font-size:.38em;letter-spacing:-.01em}
+.mp-fig-go .mp-num{color:var(--signal)}
+/* while a scan reads, nothing is orange yet: its figure waits, quiet */
+.mp-fig-go{transition:opacity .4s var(--ease)}
+.is-scanning .mp-fig-go{opacity:.35}
+.mp-cap{font:400 16px/1.35 var(--text);color:var(--on-ground-muted);max-width:13.5em;text-wrap:pretty}
 
-/* the colours: one row each, the swatch a small block in the Map's own corner */
-.mp-keys{display:grid;gap:var(--s1);margin:0;padding:0;list-style:none}
-.mp-key{display:flex;align-items:center;gap:var(--s3);min-height:36px;margin-left:calc(-1 * var(--s3));padding:0 var(--s3);border-radius:var(--r-s);
-  font:500 17px/1.2 var(--text);color:var(--on-ground);transition:background-color .15s var(--ease),opacity .28s var(--ease)}
-.mp-sw{flex:none;width:14px;height:14px;border-radius:4.5px;background:var(--c)}
-.mp-c-files{--c:#345CD6}.mp-c-apps{--c:#2A8371}.mp-c-system{--c:#8EA6F0}.mp-c-dev{--c:#F2C94C}.mp-c-go{--c:#FF5C1A}
-.mp-sz{margin-left:auto;color:var(--on-ground-muted);font-variant-numeric:tabular-nums;white-space:nowrap;transition:color .15s var(--ease)}
-.mp-key.is-hot{background:var(--raise)}
-.mp-key.is-hot .mp-sz{color:var(--on-ground)}
-.mp-key.is-wait{opacity:.32}
+/* the unit is computed once, on the Map, against the stage: the blocks are containers of their own (for their
+   faces), so --u must not be read again inside them */
+@property --u{syntax:'<length>';inherits:true;initial-value:1px}
+.mp-stage{container-type:inline-size}
+.mp-pic{--mw:1200;--mh:500;--u:calc(100cqw / var(--mw));position:relative;height:calc(var(--u) * var(--mh));cursor:default;-webkit-user-select:none;user-select:none;
+  -webkit-tap-highlight-color:transparent;display:none}
+.mp-js .mp-pic{display:block}
+.mp-js .mp-plain{display:none}
+.mp-js.is-pointing .mp-pic{cursor:pointer}
 
-/* the figure of what was read: the page's own drawing, as large as the rail allows */
-.mp-num{display:flex;align-items:baseline;gap:.06em;font:700 clamp(56px,6.2vw,104px)/1 var(--display);letter-spacing:-.035em;white-space:nowrap;
-  text-box:trim-both cap alphabetic}
-.mp-u{font-size:.3em;letter-spacing:-.01em}
-.mp-of{margin-top:var(--s4);color:var(--on-ground-muted);font-size:18px;line-height:1.3;text-box:trim-both cap alphabetic}
+/* a block: flat, its name over its size at its upper left, its folders or its face inside it */
+.mp-b{position:absolute;left:0;top:0;border-radius:calc(var(--u) * var(--r,12));background:var(--c);color:var(--k,#fff);overflow:hidden;contain:layout paint;container-type:size;
+  transition:opacity .22s cubic-bezier(.16,1,.3,1),scale .1s cubic-bezier(.16,1,.3,1)}
+.mp-lab{position:absolute;left:calc(var(--u) * 11);top:calc(var(--u) * 9);display:block;font:500 max(11px, calc(var(--u) * 13.5))/1.22 var(--text);white-space:nowrap;
+  transition:opacity .2s cubic-bezier(.16,1,.3,1)}
+.mp-lab > b{display:block;font-weight:700;font-variant-numeric:tabular-nums}
+.mp-b.is-bare > .mp-lab{opacity:0}
+.mp-b.is-gone{opacity:0}
+.mp-b.is-away{opacity:0;pointer-events:none}
+.mp-b.is-press{scale:.985}
+.mp-b.l2{--r:8}.mp-b.l3{--r:5}
+.mp-b.l1 > .mp-lab{font-size:max(12px, calc(var(--u) * 15))}
+/* the block pointed at: an outline inside its own edge */
+.mp-b::after{content:"";position:absolute;z-index:2;inset:calc(var(--u) * 2.5);border-radius:calc(var(--u) * (var(--r,12) - 2.5));box-shadow:inset 0 0 0 max(1.5px, calc(var(--u) * 1.8)) var(--k,#fff);
+  opacity:0;transition:opacity .15s cubic-bezier(.16,1,.3,1);pointer-events:none}
+.mp-b.is-hot::after{opacity:.6}
+/* the app's Map colours: the part, and its steps by depth */
+.c-files{--c:#345CD6}.mp-b.c-files.l2{--c:#2C4DB4}.mp-b.c-files.l3{--c:#3A63DE}
+.c-system{--c:#8EA6F0;--k:#1D1D1F}.mp-b.c-system.l2{--c:#A0B4F2}.mp-b.c-system.l3{--c:#B3C3F5}
+.c-apps{--c:#2A8371}.mp-b.c-apps.l2{--c:#4C9788;--k:#10231F}.mp-b.c-apps.l3{--c:#2A8371;--k:#fff}
+.mp-pic .mp-b.is-go,.mp-sw.is-go{--c:var(--signal);--k:#1D1D1F}
+/* what is not read yet: no fill, a quiet edge */
+.mp-b.mp-unread{background:transparent;color:var(--on-ground-muted);box-shadow:inset 0 0 0 1px rgba(255,255,255,.2)}
+@supports (corner-shape:squircle){.mp-b,.mp-b::after,.mp-app{corner-shape:squircle}.mp-b{border-radius:calc(var(--u) * var(--r,12) * 1.5)}.mp-b::after{border-radius:calc(var(--u) * (var(--r,12) - 2.5) * 1.5)}}
 
-/* the window: the render until the script draws it live */
-.mp-stage{min-width:0}
-.aw-still,.aw-still img{position:absolute;inset:0;display:block;width:100%;height:100%}
-.aw-live{display:none}
-.aw.is-live > .aw-still{display:none}
-.aw.is-live > .aw-live{display:block}
-.aw:not(.is-live){aspect-ratio:960 / 640}
-.aw:not(.is-live) > .aw-lights{left:calc(100cqw * 20 / 960);top:calc(100cqw * 20 / 960)}
-.aw-lights{left:calc(var(--pt) * 20);top:calc(var(--pt) * 20)}
+/* ---------- the faces ---------- */
+/* the room a face has: the whole block when it shows no label, the part under the label when it does */
+.mp-b.is-leaf{--top:0px}
+.mp-b.is-leaf:not(.is-bare){--top:calc(var(--u) * 44)}
+.mp-b.is-leaf.is-two:not(.is-bare){--top:calc(var(--u) * 60)}
+.mp-b.is-two .mp-n1{display:block}
+/* one mark in the middle of that room, as large as the room allows, quiet */
+.mp-mark,.mp-app{position:absolute;left:50%;top:calc(var(--top) + (100cqh - var(--top)) / 2);aspect-ratio:1;translate:-50% -50%;pointer-events:none;
+  width:max(0px, min(calc(var(--u) * 62), 40cqw, calc((100cqh - var(--top)) * .6)));transition:top .3s cubic-bezier(.16,1,.3,1),width .3s cubic-bezier(.16,1,.3,1)}
+.mp-mark{color:var(--k,#fff);opacity:.3}
+.c-system .mp-mark{opacity:.34}
+/* an app: its mark on an app tile */
+.mp-app{display:grid;place-items:center;border-radius:23%;background:color-mix(in srgb, var(--k,#fff) 17%, transparent)}
+.mp-app-g{width:56%;height:56%;color:var(--k,#fff);opacity:.72}
+/* a pattern: drawn as large as the whole frame from the block's upper left, under the label */
+.mp-pat{position:absolute;max-width:none;left:calc(var(--u) * 6);top:0;width:calc(var(--u) * var(--mw));height:calc(var(--u) * var(--mh));color:var(--k,#fff);pointer-events:none;
+  transform:translateY(max(calc(var(--u) * 6), var(--top)));transition:transform .3s cubic-bezier(.16,1,.3,1)}
+.mp-pat-hatch{left:0;transform:none}
+.mp-pat-dots{left:calc(var(--u) * 2);transform:translateY(calc(var(--u) * 2))}
+/* a small block shows its face only where there is room for one */
+@container (max-width:22px) or (max-height:22px){.mp-mark,.mp-app{display:none}}
+@container (max-height:96px){.mp-b.is-leaf:not(.is-bare) > :is(.mp-mark,.mp-app){display:none}}
 
-/* the sidebar's marks, in the app's colours */
-.aw-c-over{--c:var(--a-system);--k:var(--a-ink)}
-.aw-c-junk{--c:var(--a-go);--k:var(--a-ink)}
-.aw-c-apps{--c:var(--a-apps)}
-.mp-jf{transition:opacity .2s cubic-bezier(.16,1,.3,1)}
+/* orange: what Clean frees, drawn as the hero's orange pieces are: the name, the figure large, the mark at the
+   lower right */
+.mp-b.is-go > .mp-lab > b{margin-top:calc(var(--u) * 3);font:700 max(15px, calc(var(--u) * 21))/1 var(--display);letter-spacing:-.02em}
+.mp-b.is-go > .mp-mark{left:auto;top:auto;right:calc(var(--u) * 10);bottom:calc(var(--u) * 10);translate:none;width:max(14px, calc(var(--u) * 22));opacity:.85}
+.mp-b.is-go.is-bare > .mp-mark{right:50%;bottom:50%;translate:50% 50%}
+/* when orange lands after a scan, one light passes over it */
+.mp-b.is-go::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;opacity:0;
+  background:linear-gradient(105deg,transparent 30%,rgba(255,255,255,.55) 50%,transparent 70%);transform:translateX(-100%)}
+.mp-b.is-go.is-sheen::before{animation:mp-sheen 1.05s cubic-bezier(.45,.05,.25,1) forwards}
+@keyframes mp-sheen{0%{opacity:1;transform:translateX(-100%)}100%{opacity:1;transform:translateX(100%)}}
 
-/* the header's states: "Looking…" until something that can go is found, then the figure */
-.mp-look,.mp-go{transition:opacity .2s cubic-bezier(.16,1,.3,1)}
-.mp-look{position:absolute;left:0;top:0;opacity:0}
-.mp.is-looking .mp-look{opacity:1}
-.mp.is-looking .mp-go{opacity:0}
-.mp-line{transition:opacity .12s cubic-bezier(.16,1,.3,1)}
-.mp-line.is-out{opacity:0}
-.a-ok{width:calc(var(--pt) * 15);height:calc(var(--pt) * 15);color:var(--a-safe);opacity:0;transform:scale(.6);
-  transition:opacity .2s cubic-bezier(.16,1,.3,1),transform .28s cubic-bezier(.16,1,.3,1)}
-.mp.is-freed .a-ok{opacity:1;transform:none}
-.mp.is-scanning .a-scan{opacity:1}
-.a-scan{transition:opacity .2s cubic-bezier(.16,1,.3,1)}
+/* ---------- under the Map: one row ---------- */
+.mp-under{display:flex;align-items:center;flex-wrap:wrap;gap:var(--s3) var(--s2);margin-top:var(--s5)}
+.mp-keys{display:flex;gap:var(--s2);margin:0;padding:0;list-style:none;flex-wrap:wrap}
+.mp-key{display:inline-flex;align-items:center;gap:var(--s2);min-height:44px;margin:0;padding:0 var(--s4) 0 var(--s3);border:0;border-radius:var(--r-pill);background:var(--raise);
+  color:var(--on-ground);font:500 16px/1 var(--text);white-space:nowrap;cursor:pointer;-webkit-tap-highlight-color:transparent;
+  transition:background-color .14s var(--ease),opacity .28s var(--ease),transform .34s cubic-bezier(.34,1.56,.64,1)}
+.mp-key:active{transform:scale(.97);transition:background-color .14s var(--ease),transform .12s var(--ease)}
+.mp-key:focus-visible,.mp-quiet:focus-visible{outline:2px solid var(--blue-hi);outline-offset:2px}
+.mp-key[aria-pressed="true"]{background:var(--on-ground);color:#000}
+.mp-key[aria-disabled="true"]{cursor:default}
+.mp-key.is-wait{opacity:.4}
+/* a swatch is a small square beside the text: centred on the capitals of the line (a flex row of one line, whose
+   capitals sit on its middle in this font) */
+.mp-sw{flex:none;display:block;width:12px;height:12px;border-radius:4px;background:var(--c)}
+.mp-sz{color:var(--on-ground-muted);font-variant-numeric:tabular-nums;transition:color .14s var(--ease)}
+.mp-key[aria-pressed="true"] .mp-sz{color:rgba(0,0,0,.6)}
+@media (hover:hover) and (pointer:fine){.mp-key:not([aria-pressed="true"]):not([aria-disabled="true"]):hover{background:var(--raise-hi)}}
+.mp-quiet{display:inline-flex;align-items:center;min-height:44px;margin:0;padding:0 var(--s4);border:0;border-radius:var(--r-pill);background:transparent;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.18);color:var(--on-ground);font:500 16px/1 var(--text);white-space:nowrap;cursor:pointer;
+  -webkit-tap-highlight-color:transparent;transition:background-color .14s var(--ease),opacity .2s var(--ease)}
+.mp-quiet[aria-disabled="true"]{opacity:.4;cursor:default}
+.mp-quiet[hidden]{display:none}
+@media (hover:hover) and (pointer:fine){.mp-quiet:not([aria-disabled="true"]):hover{background:var(--raise)}}
+.mp-again{margin-left:auto}
+/* the line that names the block pointed at, or says what a press does */
+.mp-detail{flex:1 1 260px;display:flex;align-items:center;gap:var(--s2);min-width:0;min-height:44px;margin:0 0 0 var(--s4);font:400 16px/1.3 var(--text);color:var(--on-ground-muted);white-space:nowrap}
+.mp-detail > b{font-weight:600;color:var(--on-ground);overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;min-width:0}
+.mp-detail > span{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.mp-detail > em{font-style:normal;font-variant-numeric:tabular-nums;color:var(--on-ground);flex:none}
+.mp-detail:not(.is-on){overflow:hidden;text-overflow:ellipsis;display:block;line-height:44px}
 
-/* the blocks' colours: the category, and its step by depth */
-.mp-pic .c-files{--c:var(--a-files)}.mp-pic .c-files.l2{--c:var(--a-files2)}
-.mp-pic .c-apps{--c:var(--a-apps)}.mp-pic .c-apps.l2{--c:var(--a-apps2);--k:var(--a-ink)}
-.mp-pic .c-system{--c:var(--a-system);--k:var(--a-ink)}.mp-pic .c-system.l2{--c:var(--a-system2)}
-.mp-pic .c-dev{--c:var(--a-dev);--k:var(--a-ink)}.mp-pic .c-dev.l2{--c:var(--a-dev2)}
-.mp-pic .is-go{--c:var(--a-go);--k:var(--a-ink)}
-.mp-pic .l2{--r:5}.mp-pic .l3{--r:3}
-.mp-pic .a-b{transition:opacity .2s cubic-bezier(.16,1,.3,1),scale .1s cubic-bezier(.16,1,.3,1)}
-.mp-pic .a-b.is-press{scale:.97}
-.mp-pic .a-b.is-gone{opacity:0}
-.mp-pic .a-b > i{transition:opacity .2s cubic-bezier(.16,1,.3,1)}
-.mp.is-freed .mp-pic .a-b > i{opacity:0}
-.mp.is-rest .mp-pic{cursor:default}
+/* ---------- without scripts: the three parts as plain proportional blocks ---------- */
+.mp-plain{display:flex;gap:3px;height:clamp(240px, 36vw, 480px);margin:0;padding:0;list-style:none}
+.mp-plain > li{display:flex;flex-direction:column;justify-content:flex-start;gap:var(--s1);min-width:0;padding:var(--s3) var(--s4);border-radius:var(--r-m);background:var(--c);color:var(--k,#fff);font:500 16px/1.3 var(--text)}
+.mp-plain > li > b{font-weight:700}
+.mp-p-go{align-self:flex-start;margin-top:auto;padding:var(--s1) var(--s2);border-radius:var(--r-s);background:var(--signal);color:#1D1D1F;font-weight:600}
+.mp-p-files{flex:262.4}.mp-p-system{flex:133.1}.mp-p-apps{flex:92.6}
+@supports (corner-shape:squircle){.mp-plain > li,.mp-p-go{corner-shape:squircle}}
 
-@media (min-width:900px){
-  .mp-rail{grid-column:1 / span 4}
-  .mp-stage{grid-column:5 / -1}
-  .mp-keys{margin-top:var(--s8)}
-  .mp-read{margin-top:auto;padding-top:var(--s7)}
+@media (max-width:1199.98px){
+  .mp-key > .mp-sz{display:none}
 }
-/* the rail's heading fits its four columns by its longest phrase ("Where it" and "all went" are both under 4.3 em) */
-@media (min-width:900px){
-  .mp-rail h2{font-size:min(var(--h2), calc(((min(100vw, 1680px + 2 * var(--edge)) - 2 * var(--edge) - 11 * var(--s5)) / 12 * 4 + 3 * var(--s5)) / 4.3))}
-  .mp-rail h2 > .nb{display:block}
+@media (max-width:1099.98px){
+  .mp-head{display:block}
+  .mp-figs{justify-content:flex-start;margin-top:var(--s6)}
 }
 @media (max-width:899.98px){
-  .mp{display:flex;flex-direction:column}
-  .mp-rail{display:contents}
-  .mp-rail h2{order:1;margin-bottom:var(--head-gap)}
-  .mp-stage{order:2}
-  .mp-read{order:3;margin-top:var(--s7)}
-  .mp-keys{order:4;margin-top:var(--s6);grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--s5)}
+  .mp-detail{flex-basis:100%;order:3;margin-left:0}
+  .mp-again{order:2}
+  .mp-live{order:4}
 }
 @media (max-width:699.98px){
-  /* the Map on a phone: each of the four parts carries its name at a size to read; the sizes stand in the list
-     under the window, and a touch names any block on the detail line */
-  .mp-pic > .a-b > span{right:calc(var(--pt) * 8);top:calc(var(--pt) * 7);font-size:max(10px, calc(var(--pt) * 12.5));line-height:1.2;overflow:hidden;text-overflow:ellipsis}
-  .mp-pic > .a-b > span > b,.mp-pic .l2 > span,.mp-pic .l3 > span{display:none}
-  .mp-keys{grid-template-columns:minmax(0,1fr)}
-  .mp-key{font-size:16px}
-  .mp-of{font-size:17px}
+  .mp-pic{--mw:360;--mh:540}
+  .mp-lab{left:calc(var(--u) * 8);top:calc(var(--u) * 7)}
+  .mp-b.is-leaf:not(.is-bare){--top:calc(var(--u) * 40)}
+  .mp-b.is-leaf.is-two:not(.is-bare){--top:calc(var(--u) * 56)}
+  .mp-figs{gap:var(--s5);margin-top:var(--s5)}
+  .mp-num{font-size:44px}
+  .mp-cap{font-size:15px}
+  .mp-under{column-gap:var(--s3)}
+  .mp-keys{flex:1 0 100%;flex-wrap:nowrap;gap:6px}
+  .mp-key{gap:6px;font-size:14px;padding:0 10px}
+  .mp-key > .mp-sw{width:10px;height:10px;border-radius:3px}
+  .mp-key > .mp-sz{display:none}
+  .mp-detail{flex:1 1 0;order:2;font-size:15px}
+  .mp-again{order:3}
+  .mp-lede{font-size:17px;margin-top:var(--s4)}
+  .mp-plain{flex-direction:column;height:auto}
+  .mp-plain > li{min-height:64px}
+  .mp-detail{white-space:normal;line-height:1.35}
+  .mp-detail:not(.is-on){line-height:1.35;display:flex;white-space:normal}
+  /* a name on a phone reads as one sentence that may wrap: the swatch stays on its first line */
+  .mp-detail.is-on{display:block;white-space:normal;line-height:1.35}
+  .mp-detail.is-on > :is(b,em,span){display:inline;overflow:visible}
+  .mp-detail.is-on > :is(em,span){margin-left:.35em}
+  .mp-detail.is-on > .mp-sw{display:inline-block;width:10px;height:10px;margin-right:6px;vertical-align:.05em}
 }
-@media (prefers-reduced-motion:reduce){
-  .a-ok{transition:opacity .2s}
-}
+/* without scripts nothing under the Map can be pressed */
+#map-demo:not(.mp-js) :is(.mp-keys,.mp-quiet,.mp-detail){display:none}
+@media (prefers-reduced-motion:reduce){.mp-b.is-go.is-sheen::before{animation:none}}

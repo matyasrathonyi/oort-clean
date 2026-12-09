@@ -2,8 +2,9 @@
    Licensed under the GNU General Public License version 3 or later. See LICENSE. */
 
 /* Hero: the first screen is one vertical axis, the composition of the oort website. A small masthead (the mark and
-   the name) at the top edge; one group of the title, the line under it and the download button, with its centre a
-   little above the middle; and at the bottom edge a quiet centred box: a sample Mac's disk, which a clean frees.
+   the name) at the top edge; one group of the title, the line under it and the download button; and under it, down
+   to the bottom edge, the page's own piece: the free space as one large figure and the heap of what can go
+   (css/pile.css).
    Spacing only --s1 to --s11, page radii only --r-*; em values are type metrics of Funnel Display 700, measured on
    the font (ink, not glyph boxes). */
 
@@ -17,14 +18,12 @@ body:has(> .rel-banner){--rel-h:44px}
 .ic-sprite{position:absolute}
 
 .hr-hero{
-  /* The disk's parts in the app's own Map colours (docs/DESIGN.md section 2): your files, apps, developer and tools,
-     macOS and system, and the orange of what can go. The free part and the gaps are the greys of the oort website's
-     box. */
-  --hr-c-files:#345CD6;--hr-c-apps:#2A8371;--hr-c-dev:#F2C94C;--hr-c-system:#8EA6F0;--hr-c-go:var(--signal);
-  --hr-c-free:#424242;--hr-c-gap:#2F2F2F;--hr-c-rest:#626B77;
-  --hr-boxh:calc(2 * var(--s6) + .675 * 22px + var(--s4) + var(--s5) + var(--s1) + var(--s4) + 40px - .3 * 15px);
-  --hr-peek:calc(var(--hr-boxh) + var(--s7));
-  --hr-clear:calc(var(--s6) + 22px + var(--s8));
+  /* The title's small map in the app's own Map colours (docs/DESIGN.md section 2), and the orange of what can go. */
+  --hr-c-files:#345CD6;--hr-c-apps:#2A8371;--hr-c-deep:#2C4DB4;--hr-c-system:#8EA6F0;--hr-c-go:var(--signal);
+  /* the piece under the title (css/pile.css): its yard, the ground line's gap and the row of the button */
+  --hr-boxh:calc(min(var(--pl-h), 100cqw * 300 / 1280) + 1px + var(--s5) + 48px + var(--s6));
+  --hr-peek:var(--hr-boxh);
+  --hr-clear:calc(var(--s6) + 22px + var(--s7));
   position:relative
 }
 
@@ -40,11 +39,11 @@ body:has(> .rel-banner){--rel-h:44px}
 
 .hr-hero .hr-wrap{container-type:inline-size}
 
-/* The stage is the first screen minus the box. The group (title, line, button) is centred in it between two equal
-   spacers; the top padding moves that centre to 44 % of the screen height. */
+/* The stage is the first screen minus the piece under it. The group (title, line, button) is centred in it between
+   two spacers: the masthead's clearance above, a gap to the piece below. */
 .hr-hero .hr-stage{
   --hr-tfs:calc(100cqi / 15.71);
-  --hr-pad:max(0px, calc(var(--hr-peek) - 12svh));
+  --hr-pad:0px;
   display:flex;flex-direction:column;align-items:center;min-height:calc(100svh - var(--hr-peek) - var(--rel-h, 0px));padding-top:var(--hr-pad)
 }
 .hr-hero .hr-stage > *{align-self:stretch}
@@ -52,10 +51,10 @@ body:has(> .rel-banner){--rel-h:44px}
 .hr-hero[data-mark="top"] .hr-stage::before{min-height:max(0px, calc(var(--hr-clear) - var(--hr-pad)))}
 .hr-hero .hr-stage::after{min-height:var(--s7)}
 
-/* Title: two lines from 700 px, "See where your [map] space went" and "Free it in one press", centred on the page's
-   centre line. The first line's ink is 13.73 em wide, so at 15.71 it takes about 87 % of the content width, as the
-   oort website's title does; from 700 to 1023 px it runs from margin to margin. Under 700 px four lines: "See where
-   your", "[map] space went", "Free it", "in one press"; the widest is 7.03 em of ink.
+/* Title: two lines from 700 px, "See what fills [map] your Mac" and "Clear the junk in one press", centred on the
+   page's centre line. The widest line is 11.9 em, so at 15.71 it takes about three quarters of the content width.
+   Under 700 px four lines: "See what fills", "[map] your Mac", "Clear the junk", "in one press"; the widest is
+   6.2 em.
    Centred on ink, not on boxes: each visual line moves by minus half of (its first glyph's left bearing plus what
    its last glyph's ink reaches past its advance), in em, the same at every size. */
 .hr-hero .hr-title{margin:0;color:var(--on-ground);font-size:var(--hr-tfs);line-height:1.02;letter-spacing:-.032em;text-align:center}
@@ -63,18 +62,24 @@ body:has(> .rel-banner){--rel-h:44px}
 .hr-hero .hr-t1,.hr-hero .hr-t2{display:block}
 .hr-hero .hr-t1{margin-top:-.21em}
 .hr-hero :is(.hr-t1,.hr-t2){margin-left:-.05em;margin-right:-.05em}
-.hr-hero .hr-t1{translate:-.0223em 0}
-.hr-hero .hr-t2{translate:-.0395em 0}
+.hr-hero .hr-t1{translate:-.0292em 0}
+.hr-hero .hr-t2{translate:-.0233em 0}
 @media (max-width:1023.98px){
   .hr-hero .hr-stage{--hr-tfs:calc(100cqi / 13.78)}
+}
+/* under 900 px the piece is taller than what is left of the first screen: the group takes its own height, and the
+   figure, the button and the top of the heap follow it on the first screen */
+@media (max-width:899.98px){
+  .hr-hero{--hr-peek:100svh}
+  .hr-hero .hr-stage::after{min-height:var(--s6)}
 }
 @media (max-width:699.98px){
   .hr-hero .hr-stage{--hr-tfs:min(12vw, calc(100cqi / 7.1))}
   .hr-hero .hr-l{display:block;margin-left:-.05em;margin-right:-.05em}
   .hr-hero :is(.hr-t1,.hr-t2){translate:none}
-  .hr-hero .hr-la{translate:-.0223em 0}
-  .hr-hero .hr-lb{translate:-.011em 0}
-  .hr-hero .hr-lc{translate:-.041em 0}
+  .hr-hero .hr-la{translate:-.0204em 0}
+  .hr-hero .hr-lb{translate:-.013em 0}
+  .hr-hero .hr-lc{translate:-.031em 0}
   .hr-hero .hr-ld{translate:-.0296em 0}
 }
 
@@ -94,132 +99,12 @@ body:has(> .rel-banner){--rel-h:44px}
 .hr-hero .hr-title .chip.hr-map{background:none;border-radius:0;overflow:visible;--chip-w:1em;margin:0 .03em 0 .01em;cursor:default}
 .hr-hero .hr-map svg{overflow:visible}
 .hr-hero .hr-m{transform-box:fill-box;transform-origin:50% 50%}
-.hr-hero .hr-m1{fill:var(--hr-c-dev);transform:translate(calc(var(--fx-p, 0) * -5px), 0)}
+.hr-hero .hr-m1{fill:var(--hr-c-files);transform:translate(calc(var(--fx-p, 0) * -5px), 0)}
 .hr-hero .hr-m2{fill:var(--hr-c-system);transform:translate(calc(var(--fx-p, 0) * 3.5px), calc(var(--fx-p, 0) * -4.5px))}
 .hr-hero .hr-m3{fill:var(--hr-c-apps);transform:translate(calc(var(--fx-p, 0) * -1px), calc(var(--fx-p, 0) * 4.5px))}
-/* the clean (js/hero.js sets --hr-clean on the hero, 0 to 1, with the box): the orange block gives way and the block
+/* the clean (js/pile.js sets --hr-clean on the hero, 0 to 1, with the pile): the orange block gives way and the block
    above it takes its room, as the Map closes over what a clean took */
-.hr-hero .hr-m4{fill:var(--hr-c-files);height:calc(19px + 23px * var(--hr-clean, 0));transform:translate(calc(var(--fx-p, 0) * 5px), calc(var(--fx-p, 0) * -1px))}
+.hr-hero .hr-m4{fill:var(--hr-c-deep);height:calc(19px + 23px * var(--hr-clean, 0));transform:translate(calc(var(--fx-p, 0) * 5px), calc(var(--fx-p, 0) * -1px))}
 .hr-hero .hr-m5{fill:var(--hr-c-go);transform-origin:50% 100%;
   transform:translate(calc(var(--fx-p, 0) * 5.5px), calc(var(--fx-p, 0) * 5.5px)) scale(calc((1 - var(--fx-p, 0) * .12) * (1 - var(--hr-clean, 0))));
   opacity:calc(1 - var(--hr-clean, 0) * var(--hr-clean, 0))}
-
-/* The box: a slim supporting object centred under the title, seven of the twelve columns wide from 1200 px, eight
-   from 900, the full width below. js/hero.js drives it (see there for the motion). */
-.hr-hero .hr-box{
-  --hr-col:calc((100cqi - 11 * var(--s5)) / 12);
-  width:100%;margin-inline:auto;padding:var(--s6);border-radius:var(--r-l);background:var(--raise)
-}
-@media (min-width:900px){.hr-hero .hr-box{width:calc(8 * var(--hr-col) + 7 * var(--s5))}}
-@media (min-width:1200px){.hr-hero .hr-box{width:calc(7 * var(--hr-col) + 6 * var(--s5))}}
-
-/* The top row: the object's name at the left, the used line right aligned, on one baseline. */
-.hr-hero .hr-top{display:flex;justify-content:space-between;align-items:baseline;column-gap:var(--s4);
-  font-size:22px;line-height:1;white-space:nowrap;text-box:trim-both cap alphabetic}
-.hr-hero .hr-name{font:700 1em/1 var(--display);letter-spacing:-.01em;color:var(--on-ground)}
-.hr-hero .hr-used{font:400 17px/1 var(--text);font-variant-numeric:tabular-nums;color:var(--on-ground-muted)}
-
-/* The bar: one rounded outline that clips flat segments (the rounding is the track's, never a segment's). hero.js
-   places every part with transforms only (translate and scale from the width measured on resize), on whole device
-   pixels; the bar's own colour shows only in the 1 px seams. The parts, in order: your files, apps, macOS and system,
-   its 4.15 GB that can go (orange), developer and tools, its 8.3 GB that can go (orange), 2.5 GB no scan can read,
-   then the free part. */
-.hr-hero .hr-bar{position:relative;height:calc(var(--s5) + var(--s1));margin-top:var(--s4);border-radius:calc(var(--r-s) / 2);
-  background:var(--hr-c-gap);overflow:hidden}
-.hr-hero :is(.hr-seg,.hr-freep){position:absolute;top:0;bottom:0;left:0;width:100%;transform-origin:0 0;transform:scaleX(0);background:var(--c)}
-.hr-hero .hr-s1,.hr-hero .hr-i1{--c:var(--hr-c-files)}
-.hr-hero .hr-s2,.hr-hero .hr-i2{--c:var(--hr-c-apps)}
-.hr-hero .hr-s3,.hr-hero .hr-i3{--c:var(--hr-c-system)}
-.hr-hero .hr-s4,.hr-hero .hr-i4{--c:var(--hr-c-dev)}
-.hr-hero .hr-go,.hr-hero .hr-i5{--c:var(--hr-c-go)}
-.hr-hero .hr-s5{--c:var(--hr-c-rest)}
-.hr-hero .hr-freep{--c:var(--hr-c-free)}
-/* The free amount, written in the free part and centred in it (hero.js); it fades in over 140 ms once it fits with
-   --s3 to spare on each side (and out when it stops fitting), so it never touches a segment and never pops in. */
-.hr-hero .hr-flab{position:absolute;left:0;top:0;bottom:0;display:flex;align-items:center;white-space:nowrap;
-  font:600 14px/1.25 var(--text);font-variant-numeric:tabular-nums;color:var(--on-ground);opacity:0;pointer-events:none}
-.hr-hero .hr-fw{margin-left:.42em;font-weight:500;font-size:13px;opacity:.6}
-/* Until hero.js runs (it adds .hr-js and then places everything itself) the box draws a static state, sized with
-   left and width exactly as the script places them: each part's width is its share of 245.11 GB of the width left
-   after seven 1 px seams, rounded to a whole pixel on its own (--hr-w1 to --hr-w7), and each part starts where the
-   one before it ended plus its seam; a part that is gone takes its seam with it, and the free part keeps what is left.
-   So every edge is crisp, every seam exactly 1 px, and nothing moves when the script takes over (at one device pixel
-   per css pixel; on denser screens the script refines the edges to device pixels).
-   With scripting, before the script: the full disk, the loop's first frame, so the story starts where it begins. The
-   markup holds the full figures (235.71 used); the end figures are their plain twins (.hr-nos). */
-.hr-hero:not(.hr-js) :is(.hr-seg,.hr-freep){transform:none}
-.hr-hero:not(.hr-js) .hr-bar{--hr-w1:round(calc((100% - 7px) * 0.457754), 1px);--hr-w2:round(calc((100% - 7px) * 0.204398), 1px);--hr-w3:round(calc((100% - 7px) * 0.163029), 1px);
-  --hr-w4:round(calc((100% - 7px) * 0.016931), 1px);--hr-w5:round(calc((100% - 7px) * 0.075476), 1px);--hr-w6:round(calc((100% - 7px) * 0.033862), 1px);
-  --hr-w7:round(calc((100% - 7px) * 0.010200), 1px)}
-.hr-hero:not(.hr-js) .hr-s1{width:var(--hr-w1)}
-.hr-hero:not(.hr-js) .hr-s2{left:calc(var(--hr-w1) + 1px);width:var(--hr-w2)}
-.hr-hero:not(.hr-js) .hr-s3{left:calc(var(--hr-w1) + var(--hr-w2) + 2px);width:var(--hr-w3)}
-.hr-hero:not(.hr-js) .hr-g1{left:calc(var(--hr-w1) + var(--hr-w2) + var(--hr-w3) + 3px);width:var(--hr-w4)}
-.hr-hero:not(.hr-js) .hr-s4{left:calc(var(--hr-w1) + var(--hr-w2) + var(--hr-w3) + var(--hr-w4) + 4px);width:var(--hr-w5)}
-.hr-hero:not(.hr-js) .hr-g2{left:calc(var(--hr-w1) + var(--hr-w2) + var(--hr-w3) + var(--hr-w4) + var(--hr-w5) + 5px);width:var(--hr-w6)}
-.hr-hero:not(.hr-js) .hr-s5{left:calc(var(--hr-w1) + var(--hr-w2) + var(--hr-w3) + var(--hr-w4) + var(--hr-w5) + var(--hr-w6) + 6px);width:var(--hr-w7)}
-.hr-hero:not(.hr-js) .hr-freep{left:calc(var(--hr-w1) + var(--hr-w2) + var(--hr-w3) + var(--hr-w4) + var(--hr-w5) + var(--hr-w6) + var(--hr-w7) + 7px);width:auto;right:0}
-.hr-hero:not(.hr-js) .hr-sw-b{opacity:0}
-.hr-hero .hr-nos{display:none}
-/* Without scripting, and under reduced motion (hero.js then holds the same state still), the cleaned state: the two
-   orange parts gone with their seams, 223.26 GB used, the sizes after the clean, "Freed" in place of 12.45 GB. The
-   free label stays hidden: at 21.85 of 245.11 GB the free part is under a tenth of the bar, too narrow for it at any
-   width this box takes. */
-@media (scripting:none),(prefers-reduced-motion:reduce){
-  .hr-hero:not(.hr-js) :is(.hr-g1,.hr-g2){width:0}
-  .hr-hero:not(.hr-js) .hr-s4{left:calc(var(--hr-w1) + var(--hr-w2) + var(--hr-w3) + 3px)}
-  .hr-hero:not(.hr-js) .hr-s5{left:calc(var(--hr-w1) + var(--hr-w2) + var(--hr-w3) + var(--hr-w5) + 4px)}
-  .hr-hero:not(.hr-js) .hr-freep{left:calc(var(--hr-w1) + var(--hr-w2) + var(--hr-w3) + var(--hr-w5) + var(--hr-w7) + 5px)}
-  .hr-hero:not(.hr-js) .hr-sw-a{opacity:0}
-  .hr-hero:not(.hr-js) .hr-sw-b{opacity:1}
-  .hr-hero:not(.hr-js) .hr-nos{display:inline}
-  .hr-hero:not(.hr-js) .hr-nos + .hr-num{display:none}
-}
-
-/* The legend: five items in the order of the bar, spread over the inner width. Each item is two lines: the icon in
-   its part's colour and the name, then the size quiet under the name. The sizes that change brighten while they
-   change (hero.js sets .hr-on). */
-.hr-hero .hr-legend{display:flex;justify-content:space-between;column-gap:var(--s4);margin:var(--s4) 0 0;padding:0;list-style:none;
-  font:400 15px/20px var(--text);text-box:trim-both cap alphabetic}
-.hr-hero .hr-in{position:relative;display:grid;grid-template-columns:auto auto;justify-content:start;column-gap:var(--s2);white-space:nowrap}
-.hr-hero .hr-size{grid-column:2;justify-self:start;color:var(--on-ground-muted);font-variant-numeric:tabular-nums;transition:color .15s var(--ease)}
-.hr-hero .hr-item.hr-on .hr-size{color:var(--on-ground)}
-/* The icon answers hover and press through the page's spring contract (--fx-p 0, 1, 2), driven by hero.js because
-   it sits inside a button, where fx.js does not look. */
-.hr-hero .hr-ic{grid-row:1;align-self:center;width:17px;height:17px;max-width:none;color:var(--c);
-  transition:color .14s var(--ease);transform:translateY(calc(var(--fx-p, 0) * -.6px)) rotate(calc(var(--fx-p, 0) * -6deg))}
-/* A size that becomes a word: both texts share one cell (so its width never changes); the number leaves a short way
-   up and fades as "Freed" arrives from a short way below (hero.js). No clipping window. Before the script the cell
-   shows the size, without scripting the word (see the static states above). */
-.hr-hero .hr-sw{display:inline-grid}
-.hr-hero .hr-sw > *{grid-area:1 / 1;white-space:nowrap}
-
-/* Pressable: "Can go", the one control (a toggle button, aria-pressed: cleaned). Either orange part in the bar
-   forwards a press to it (hero.js), and squashes under it. Until hero.js runs, and without scripting, the legend is
-   inert and nothing looks pressable. Hover, fine pointers only: the orange parts and the item light together, one
-   step brighter. */
-.hr-hero button.hr-in{appearance:none;margin:0;padding:0;border:0;background:none;font:inherit;color:inherit;text-align:left;
-  -webkit-tap-highlight-color:transparent}
-.hr-hero button.hr-in::before{content:"";position:absolute;inset:-12px -8px}
-.hr-hero button.hr-in:focus-visible{outline:2px solid var(--blue-hi);outline-offset:6px;border-radius:2px}
-.hr-hero.hr-js button.hr-in,.hr-hero.hr-js .hr-go{cursor:pointer}
-.hr-hero .hr-seg{transition:background-color .14s var(--ease)}
-.hr-hero .hr-freep{pointer-events:none}
-@media (hover:hover) and (pointer:fine){
-  .hr-hero.hr-js .hr-bar:has(.hr-go:hover) .hr-go,
-  .hr-hero.hr-js .hr-box:has(.hr-i5 button:hover) .hr-go{background:color-mix(in srgb, var(--c), #fff 16%)}
-  .hr-hero.hr-js .hr-i5:has(button:hover) .hr-ic,
-  .hr-hero.hr-js .hr-box:has(.hr-go:hover) .hr-i5 .hr-ic{color:color-mix(in srgb, var(--c), #fff 16%)}
-  .hr-hero.hr-js .hr-i5:has(button:hover) .hr-size,
-  .hr-hero.hr-js .hr-box:has(.hr-go:hover) .hr-i5 .hr-size{color:var(--on-ground)}
-}
-@media (max-width:1023.98px){
-  .hr-hero .hr-legend{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:var(--s4)}
-}
-@media (max-width:699.98px){
-  .hr-hero .hr-box{padding:var(--s5)}
-  .hr-hero .hr-top{font-size:20px}
-  .hr-hero .hr-used{font-size:15px}
-  .hr-hero .hr-legend{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .hr-hero .hr-more{display:none}
-}

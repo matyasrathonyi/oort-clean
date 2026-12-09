@@ -1,50 +1,8 @@
 /* oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
    Licensed under the GNU General Public License version 3 or later. See LICENSE. */
 
-/* The text sections between the app's pieces and the questions, in the oort website's language: a heading at the
-   section's top left in the page's heading size, space between sections and no lines. The pieces themselves have
-   their own files (map, junk, tools, apps). */
-
-/* What it never does: four large words in two columns, each struck through in the page's one orange, which here as
-   everywhere marks what is taken away. Each word has one sentence under it. js/never.js strikes a word when it
-   comes into view. */
-.nv-list{display:grid;gap:var(--s8) var(--s5);margin:var(--s4) 0 0;padding:0;list-style:none}
-.nv-word{margin:0 0 0 -.04em;font:700 clamp(38px,5.55vw,92px)/1 var(--display);letter-spacing:-.036em;white-space:nowrap;
-  padding-bottom:.2em;text-box:trim-both cap alphabetic}
-/* the strike: one bar with round ends between the middle of the capitals and of the lowercase (the line box is 1em,
-   its baseline .875em down), a little longer than the word's ink */
-.nv-s{position:relative;display:inline-block}
-.nv-s::after{content:"";position:absolute;left:-.035em;right:-.045em;top:.515em;height:.085em;border-radius:var(--r-pill);background:var(--signal);
-  transform-origin:0 50%;transition:transform .62s var(--ease)}
-.nv-js > :not(.is-in) .nv-s::after{transform:scaleX(0)}
-.nv-say{max-width:26em;margin-top:calc(var(--s5) + var(--s2));color:var(--on-ground-muted);font-size:18px;line-height:1.5;text-box:trim-both cap alphabetic;
-  transition:opacity .4s var(--ease)}
-.nv-js > :not(.is-in) .nv-say{opacity:.4}
-@media (min-width:900px){.nv-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:899.98px){
-  .nv-list{row-gap:var(--s7)}
-  .nv-word{font-size:clamp(34px,11vw,80px)}
-}
-@media (max-width:699.98px){.nv-say{font-size:17px}}
-
-/* Free and open source: two plain facts side by side, each a --raise shape like a row of the questions. */
-.op-fact{padding:var(--s6);border-radius:var(--r-l);background:var(--raise)}
-.op-h{margin:0;font:600 26px/32px var(--display);letter-spacing:-.012em;text-box:trim-both cap alphabetic}
-.op-fact > p{margin-top:var(--s5);color:var(--on-ground-muted);font-size:18px;line-height:1.55;text-wrap:pretty}
-.op-fact > p:first-of-type{text-box:trim-start cap alphabetic;color:var(--on-ground)}
-.op-fact > .op-links{display:flex;flex-wrap:wrap;gap:var(--s3)}
-.op-links .btn-quiet{--q-bg:var(--raise-hi);--q-bg-hi:#26272D}
-@media (min-width:900px){
-  .op-a{grid-column:1 / span 6}
-  .op-b{grid-column:7 / -1}
-}
-@media (max-width:899.98px){.op-b{margin-top:var(--s3)}}
-@media (max-width:699.98px){
-  .op-fact{padding:var(--s5) var(--s4)}
-  .op-h{font-size:22px;line-height:28px}
-  .op-fact > p{margin-top:var(--s4);font-size:17px}
-}
-html .op-fact{background-image:url(../assets/grain.webp);background-size:160px 160px}
+/* Small shared pieces that have no file of their own. The sections have theirs (pile, apps, system, files, map,
+   trust). */
 
 /* The footer's line for a browser without scripts */
 .ft-noscript{margin-top:var(--s5);max-width:36em;color:var(--on-ground-muted);font-size:16px;line-height:24px}

@@ -1,7 +1,7 @@
 // oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 
-// The page's own script: the Download buttons (the hero's sample disk is js/hero.js). It sends nothing and stores
+// The page's own script: the Download buttons (the hero's heap is js/pile.js). It sends nothing and stores
 // nothing.
 import { RELEASE } from './release.js';
 

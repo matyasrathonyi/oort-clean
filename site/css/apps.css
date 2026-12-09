@@ -1,88 +1,249 @@
 /* oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
    Licensed under the GNU General Public License version 3 or later. See LICENSE. */
 
-/* Apps: the heading, then the app's grid of tiles loose on the page in columns 5 to 12 and, in the rail, the figure
-   of all apps with the three parts an app's true size is made of. The tiles are the app's (css/app.css tokens),
-   placed as its render places them: a frame 632 pt wide, an 8 pt gap, the first row taller.
-   js/apps.js rolls the figures and fills each tile's bar when the grid comes into view. */
+/* Apps at their true size: a waterline. One composition around one line. On the left, the heading and the words,
+   then what Finder shows sitting on the line ("20.6 GB in Finder") and the true size hanging under it ("61.0 GB
+   really"), with the picked app and the two ways of removing it. On the right the apps float on the same line with
+   what each keeps elsewhere hanging below (support files, then caches), on one scale: a block is var(--gb) times
+   var(--u) tall. Then three removed apps: a dotted outline where the icon was, their name, what they left.
+   js/apps.js builds the drawn parts, sets the line's height (--la for the apps, --lr for the removed apps) from the
+   words on the left, places the water under it, tells the reveal once and plays the two ways of removing an app.
+   Under 1200 px the words and figures come first and the field follows; under 700 px the removed apps get a band of
+   their own so every name stays readable. */
 
-.ap{align-items:end}
-.ap-rail{display:flex;flex-direction:column;align-items:flex-start;min-width:0}
-.ap-num{display:flex;align-items:baseline;gap:.06em;font:700 clamp(64px,7.4vw,124px)/1 var(--display);letter-spacing:-.035em;white-space:nowrap;
-  text-box:trim-both cap alphabetic}
-.ap-u{font-size:.3em;letter-spacing:-.01em}
-.ap-cap{position:relative;margin-top:var(--s4);color:var(--on-ground-muted);font-size:18px;line-height:1.3;white-space:nowrap}
-.ap-cap-a,.ap-cap-b{transition:opacity .28s var(--ease)}
-.ap-cap-a{position:absolute;left:100%;margin-left:.28em;opacity:0}
-.ap.is-alone .ap-cap-a{opacity:1}
-.ap.is-alone .ap-cap-b{opacity:0}
-.ap-keys{display:grid;gap:var(--s2);margin:var(--s7) 0 0;padding:0;list-style:none;font:500 17px/1.3 var(--text)}
-.ap-keys > li{display:flex;align-items:center;gap:var(--s3)}
-.ap-keys i{flex:none;width:14px;height:14px;border-radius:4.5px;background:#fff}
-.ap-keys .ap-k2{opacity:.55}.ap-keys .ap-k3{opacity:.28}
-.ap-left{display:flex;align-items:center;gap:var(--s2);margin-top:var(--s6);min-height:44px;padding:0 var(--s4) 0 var(--s3);border-radius:var(--r-pill);
-  background:var(--raise);color:var(--on-ground-muted);font:500 16px/1.2 var(--text)}
-.ap-left b{color:var(--on-ground);font-weight:600;font-variant-numeric:tabular-nums}
-.ap-left > .ic{color:var(--on-ground-muted)}
+.wl{--ic:64px;--u:30px;--sink:8px;--ftop:156px;--ftop-r:156px;--la:var(--ftop);--lr:var(--ftop-r);--pad:var(--s7);--abyss:#04070F}
 
-.ap-stage{min-width:0}
-.ap-box{container-type:inline-size;position:relative}
-.ap-still,.ap-still img{display:block;width:100%;height:auto;border-radius:var(--r-m)}
-.ap-grid,.ap-detail{display:none}
-.ap-box.is-live > .ap-still{display:none}
-.ap-box.is-live > .ap-grid{display:grid}
-.ap-box.is-live > .ap-detail{display:flex}
-/* the grid, measured on the render: columns 385 and 239 pt in the first row, 327 and 297 pt in the second (so three
-   tracks), rows 236 and 176 pt (the render cuts the second row at 159, where its grid scrolls), 8 pt between */
-.ap-grid{--pt:calc(100cqw / 632);grid-template-columns:calc(var(--pt) * 327) calc(var(--pt) * 50) minmax(0,1fr);
-  grid-template-rows:calc(var(--pt) * 236) calc(var(--pt) * 176);gap:calc(var(--pt) * 8);margin:0;padding:0;list-style:none}
-.ap-t{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;border-radius:calc(var(--pt) * 14);
-  background:var(--a-tile);color:#fff;transition:scale .1s cubic-bezier(.16,1,.3,1),opacity .28s cubic-bezier(.16,1,.3,1);cursor:default}
-.ap-ve{grid-column:1 / span 2}.ap-ps{grid-column:3}
-.ap-mm{grid-column:1}.ap-br{grid-column:2 / span 2}
-.ap-ic{display:grid;place-items:center;width:calc(var(--pt) * 106);height:calc(var(--pt) * 106);border-radius:calc(var(--pt) * 24);background:#5F6A78;color:#fff}
-.ap-mm .ap-ic,.ap-br .ap-ic{width:calc(var(--pt) * 70);height:calc(var(--pt) * 70);border-radius:calc(var(--pt) * 16);margin-top:calc(var(--pt) * -14)}
-.ap-mm .ap-ic{background:#1B2F86}
-.ap-br .ap-ic{background:#8EA6F0;color:#1D1D1F}
-.ap-ic > svg{width:56%;height:56%}
-.ap-nm{margin-top:calc(var(--pt) * 14);font:600 calc(var(--pt) * 13.5)/calc(var(--pt) * 18) var(--mac)}
-.ap-sz{font:400 calc(var(--pt) * 13.5)/calc(var(--pt) * 20) var(--mac);font-variant-numeric:tabular-nums}
-/* the tile pointed at: outlined inside its own edge, as every picture in the app */
-.ap-t::after{content:"";position:absolute;inset:calc(var(--pt) * 2);border-radius:calc(var(--pt) * 12);box-shadow:inset 0 0 0 calc(var(--pt) * 1.5) #fff;opacity:0;
-  transition:opacity .15s cubic-bezier(.16,1,.3,1);pointer-events:none}
-.ap-t.is-hot::after{opacity:.55}
-.ap-t.is-press{scale:.97}
-/* the tile's bar: the app, its support files and its caches, in true proportion of its true size. The page's own
-   addition to the app's tile: the app shows the parts on the app's page. */
-.ap-bar{position:absolute;left:calc(var(--pt) * 14);right:calc(var(--pt) * 14);bottom:calc(var(--pt) * 14);height:calc(var(--pt) * 6);display:flex;gap:calc(var(--pt) * 2);
-  border-radius:999px;   /* a pill */
-  overflow:hidden}
-.ap-bar > i{flex:0 0 auto;width:0;height:100%;background:#fff;transition:width .52s var(--ease)}
-.ap-bar > .ap-p2{opacity:.55}.ap-bar > .ap-p3{opacity:.28}
-.ap-detail{align-items:center;gap:var(--s3);margin-top:var(--s4);min-height:1.45em;font:400 17px/1.45 var(--text);color:var(--on-ground-muted);
-  white-space:nowrap;overflow:hidden}
-.ap-detail > b{color:var(--on-ground);font-weight:600}
-@supports (corner-shape:squircle){.ap-t,.ap-ic,.ap-t::after,.ap-still img{corner-shape:squircle}}
+/* ---- without scripts: the heading, the words, the list and the promises */
+.wl-up > h2{margin:0}
+.wl-say{margin-top:var(--s6);max-width:30em;color:var(--on-ground-muted);font-size:18px;line-height:1.55}
+.wl-list{margin:var(--s7) 0 0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:var(--s3) var(--s5);max-width:900px}
+.wl-list li{display:flex;flex-direction:column;gap:2px;padding:var(--s4) var(--s5);border-radius:var(--r-m);background:var(--raise);font-size:16px;line-height:22px}
+.wl-list b{font-weight:600}
+.wl-list span{color:var(--on-ground-muted)}
+.wl:not(.wl-js) .wl-draw{display:none}
+.wl-js .wl-list{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
-@media (min-width:900px){
-  .ap-rail{grid-column:1 / span 4;padding-bottom:calc(var(--s4) + 1.45em)}
-  .ap-stage{grid-column:5 / -1}
+/* the two promises */
+.wl-notes{display:grid;gap:var(--s5) var(--s6);margin-top:var(--s7);max-width:860px}
+.wl-notes p{color:var(--on-ground-muted);font-size:17px;line-height:1.5}
+.wl-notes b{display:block;margin-bottom:var(--s1);font:600 19px/1.35 var(--display);letter-spacing:-.008em;color:var(--on-ground)}
+@media (min-width:700px){.wl-notes{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* ---- the composition */
+.wl-piece{position:relative}
+.wl-js .wl-piece{display:grid;grid-template-columns:minmax(0,1fr);-webkit-user-select:none;user-select:none}
+.wl-side,.wl-field,.wl-notes{position:relative;z-index:1}
+
+/* what Finder shows: on the line */
+.wl-fin{margin:var(--s7) 0 0;display:flex;align-items:baseline;gap:.4em;white-space:nowrap}
+.wl-fin-n{font:600 34px/1 var(--display);letter-spacing:-.02em;color:var(--on-ground)}
+.wl-fin-w{font-size:18px;color:var(--on-ground-muted)}
+
+/* the true size: under the line, the event of the section */
+.wl-down{padding-top:var(--s5)}
+.wl-real{margin:0;display:flex;align-items:baseline;white-space:nowrap;font:700 clamp(64px,7.4vw,108px)/1 var(--display);letter-spacing:-.035em;
+  color:var(--on-ground-muted);transition:color .9s var(--ease)}
+.wl.is-true .wl-real{color:var(--on-ground)}
+.wl-u{margin-left:.14em;font-size:.4em;letter-spacing:-.01em;color:var(--on-ground-muted)}
+.wl-really{margin-left:.3em;font-size:.4em;font-weight:600;letter-spacing:-.01em;color:var(--blue-soft);opacity:0;transform:translateY(.25em);
+  transition:opacity .6s var(--ease),transform .8s var(--ease)}
+.wl.is-true .wl-really{opacity:1;transform:none}
+.wl-real-cap{margin-top:var(--s3);color:var(--on-ground-muted);font-size:17px;line-height:24px}
+
+/* the picked app and the two ways of removing it */
+.wl-bar{margin-top:var(--s6)}
+.wl-pick{margin:0;font-size:17px;line-height:24px;color:var(--on-ground-muted)}
+.wl-pick-nm{font-weight:600;color:var(--on-ground);margin-right:.3em}
+.wl-parts{display:flex;flex-wrap:wrap;gap:var(--s1) var(--s5);margin-top:var(--s2);min-height:24px;font-size:15px;line-height:24px;color:var(--on-ground-muted)}
+.wl-parts[data-none]{visibility:hidden}
+.wl-part{display:inline-flex;align-items:center;gap:var(--s2)}
+.wl-part b{font-weight:600;color:var(--on-ground)}
+.wl-sw{flex:none;width:11px;height:11px;border-radius:3px;background:var(--b);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.18)}
+.wl-sw-sup{--b:color-mix(in oklab,var(--c) 64%,#14213F)}
+.wl-sw-cac{--b:color-mix(in oklab,var(--c) 38%,#1B2540)}
+.wl-acts{display:flex;flex-wrap:wrap;gap:var(--s3);margin-top:var(--s5)}
+.wl-act{border:0}
+.wl-act[hidden]{display:none}
+.wl-act-go{--q-bg:var(--blue);--q-bg-hi:var(--blue-hi);--q-fg:#fff;--q-ic:#fff}
+.wl-act-go[aria-disabled="true"]{--q-fg:var(--on-ground-muted)}
+.wl-again{--q-bg:transparent;--q-bg-hi:var(--raise)}
+.wl-line{margin-top:var(--s3);min-height:24px;font-size:16px;line-height:24px;color:var(--on-ground)}
+
+/* ---- the field: the apps, then the removed apps */
+.wl-field{display:grid;grid-template-columns:minmax(0,6fr) minmax(0,3fr);column-gap:var(--s6);margin-top:var(--s7)}
+.wl-apps,.wl-gone{position:relative;display:grid;height:calc(var(--line) + var(--deep) * var(--u) + var(--pad))}
+.wl-apps{--line:var(--la);--deep:var(--deep-a,11.4);grid-template-columns:repeat(6,minmax(0,1fr))}
+.wl-gone{--line:var(--lr);--deep:var(--deep-a,11.4);grid-template-columns:repeat(3,minmax(0,1fr))}
+
+/* the water: from the line down, across the page; js/apps.js sets its top and height */
+.wl-sea{position:absolute;z-index:0;left:calc(50% - 50vw);width:100vw;top:0;height:0;pointer-events:none;
+  background:
+    radial-gradient(55% 70% at 60% 0,rgba(74,114,234,.16),rgba(74,114,234,0) 70%),
+    linear-gradient(180deg,rgba(52,92,214,.19) 0,rgba(27,47,134,.14) 45%,rgba(4,7,15,0) 100%),
+    url(../assets/grain.webp);
+  background-size:auto,auto,160px 160px;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent);mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent)}
+.wl-sea::before{content:"";position:absolute;left:0;right:0;top:-.5px;height:1px;background:rgba(190,204,250,.46)}
+.wl-sea::after{content:"";position:absolute;left:0;right:0;top:.5px;height:40px;background:linear-gradient(180deg,rgba(142,166,240,.09),rgba(142,166,240,0))}
+.wl-sea-r{display:none}
+
+/* a column: one app, a whole-height target */
+.wl-col{position:relative;display:block;height:100%;margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:center;
+  cursor:pointer;-webkit-tap-highlight-color:transparent;outline:none}
+.wl-col > *{position:absolute;left:50%}
+.wl-top{bottom:calc(100% - var(--line) + var(--ic) - var(--sink) + var(--s3));transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:3px;
+  width:max-content;max-width:calc(100% + var(--s3));transition:opacity .3s var(--ease)}
+.wl-nm{font-size:13px;line-height:16px;color:var(--on-ground-muted);transition:color .18s var(--ease)}
+.wl-sz{font:600 20px/24px var(--display);letter-spacing:-.01em;color:var(--on-ground-muted);white-space:nowrap;transition:color .18s var(--ease)}
+.wl-was{font-size:13px;line-height:24px;color:rgba(163,165,174,.62)}
+.wl-col[aria-checked="true"] :is(.wl-nm,.wl-sz){color:var(--on-ground)}
+@media (hover:hover) and (pointer:fine){.wl-app:hover :is(.wl-nm,.wl-sz){color:var(--on-ground)}}
+.wl-col.is-gone .wl-top{opacity:0}
+
+/* the icon, floating: its bottom var(--sink) under the line */
+.wl-buoy{transform-origin:50% 100%;top:calc(var(--line) - var(--ic) + var(--sink));width:var(--ic);height:var(--ic);margin-left:calc(var(--ic) / -2);will-change:transform}
+.wl-ic{position:relative;display:grid;place-items:center;width:100%;height:100%;overflow:hidden;border-radius:22.4%;color:#fff;
+  background-color:var(--c);--sh-lit:var(--c-lit);--sh-deep:var(--c-deep);
+  box-shadow:0 0 0 .5px rgba(255,255,255,.07) inset,0 14px 30px -8px rgba(0,0,0,.6)}
+.wl-ic > svg{position:relative;width:50%;height:50%}
+/* the part of the icon under water: held on the line by the script while the icon bobs */
+.wl-wet{position:absolute;left:0;right:0;top:calc(100% - var(--sink));height:calc(var(--sink) + 12px);pointer-events:none;
+  background:linear-gradient(180deg,rgba(150,172,240,.42) 0,rgba(150,172,240,.42) 1px,rgba(10,22,58,.5) 1px,rgba(10,22,58,.62))}
+.wl-col:focus-visible :is(.wl-ic,.wl-ghost){outline:2px solid var(--blue-hi);outline-offset:5px}
+
+/* the light the icon makes on the surface */
+.wl-ring{top:calc(var(--line) - 6px);width:calc(var(--ic) * 1.7);height:12px;margin-left:calc(var(--ic) * -.85);pointer-events:none;
+  background:radial-gradient(50% 50% at 50% 50%,rgba(190,204,250,.34),rgba(190,204,250,0));opacity:.55;will-change:transform,opacity}
+
+/* what hangs below: a window from the line down; inside it the blocks come down out of the line */
+.wl-hang{top:var(--line);bottom:0;width:min(calc(var(--ic) * 1.3),calc(100% - 8px));transform:translateX(-50%);overflow:hidden;pointer-events:none}
+.wl-drop{position:relative;display:flex;flex-direction:column;gap:2px;border-radius:3px 3px 14px 14px;overflow:hidden;will-change:transform}
+.wl-b{position:relative;display:block;height:calc(var(--gb) * var(--u));min-height:6px;border-radius:2px;
+  --top-c:color-mix(in oklab,var(--b) calc(100% - var(--d0) * 72%),var(--abyss));
+  --bot-c:color-mix(in oklab,var(--b) calc(100% - var(--d1) * 72%),var(--abyss));
+  background:linear-gradient(135deg,color-mix(in srgb,var(--c-lit) 16%,transparent),transparent 45%,color-mix(in srgb,var(--abyss) 30%,transparent)),url(../assets/grain.webp),linear-gradient(180deg,var(--top-c),var(--bot-c));
+  background-size:auto,160px 160px,auto;overflow:hidden}
+.wl-drop > .wl-b:last-of-type{border-radius:2px 2px 14px 14px}
+.wl-drop > .wl-b:only-of-type{border-radius:3px 3px 14px 14px}
+.wl-sup{--b:color-mix(in oklab,var(--c) 64%,#14213F)}
+.wl-cac{--b:color-mix(in oklab,var(--c) 38%,#1B2540)}
+.wl-old{--b:#2E313B}
+.wl-b::before{content:"";position:absolute;inset:0;border-radius:inherit;opacity:0;transition:opacity .7s var(--ease);
+  background:linear-gradient(180deg,color-mix(in oklab,#2E313B calc(100% - var(--d0) * 60%),var(--abyss)),color-mix(in oklab,#2E313B calc(100% - var(--d1) * 60%),var(--abyss)));
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
+.wl-col.is-left .wl-b::before,.wl-rem .wl-b::before{opacity:1}
+
+/* words in a block: the picked app's parts and every leftover, where the block is tall enough; one line where it is
+   only a little tall */
+.wl-bl{position:absolute;left:var(--s2);right:var(--s1);top:var(--s2);display:flex;flex-direction:column;gap:1px;text-align:left;
+  font-size:12px;line-height:14px;color:rgba(255,255,255,.66);opacity:0;transition:opacity .3s var(--ease)}
+.wl-bl b{font:600 13px/16px var(--display);color:rgba(255,255,255,.92);letter-spacing:-.005em}
+.wl-b.is-thin .wl-bl{top:3px;left:6px;flex-direction:row;gap:3px;white-space:nowrap;font-size:11px}
+.wl-b.is-thin .wl-bl b{font-size:11px;line-height:14px}
+.wl-col[aria-checked="true"] .wl-b:is(.is-room,.is-thin) .wl-bl,.wl-rem .wl-b:is(.is-room,.is-thin) .wl-bl,.wl-col.is-left .wl-b:is(.is-room,.is-thin) .wl-bl{opacity:1}
+
+/* a removed app: a dotted outline where its icon was, with the mark of an app that is gone */
+.wl-ghost{top:calc(var(--line) - var(--ic) + var(--sink));width:var(--ic);height:var(--ic);margin-left:calc(var(--ic) / -2);border-radius:22.4%;
+  display:grid;place-items:center;color:rgba(163,165,174,.34);border:1.5px dashed rgba(163,165,174,.4);opacity:0;transition:opacity .5s var(--ease)}
+.wl-ghost > svg{width:44%;height:44%}
+.wl-rem .wl-ghost,.wl-col.is-left .wl-ghost{opacity:1}
+.wl-col.is-gone .wl-ghost{opacity:0}
+.wl-rem.is-gone .wl-top{opacity:.4}
+
+/* what the removed apps left, together: under their blocks, in the water */
+.wl-left{position:absolute;left:0;right:0;top:calc(var(--line) + var(--deep-r,4.2) * var(--u) + var(--s5));margin:0;display:flex;flex-direction:column;align-items:center;gap:2px;
+  text-align:center;opacity:0;transform:translateY(6px);transition:opacity .6s var(--ease),transform .7s var(--ease);pointer-events:none}
+.wl-left-t{font-size:14px;line-height:18px;color:var(--on-ground-muted)}
+.wl-left-n{font:600 24px/28px var(--display);letter-spacing:-.01em;color:var(--on-ground);white-space:nowrap}
+.wl.is-left-in .wl-left{opacity:1;transform:none}
+
+/* the tick on a leftover when it is pressed */
+.wl-tick{position:absolute;right:6px;top:6px;display:none;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--blue);color:#fff}
+.wl-tick > svg{width:14px;height:14px}
+.wl-rem.is-ticked .wl-tick{display:grid}
+@media (hover:hover) and (pointer:fine){.wl-rem:not(.is-gone):hover .wl-b::before{box-shadow:inset 0 0 0 1px rgba(255,255,255,.3)}}
+.wl-rem.is-gone{cursor:default}
+
+/* what a removal freed: rises from where the app was */
+.wl-plus{top:calc(var(--line) - var(--ic) / 2 + var(--sink) - 11px);transform:translate(-50%,0);font:700 22px/1 var(--display);letter-spacing:-.01em;color:var(--blue-soft);
+  white-space:nowrap;opacity:0;pointer-events:none}
+.wl-plus.is-up{animation:wl-up 1.9s var(--ease) both}
+@keyframes wl-up{0%{opacity:0;transform:translate(-50%,10px)}14%{opacity:1}68%{opacity:1}100%{opacity:0;transform:translate(-50%,var(--rise,-44px))}}
+.wl-rem .wl-plus{--rise:-22px}
+
+/* each app's own restrained colour, clear of the page's orange: --c the body, --c-lit and --c-deep the shade's sides */
+.wl-c-ve{--c:#A9475F;--c-lit:#D47F95;--c-deep:#52172A}
+.wl-c-of{--c:#3E6FA8;--c-lit:#7FA6D6;--c-deep:#1B355A}
+.wl-c-ps{--c:#4F8A6A;--c-lit:#86BE9E;--c-deep:#1F4532}
+.wl-c-mm{--c:#7A55B0;--c-lit:#AB8CDB;--c-deep:#3A2363}
+.wl-c-br{--c:#2F8C96;--c-lit:#6DC0C8;--c-deep:#11464C}
+.wl-c-ch{--c:#7E8B3C;--c-lit:#B5C077;--c-deep:#3B4315}
+.wl-rem{--c:#3A3D47;--c-lit:#6A6E7A;--c-deep:#15171D}
+
+@supports (corner-shape:squircle){.wl-ic,.wl-ghost{corner-shape:squircle;border-radius:32%}}
+
+/* ---- wide: words and figures on the left, the field on the right, one line through both */
+@media (min-width:1200px){
+  .wl-js .wl-piece{grid-template-columns:minmax(0,4fr) minmax(0,8fr);column-gap:var(--s5)}
+  .wl-js .wl-up > h2{width:max-content}
+  .wl-js .wl-side{grid-column:1;grid-row:1 / span 2;align-self:start}
+  .wl-js .wl-field{grid-column:2;grid-row:1;margin-top:0}
+  .wl-js .wl-notes{grid-column:2;grid-row:2;align-self:start;margin-top:var(--s5)}
+  .wl-up{padding-bottom:12px}
+  .wl-fin{margin-top:var(--s7)}
 }
-@media (max-width:899.98px){
-  .ap{display:flex;flex-direction:column;align-items:stretch}
-  .ap-stage{order:1}
-  .ap-rail{order:2;margin-top:var(--s6)}
-  .ap-keys{margin-top:var(--s5);grid-auto-flow:column;gap:var(--s5)}
+@media (min-width:1200px) and (max-width:1439.98px){.wl{--ic:54px;--u:28px}.wl-nm{font-size:12px;line-height:15px}.wl-sz{font-size:18px;line-height:22px}}
+
+/* ---- middle widths: stacked, the field full width */
+@media (max-width:1199.98px){
+  .wl{--ic:64px;--u:26px;--ftop:150px;--ftop-r:150px}
+  .wl-real{font-size:clamp(64px,10vw,104px)}
+  .wl-fin{margin-top:var(--s6)}
+  .wl-js :is(.wl-side,.wl-down){display:contents}
+  .wl-js .wl-up{order:0}
+  .wl-js :is(.wl-real,.wl-real-cap){order:1}
+  .wl-js .wl-real{margin-top:var(--s3)}
+  .wl-js .wl-field{order:2}
+  .wl-js .wl-bar{order:3;margin-top:var(--s5)}
+  .wl-js .wl-notes{order:4}
 }
+@media (max-width:899.98px){.wl{--ic:50px;--u:24px;--ftop:140px;--ftop-r:140px}.wl-nm{font-size:12px;line-height:15px}.wl-sz{font-size:16px;line-height:20px}.wl-bl{display:none}}
+
+/* ---- phone: the six apps in one band, the removed apps in a band of their own, every name readable */
 @media (max-width:699.98px){
-  .ap-nm,.ap-sz{font-size:calc(var(--pt) * 17);line-height:calc(var(--pt) * 23)}
-  .ap-nm{margin-top:calc(var(--pt) * 8)}
-  .ap-ic{width:calc(var(--pt) * 88);height:calc(var(--pt) * 88)}
-  .ap-mm .ap-ic,.ap-br .ap-ic{width:calc(var(--pt) * 58);height:calc(var(--pt) * 58)}
-  .ap-keys{grid-auto-flow:row;gap:var(--s2)}
-  .ap-cap{white-space:normal}
-  .ap-cap-a{position:static;margin:0;display:none}
-  .ap.is-alone .ap-cap-a{display:inline}.ap.is-alone .ap-cap-b{display:none}
-  .ap-detail{font-size:15px;white-space:normal}
+  .wl{--ic:36px;--u:20px;--sink:5px;--ftop:104px;--ftop-r:104px;--pad:var(--s5)}
+  .wl-say{font-size:17px}
+  .wl-fin-n{font-size:28px}
+  .wl-fin-w{font-size:17px}
+  .wl-real{font-size:72px}
+  .wl-real-cap{font-size:16px}
+  .wl-field{grid-template-columns:minmax(0,1fr);row-gap:var(--s5)}
+  .wl-apps{column-gap:var(--s2)}
+  .wl-gone{--deep:var(--deep-r,4.2);grid-template-columns:repeat(6,minmax(0,1fr));column-gap:var(--s2)}
+  .wl-sea-r{display:block}
+  .wl-top{max-width:100%;width:100%;gap:2px}
+  .wl-nm{font-size:12px;line-height:14px;text-wrap:balance}
+  .wl-sz{font-size:13px;line-height:16px}
+  .wl-was{font-size:12px;line-height:16px}
+  .wl-ic{border-radius:24%;box-shadow:0 0 0 .5px rgba(255,255,255,.07) inset,0 8px 16px -6px rgba(0,0,0,.6)}
+  .wl-hang{width:calc(100% - 4px)}
+  .wl-drop,.wl-drop > .wl-b:last-of-type,.wl-drop > .wl-b:only-of-type{border-radius:2px 2px 9px 9px}
+  .wl-tick{right:50%;margin-right:-9px;top:4px;width:18px;height:18px}
+  .wl-tick > svg{width:12px;height:12px}
+  .wl-plus{font-size:15px;top:calc(var(--line) - var(--ic) / 2 + var(--sink) - 8px);--rise:-22px}
+  .wl-rem .wl-plus{--rise:-14px}
+  /* the removed apps' total stands beside their blocks */
+  .wl-left{grid-column:4 / -1;position:relative;left:auto;right:auto;top:auto;align-self:start;margin-top:calc(var(--line) + var(--s3));
+    align-items:flex-end;text-align:right}
+  .wl-left-t{font-size:13px;line-height:17px}
+  .wl-left-n{font-size:20px;line-height:24px}
+  .wl-pick{font-size:17px}
+  .wl-pick-nm{display:block}
+  .wl-acts .btn-quiet{flex:1 1 auto;justify-content:center}
+  .wl-col::after{content:"";position:absolute;top:0;bottom:0;left:-4px;right:-4px}
 }
-@media (prefers-reduced-motion:reduce){.ap-bar > i{transition:none}}
+
+@media (prefers-reduced-motion:reduce){
+  .wl-real,.wl-really,.wl-left,.wl-b::before,.wl-ghost,.wl-bl,.wl-top{transition:none}
+  .wl-plus.is-up{animation:none;opacity:1;transform:translate(-50%,-20px)}
+}

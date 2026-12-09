@@ -1,0 +1,236 @@
+/* oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+   Licensed under the GNU General Public License version 3 or later. See LICENSE. */
+
+/* Trust: the last section before the questions. One composition in four parts, top to bottom:
+   - the statement as the heading ("Free. No account.") with four plain promises under it in one quiet row;
+   - the one drawn piece, "A clean never signs you out": a tray of what a browser keeps (a stack of copies of pages
+     in the page's orange, and three things that stay in its blue: passwords, sign-ins, cookies) beside a small
+     browser window where you are signed in. js/trust.js takes the copies away on a press; the three stay and say
+     so, the window loads its page again and you are still signed in;
+   - what leaves your Mac, with one small quiet picture: your Mac holds everything, one question goes out;
+   - the code and the line for people who build software, as one quiet row.
+   The drawing is made in its own units: --u is the board's width over the design's width (1000 side by side, 560
+   stacked), so it scales as one picture. Objects you could pick up have form (css/shade.css); surfaces are flat. */
+
+/* ---------- the statement ---------- */
+.tr-plain{display:grid;gap:var(--s5) var(--s5);margin:0;padding:0;list-style:none;color:var(--on-ground-muted);font-size:18px;line-height:1.5}
+.tr-plain > li{max-width:24em;text-wrap:pretty}
+.tr-plain strong{display:block;margin-bottom:var(--s2);color:var(--on-ground);font:600 20px/1.3 var(--display);letter-spacing:-.01em}
+@media (min-width:700px){.tr-plain{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:var(--s6)}}
+@media (min-width:1200px){.tr-plain{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+/* ---------- the promise ---------- */
+.tr-promise{display:grid;gap:var(--s6);margin-top:var(--s10)}
+.tr-h{margin:0;font:700 clamp(30px,3.4vw,52px)/1.06 var(--display);letter-spacing:-.024em;text-wrap:balance;text-box:trim-both cap alphabetic}
+.tr-lede{max-width:30em;margin-top:var(--s5);color:var(--on-ground-muted);font-size:18px;line-height:1.5}
+.tr-act{display:none;align-items:center;flex-wrap:wrap;gap:var(--s3) var(--s5);margin-top:var(--s6)}
+.tr-js .tr-act{display:flex}
+.tr-go{display:inline-flex;align-items:center;justify-content:center;flex:none;height:48px;min-width:214px;margin:0;padding:0 var(--s5);border:0;border-radius:var(--r-pill);
+  background:var(--blue);color:#fff;font:600 17px/1 var(--text);white-space:nowrap;cursor:pointer;-webkit-tap-highlight-color:transparent;
+  transition:background-color .14s var(--ease),color .14s var(--ease),transform .34s cubic-bezier(.34,1.56,.64,1)}
+.tr-go:active{transform:scale(.97);transition:background-color .14s var(--ease),transform .12s var(--ease)}
+.tr-go:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.tr-go.is-quiet{background:var(--raise-hi);color:var(--on-ground)}
+@media (hover:hover) and (pointer:fine){.tr-go:hover{background:var(--blue-hi)}.tr-go.is-quiet:hover{background:#2A2B31}}
+.tr-go-t,.tr-note-t{transition:opacity .16s var(--ease)}
+.tr-go-t.is-out,.tr-note-t.is-out{opacity:0}
+.tr-note{margin:0;min-width:0;max-width:22em;font:400 16px/1.4 var(--text);color:var(--on-ground-muted);text-wrap:pretty}
+@media (min-width:1200px){
+  .tr-promise{grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--s5);align-items:end}
+  .tr-say{grid-column:1 / span 4;padding-bottom:var(--s2)}
+  .tr-stage{grid-column:5 / -1}
+  .tr-act{flex-direction:column;align-items:flex-start}
+}
+@media (max-width:699.98px){
+  .tr-promise{margin-top:var(--s9)}
+  .tr-lede{font-size:17px}
+  .tr-go{width:100%}
+}
+
+/* ---------- the board ---------- */
+.tr-stage{container-type:inline-size;min-width:0}
+.tr-defs{position:absolute;width:0;height:0;overflow:hidden}
+.tr-board{--dw:1000;--u:calc(100cqw / var(--dw));display:grid;grid-template-columns:calc(var(--u) * 560) calc(var(--u) * 416);
+  grid-template-rows:calc(var(--u) * 400);gap:calc(var(--u) * 24)}
+@container (max-width:639.98px){
+  .tr-board{--dw:560;grid-template-columns:calc(var(--u) * 560);grid-template-rows:calc(var(--u) * 540) calc(var(--u) * 330)}
+}
+.tr-tray,.tr-win{position:relative;min-width:0;border-radius:calc(var(--u) * 28);background:var(--raise) url(../assets/grain.webp);background-size:160px 160px}
+.tr-win{overflow:hidden}
+/* the tray does not clip: copies fly in from the window above everything else in it */
+.tr-tray{z-index:1}
+
+/* the tray's name */
+.tr-tray-h{position:absolute;left:calc(var(--u) * 26);top:calc(var(--u) * 26);display:flex;align-items:center;gap:calc(var(--u) * 8);margin:0;
+  font:500 max(12px, calc(var(--u) * 15))/1.2 var(--text);color:var(--on-ground-muted);white-space:nowrap}
+.tr-tray-h > .ic{width:max(14px, calc(var(--u) * 18));height:max(14px, calc(var(--u) * 18))}
+
+/* the copies of pages: a loose stack of cards, each a page in miniature. The outer card holds its rest place; js
+   moves the inner one. When they are gone, two outlines show where they stood. */
+.tr-copies{position:absolute;z-index:1;left:calc(var(--u) * 26);top:calc(var(--u) * 72);width:calc(var(--u) * 236);height:calc(var(--u) * 200)}
+.tr-card,.tr-ghost{position:absolute;left:calc(var(--u) * var(--x));top:calc(var(--u) * var(--y));width:calc(var(--u) * 124);height:calc(var(--u) * 156);
+  transform:rotate(calc(var(--r) * 1deg))}
+.tr-card:nth-of-type(1){--x:14;--y:30;--r:-11}
+.tr-card:nth-of-type(2){--x:98;--y:26;--r:9}
+.tr-card:nth-of-type(3){--x:36;--y:16;--r:-5}
+.tr-card:nth-of-type(4){--x:80;--y:12;--r:5}
+.tr-card:nth-of-type(5){--x:50;--y:22;--r:-1.5}
+.tr-card:nth-of-type(6){--x:64;--y:10;--r:2}
+.tr-ghost{--x:58;--y:20;--r:0;border-radius:calc(var(--u) * 14);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.14);opacity:0;transition:opacity .4s var(--ease)}
+.tr-ghost::before{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.08);transform:translate(calc(var(--u) * -12),calc(var(--u) * 8)) rotate(-6deg)}
+.tr-card-in{--sh-lit:#FFB08A;--sh-deep:#A8340A;position:absolute;inset:0;display:block;border-radius:calc(var(--u) * 14);background-color:var(--signal);
+  box-shadow:0 calc(var(--u) * 6) calc(var(--u) * 16) rgba(0,0,0,.28);will-change:transform,opacity}
+.tr-card-in > i{position:absolute;display:block;left:calc(var(--u) * 12);right:calc(var(--u) * 12);border-radius:calc(var(--u) * 4);background:rgba(60,14,0,.2)}
+.tr-card-in > .tr-c-bar{top:calc(var(--u) * 12);height:calc(var(--u) * 9);right:calc(var(--u) * 60)}
+.tr-card-in > .tr-c-pic{top:calc(var(--u) * 31);height:calc(var(--u) * 58);border-radius:calc(var(--u) * 7);background:rgba(255,236,224,.3)}
+.tr-card-in > .tr-c-l{top:calc(var(--u) * 102);height:calc(var(--u) * 8)}
+.tr-card-in > .tr-c-s{top:calc(var(--u) * 118);right:calc(var(--u) * 42)}
+
+/* the figure under the stack: what the copies take, and after a clean what was cleared */
+.tr-cap{position:absolute;left:calc(var(--u) * 26);bottom:calc(var(--u) * 28);display:flex;flex-direction:column;gap:calc(var(--u) * 12);margin:0}
+.tr-cap-n{font:500 max(12px, calc(var(--u) * 15))/1 var(--text);color:var(--on-ground-muted);text-box:trim-both cap alphabetic;transition:opacity .16s var(--ease)}
+.tr-cap-n.is-out{opacity:0}
+.tr-fig{font:700 max(26px, calc(var(--u) * 46))/1 var(--display);letter-spacing:-.03em;color:var(--on-ground);white-space:nowrap;text-box:trim-both cap alphabetic}
+.tr-fig small{font-size:.5em;letter-spacing:-.01em}
+
+/* what stays: three objects in the page's blue, each with its name, and "Kept" once a clean has run */
+.tr-keep{position:absolute;left:calc(var(--u) * 282);right:calc(var(--u) * 22);top:calc(var(--u) * 72);display:grid;gap:calc(var(--u) * 16);margin:0;padding:0;list-style:none}
+.tr-k{display:flex;align-items:center;gap:calc(var(--u) * 14);min-height:calc(var(--u) * 80);padding:0 calc(var(--u) * 14) 0 calc(var(--u) * 10);
+  border-radius:calc(var(--u) * 18);background:rgba(255,255,255,.03)}
+.tr-obj{flex:none;width:calc(var(--u) * 60);height:calc(var(--u) * 60)}
+.tr-obj > svg{width:100%;height:100%;overflow:visible;filter:drop-shadow(0 calc(var(--u) * 4) calc(var(--u) * 7) rgba(0,0,0,.35))}
+.tr-o-body{fill:var(--blue-hi)}
+.tr-o-hi{fill:var(--blue-soft)}
+.tr-o-ln{fill:var(--blue-deep);opacity:.7}
+.tr-o-dot{fill:var(--blue-deep)}
+.tr-k-n{flex:1;min-width:0;font:600 max(13px, calc(var(--u) * 18))/1.2 var(--text);color:var(--on-ground);white-space:nowrap}
+.tr-kept{display:inline-flex;align-items:center;gap:calc(var(--u) * 4);flex:none;height:max(20px, calc(var(--u) * 26));padding:0 calc(var(--u) * 9) 0 calc(var(--u) * 6);
+  border-radius:var(--r-pill); /* a pill: the one exception to the continuous corner */
+  background:rgba(74,114,234,.22);color:var(--blue-soft);font:600 max(11px, calc(var(--u) * 13))/1 var(--text);
+  opacity:0;transform:scale(.7);transition:opacity .2s var(--ease),transform .2s var(--ease)}
+.tr-kept > .ic{width:max(12px, calc(var(--u) * 15));height:max(12px, calc(var(--u) * 15))}
+/* stacked: the copies and the figure side by side, the three things in a row under them */
+@container (max-width:639.98px){
+  .tr-copies{left:calc(var(--u) * 30)}
+  .tr-cap{left:calc(var(--u) * 316);bottom:auto;top:calc(var(--u) * 196)}
+  .tr-fig{font-size:max(28px, calc(var(--u) * 56))}
+  .tr-keep{left:calc(var(--u) * 22);top:calc(var(--u) * 296);grid-template-columns:repeat(3,minmax(0,1fr));gap:calc(var(--u) * 12)}
+  .tr-k{flex-direction:column;justify-content:center;gap:calc(var(--u) * 12);min-height:calc(var(--u) * 180);padding:calc(var(--u) * 14) calc(var(--u) * 6)}
+  .tr-obj{width:calc(var(--u) * 72);height:calc(var(--u) * 72)}
+  .tr-k-n{flex:none;font-size:max(13px, calc(var(--u) * 20))}
+  .tr-kept{font-size:max(10.5px, calc(var(--u) * 14))}
+}
+
+/* the browser window: a site where you are signed in. Its page flickers when it loads again; the sign-in in its
+   corner does not. */
+.tr-win{background-color:#0C0D10}
+.tr-bar{position:absolute;left:0;right:0;top:0;height:calc(var(--u) * 50);display:flex;align-items:center;gap:calc(var(--u) * 16);padding:0 calc(var(--u) * 16);background:var(--raise)}
+.tr-lights{display:flex;gap:calc(var(--u) * 7);flex:none}
+.tr-lights > i{width:calc(var(--u) * 11);height:calc(var(--u) * 11);border-radius:50%;background:#3A3C44} /* circles */
+.tr-addr{flex:1;min-width:0;height:calc(var(--u) * 26);margin-right:calc(var(--u) * 40);border-radius:calc(var(--u) * 8);background:rgba(255,255,255,.06);display:flex;align-items:center;justify-content:center}
+.tr-addr > i{display:block;width:40%;height:calc(var(--u) * 7);border-radius:calc(var(--u) * 4);background:rgba(255,255,255,.16)}
+.tr-load{position:absolute;left:0;right:0;top:calc(var(--u) * 50);height:calc(var(--u) * 3);background:var(--blue-hi);transform:scaleX(0);transform-origin:0 50%;opacity:0}
+.tr-page{position:absolute;left:calc(var(--u) * 20);right:calc(var(--u) * 20);top:calc(var(--u) * 68);bottom:calc(var(--u) * 20);display:grid;
+  grid-template-columns:1fr 1fr;grid-template-rows:auto 5fr 1fr 1fr 3.2fr;gap:calc(var(--u) * 12)}
+.tr-nav{grid-column:1 / -1;display:flex;align-items:center;gap:calc(var(--u) * 10);min-height:calc(var(--u) * 34)}
+.tr-b{display:block;border-radius:calc(var(--u) * 8);background:#1E2026}
+.tr-b-logo{flex:none;width:calc(var(--u) * 24);height:calc(var(--u) * 24);border-radius:calc(var(--u) * 7);background:#3A4670}
+.tr-b-nav{flex:none;width:calc(var(--u) * 64);height:calc(var(--u) * 9);border-radius:calc(var(--u) * 5)}
+.tr-who{display:flex;align-items:center;gap:calc(var(--u) * 8);margin-left:auto;flex:none;font:600 max(12px, calc(var(--u) * 14))/1 var(--text);color:var(--on-ground);white-space:nowrap}
+.tr-av{position:relative;display:block;flex:none;width:calc(var(--u) * 28);height:calc(var(--u) * 28);border-radius:50%;background:var(--blue-hi);color:#fff} /* a circle */
+.tr-av > svg{width:100%;height:100%;padding:calc(var(--u) * 5);fill:currentColor}
+.tr-av::after{content:"";position:absolute;inset:calc(var(--u) * -4);border-radius:50%;box-shadow:0 0 0 calc(var(--u) * 2) var(--blue-soft);opacity:0;transform:scale(.8);
+  transition:opacity .3s var(--ease),transform .5s cubic-bezier(.34,1.56,.64,1)}
+.tr-b-hero{grid-column:1 / -1;border-radius:calc(var(--u) * 14);background:linear-gradient(135deg,#283766,#1B2240)}
+.tr-b-l1{grid-column:1 / -1;width:72%;justify-self:start;margin-block:calc(var(--u) * 3)}
+.tr-b-l2{grid-column:1 / -1;width:48%;justify-self:start;margin-block:calc(var(--u) * 3)}
+.tr-b-c1,.tr-b-c2{border-radius:calc(var(--u) * 12)}
+
+/* ---------- the states (js/trust.js sets them on the piece) ---------- */
+.is-clean .tr-ghost{opacity:1;transition-delay:.55s}
+.is-clean .tr-kept{opacity:1;transform:none;transition:opacity .2s var(--ease),transform .5s cubic-bezier(.34,1.7,.64,1)}
+.is-clean .tr-k:nth-child(1) .tr-kept{transition-delay:.72s}
+.is-clean .tr-k:nth-child(2) .tr-kept{transition-delay:.8s}
+.is-clean .tr-k:nth-child(3) .tr-kept{transition-delay:.88s}
+.is-clean .tr-av::after{opacity:1;transform:none;transition-delay:1.25s}
+.is-load .tr-load{animation:tr-load .9s var(--ease) both}
+.is-load .tr-b{animation:tr-blk 1s var(--ease) both;animation-delay:calc(var(--i, 0) * 60ms)}
+.tr-b-logo,.tr-b-nav{--i:0}.tr-b-hero{--i:1}.tr-b-l1{--i:2}.tr-b-l2{--i:3}.tr-b-c1{--i:4}.tr-b-c2{--i:5}
+@keyframes tr-load{0%{opacity:1;transform:scaleX(0)}70%{opacity:1;transform:scaleX(1)}100%{opacity:0;transform:scaleX(1)}}
+@keyframes tr-blk{0%{opacity:1}22%{opacity:.12}55%{opacity:.12}100%{opacity:1}}
+
+/* the entrance, once per visit: the tray first, then the window, then what stays (18 ms apart) */
+.tr-js .tr-tray,.tr-js .tr-win,.tr-js .tr-k{opacity:0;transform:translateY(calc(var(--u) * 22))}
+.tr-js .is-seen .tr-tray,.tr-js .is-seen .tr-win,.tr-js .is-seen .tr-k{opacity:1;transform:none;
+  transition:opacity .5s var(--ease),transform .7s cubic-bezier(.2,.9,.25,1);transition-delay:var(--d, 0ms)}
+.tr-win{--d:18ms}.tr-k:nth-child(1){--d:36ms}.tr-k:nth-child(2){--d:54ms}.tr-k:nth-child(3){--d:72ms}
+
+/* ---------- what leaves your Mac ---------- */
+.tr-out{display:grid;gap:var(--s7);margin-top:var(--s10)}
+.tr-h3{margin:0;font:700 clamp(30px,3.4vw,52px)/1.06 var(--display);letter-spacing:-.024em;text-wrap:balance;text-box:trim-both cap alphabetic}
+.tr-word{max-width:30em;margin-top:var(--s5);color:var(--on-ground);font-size:18px;line-height:1.5}
+.tr-more{max-width:32em;margin-top:var(--s4);color:var(--on-ground-muted);font-size:17px;line-height:1.55}
+@media (min-width:1200px){
+  .tr-out{grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--s5);align-items:center}
+  .tr-out-say{grid-column:1 / span 6}
+  .tr-pic{grid-column:8 / -1}
+}
+
+/* the picture: your Mac holds everything; one small question goes out, once a day */
+.tr-pic{display:flex;align-items:center;min-width:0}
+.tr-mac{display:flex;flex-direction:column;gap:var(--s3);flex:none;padding:var(--s5) var(--s5) var(--s5);border-radius:var(--r-l);background:var(--raise) url(../assets/grain.webp);background-size:160px 160px}
+.tr-mac-n{margin-bottom:var(--s1);font:600 16px/1.2 var(--text);color:var(--on-ground)}
+.tr-stay{display:flex;align-items:center;gap:var(--s2);font:400 15px/1.2 var(--text);color:var(--on-ground-muted);white-space:nowrap}
+.tr-stay > .ic{width:16px;height:16px}
+.tr-wire{position:relative;flex:1;min-width:var(--s8);height:64px}
+.tr-wire::before{content:"";position:absolute;left:0;right:0;top:50%;border-top:1.5px dashed rgba(255,255,255,.3)}
+.tr-q{position:absolute;left:50%;top:50%;display:inline-flex;align-items:center;height:28px;padding:0 var(--s3);border-radius:var(--r-pill); /* a pill */
+  background:var(--blue);color:#fff;font:600 13px/1 var(--text);white-space:nowrap;transform:translate(-50%,-50%)}
+.tr-once{position:absolute;left:50%;top:calc(50% + 24px);transform:translateX(-50%);font:400 13px/1.2 var(--text);color:var(--on-ground-muted);white-space:nowrap}
+.tr-site{display:flex;flex-direction:column;align-items:center;gap:var(--s2);flex:none}
+.tr-site-dot{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:var(--raise);color:var(--on-ground-muted)} /* a circle */
+.tr-site-dot > .ic{width:22px;height:22px}
+.tr-site-n{font:400 13px/1.2 var(--text);color:var(--on-ground-muted);white-space:nowrap}
+/* the question travels out once when the picture is first seen */
+.tr-q-w{position:absolute;inset:0}
+.tr-js .tr-q-w{transform:translateX(-50%);opacity:0}
+.tr-js .tr-pic.is-seen .tr-q-w{transform:none;opacity:1;transition:transform 1.1s cubic-bezier(.2,.9,.25,1) .2s,opacity .3s var(--ease) .2s}
+@media (max-width:699.98px){
+  .tr-mac{padding:var(--s4)}
+  .tr-stay{font-size:13px}
+  .tr-wire{min-width:0}
+  .tr-q{font-size:12px;padding:0 var(--s2)}
+  .tr-site-dot{width:44px;height:44px}
+  .tr-site-n{font-size:12px}
+}
+
+/* ---------- the code, and the line for people who build software ---------- */
+.tr-code{display:grid;gap:var(--s6);margin-top:var(--s9);color:var(--on-ground-muted);font-size:17px;line-height:1.55}
+.tr-code strong{color:var(--on-ground);font-weight:600}
+.tr-code-a > p:first-child{max-width:32em}
+.tr-links{display:flex;flex-wrap:wrap;gap:var(--s3);margin-top:var(--s5)}
+.tr-code-b{max-width:34em;font-size:16px}
+@media (min-width:1200px){
+  .tr-code{grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--s5);align-items:start}
+  .tr-code-a{grid-column:1 / span 6}
+  .tr-code-b{grid-column:8 / -1}
+}
+
+@media (prefers-reduced-motion:reduce){
+  .tr-js .tr-tray,.tr-js .tr-win,.tr-js .tr-k{opacity:1;transform:none}
+  .tr-js .tr-q-w{transform:none;opacity:1}
+  .tr-ghost,.tr-kept,.tr-av::after,.tr-go,.tr-go-t,.tr-note-t{transition:none !important}
+  .is-load .tr-load,.is-load .tr-b{animation:none}
+}
+
+/* under 1200 the piece comes before its button, so a press is made with the drawing in view */
+@media (max-width:1199.98px){
+  .tr-promise{gap:var(--s5)}
+  .tr-say{display:contents}
+  .tr-stage{order:1;margin-top:var(--s3)}
+  .tr-act{order:2;margin-top:var(--s2)}
+  .tr-lede{margin-top:0}
+}
+@container (max-width:639.98px){
+  .tr-board{grid-template-rows:calc(var(--u) * 500) calc(var(--u) * 300)}
+}
