@@ -209,7 +209,7 @@ function init(root) {
     if (cap) {                                   // the figure's caption is there: land beside its words, not on them
       const w = document.createRange(); w.selectNodeContents(cap);
       const c = w.getBoundingClientRect();
-      if (c.width) to = [c.right + 16 - R.left, c.top + c.height / 2 - R.top - t.height / 2];
+      if (c.width) to = [c.right + (narrow.matches ? 8 : 16) - R.left, c.top + c.height / 2 - R.top - t.height / 2];
     }
     tokens.push({ el, from, to, lift: Math.min(from[1], to[1]) - 60 - Math.abs(from[0] - to[0]) * 0.07, t: 0, gb: b.item.gb });
   }
@@ -271,6 +271,7 @@ function init(root) {
     const back = !sum && anyGone;
     btn.textContent = sum ? `Clean ${gb(sum)}` : back ? 'Put the sample back' : 'Nothing is ticked';
     btn.classList.toggle('is-quiet', !sum);
+    btn.classList.toggle('is-lit', !!sum && !mine && (state === 'idle' || state === 'clean'));   // while it plays by itself the button stays lit
     btn.setAttribute('aria-disabled', state === 'clean' || state === 'idle' || (!sum && !back) ? 'true' : 'false');
   }
   function note(text) {
@@ -328,7 +329,7 @@ function init(root) {
 
   // ---- playing by itself
   // FIRST counts from the start of the fall (about 2 s): the clean begins inside the first three seconds
-  const FIRST = 2700, REST = 2600, REST_DONE = 5200, QUIET = 14000;
+  const FIRST = 2700, REST = 2600, REST_DONE = 3600, QUIET = 14000;
   let auto = 0, quiet = 0, onScreen = false, started = false;
   let whole = false, replay = false;              // the heap is wholly in view; a clean began while it was not
   const stop = () => { clearTimeout(auto); auto = 0; };
@@ -338,10 +339,12 @@ function init(root) {
     const done = bodies.some((b) => b.gone);
     auto = setTimeout(() => {
       if (held(root) || state !== 'rest') { play(); return; }
-      if (done) { replay = false; stand(); } else { if (!whole) replay = true; clean(); }
+      if (done) { replay = false; stand(); } else { if (!whole) replay = true; press(); clean(); }
       play();
     }, done ? (replay && whole ? 900 : REST_DONE) : state === 'idle' ? FIRST : REST);
   }
+  // the clean it plays by itself begins with the button going down, as under a finger: one press
+  function press() { btn.classList.add('is-down'); setTimeout(() => btn.classList.remove('is-down'), 320); }
   function theirs() {                             // the visitor took it: wait for them, play on after a quiet spell
     mine = true; stop();
     clearTimeout(quiet);

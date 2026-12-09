@@ -214,8 +214,10 @@
   .wl-say{font-size:17px}
   .wl-fin-n{font-size:28px}
   .wl-fin-w{font-size:17px}
-  .wl-real{font-size:60px}
+  .wl-real{font-size:52px}
   .wl-parts{display:none}
+  /* a phone: the figures say it; the caption goes, so the picture stands higher */
+  .wl-real-cap{display:none}
   .wl-js .wl-bar{margin-top:var(--s4)}
   .wl-js .wl-field{margin-top:var(--s5)}
   .wl-real-cap{font-size:16px}

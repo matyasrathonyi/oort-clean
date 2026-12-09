@@ -143,6 +143,7 @@
 }
 @media (max-width:699.98px){
   .mp-pic{--mw:360;--mh:540}
+  .mp-unread > .mp-lab{display:none}
   .mp-lab{left:calc(var(--u) * 8);top:calc(var(--u) * 7)}
   .mp-b.is-leaf:not(.is-bare){--top:calc(var(--u) * 40)}
   .mp-b.is-leaf.is-two:not(.is-bare){--top:calc(var(--u) * 56)}

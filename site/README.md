@@ -31,7 +31,8 @@ of the app.
   what rested on them falls, and the figure grows into the room they left. It plays in a loop; a press on the
   button or on a piece makes it the visitor's.
 - "System Data, explained": the grey segment of the Storage settings bar lifts out, grows into one grey block and
-  breaks into nine named parts, each as large as its size. A card then goes from part to part with its one line.
+  breaks into nine named parts, each as large as its size. Then part after part is outlined and its one line
+  stands in the row over the block.
 - "Uninstall apps and their leftovers": a waterline. The app floats above it, what it keeps elsewhere hangs below,
   and the figure goes from what Finder shows to the true size. Then one app is removed whole, another is dragged
   to the Trash and what hung below stays, and the leftovers are cleared. A press on an app removes it whole.

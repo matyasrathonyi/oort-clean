@@ -117,11 +117,14 @@ function init(root) {
   const leftCols = () => [...apps.filter((c) => c.state === 'trash'), ...rems.filter((c) => c.state === 'here')];
   const leftOf = (c) => (c.kind === 'app' ? below(c.a) : c.r.left);
   const finderNow = () => sumOf(live(), (c) => c.a.app);
-  const trueNow = () => sumOf(live(), (c) => truth(c.a));
+  // an app in the Trash is gone from Finder, but what it left is still on the Mac: it stays in the total until cleared
+  const binned = () => apps.filter((c) => c.state === 'trash');
+  const trueNow = () => r1(sumOf(live(), (c) => truth(c.a)) + sumOf(binned(), (c) => below(c.a)));
   function counts(o) {
-    const n = live().length;
-    cap.textContent = n === 0 ? 'None of the six apps is left.'
-      : `${word(n)} ${n === 1 ? 'app' : 'apps'}, with what ${n === 1 ? 'it keeps' : 'they keep'} elsewhere.`;
+    const n = live().length, t = binned().length;
+    cap.textContent = n === 0 && !t ? 'None of the six apps is left.'
+      : t ? `${word(n)} ${n === 1 ? 'app' : 'apps'}, and what ${t === 1 ? 'one' : word(t).toLowerCase()} in the Trash left.`
+        : `${word(n)} ${n === 1 ? 'app' : 'apps'}, with what ${n === 1 ? 'it keeps' : 'they keep'} elsewhere.`;
     sumSay.textContent = n === 0 ? 'None of the six apps is left.'
       : `${word(n)} of this Mac's apps take ${g1(finderNow())} as Finder shows them, and ${g1(trueNow())} with what they keep elsewhere.`;
     const L = leftCols(), k = L.length;

@@ -204,7 +204,7 @@ function init(root) {
     tk.wake();
   }
 
-  // ---- optional: a part's one line in a small card beside it
+  // ---- a part's one line, in the row over the block
   const textOf = Object.fromEntries(CAUSES.map((c) => [c.id, c]));
   let shown = null;
   function showNote(el) {
@@ -212,22 +212,8 @@ function init(root) {
     if (!c) return;
     for (const s of S) s.el.classList.toggle('is-sel', s.el === el);
     shown = el;
+    // the part's line stands in the row over the block (under it on a phone), in place of the sum: it covers nothing
     put('.sy-nn', c.name, note); put('.sy-nv', f(c.gb), note); put('.sy-nt', line(c), note);
-    // beside the part: under it, over it, to its right or its left, whichever has room inside the block
-    const W = block.clientWidth, H = block.clientHeight, nw = note.offsetWidth, nh = note.offsetHeight, pad = 8;
-    const r = { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight };
-    const clampX = (x) => Math.max(pad, Math.min(W - nw - pad, x)), clampY = (y) => Math.max(pad, Math.min(H - nh - pad, y));
-    // the places that fit inside the block, in order of liking; the first one that is on the screen wins (on a phone
-    // the block is taller than the screen, and a card under the fold explains nothing)
-    const spots = [];
-    if (r.y + r.h + nh + pad <= H) spots.push([clampX(r.x), r.y + r.h + pad]);
-    if (r.y - nh - pad >= 0) spots.push([clampX(r.x), r.y - nh - pad]);
-    if (r.x + r.w + nw + pad <= W) spots.push([r.x + r.w + pad, clampY(r.y + 16)]);
-    if (r.x - nw - pad >= 0) spots.push([r.x - nw - pad, clampY(r.y + 16)]);
-    spots.push([clampX(r.x + 16), clampY(r.y + r.h - nh - 16)], [clampX(r.x + 16), clampY(r.y + 16)]);
-    const top = block.getBoundingClientRect().top;
-    const [x, y] = spots.find((p) => top + p[1] >= 8 && top + p[1] + nh <= innerHeight - 8) || spots[0];
-    note.style.left = `${x.toFixed(1)}px`; note.style.top = `${y.toFixed(1)}px`;
     note.classList.add('is-on');
   }
   function hideNote() {
@@ -261,7 +247,7 @@ function init(root) {
 
   // ---- start
   measure();
-  if ('ResizeObserver' in window) new ResizeObserver(() => { measure(); if (shown) showNote(shown); draw(); }).observe(block);
+  if ('ResizeObserver' in window) new ResizeObserver(() => { measure(); draw(); }).observe(block);
   let away = true;
   jumpTo(still.matches);
   inView(block, (on) => {

@@ -6,7 +6,7 @@
    each as large as its size. Caches and logs holds the page's orange: the part one press frees.
    The script places the parts (absolute boxes inside the block, set once per size change): columns on a wide block,
    rows on a narrow one. A part's words scale with its own box (container queries).
-   Pointing at or pressing a part shows its one line in a small card over the picture (.sy-note, a meant cover).
+   A part's one line stands in the row over the block (.sy-note), by itself in turn or for the part pointed at.
    Without scripts: the heading, the line, Storage settings' bar, and every part listed in words (.sy-all). */
 #system{
   --sy-gap:8px;--sy-r:var(--r-l);--sy-cut:8px;
@@ -97,14 +97,17 @@ html .sy-before{background-image:url(../assets/grain.webp);background-size:160px
 .sy-face-v{color:rgba(255,255,255,.6);font-variant-numeric:tabular-nums}
 .sy-seam{position:absolute;background:rgba(0,0,0,.55);box-shadow:0 0 0 .5px rgba(255,255,255,.05)}
 
-/* the note: one part's line, over the picture beside the part (a meant cover) */
-.sy-note{position:absolute;left:0;top:0;z-index:4;width:min(300px,100% - 16px);padding:14px 16px;border-radius:var(--r-m);
-  background:#1B1C21;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 12px 32px rgba(0,0,0,.5);pointer-events:none;
-  opacity:0;transform:translate3d(0,4px,0);transition:opacity .16s var(--ease),transform .24s var(--ease)}
-.sy-note.is-on{opacity:1;transform:none}
-.sy-nh{font:600 16px/22px var(--text)}
-.sy-nv{color:var(--on-ground-muted);font-variant-numeric:tabular-nums;white-space:nowrap}
-.sy-nt{margin-top:6px;color:var(--on-ground-muted);font-size:14px;line-height:20px}
+/* the note: one part's line. It stands in the row over the block, in the sum's place, so it covers nothing; the
+   row keeps the height of two lines. On a phone the row is under the block and keeps three. */
+.sy-cap{display:grid;min-height:48px;margin-bottom:var(--s4);align-items:end}
+.sy-cap > *{grid-area:1 / 1;margin:0}
+.sy-cap .sy-sum{min-height:0;margin-bottom:0}
+.sy-note{color:var(--on-ground-muted);font-size:16px;line-height:24px;text-wrap:pretty;opacity:0;transition:opacity .2s var(--ease)}
+.sy-note.is-on{opacity:1}
+.sy-cap:has(.sy-note.is-on) .sy-sum{opacity:0}
+.sy-nn{color:var(--on-ground);font-weight:600}
+.sy-nv{color:var(--on-ground);font-variant-numeric:tabular-nums;white-space:nowrap}
+.sy:not(.sy-js) .sy-cap{display:none}
 
 /* every part in words: shown without scripts, read by screen readers with them */
 .sy-all{display:grid;gap:var(--s4);margin:0}
@@ -131,6 +134,10 @@ html .sy-before{background-image:url(../assets/grain.webp);background-size:160px
   .sy-bf-cap{margin-bottom:var(--s3)}
   .sy-bf-l{margin-top:var(--s3)}
   .sy-sum{display:none}
+  .sy-piece{display:flex;flex-direction:column}
+  .sy-block{flex:none}
+  .sy-cap{order:2;min-height:72px;margin:var(--s3) 0 0;align-items:start}
+  .sy-note{font-size:15px}
   .sy-bf-l > .sy-bf-sd{margin:0;padding:0;box-shadow:none}
   .sy-piece{margin-top:var(--s5)}
   .sy-face{padding:var(--s5)}
