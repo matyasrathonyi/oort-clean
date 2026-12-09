@@ -177,6 +177,12 @@ public struct StageState: Sendable, CustomStringConvertible {
         StageState(name: "junk tools due") { m in
             m.tab = .junk; await m.junk.scan(); m.junk.ticked = []
         },
+        // Two tools ticked and nothing else: the headline counts them ("2 tool cleanups", the owner, 2026-12-09).
+        StageState(name: "junk tools due two", kind: .developer) { m in
+            m.tab = .junk; await m.junk.scan(); m.junk.ticked = []
+            let two = (m.junk.report?.groups ?? []).filter { $0.command?.blockers.isEmpty == true }.prefix(2).map(\.ruleId)
+            m.junk.tickedCommands = Set(two)
+        },
         StageState(name: "junk tools freed") { m in
             m.tab = .junk; await m.junk.scan(); m.junk.ticked = []; m.junk.askToClean(); await m.junk.confirmClean()
         },

@@ -114,8 +114,8 @@ struct JunkView: View {
             // The one figure of what can go, as the Overview, the Clean button and the sidebar say it (`CanGo`).
             return CanGo.figure(model)
         case .empty where model.onlyToolsTicked:
-            // Nothing found, and a tool's own cleanup is due: the pile's words, never "Zero KB can go".
-            return CanGo.toolsOnly
+            // Nothing found, and a tool's own cleanup is due: what Clean runs, counted, never "Zero KB can go".
+            return CanGo.toolsOnly(model.tickedToolTitles.count)
         default:
             return StageFigure(text: Format.bytes(model.total), value: Double(model.total), qualifier: "can go")
         }
@@ -264,7 +264,7 @@ struct JunkView: View {
         return s
     }
 
-    /// When only tools' own cleanups are ticked, under the headline "Nothing on the pile" (`CanGo.toolsOnly`):
+    /// When only tools' own cleanups are ticked, under the headline "1 tool cleanup" (`CanGo.toolsOnly`):
     /// "Unavailable simulators runs its own cleanup. Its own tool decides what goes." on the pile, "Only Unavailable
     /// simulators is ticked. Its own tool decides what goes." in Review. No figure: the tool decides (2026-12-09).
     static func toolsLine(_ titles: [String], pile: Bool) -> String {

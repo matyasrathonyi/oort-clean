@@ -44,6 +44,10 @@ import Testing
         #expect(k("5.8 GB") != k(" "))
         #expect(k("Looking…") != k("1.2 GB"))
         #expect(k("Zero KB") != k("Looking…"))
+        // A count in words is words: "2 tool cleanups" swaps with a size, and with "1 tool cleanup".
+        #expect(k("2 tool cleanups") != k("1.74 GB"))
+        #expect(k("1 tool cleanup") != k("2 tool cleanups"))
+        #expect(k("512 bytes") == k("1.2 GB"))
         // The words beside it swap on their own; "so far" comes and goes without a swap.
         let q = SwapKey.qualifier
         #expect(q("can go so far") == q("can go"))

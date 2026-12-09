@@ -18,13 +18,16 @@ import OortCleanMenu
         if j.nothingTicked { return StageFigure(text: "Nothing ticked", value: 0) }
         // Only tools' own cleanups ticked: words, never their folders' size, which the tools may not free at all
         // (2026-12-09, after a second run of two tools freed nothing under "1.68 GB for its own tool to clean").
-        if j.onlyToolsTicked { return toolsOnly }
+        if j.onlyToolsTicked { return toolsOnly(j.tickedToolTitles.count) }
         return StageFigure(text: Format.bytes(j.total), value: Double(j.total), qualifier: "can go")
     }
 
-    /// The headline when only tools' own cleanups are ticked: nothing that oort clean deletes goes, and each tool
-    /// decides what goes of its folder, so no figure is promised (2026-12-09; the words are the pile's own sentence).
-    static let toolsOnly = StageFigure(text: "Nothing on the pile", value: 0)
+    /// The headline when only tools' own cleanups are ticked: what Clean will run, counted, "1 tool cleanup" or "2 tool
+    /// cleanups". Each tool decides what goes of its folder, so no size is promised (the owner, 2026-12-09; it replaces
+    /// "Nothing on the pile", which contradicted the filled Clean).
+    static func toolsOnly(_ n: Int) -> StageFigure {
+        StageFigure(text: Format.count(n, "tool cleanup", "tool cleanups"), value: Double(n))
+    }
 
     /// The headline when nothing that rebuilds by itself was found.
     static let nothingLeft = StageFigure(text: "Nothing left", value: 0, qualifier: "that rebuilds by itself")
@@ -46,7 +49,7 @@ import OortCleanMenu
     /// The figure of Review: what is chosen of what was found, or, when only tools' own cleanups are ticked, the
     /// pile's words (never "Zero KB chosen" over a ticked tool, and never a tool's folder as what goes).
     static func reviewFigure(_ j: JunkModel) -> StageFigure {
-        if j.onlyToolsTicked { return toolsOnly }
+        if j.onlyToolsTicked { return toolsOnly(j.tickedToolTitles.count) }
         return StageFigure(text: Format.bytes(j.total), value: Double(j.total), qualifier: "chosen of \(Format.bytes(j.found)) found")
     }
 

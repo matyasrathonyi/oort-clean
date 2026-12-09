@@ -190,7 +190,7 @@ final class ReadCount: @unchecked Sendable {
         let j = m.junk
         #expect(j.onlyToolsTicked && j.total == 0 && j.toolBytes > 0)
         let fig = CanGo.figure(j)
-        #expect(fig == CanGo.toolsOnly && fig.value == 0)
+        #expect(fig == CanGo.toolsOnly(j.tickedToolTitles.count) && fig.text.hasSuffix(j.tickedToolTitles.count == 1 ? "tool cleanup" : "tool cleanups"))
         #expect(CanGo.reviewFigure(j) == fig)
         #expect(CanGo.overviewFigure(m) == fig)
         #expect(CanGo.cleanTitle(j) == "Clean")

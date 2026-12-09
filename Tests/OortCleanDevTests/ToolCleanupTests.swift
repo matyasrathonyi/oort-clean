@@ -86,27 +86,42 @@ import Testing
         #expect(j.tickedCommands == [tools[0]])
         // Due again, with nothing of the pile ticked: the pile's words, never the folder's size as what can go.
         j.ticked = []
-        #expect(j.onlyToolsTicked && CanGo.figure(j) == CanGo.toolsOnly && CanGo.figure(j).value == 0)
+        #expect(j.onlyToolsTicked && CanGo.figure(j).text == "1 tool cleanup")
         #expect(j.canClean && CanGo.cleanTitle(j) == "Clean")
     }
 
-    /// A first read with only tools ticked: the headline promises no folder size, on the pile, in Review, on the
-    /// Overview and before the clean; the exact list shows no size beside a tool.
-    @Test func onlyToolsTickedPromisesNoFigure() async throws {
+    /// A first read with only tools ticked: the headline counts what Clean runs ("1 tool cleanup", the owner,
+    /// 2026-12-09) and promises no folder size, on the pile, in Review, on the Overview and before the clean; the exact
+    /// list shows no size beside a tool.
+    @Test func onlyToolsTickedCountsWhatCleanRuns() async throws {
         let m = try await state("junk tools due")
         let j = m.junk
-        #expect(j.onlyToolsTicked && j.total == 0 && j.toolBytes > 0)
-        #expect(CanGo.figure(j) == CanGo.toolsOnly)
-        #expect(CanGo.reviewFigure(j) == CanGo.toolsOnly)
-        #expect(CanGo.overviewFigure(m) == CanGo.toolsOnly)
+        #expect(j.onlyToolsTicked && j.total == 0 && j.toolBytes > 0 && j.tickedToolTitles.count == 1)
+        let one = CanGo.toolsOnly(1)
+        #expect(one.text == "1 tool cleanup" && one.qualifier.isEmpty)
+        #expect(CanGo.figure(j) == one)
+        #expect(CanGo.reviewFigure(j) == one)
+        #expect(CanGo.overviewFigure(m) == one)
         #expect(CanGo.cleanTitle(j) == "Clean" && CanGo.sidebar(j) == nil)
         let line = JunkView.toolsLine(j.tickedToolTitles, pile: true)
         #expect(line.hasPrefix(Format.list(j.tickedToolTitles)) && line.hasSuffix("what goes."), "\(line)")
         j.askToClean()
         let p = parts(j)
-        #expect(p.figure == CanGo.toolsOnly)
+        #expect(p.figure == one)
         #expect(!p.commandRows.isEmpty && p.commandRows.allSatisfy { $0.bytes < 0 })
         m.overview.stop()
+
+        let n = try await state("junk tools due two")
+        #expect(n.junk.onlyToolsTicked && n.junk.tickedToolTitles.count == 2)
+        let two = CanGo.figure(n.junk)
+        #expect(two.text == "2 tool cleanups" && CanGo.reviewFigure(n.junk) == two && CanGo.overviewFigure(n) == two)
+        #expect(JunkView.toolsLine(n.junk.tickedToolTitles, pile: true).hasPrefix(Format.list(n.junk.tickedToolTitles)))
+        n.junk.askToClean()
+        #expect(parts(n.junk).figure == two)
+        // A count in words never rolls from a size: it swaps.
+        #expect(SwapKey.figure("2 tool cleanups") != SwapKey.figure("1.74 GB"))
+        #expect(SwapKey.figure("1 tool cleanup") != SwapKey.figure("2 tool cleanups"))
+        n.overview.stop()
     }
 
     /// The result of a run of tools alone: their names and what the disk measured. With nothing gained, no figure and
