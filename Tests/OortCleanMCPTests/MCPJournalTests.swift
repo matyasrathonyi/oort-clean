@@ -11,7 +11,7 @@ import Testing
 
 @Suite struct MCPJournalTests {
     func write(_ h: MCPHome, finished: Bool = true, path: String = "/x/Library/Caches/com.example.a") {
-        var j = CleanJournal(folder: h.share.journal, info: JournalInfo(app: "test", version: "0.1.0 (1)", build: "abc"))
+        var j = CleanJournal(folder: h.share.journal, info: JournalInfo(app: "test", version: "1.0.0 (1)", build: "abc"))
         j.logsSummary = false
         let run = j.begin(operation: "clean", origin: "junk", plannedItems: 2, plannedCommands: 0)!
         let items = [ItemOutcome(ruleId: "user-caches", path: path, status: .freed, reasons: [], allocated: 4096),

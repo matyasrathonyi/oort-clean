@@ -39,7 +39,7 @@ public struct JournalInfo: Sendable, Equatable {
         self.app = app; self.version = version; self.build = build
     }
 
-    /// This process's bundle: its identifier, "0.1.0 (1)", and the commit the build scripts set in the Info.plist key
+    /// This process's bundle: its identifier, "1.0.0 (1)", and the commit the build scripts set in the Info.plist key
     /// `OortCleanCommit` ("not recorded" for a build made without them).
     public static let main: JournalInfo = {
         let b = Bundle.main
