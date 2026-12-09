@@ -189,18 +189,18 @@ function init(root) {
     at(460, () => { lift.w = 9; lift.z = 1; lift.to = 0; fly.to = 0; });
     at(880, () => { words.to = 1; });
     // it gathers, then breaks into its parts
-    at(1300, () => { seamOp.w = 12; seamOp.to = 1; g.w = 10; g.z = 1; g.to = .988; });
+    at(1050, () => { seamOp.w = 12; seamOp.to = 1; g.w = 10; g.z = 1; g.to = .988; });
     const order = [...S].sort((a, b) => b.gb - a.gb);
     for (const s of S) { s.c.w = 17; s.c.z = .6; s.m.w = 12; s.m.z = 1; s.l.w = 22; s.l.z = 1; }
-    at(1650, () => { block.classList.remove('is-pre'); faceOp.w = 40; faceOp.to = 0; g.w = 16; g.z = .42; g.to = 1; seg.style.opacity = ''; });
+    at(1350, () => { block.classList.remove('is-pre'); faceOp.w = 40; faceOp.to = 0; g.w = 16; g.z = .42; g.to = 1; seg.style.opacity = ''; });
     order.forEach((s, i) => {
-      at(1650 + i * 17, () => { s.c.to = 0; });
-      at(1850 + i * 17, () => { s.m.to = 0; });
-      at(2000 + i * 17, () => { s.l.to = 1; });
+      at(1350 + i * 17, () => { s.c.to = 0; });
+      at(1500 + i * 17, () => { s.m.to = 0; });
+      at(1580 + i * 17, () => { s.l.to = 1; });
     });
-    at(2200, () => { o.to = 1; root.classList.add('is-open'); });
-    at(1800, () => { seamOp.jump(0); });
-    at(2900, () => { mode = 'open'; });
+    at(1800, () => { o.to = 1; root.classList.add('is-open'); });
+    at(1500, () => { seamOp.jump(0); });
+    at(2500, () => { mode = 'open'; tour(1700); });
     tk.wake();
   }
 
@@ -217,12 +217,16 @@ function init(root) {
     const W = block.clientWidth, H = block.clientHeight, nw = note.offsetWidth, nh = note.offsetHeight, pad = 8;
     const r = { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight };
     const clampX = (x) => Math.max(pad, Math.min(W - nw - pad, x)), clampY = (y) => Math.max(pad, Math.min(H - nh - pad, y));
-    let x, y;
-    if (r.y + r.h + nh + pad <= H) { x = clampX(r.x); y = r.y + r.h + pad; }
-    else if (r.y - nh - pad >= 0) { x = clampX(r.x); y = r.y - nh - pad; }
-    else if (r.x + r.w + nw + pad <= W) { x = r.x + r.w + pad; y = clampY(r.y + 16); }
-    else if (r.x - nw - pad >= 0) { x = r.x - nw - pad; y = clampY(r.y + 16); }
-    else { x = clampX(r.x + 16); y = clampY(r.y + r.h - nh - 16); }
+    // the places that fit inside the block, in order of liking; the first one that is on the screen wins (on a phone
+    // the block is taller than the screen, and a card under the fold explains nothing)
+    const spots = [];
+    if (r.y + r.h + nh + pad <= H) spots.push([clampX(r.x), r.y + r.h + pad]);
+    if (r.y - nh - pad >= 0) spots.push([clampX(r.x), r.y - nh - pad]);
+    if (r.x + r.w + nw + pad <= W) spots.push([r.x + r.w + pad, clampY(r.y + 16)]);
+    if (r.x - nw - pad >= 0) spots.push([r.x - nw - pad, clampY(r.y + 16)]);
+    spots.push([clampX(r.x + 16), clampY(r.y + r.h - nh - 16)], [clampX(r.x + 16), clampY(r.y + 16)]);
+    const top = block.getBoundingClientRect().top;
+    const [x, y] = spots.find((p) => top + p[1] >= 8 && top + p[1] + nh <= innerHeight - 8) || spots[0];
     note.style.left = `${x.toFixed(1)}px`; note.style.top = `${y.toFixed(1)}px`;
     note.classList.add('is-on');
   }
@@ -237,15 +241,33 @@ function init(root) {
   }
   block.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') hideNote(); });
 
+  // ---- the tour: once the block is open the card goes from part to part by itself, largest first, so the picture
+  // keeps explaining while it is looked at. A pointer on the block or a press takes the card over; the tour goes on
+  // after a quiet spell. Not under reduced motion, off screen or in a hidden tab.
+  const TOUR = 2800, QUIET = 6000;
+  const round = [...S].sort((a, b) => b.gb - a.gb);
+  let tourT = 0, turn = 0, hand = false;
+  function tour(ms) {
+    clearTimeout(tourT);
+    tourT = setTimeout(() => {
+      if (mode !== 'open' || away || still.matches) return;
+      if (!hand && !document.hidden) showNote(round[turn++ % round.length].el);
+      tour(TOUR);
+    }, ms);
+  }
+  block.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') { hand = true; clearTimeout(tourT); } });
+  block.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { hand = false; tour(QUIET / 2); } });
+  block.addEventListener('click', () => { if (matchMedia('(hover: hover)').matches) return; hand = true; clearTimeout(tourT); tourT = setTimeout(() => { hand = false; tour(0); }, QUIET); });
+
   // ---- start
   measure();
   if ('ResizeObserver' in window) new ResizeObserver(() => { measure(); if (shown) showNote(shown); draw(); }).observe(block);
-  jumpTo(still.matches);
   let away = true;
+  jumpTo(still.matches);
   inView(block, (on) => {
     if (still.matches) { jumpTo(true); return; }
-    if (on && away) { away = false; play(); }
-    else if (!on) { away = true; jumpTo(false); }
+    if (on && away) { away = false; turn = 0; play(); }
+    else if (!on) { away = true; clearTimeout(tourT); jumpTo(false); }
   }, .6);
   still.addEventListener?.('change', () => { if (still.matches) jumpTo(true); });
 }

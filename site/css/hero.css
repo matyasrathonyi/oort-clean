@@ -81,6 +81,11 @@ body:has(> .rel-banner){--rel-h:36px}
   .hr-hero .hr-lb{translate:-.013em 0}
   .hr-hero .hr-lc{translate:-.031em 0}
   .hr-hero .hr-ld{translate:-.0296em 0}
+  /* a phone's first screen is short: less air between the title, the line, the button and the piece, so most of
+     the heap is on it */
+  .hr-hero .hr-stage::after{min-height:var(--s5)}
+  .hr-hero .hr-sub{margin-top:calc(.115 * var(--hr-tfs) + var(--s4))}
+  .hr-hero .hr-get{margin-top:var(--s5)}
 }
 
 /* The line under the title: what the title leaves unsaid, said quietly. */

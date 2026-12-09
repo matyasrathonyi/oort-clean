@@ -206,10 +206,10 @@ function init(root) {
     const R = root.getBoundingClientRect(), r = b.el.getBoundingClientRect(), n = num.getBoundingClientRect(), t = el.getBoundingClientRect();
     const from = [r.left + r.width / 2 - R.left - t.width / 2, r.top + r.height / 2 - R.top - t.height / 2];
     let to = [n.left + Math.min(n.width, 420) * 0.5 - R.left - t.width / 2, n.top - R.top - t.height * 1.15];   // just over the figure
-    if (narrow.matches && cap) {                 // on a narrow screen the figure's caption is there: land beside its words
+    if (cap) {                                   // the figure's caption is there: land beside its words, not on them
       const w = document.createRange(); w.selectNodeContents(cap);
       const c = w.getBoundingClientRect();
-      to = [c.right + 10 - R.left, c.top + c.height / 2 - R.top - t.height / 2];
+      if (c.width) to = [c.right + 16 - R.left, c.top + c.height / 2 - R.top - t.height / 2];
     }
     tokens.push({ el, from, to, lift: Math.min(from[1], to[1]) - 60 - Math.abs(from[0] - to[0]) * 0.07, t: 0, gb: b.item.gb });
   }
@@ -275,7 +275,8 @@ function init(root) {
   }
   function note(text) {
     clearTimeout(noteT);
-    const t = text || (bodies.some((x) => x.gone) && kinds.some((k) => left(k) && !k.ticked) ? NOTE_DONE : NOTE);
+    // what is left is the visitor's to tick: said only once they have taken the piece, never while it plays by itself
+    const t = text || (mine && bodies.some((x) => x.gone) && kinds.some((k) => left(k) && !k.ticked) ? NOTE_DONE : NOTE);
     if (tell.textContent === t) return;
     if (still.matches) { tell.textContent = t; return; }
     tell.classList.add('is-out');
@@ -327,7 +328,7 @@ function init(root) {
 
   // ---- playing by itself
   // FIRST counts from the start of the fall (about 2 s): the clean begins inside the first three seconds
-  const FIRST = 2700, REST = 2600, REST_DONE = 7000, QUIET = 14000;
+  const FIRST = 2700, REST = 2600, REST_DONE = 5200, QUIET = 14000;
   let auto = 0, quiet = 0, onScreen = false, started = false;
   let whole = false, replay = false;              // the heap is wholly in view; a clean began while it was not
   const stop = () => { clearTimeout(auto); auto = 0; };

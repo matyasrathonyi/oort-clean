@@ -308,6 +308,7 @@ function init(root) {
 
   // ---- the states
   let state = 'idle', zoom = null;   // idle (before the scan), film, rest; zoom: the block that is opened
+  let over = false;                  // a pointer is on the Map
   const topIn = (b) => { while (b?.parent) b = b.parent; return b; };
   function arrange(instant) {        // the resting Map, whole or opened on one block
     whole.hidden = !zoom;
@@ -396,6 +397,7 @@ function init(root) {
       hint();
     });
     later(END + 420, () => gos.forEach((b) => b.el.classList.add('is-sheen')));
+    later(END + 1500, () => { turn = 0; tour(0); });
   }
   for (const b of gos) b.el.addEventListener('animationend', () => b.el.classList.remove('is-sheen'));
 
@@ -424,11 +426,32 @@ function init(root) {
     detail.replaceChildren(sw, nm, sz, where);
   }
   const named = (el) => { let b = all.find((x) => x.el === el); while (b && !b.name) b = b.parent; return b || null; };
+
+  // ---- the tour: while the whole disk rests, one block after another is outlined and named under the Map by
+  // itself, the orange ones first, then the largest. A pointer on the Map, a press or an opened part takes it over;
+  // the tour goes on after a quiet spell. Not under reduced motion, off screen or in a hidden tab.
+  const TOUR = 2600, QUIET = 3500;
+  const round = [...gos, ...all.filter((b) => b.name && b.level >= 2 && !b.go).sort((x, y) => y.gb - x.gb).slice(0, 7)];
+  let tourT = 0, turn = 0, toured = null;
+  function tour(ms) {
+    clearTimeout(tourT);
+    tourT = setTimeout(() => {
+      if (!visible || still.matches) return;
+      if (state === 'rest' && !zoom && !over && !document.hidden && !held(root) && (!hot || hot === toured)) {
+        toured = round[turn++ % round.length];
+        point(toured);
+        if (toured.go) toured.el.classList.add('is-sheen');
+      }
+      tour(TOUR);
+    }, ms);
+  }
+  const untour = () => { clearTimeout(tourT); if (toured && hot === toured) point(null); toured = null; };
   const under = (e) => { const el = e.target.closest?.('.mp-b'); return el && el !== unread.el && !el.classList.contains('is-away') ? named(el) : null; };
   pic.addEventListener('pointermove', (e) => { if (state === 'rest' && e.pointerType === 'mouse') point(under(e)); });
-  pic.addEventListener('pointerleave', () => point(null));
+  pic.addEventListener('pointerleave', () => { point(null); toured = null; tour(QUIET); });
   pic.addEventListener('pointerdown', (e) => {
     if (state !== 'rest') return;
+    toured = null; tour(QUIET * 2);
     const b = under(e);
     point(b);
     if (!b || still.matches) return;
@@ -468,7 +491,6 @@ function init(root) {
     if (back) keys[0].focus();
   });
   // Escape goes back one level: while the keyboard is in the section, or while the pointer is over the Map
-  let over = false;
   pic.addEventListener('pointerenter', () => { over = true; });
   pic.addEventListener('pointerleave', () => { over = false; });
   document.addEventListener('keydown', (e) => {
@@ -489,7 +511,7 @@ function init(root) {
   inView(pic, (on) => {
     visible = on;
     if (on) { if (!played && !still.matches && !held(root)) { played = true; film(); } wake(); }
-    else { if (state === 'film') restAll(); if (!zoom && !held(root)) played = false; }
+    else { untour(); if (state === 'film') restAll(); if (!zoom && !held(root)) played = false; }
   }, 0.4);
   narrow.addEventListener('change', () => { zoom = null; layout(); restAll(); });
   // a new page width that changes the design width lays the Map out again where it stands

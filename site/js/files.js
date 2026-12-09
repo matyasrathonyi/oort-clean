@@ -429,9 +429,30 @@ function start() {
       // a touch has no pointing: the press shows the note too, on this file only
       if (!fine.matches) for (const p of big) lift(p, p === o);
       sayPicked();
+      if (picked.size) { if (toured && toured !== o) lift(toured, false); toured = null; } else if (!hand) tour(QUIET);
     });
   }
   const sweepRunning = () => sweeping;
+
+  // ---- the tour: once the files stand at their true sizes, one after another lifts and shows its note by itself,
+  // largest first. A pointer on the picture or a picked file takes it over; the tour goes on after a quiet spell.
+  const TOUR = 2400, QUIET = 3000;
+  let tourT = 0, turn = 0, hand = false, toured = null;
+  function tour(ms) {
+    clearTimeout(tourT);
+    tourT = setTimeout(() => {
+      if (!inside || still.matches) return;
+      if (sized && !sweepRunning() && !hand && !picked.size && !document.hidden && !held(sec)) {
+        if (toured) lift(toured, false);
+        toured = big[turn++ % big.length];
+        lift(toured, true);
+      }
+      tour(TOUR);
+    }, ms);
+  }
+  const untour = () => { clearTimeout(tourT); if (toured) { lift(toured, false); toured = null; } };
+  stage.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') { hand = true; untour(); } });
+  stage.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { hand = false; tour(QUIET); } });
 
   // ---- when it plays
   let inside = false, ready = false;
@@ -445,12 +466,14 @@ function start() {
   function enter() {
     if (still.matches || held(sec) || picked.size) { if (!sized || sweepRunning()) settle(true); else sec.classList.toggle('is-rest', !still.matches); return; }
     play();
+    turn = 0; tour(3600);
   }
   inView(stage, (on) => {
     inside = on;
     if (!ready) return;
     if (on) enter();
     else {
+      untour();
       sec.classList.remove('is-rest');
       for (const o of big) lift(o, false);
       if (!picked.size) settle(still.matches);

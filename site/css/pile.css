@@ -129,6 +129,10 @@
   .pl-b[data-size="s"] .pl-ic{left:7px;top:6px;width:13px;height:13px}
   .pl-b:has(> .pl-tk) .pl-nm{right:28px}
 }
+@media (max-width:699.98px){
+  .pl-num{margin-top:var(--s2)}
+  .pl-space{margin-top:var(--s3)}
+}
 @supports (corner-shape:squircle){@media (max-width:899.98px){.pl-b{border-radius:calc(var(--u) * 19)}.pl-b:is([data-size="s"],[data-size="n"]){border-radius:calc(var(--u) * 15)}}}
 /* without scripts nothing can be pressed */
 .pl:not(.pl-js) .pl-clean{display:none}

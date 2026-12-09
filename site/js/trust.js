@@ -40,34 +40,35 @@ if (row) marks(row);
 // small push and plays its move again. The visitor's hand, optional: pointing at a mark leans it a little further,
 // a press gives it a push. Reduced motion: the marks stand.
 function marks(row) {
-  const all = [...row.querySelectorAll('.tr-p')].map((li) => ({ li, mk: li.querySelector('.tr-mk'), s: new Spring(1, 8, 0.36), out: '' }));
+  const all = [...row.querySelectorAll('.tr-p')].map((li) => ({ li, mk: li.querySelector('.tr-mk'), s: new Spring(1, 7, 0.34), out: '' }));
   if (all.some((m) => !m.mk)) return;
   const tk = ticker(() => { let busy = false; for (const m of all) if (!m.s.step()) busy = true; return busy; }, () => {
     for (const m of all) { const o = m.s.x.toFixed(3); if (o !== m.out) { m.out = o; m.mk.style.setProperty('--p', o); } }
   });
   const away = () => { tk.clear(); all.forEach((m) => m.s.jump(0)); tk.wake(); };
   const stand = () => { tk.clear(); all.forEach((m) => m.s.jump(1)); tk.wake(); };
-  const BEAT = 2400;
+  const BEAT = 2200;
   let here = false, turn = 0, beatT = 0;
   const beat = () => {
     beatT = setTimeout(beat, BEAT);
     if (!here || still.matches || document.hidden) return;
     const m = all[turn++ % all.length];
-    if (m.s.to === 1) { m.s.v += 4.5; tk.wake(); }
+    if (m.s.to === 1) { m.s.v += 5; tk.wake(); }
   };
   if (!still.matches) away();
   inView(row, (on) => {
     here = on;
     clearTimeout(beatT);
+    row.classList.toggle('is-here', on && !still.matches);
     if (still.matches) return;
-    if (on) { all.forEach((m, i) => tk.later(i * 150, () => { m.s.to = 1; })); turn = 0; beatT = setTimeout(beat, BEAT + 600); } else away();
+    if (on) { all.forEach((m, i) => tk.later(i * 220, () => { m.s.to = 1; })); turn = 0; beatT = setTimeout(beat, BEAT + 900); } else away();
   }, 0.3);
   for (const m of all) {
     m.li.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && here && !still.matches && m.s.to >= 1) { m.s.to = 1.3; tk.wake(); } });
     m.li.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && m.s.to > 1) { m.s.to = 1; tk.wake(); } });
     m.li.addEventListener('click', () => { if (here && !still.matches && m.s.to >= 1) { m.s.v += 5; tk.wake(); } });
   }
-  still.addEventListener('change', () => { if (still.matches || here) stand(); else away(); });
+  still.addEventListener('change', () => { row.classList.toggle('is-here', here && !still.matches); if (still.matches || here) stand(); else away(); });
 }
 
 function init() {

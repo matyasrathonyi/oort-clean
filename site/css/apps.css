@@ -138,7 +138,7 @@
 .wl-bl b{font:600 13px/16px var(--display);color:rgba(255,255,255,.92);letter-spacing:-.005em}
 .wl-b.is-thin .wl-bl{top:3px;left:6px;flex-direction:row;gap:3px;white-space:nowrap;font-size:11px}
 .wl-b.is-thin .wl-bl b{font-size:11px;line-height:14px}
-.wl-col.is-pick .wl-b:is(.is-room,.is-thin) .wl-bl,.wl.is-left-in .wl-rem .wl-b:is(.is-room,.is-thin) .wl-bl,.wl-col.is-left .wl-b:is(.is-room,.is-thin) .wl-bl{opacity:1}
+.wl.is-true .wl-col.is-pick .wl-b:is(.is-room,.is-thin) .wl-bl,.wl.is-left-in .wl-rem .wl-b:is(.is-room,.is-thin) .wl-bl,.wl-col.is-left .wl-b:is(.is-room,.is-thin) .wl-bl{opacity:1}
 
 /* a removed app: a dotted outline where its icon was, with the mark of an app that is gone */
 .wl-ghost{top:calc(var(--line) - var(--ic) + var(--sink));width:var(--ic);height:var(--ic);margin-left:calc(var(--ic) / -2);border-radius:22.4%;

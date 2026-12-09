@@ -34,19 +34,30 @@
 .tr-m-scr{fill:var(--blue-deep)}
 .tr-m-fold{fill:var(--blue-soft)}
 .tr-m-flapin{fill:#fff;opacity:.3}
-/* how a mark arrives: js/trust.js runs --p from 0 to 1 on a soft spring when the row comes into view, and a little
-   past 1 while a pointer is on the mark. At 1 every part stands where its drawing puts it. The tag swings on its
-   hole, the card's fields fill, the box's flaps open and the code comes out, the folder lands on the Mac's screen. */
+/* how a mark moves: js/trust.js runs --p on a soft spring, from 0 to 1 when the row comes into view, and past 1
+   and back when the mark gets its push (in turn, by itself, or from a pointer). At 1 every part stands where its
+   drawing puts it. Each mark acts out its words: the tag swings on its hole and its 0 drops onto it; the sign-up
+   card's fields run empty; the box's flaps open and the code comes out; the folder rises towards the edge of the
+   Mac's screen and stays inside. While the row is in view the marks are never quite still: the tag sways, the empty
+   outline's dashes march, the code and the folder float. */
 .tr-mk{--p:1}
 .tr-mk > svg{opacity:clamp(0, calc(var(--p) * 2.5), 1);translate:0 calc((1 - min(var(--p), 1)) * 16px)}
-.tr-m-tag{transform-box:view-box;transform-origin:42px 60px;transform:translate(.58px,6.6px) rotate(calc(-10deg - (1 - var(--p)) * 42deg))}
-.tr-m-field{transform-box:fill-box;transform-origin:0 50%;transform:scaleX(clamp(0, var(--p), 1.12))}
-.tr-m-ghost{stroke-dashoffset:calc((1 - var(--p)) * 48)}
+.tr-m-tag{transform-box:view-box;transform-origin:42px 60px;transform:translate(.58px,6.6px) rotate(calc(-10deg - (1 - var(--p)) * 60deg))}
+.tr-m-t{transform:translateY(calc((1 - min(var(--p), 1)) * -34px));opacity:clamp(0, calc(var(--p) * 3 - 1.4), 1)}
+.tr-m-field{transform-box:fill-box;transform-origin:0 50%;transform:scaleX(clamp(.08, calc(1 - (var(--p) - 1) * 2.6), 1))}
 .tr-m-fl{transform-box:view-box;transform-origin:30px 58px;transform:rotate(calc(var(--p) * -24deg))}
 .tr-m-fr{transform-box:view-box;transform-origin:130px 58px;transform:rotate(calc(var(--p) * 24deg))}
-.tr-m-code{transform:translateY(calc((1 - var(--p)) * 30px));opacity:clamp(0, calc(var(--p) * 2 - .6), 1)}
-.tr-m-fold,.tr-m-flapin{transform-box:view-box;transform-origin:80px 52px;transform:scale(calc(.45 + .55 * var(--p)))}
+.tr-m-code{transform:translateY(calc((1 - var(--p)) * 46px));opacity:clamp(0, calc(var(--p) * 2 - .6), 1)}
+.tr-m-fold,.tr-m-flapin{transform-box:view-box;transform-origin:80px 52px;transform:translateY(calc((1 - max(var(--p), 1)) * 40px)) scale(calc(.45 + .55 * min(var(--p), 1)))}
 .tr-m-flapin{opacity:calc(.3 * clamp(0, var(--p), 1))}
+@keyframes tr-sway{0%,100%{rotate:0deg}50%{rotate:5deg}}
+@keyframes tr-march{to{stroke-dashoffset:-16}}
+@keyframes tr-float{0%,100%{translate:0 0}50%{translate:0 -5px}}
+.tr-plain.is-here .tr-m-tag{animation:tr-sway 3.4s ease-in-out infinite}
+.tr-plain.is-here .tr-m-ghost{animation:tr-march 1.4s linear infinite}
+.tr-plain.is-here .tr-m-code{animation:tr-float 3s ease-in-out infinite}
+.tr-plain.is-here :is(.tr-m-fold,.tr-m-flapin){animation:tr-float 3.8s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.tr-plain :is(.tr-m-tag,.tr-m-ghost,.tr-m-code,.tr-m-fold,.tr-m-flapin){animation:none}}
 @media (min-width:900px){.tr-plain{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media (max-width:699.98px){
   .tr-plain{gap:var(--s6) var(--s4)}

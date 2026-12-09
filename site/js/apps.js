@@ -146,8 +146,8 @@ function init(root) {
     pickNm.textContent = a.name;
     parts.className = `wl-parts wl-c-${a.id}`;
     if (c.state === 'here') pickA.textContent = `${g1(a.app)} in Finder, ${g1(truth(a))} in all.`;
-    else if (c.state === 'trash') pickA.textContent = `In the Trash. ${g1(below(a))} stays on the Mac.`;
-    else if (c.way === 'clean') pickA.textContent = `Removed, with the ${g1(below(a))} it kept.`;
+    else if (c.state === 'trash') pickA.textContent = `Dragged to the Trash. ${g1(below(a))} stays on the Mac.`;
+    else if (c.way === 'clean') pickA.textContent = `oort clean removed it, with the ${g1(below(a))} it kept.`;
     else pickA.textContent = `What it left is cleared. ${g1(below(a))}.`;
     partS.textContent = g1(a.support); partC.textContent = g1(a.caches);
     parts.toggleAttribute('data-none', c.state === 'gone' || c.state === 'cleared');
