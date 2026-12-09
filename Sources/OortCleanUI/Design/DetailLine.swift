@@ -8,6 +8,8 @@
 // keyboard's focus on a block and a finger resting on one. Every picture uses it: the Map, Junk's pile, the Apps grid,
 // System Data and the views of the person's own files.
 
+import AppKit
+import OortCleanCore
 import SwiftUI
 
 /// What the detail line says about one block.
@@ -25,11 +27,15 @@ public struct DetailInfo: Equatable, Sendable {
     public var chip: Tone
     /// Hatched like the Map's part no app can see inside.
     public var hatched = false
+    /// The app the block is, or belongs to: its own icon takes the chip's place when the icon source has one (the
+    /// Apps grid, an app's item in the background; the owner, 2026-12-09). Nil: the chip.
+    public var app: AppBundle?
 
-    public init(id: String, name: String, kind: String, sentence: String?, size: String, chip: Tone, hatched: Bool = false) {
+    public init(id: String, name: String, kind: String, sentence: String?, size: String, chip: Tone, hatched: Bool = false,
+                app: AppBundle? = nil) {
         // A group named for its kind ("Your files") does not say its kind twice.
         self.id = id; self.name = name; self.kind = kind == name ? "" : kind; self.sentence = sentence?.isEmpty == true ? nil : sentence
-        self.size = size; self.chip = chip; self.hatched = hatched
+        self.size = size; self.chip = chip; self.hatched = hatched; self.app = app
     }
 
     /// What VoiceOver reads for the block: the same words the line shows.
@@ -116,14 +122,19 @@ enum DetailLineMetrics {
     static let highlightInset: CGFloat = 2 // off-scale
 }
 
-/// One block's row: the colour chip, the name, the kind and the sentence, and the size at the right. When the row is
+/// One block's row: the colour chip (or the app's own icon), the name, the kind and the sentence, and the size at the right. When the row is
 /// too narrow the sentence goes first, then the kind; the name is cut in the middle only when it alone is too long.
 private struct DetailRow: View {
     var info: DetailInfo
+    @Environment(\.appIcons) private var icons
 
     var body: some View {
         TextLine(face: .medium, spacing: Space.xs) {
-            DetailChip(tone: info.chip, hatched: info.hatched).markBeside(.medium)
+            if let app = info.app, let image = icons.icon(app) {
+                DetailAppIcon(image: image).markBeside(.medium)
+            } else {
+                DetailChip(tone: info.chip, hatched: info.hatched).markBeside(.medium)
+            }
             ViewThatFits(in: .horizontal) {
                 words(kind: true, sentence: true)
                 words(kind: true, sentence: false)
@@ -173,6 +184,29 @@ struct DetailChip: View {
         }
         .frame(width: Size.swatch, height: Size.swatch)
         .accessibilityHidden(true)
+    }
+}
+
+/// An app's own icon in the chip's place (the owner, 2026-12-09, from mockups: the icon at 16 pt over the icon at
+/// 20 pt, a square of its main colour and the apps square). The system icon as it is: no plate or outline is added. A
+/// Mac icon's plate sits inset in its square (macOS's grid leaves 12 of 128 on each side); the icon is laid out as wide
+/// as its plate, so the plate's left edge is where the chip's is, the words start after the plate by the line's one
+/// gap, and they move only by the plate's extra width over the chip's. Its height is the line's (`markBeside`), so the
+/// row keeps its height and baseline. Decorative: the name next to it is read.
+struct DetailAppIcon: View {
+    var image: NSImage
+
+    static let side: CGFloat = 16 // off-scale: the owner's choice, 2026-12-09
+    /// The transparent margin on each side of the plate in the icon's square.
+    static let plateInset: CGFloat = side * 12 / 128
+    /// The plate's width, what the row lays out.
+    static var plate: CGFloat { side - 2 * plateInset }
+
+    var body: some View {
+        Image(nsImage: image).resizable().interpolation(.high)
+            .frame(width: Self.side, height: Self.side)
+            .padding(.horizontal, -Self.plateInset)
+            .accessibilityHidden(true)
     }
 }
 

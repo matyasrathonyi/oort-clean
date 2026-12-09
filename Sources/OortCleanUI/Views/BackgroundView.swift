@@ -33,7 +33,7 @@ struct BackgroundStage: View {
                     })
                     let hovered = model.backgroundHovered.flatMap { p in items.first { $0.path == p } }
                     // The row stays while the blocks are there, so nothing moves; at rest it is empty.
-                    DetailLine(info: hovered.map(BackgroundBlock.detail), hint: nil)
+                    DetailLine(info: hovered.map { BackgroundBlock.detail($0, app: model.backgroundApp($0)) }, hint: nil)
                 }
             }
         } quiet: {
@@ -201,7 +201,8 @@ struct BackgroundBlock: View {
     }
 
     /// What the detail line and VoiceOver say about a block.
-    static func detail(_ i: BackgroundItem) -> DetailInfo {
+    /// `app`: the installed app it belongs to; the line shows its icon where the block does, else the chip.
+    static func detail(_ i: BackgroundItem, app: AppBundle? = nil) -> DetailInfo {
         let look = look(i)
         let chip: Tone = switch look {
         case .leftover: Tone(Category.fill(.canGo, step: 0, dark: false), Category.fill(.canGo, step: 0, dark: true))
@@ -211,7 +212,7 @@ struct BackgroundBlock: View {
         let sentence = i.sameLabel ? BackgroundItem.sameLabelNote : i.leftover != nil ? "Left by an app that is gone."
             : i.leaveAlone != nil ? "oort clean leaves it alone." : i.whereFrom + "."
         let kind = i.appName.map { "\(i.how), \($0)" } ?? i.how
-        return DetailInfo(id: i.path, name: i.shownName, kind: kind, sentence: sentence, size: who(i), chip: chip)
+        return DetailInfo(id: i.path, name: i.shownName, kind: kind, sentence: sentence, size: who(i), chip: chip, app: app)
     }
 }
 

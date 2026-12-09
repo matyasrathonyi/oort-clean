@@ -271,6 +271,8 @@ public struct StageState: Sendable, CustomStringConvertible {
         StageState(name: "apps old result", read: false) { m in await launched(m); m.tab = .apps },
         StageState(name: "apps") { m in m.tab = .apps; await m.apps.appear() },
         StageState(name: "apps details") { m in m.tab = .apps; await m.apps.appear(); m.apps.detail = true },
+        // The pointer on the largest app: the detail line with the app's own icon (docs/DESIGN.md section 1, 2026-12-09).
+        StageState(name: "apps hovered") { m in m.tab = .apps; await m.apps.appear(); m.apps.hovered = m.apps.apps.first?.bundle.path },
         // Removed apps left under 1 MB: "Review leftovers" is quiet, so the row's trailing end has no filled action.
         StageState(name: "apps small leftovers", edit: smallLeftovers) { m in m.tab = .apps; await m.apps.appear() },
         StageState(name: "apps small leftovers details", edit: smallLeftovers) { m in

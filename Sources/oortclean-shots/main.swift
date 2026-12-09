@@ -157,6 +157,11 @@ if args.contains("--live-films-only") {
     }
     NSApplication.shared.run()
 }
+if args.contains("--detail-icon-only") {
+    // The Apps detail line with three invented icons hovered, light and dark (DetailIconShots.swift). Dummy Macs only.
+    await DetailIconShots.run(write: { writePNG($0, $1) })
+    exit(0)
+}
 if args.contains("--apps-fill-only") {
     // The Apps tiles with 1, 4, 12 and 60 synthetic apps, none, still reading, and a read that failed, at the window
     // pass's sizes. Dummy Macs only: nothing on this Mac is read.
