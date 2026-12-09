@@ -33,7 +33,8 @@ Every picture (the Map, Junk's pile, the Apps grid, System Data, a view's Map) d
   included. A press still gives inward (section 4). On the Map the outline is on exactly the block a press would act
   on (`MapHit.target`).
 - The detail line, one row of 28 pt directly under the picture and above the buttons, says what it is: the block's
-  colour as a chip, its whole name (cut in the middle only when the row is too narrow, so the last part of a path
+  colour as a chip (on the Apps grid, and for an app's item in the background, the app's own icon in its place:
+  see the Apps part, section 8), its whole name (cut in the middle only when the row is too narrow, so the last part of a path
   stays), its kind in secondary text, one short sentence when there is something useful to say ("Build leftovers are
   in Junk."), and its size at the right in tabular digits. When the row is narrow the sentence goes first, then the
   kind. With nothing pointed at it is empty and keeps its height (2026-12-07: the hints "Point at a block to see what
@@ -912,6 +913,16 @@ the box says "Press Scan to …" with the tab's mark and no outlines, since noth
   what VoiceOver reads. `oortclean-shots <folder> --app-tiles-only` draws 36 apps of invented names, one word to
   four, at the least, the default and a wide window, offscreen and hosted with the scroller shown, and prints which
   tiles show a size and no name.
+- Apps, the detail line (the owner, 2026-12-09, from mockups): the hovered app's own icon at 16 pt takes the apps
+  square's place, chosen over the icon at 20 pt, a square in the icon's main colour and the square itself. The system
+  icon as it is, no plate or outline added; a dark icon on the dark ground is drawn as it is. Its plate (macOS insets
+  it 12 of 128 on each side) starts on the grid's left edge where the square did, its ink centre is on the name's
+  capitals (section 11), the words keep the line's one gap after it and move only by the plate's 1 pt over the
+  square, and the row keeps its height. An item in the background that belongs to an app on this Mac shows that
+  app's icon, as its block does; a leftover or an item tied to no app keeps its chip, and the Overview, Junk and
+  System Data keep their category squares. Decorative to VoiceOver: the name is read (`DetailAppIcon`,
+  `DetailLineIconTests`; `oortclean-shots <folder> --detail-icon-only` draws a light, a dark and a colourful invented
+  icon hovered, light and dark).
 - Apps, the first read of a run (2026-12-08): the apps show by name at once, from their Info.plists, before any size;
   every tile is one size, about 136 pt wide and 136 pt high, as many to a row as fit, in name order, and shows its
   icon, its name on up to two lines (broken between words, each line whole; only a name that cannot fit two lines is

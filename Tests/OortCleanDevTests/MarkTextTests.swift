@@ -127,7 +127,7 @@ import Testing
     /// The real rows: every mark the probe saw beside text in these states, light and dark, measured on the render.
     /// One state for each kind of row: detail line, list rows and group heads, tick rows, tiles, buttons and chips,
     /// the sidebar, the Settings place, a headline with its caption.
-    nonisolated static let realStates = ["overview details", "junk review list", "junk rule", "overview largest", "overview duplicates", "app page", "apps details",
+    nonisolated static let realStates = ["overview details", "junk review list", "junk rule", "overview largest", "overview duplicates", "app page", "apps details", "apps hovered",
                              "leftovers", "tune up after runs", "settings", "offer", "overview after a clean"]
 
     @Test(arguments: realStates) func realRows(_ name: String) async {

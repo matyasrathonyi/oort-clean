@@ -499,11 +499,11 @@ struct AppTile: View {
     }
 
     /// What the detail line and VoiceOver say about an app: its name, its true size, and when it was last opened
-    /// only when Spotlight knows.
+    /// only when Spotlight knows. The line shows the app's own icon in the chip's place.
     static func detail(_ app: AppEntry, lastUsed: Date?) -> DetailInfo {
         DetailInfo(id: app.bundle.path, name: app.bundle.name, kind: "App",
                    sentence: lastUsed.map { "Last opened \(Format.day($0))." }, size: Format.bytes(app.trueSize),
-                   chip: Tone(Category.fill(.apps, step: 0, dark: false), Category.fill(.apps, step: 0, dark: true)))
+                   chip: Tone(Category.fill(.apps, step: 0, dark: false), Category.fill(.apps, step: 0, dark: true)), app: app.bundle)
     }
 
     private var tall: CGFloat { height ?? side }
