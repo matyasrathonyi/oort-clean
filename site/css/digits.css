@@ -1,0 +1,28 @@
+/* oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+   Licensed under the GNU General Public License version 3 or later. See LICENSE. */
+
+/* digits.css: the shared number transition (js/digits.js has the API and the motion). A figure is plain text with
+   tabular figures; each digit is an inline span that keeps the plain text's layout. While a digit moves, its
+   in-flow character is painted transparent and aria-hidden glyph layers draw the outgoing and incoming digits on the
+   same origin and baseline. At rest there are no layers.
+   Baseline: a glyph layer is placed at the top of its digit's inline box (the font's ascent plus descent) with
+   line-height normal, which for Funnel Display and Funnel Sans (line gap 0) is exactly that box, so the layer's
+   baseline is the text's baseline at any line-height the figure uses. --dg-pad makes the layer larger than the glyph
+   on every side, so its blur and its grain mask are never cut at the layer's edge. */
+[data-digits]{font-variant-numeric:tabular-nums;--dg-pad:.32em;--dg-bmax:min(.045em,6px)}
+.dg-p{position:relative}
+.dg-p.dg-blank{visibility:hidden}
+.dg-p.dg-on{-webkit-text-fill-color:transparent}
+.dg-g{position:absolute;left:calc(-1 * var(--dg-pad));top:calc(-1 * var(--dg-pad));padding:var(--dg-pad);
+  line-height:normal;white-space:pre;visibility:visible;-webkit-text-fill-color:currentcolor;pointer-events:none;user-select:none;
+  will-change:transform,opacity,filter;filter:blur(calc(var(--dg-bmax) * var(--dg-b, 0)));
+  -webkit-mask-repeat:repeat;mask-repeat:repeat;-webkit-mask-size:var(--dg-tile,96px);mask-size:var(--dg-tile,96px);
+  -webkit-mask-position:var(--dg-mx,0) var(--dg-my,0);mask-position:var(--dg-mx,0) var(--dg-my,0)}
+/* The grain masks: three 96 px tiles of film grain that keep 90, 76 and 56 percent of the glyph (levels 1 to 3).
+   They were drawn once from one seeded field (white noise plus a little of its 3x3 blur, so grains clump; each level
+   keeps the brightest share of the field, with a soft edge) and are plain files, so the page needs no style element
+   and no data: address at run time. */
+.dg-g[data-k="1"]{-webkit-mask-image:url(../assets/dg-grain-1.png);mask-image:url(../assets/dg-grain-1.png)}
+.dg-g[data-k="2"]{-webkit-mask-image:url(../assets/dg-grain-2.png);mask-image:url(../assets/dg-grain-2.png)}
+.dg-g[data-k="3"]{-webkit-mask-image:url(../assets/dg-grain-3.png);mask-image:url(../assets/dg-grain-3.png)}
+@media (prefers-reduced-motion:reduce){.dg-g{display:none}.dg-p.dg-on{-webkit-text-fill-color:currentcolor}}

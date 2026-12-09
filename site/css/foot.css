@@ -19,6 +19,13 @@
   .ft-l1{margin-left:-.0387em}
   .ft-l2{margin-left:-.0317em}
 }
+/* The statement answers a press (js/foot.js): its own text keeps the layout and is painted transparent, and an
+   aria-hidden layer draws each letter at the place the shaped line gives it, moved by transform only. Not a control:
+   no role, no tab stop, no pointer cursor (nothing announces it). A vertical swipe still scrolls. */
+.ft-live{position:relative;-webkit-text-fill-color:transparent;user-select:none;-webkit-user-select:none;touch-action:pan-y;
+  -webkit-tap-highlight-color:transparent}
+.ft-glyphs{position:absolute;inset:0;pointer-events:none;-webkit-text-fill-color:currentcolor}
+.ft-ch{position:absolute;line-height:normal;white-space:pre}
 .ft-get{display:flex;align-items:center;gap:var(--s5)}
 .ft-dl{flex:none}
 .ft-req{min-width:0;color:var(--on-ground-muted);font-size:16px;line-height:24px;text-wrap:balance}

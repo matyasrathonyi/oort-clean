@@ -1,0 +1,103 @@
+/* oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+   Licensed under the GNU General Public License version 3 or later. See LICENSE. */
+
+/* The Map section. The rail (columns 1 to 4) holds the heading, the Map's colours with their sizes, and the figure of
+   what the scan has read; the app's window fills columns 5 to 12, as the drive's window does on the oort website.
+   The window is the app redrawn (css/app.css); js/map.js plays the scan and answers the pointer. */
+
+.mp{position:relative}
+.mp .nb{white-space:nowrap}
+.mp-rail{display:flex;flex-direction:column;min-width:0}
+.mp-rail h2{margin-left:-.04em}
+
+/* the colours: one row each, the swatch a small block in the Map's own corner */
+.mp-keys{display:grid;gap:var(--s1);margin:0;padding:0;list-style:none}
+.mp-key{display:flex;align-items:center;gap:var(--s3);min-height:36px;margin-left:calc(-1 * var(--s3));padding:0 var(--s3);border-radius:var(--r-s);
+  font:500 17px/1.2 var(--text);color:var(--on-ground);transition:background-color .15s var(--ease),opacity .28s var(--ease)}
+.mp-sw{flex:none;width:14px;height:14px;border-radius:4.5px;background:var(--c)}
+.mp-c-files{--c:#345CD6}.mp-c-apps{--c:#2A8371}.mp-c-system{--c:#8EA6F0}.mp-c-dev{--c:#F2C94C}.mp-c-go{--c:#FF5C1A}
+.mp-sz{margin-left:auto;color:var(--on-ground-muted);font-variant-numeric:tabular-nums;white-space:nowrap;transition:color .15s var(--ease)}
+.mp-key.is-hot{background:var(--raise)}
+.mp-key.is-hot .mp-sz{color:var(--on-ground)}
+.mp-key.is-wait{opacity:.32}
+
+/* the figure of what was read: the page's own drawing, as large as the rail allows */
+.mp-num{display:flex;align-items:baseline;gap:.06em;font:700 clamp(56px,6.2vw,104px)/1 var(--display);letter-spacing:-.035em;white-space:nowrap;
+  text-box:trim-both cap alphabetic}
+.mp-u{font-size:.3em;letter-spacing:-.01em}
+.mp-of{margin-top:var(--s4);color:var(--on-ground-muted);font-size:18px;line-height:1.3;text-box:trim-both cap alphabetic}
+
+/* the window: the render until the script draws it live */
+.mp-stage{min-width:0}
+.aw-still,.aw-still img{position:absolute;inset:0;display:block;width:100%;height:100%}
+.aw-live{display:none}
+.aw.is-live > .aw-still{display:none}
+.aw.is-live > .aw-live{display:block}
+.aw:not(.is-live){aspect-ratio:960 / 640}
+.aw:not(.is-live) > .aw-lights{left:calc(100cqw * 20 / 960);top:calc(100cqw * 20 / 960)}
+.aw-lights{left:calc(var(--pt) * 20);top:calc(var(--pt) * 20)}
+
+/* the sidebar's marks, in the app's colours */
+.aw-c-over{--c:var(--a-system);--k:var(--a-ink)}
+.aw-c-junk{--c:var(--a-go);--k:var(--a-ink)}
+.aw-c-apps{--c:var(--a-apps)}
+.mp-jf{transition:opacity .2s cubic-bezier(.16,1,.3,1)}
+
+/* the header's states: "Looking…" until something that can go is found, then the figure */
+.mp-look,.mp-go{transition:opacity .2s cubic-bezier(.16,1,.3,1)}
+.mp-look{position:absolute;left:0;top:0;opacity:0}
+.mp.is-looking .mp-look{opacity:1}
+.mp.is-looking .mp-go{opacity:0}
+.mp-line{transition:opacity .12s cubic-bezier(.16,1,.3,1)}
+.mp-line.is-out{opacity:0}
+.a-ok{width:calc(var(--pt) * 15);height:calc(var(--pt) * 15);color:var(--a-safe);opacity:0;transform:scale(.6);
+  transition:opacity .2s cubic-bezier(.16,1,.3,1),transform .28s cubic-bezier(.16,1,.3,1)}
+.mp.is-freed .a-ok{opacity:1;transform:none}
+.mp.is-scanning .a-scan{opacity:1}
+.a-scan{transition:opacity .2s cubic-bezier(.16,1,.3,1)}
+
+/* the blocks' colours: the category, and its step by depth */
+.mp-pic .c-files{--c:var(--a-files)}.mp-pic .c-files.l2{--c:var(--a-files2)}
+.mp-pic .c-apps{--c:var(--a-apps)}.mp-pic .c-apps.l2{--c:var(--a-apps2);--k:var(--a-ink)}
+.mp-pic .c-system{--c:var(--a-system);--k:var(--a-ink)}.mp-pic .c-system.l2{--c:var(--a-system2)}
+.mp-pic .c-dev{--c:var(--a-dev);--k:var(--a-ink)}.mp-pic .c-dev.l2{--c:var(--a-dev2)}
+.mp-pic .is-go{--c:var(--a-go);--k:var(--a-ink)}
+.mp-pic .l2{--r:5}.mp-pic .l3{--r:3}
+.mp-pic .a-b{transition:opacity .2s cubic-bezier(.16,1,.3,1),scale .1s cubic-bezier(.16,1,.3,1)}
+.mp-pic .a-b.is-press{scale:.97}
+.mp-pic .a-b.is-gone{opacity:0}
+.mp-pic .a-b > i{transition:opacity .2s cubic-bezier(.16,1,.3,1)}
+.mp.is-freed .mp-pic .a-b > i{opacity:0}
+.mp.is-rest .mp-pic{cursor:default}
+
+@media (min-width:900px){
+  .mp-rail{grid-column:1 / span 4}
+  .mp-stage{grid-column:5 / -1}
+  .mp-keys{margin-top:var(--s8)}
+  .mp-read{margin-top:auto;padding-top:var(--s7)}
+}
+/* the rail's heading fits its four columns by its longest phrase ("Where it" and "all went" are both under 4.3 em) */
+@media (min-width:900px){
+  .mp-rail h2{font-size:min(var(--h2), calc(((min(100vw, 1680px + 2 * var(--edge)) - 2 * var(--edge) - 11 * var(--s5)) / 12 * 4 + 3 * var(--s5)) / 4.3))}
+  .mp-rail h2 > .nb{display:block}
+}
+@media (max-width:899.98px){
+  .mp{display:flex;flex-direction:column}
+  .mp-rail{display:contents}
+  .mp-rail h2{order:1;margin-bottom:var(--head-gap)}
+  .mp-stage{order:2}
+  .mp-read{order:3;margin-top:var(--s7)}
+  .mp-keys{order:4;margin-top:var(--s6);grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--s5)}
+}
+@media (max-width:699.98px){
+  /* the Map on a phone: each of the four parts carries its name at a size to read; the sizes stand in the list
+     under the window, and a touch names any block on the detail line */
+  .mp-pic > .a-b > span{right:calc(var(--pt) * 8);top:calc(var(--pt) * 7);font-size:max(10px, calc(var(--pt) * 12.5));line-height:1.2;overflow:hidden;text-overflow:ellipsis}
+  .mp-pic > .a-b > span > b,.mp-pic .l2 > span,.mp-pic .l3 > span{display:none}
+  .mp-keys{grid-template-columns:minmax(0,1fr)}
+  .mp-key{font-size:16px}
+  .mp-of{font-size:17px}
+}
+@media (prefers-reduced-motion:reduce){
+  .a-ok{transition:opacity .2s}
+}

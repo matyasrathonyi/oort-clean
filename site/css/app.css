@@ -1,0 +1,137 @@
+/* oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+   Licensed under the GNU General Public License version 3 or later. See LICENSE. */
+
+/* The app, redrawn for this page: its window, its sidebar, its header, its buttons, its blocks and its detail line.
+   Everything is measured on the app's own renders (oortclean-shots, docs/DEV.md) and uses the app's tokens
+   (Sources/OortCleanUI/Design/Tokens.swift), in the app's points: one point is --pt. Inside a window --pt is the
+   window's width over its 960 points, so the drawing scales with it; a piece that lies loose on the page sets --pt
+   itself. Text is the system's (the app uses it), figures are Funnel Display, as in the app.
+   A window follows the visitor's light or dark setting, as the app does. Pieces loose on the page are always dark:
+   the page is. Corners are the app's continuous ones where the browser can draw them (corner-shape). */
+
+.app{
+  --a-ground:#1E1E1E;--a-text:#F2F2F3;--a-text2:#A1A1A6;--a-box:#2A2A2C;--a-side:#2C2F35;--a-side-on:#43464E;
+  --a-press:#416BE9;--a-quiet:#3E3E3E;--a-quiet-edge:rgba(255,255,255,.1);--a-off-fill:#2A2A2C;--a-off-text:#6C6C70;
+  --a-track:#1C1F24;--a-safe:#30D158;--a-edge:rgba(255,255,255,.16);
+  --a-files:#345CD6;--a-files2:#2C4DB4;--a-apps:#2A8371;--a-apps2:#4C9788;--a-system:#8EA6F0;--a-system2:#A0B4F2;
+  --a-dev:#F2C94C;--a-dev2:#F4D269;--a-go:#FF5C1A;--a-go-pale:#68392B;--a-ink:#1D1D1F;--a-graphite:#737D8A;
+  --a-tile:#223A36;
+  font-family:var(--mac);color:var(--a-text);-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;
+  font-synthesis:none;
+}
+@media (prefers-color-scheme:light){
+  .aw.app{
+    --a-ground:#FFFFFF;--a-text:#1D1D1F;--a-text2:#636366;--a-box:#F2F2F4;--a-side:#E8EAEE;--a-side-on:#D6D9DF;
+    --a-press:#345CD6;--a-quiet:#FFFFFF;--a-quiet-edge:rgba(29,29,31,.16);--a-off-fill:#F2F2F4;--a-off-text:#A8A8AD;
+    --a-track:#F2F2F4;--a-safe:#1A7F3C;--a-edge:rgba(29,29,31,.18);--a-graphite:#5F6A78;--a-go-pale:#FFD9CA;--a-tile:#DCEBE7;
+  }
+}
+
+/* ---------- the window: 960 by 640 pt, the sidebar's panel 8 pt in, the three lights inside it ---------- */
+.aw-box{container-type:inline-size}
+.aw{--pt:calc(100cqw / 960);position:relative;aspect-ratio:960 / 640;border-radius:calc(var(--pt) * 16);background:var(--a-ground);
+  box-shadow:var(--win-shadow);overflow:hidden;isolation:isolate}
+.aw-side{position:absolute;left:calc(var(--pt) * 8);top:calc(var(--pt) * 8);bottom:calc(var(--pt) * 8);width:calc(var(--pt) * 216);
+  border-radius:calc(var(--pt) * 10);background:var(--a-side)}
+.aw-lights{position:absolute;left:calc(var(--pt) * 12);top:calc(var(--pt) * 12);display:flex;gap:calc(var(--pt) * 6)}
+.aw-lights > i{display:block;width:calc(var(--pt) * 14);height:calc(var(--pt) * 14);border-radius:50%;   /* a circle */
+  background:linear-gradient(#FE6B60,#F48A80);box-shadow:inset 0 0 0 .5px rgba(0,0,0,.2)}
+.aw-lights > :nth-child(2){background:linear-gradient(#FAB522,#FED242)}
+.aw-lights > :nth-child(3){background:linear-gradient(#5CCD23,#97D975)}
+.aw-rows{position:absolute;left:calc(var(--pt) * 8);right:calc(var(--pt) * 8);top:calc(var(--pt) * 52);margin:0;padding:0;list-style:none}
+.aw-row{display:flex;align-items:center;gap:calc(var(--pt) * 8);height:calc(var(--pt) * 32);margin-bottom:calc(var(--pt) * 4);
+  padding:0 calc(var(--pt) * 5);border-radius:calc(var(--pt) * 8);font-weight:600;font-size:calc(var(--pt) * 13);line-height:1}
+.aw-row.is-on{background:var(--a-side-on)}
+.aw-row > b{margin-left:auto;font-weight:400;color:var(--a-text2);font-variant-numeric:tabular-nums}
+.aw-row.aw-last{position:absolute;left:calc(var(--pt) * 8);right:calc(var(--pt) * 8);bottom:calc(var(--pt) * 8);margin:0}
+.aw-side > .aw-row.aw-last{bottom:calc(var(--pt) * 8)}
+.aw-ic{display:grid;place-items:center;flex:none;width:calc(var(--pt) * 22);height:calc(var(--pt) * 22);border-radius:calc(var(--pt) * 6);
+  background:var(--c,var(--a-graphite));color:var(--k,#fff)}
+.aw-ic > svg{width:calc(var(--pt) * 15);height:calc(var(--pt) * 15)}
+
+/* the pane: 632 pt of content from 280 pt, as the app's default window lays it out */
+.aw-pane{position:absolute;left:calc(var(--pt) * 280);right:calc(var(--pt) * 48);top:0;bottom:0}
+.a-title{position:absolute;left:0;top:calc(var(--pt) * 25);margin:0;font-weight:600;font-size:calc(var(--pt) * 15);line-height:calc(var(--pt) * 18);color:var(--a-text2);
+  display:flex;align-items:center;gap:calc(var(--pt) * 7)}
+.a-head{position:absolute;left:0;right:0;top:calc(var(--pt) * 48);margin:0;display:flex;align-items:baseline;gap:calc(var(--pt) * 9);white-space:nowrap;
+  font:700 calc(var(--pt) * 40)/calc(var(--pt) * 44) var(--display);letter-spacing:-.01em;color:var(--a-text)}
+.a-head small{font:400 calc(var(--pt) * 15)/1 var(--mac);letter-spacing:0;color:var(--a-text2)}
+.a-line{position:absolute;left:0;right:0;top:calc(var(--pt) * 96);margin:0;font-size:calc(var(--pt) * 14);line-height:calc(var(--pt) * 18);color:var(--a-text2);white-space:nowrap}
+/* the scan's progress: one slim track, 240 by 4 pt, 8 pt under the header's last line */
+.a-scan{position:absolute;left:0;top:calc(var(--pt) * 122);width:calc(var(--pt) * 240);height:calc(var(--pt) * 4);border-radius:999px;   /* a pill */
+  background:var(--a-box);overflow:hidden;opacity:0}
+.a-scan > i{display:block;height:100%;border-radius:inherit;background:var(--a-press);transform-origin:0 50%;transform:scaleX(0)}
+.a-pic{position:absolute;left:0;right:0;top:calc(var(--pt) * 137);height:calc(var(--pt) * 383)}
+.a-detail{position:absolute;left:0;right:0;top:calc(var(--pt) * 528);height:calc(var(--pt) * 28);display:flex;align-items:center;gap:calc(var(--pt) * 8);
+  font-size:calc(var(--pt) * 13);line-height:1;color:var(--a-text);white-space:nowrap;opacity:0;transition:opacity .15s cubic-bezier(.16,1,.3,1)}
+.a-detail.is-on{opacity:1}
+.a-detail > i{flex:none;width:calc(var(--pt) * 12);height:calc(var(--pt) * 12);border-radius:calc(var(--pt) * 3.5);background:var(--c)}
+.a-detail > b{font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.a-detail > span{color:var(--a-text2);overflow:hidden;text-overflow:ellipsis}
+.a-detail > em{margin-left:auto;font-style:normal;font-variant-numeric:tabular-nums}
+.a-btns{position:absolute;left:0;right:0;top:calc(var(--pt) * 588);display:flex;gap:calc(var(--pt) * 8);align-items:center}
+
+/* the app's buttons: pills. A quiet one is the window's quiet fill with a hairline; the filled one is the press colour */
+.a-btn{display:inline-flex;align-items:center;justify-content:center;height:calc(var(--pt) * 27);padding:0 calc(var(--pt) * 12);margin:0;border:0;
+  border-radius:999px;   /* a pill */
+  background:var(--a-quiet);box-shadow:inset 0 0 0 calc(var(--pt) * .75) var(--a-quiet-edge);color:var(--a-text);
+  font:500 calc(var(--pt) * 13)/1 var(--mac);white-space:nowrap;cursor:pointer;
+  transition:transform .1s cubic-bezier(.16,1,.3,1),opacity .2s cubic-bezier(.16,1,.3,1)}
+.a-btn.a-fill{margin-left:auto;padding:0 calc(var(--pt) * 16);background:var(--a-press);box-shadow:none;color:#fff;font-weight:600}
+.a-btn:active{transform:scale(.97)}
+.a-btn:disabled,.a-btn[aria-disabled="true"]{background:var(--a-off-fill);box-shadow:none;color:var(--a-off-text);cursor:default}
+.a-btn:disabled:active,.a-btn[aria-disabled="true"]:active{transform:none}
+.a-btn:focus-visible{outline:2px solid var(--blue-hi);outline-offset:2px}
+.a-btn[inert]{cursor:default}
+
+/* ---------- blocks: the Map's and the pile's. A block is placed by map.js or junk.js with left, top, width, height
+   in points; its fill is flat; its label is its name over its size. ---------- */
+.a-b{position:absolute;left:0;top:0;border-radius:calc(var(--pt) * var(--r,10));background:var(--c);color:var(--k,#fff);overflow:hidden;
+  contain:layout paint}
+.a-b > span{position:absolute;left:calc(var(--pt) * 9);top:calc(var(--pt) * 7.5);display:block;font-size:calc(var(--pt) * 12.5);line-height:calc(var(--pt) * 15.5);
+  white-space:nowrap;transition:opacity .2s cubic-bezier(.16,1,.3,1)}
+.a-b > span > b{display:block;font-weight:700;font-variant-numeric:tabular-nums}
+.a-b.is-bare > span{opacity:0}
+/* the block pointed at: an outline inside its own edge, 1.5 pt in its text colour at 55 %, 2 pt in */
+.a-b::after{content:"";position:absolute;inset:calc(var(--pt) * 2);border-radius:calc(var(--pt) * (var(--r,10) - 2));
+  box-shadow:inset 0 0 0 calc(var(--pt) * 1.5) var(--k,#fff);opacity:0;transition:opacity .15s cubic-bezier(.16,1,.3,1);pointer-events:none}
+.a-b.is-hot::after{opacity:.55}
+/* the outline of what is not read yet: no fill, a 1 pt quiet edge, its name and size in the quiet text colour */
+.a-b.a-unread{background:transparent;color:var(--a-text2);box-shadow:inset 0 0 0 calc(var(--pt) * 1) var(--a-edge)}
+/* the mark of what can go inside a block that is not orange: a small orange square in its upper right */
+.a-b > i{position:absolute;right:calc(var(--pt) * 5.5);top:calc(var(--pt) * 6);width:calc(var(--pt) * 8);height:calc(var(--pt) * 8);
+  border-radius:calc(var(--pt) * 2.5);background:var(--a-go)}
+
+@supports (corner-shape:squircle){
+  .aw,.aw-side,.aw-row,.aw-ic,.a-b,.a-b::after,.a-detail > i,.a-b > i{corner-shape:squircle}
+  .aw{border-radius:calc(var(--pt) * 24)}
+  .aw-side{border-radius:calc(var(--pt) * 15)}
+  .a-b{border-radius:calc(var(--pt) * var(--r,10) * 1.5)}
+  .a-b::after{border-radius:calc(var(--pt) * (var(--r,10) - 2) * 1.5)}
+}
+
+/* phones: the pane alone, without the sidebar, so the picture is as large as the screen lets it be. The picture
+   keeps the window's scale; the words and the buttons around it do not go under a size to read and to press, so
+   the pane is laid out in a column and the window is as tall as that needs. */
+@media (max-width:699.98px){
+  .aw{--pt:calc(100cqw / 680)}
+  .aw.is-live{aspect-ratio:auto}
+  .aw-side{display:none}
+  .aw-pane{position:relative;left:auto;right:auto;top:auto;bottom:auto;padding:calc(var(--pt) * 42) calc(var(--pt) * 24) calc(var(--pt) * 26)}
+  .aw-pane > *{position:relative;left:auto;right:auto;top:auto}
+  .a-title{font-size:max(12px, calc(var(--pt) * 15));line-height:1.25}
+  .a-head{margin-top:3px;font-size:max(32px, calc(var(--pt) * 40));line-height:1.1}
+  .a-head small{font-size:max(12px, calc(var(--pt) * 15))}
+  .a-line{margin-top:5px;font-size:max(12px, calc(var(--pt) * 14));line-height:1.3}
+  .a-scan{margin-top:9px}
+  .a-pic{margin-top:9px}
+  .a-detail{margin-top:8px;height:auto;min-height:20px;font-size:max(12px, calc(var(--pt) * 13))}
+  .a-btns{margin-top:10px}
+  .aw .a-btn{height:max(36px, calc(var(--pt) * 27));padding:0 14px;font-size:max(14px, calc(var(--pt) * 13))}
+  .aw .a-btn.a-fill{padding:0 18px}
+}
+/* between a phone and a desk the window keeps its scale; its two buttons take a finger on a larger area than they show */
+@media (min-width:700px) and (max-width:899.98px){
+  .aw .a-btn{position:relative}
+  .aw .a-btn::before{content:"";position:absolute;inset:-12px -8px}
+}
