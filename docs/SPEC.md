@@ -750,38 +750,53 @@ The scanner reads directories in bulk with `getattrlistbulk` on one thread per c
 
 ## 8. Permissions
 
-### The first-launch choice
+### The first open: the card that explains Full Disk Access
 
 Decided by the owner on 2026-12-04, replacing the earlier rule that the first scan runs with no permission and that
 Full Disk Access is offered only from the band it would unlock. The owner's words: "i think full disk acces makes
 sense so the user doesnt get the popups asking for folders", and for people who distrust it, "then we offer them a
 choice full disk acces explained simply if they dont then its ok during the first scan we ask all folder requests".
 
-- At first launch, before the first scan, one screen offers two choices of equal weight (`AccessView.swift`):
-  "Allow full access" and "Ask me folder by folder". It says what full access is for (the whole disk, no more
-  questions), that nothing leaves the Mac and nothing is removed until the person presses a button, and that it can
-  be taken back in System Settings.
-- "Allow full access" opens System Settings at Full Disk Access and turns the screen into its waiting state: a
-  picture of the list with oort clean's row, its icon and its switch on (2026-12-07, replacing two numbered steps;
-  VoiceOver reads "In the list, find oort clean and turn its switch on."). The screen looks for access every second
-  and when the app is active again, and moves on by itself the moment it appears. If it has not appeared after 12 s,
-  or the person comes back without it, the waiting indicator becomes the sentence "macOS may need oort clean to open
-  again." and "Open again", the screen's one filled button.
-- "Ask me folder by folder" says in one line how many questions macOS will ask and for what. The questions for
-  Desktop, Documents and Downloads come one after another at the start of the first scan, not scattered later;
-  meanwhile the Map draws what it can, and the folders macOS allowed are read when the questions are done.
-- A refused folder is never asked again by the app. It is named under the Map as not looked at, and the choice
-  screen offers to allow it in System Settings (Files and Folders), since macOS asks only once.
+Changed by the owner on 2026-12-09 ("yes i want explainers we dont need a full on onboarding maybe just a popup for
+the full disk acces"). From three rendered options he chose "A, card over the app" and "Yes, full access filled".
+Two rules of 2026-12-04 are replaced: the choice was a screen of its own in place of the app, and its two choices had
+equal weight with neither button filled. Folder by folder stays.
+
+- At the first open, before the first scan, a card over the app explains Full Disk Access (`AccessCard` in
+  `AccessView.swift`). The app shows under a veil, with the free space as its figure, and takes no click, no key and
+  no VoiceOver focus while the card is up. It is not a tour: one card, no pages.
+- The card says why: macOS keeps Documents, Mail, the Trash and more closed to apps, and Full Disk Access opens
+  them, so the scan covers the whole disk. It names the permission as macOS names it. Then three things that stay
+  true: nothing about the person's files leaves the Mac, nothing is removed until the person presses a button, and
+  it can be turned off at any time in System Settings. The first is worded about the person's files so that it holds
+  whatever the app itself asks the network for (section 7 says what that is).
+- "Allow full access" is the card's one filled button and Return presses it. "Ask me folder by folder" is the quiet
+  one. At the first open one of the two is the way in: Escape does not close the card.
+- "Allow full access" opens System Settings at Full Disk Access and turns the card into its waiting state: the title
+  "Turn on oort clean", one sentence that says what to do, and a picture of the list with oort clean's row, its icon
+  and its switch on (2026-12-07, replacing two numbered steps; VoiceOver reads "In the list, find oort clean and turn
+  its switch on."). The card looks for access every second and when the app is active again, and closes by itself
+  the moment it appears. If it has not appeared after 12 s, or the person comes back without it, the waiting line
+  becomes the sentence "macOS may need oort clean to open again." and "Open again" appears, the card's one filled
+  button. "Back" (Escape) returns to the two choices.
+- "Ask me folder by folder" has one line over the buttons that says how many questions macOS will ask and for what
+  ("Or let macOS ask three times: Desktop, Documents and Downloads."). The questions for Desktop, Documents and
+  Downloads come one after another at the start of the first scan, not scattered later; meanwhile the Map draws what
+  it can, and the folders macOS allowed are read when the questions are done.
+- A refused folder is never asked again by the app. It is named under the Map as not looked at, and the card offers
+  to allow it in System Settings (Files and Folders), since macOS asks only once.
 - Photos and Music libraries, and removable or network volumes, are not asked about at launch or during the scan.
   Largest, Old and Duplicates never enter them (section 2), so they are never asked.
 - Nothing blocks the app. With every request refused, it works on what it may read; the part it cannot see is the
-  hatched block, with one sentence under the Map and "See more", which returns to the choice.
+  hatched block, with one sentence under the Map and "See more", which brings the card back. Opened again, the card
+  has "Not now" (Escape), which closes it with nothing changed.
 - The choice can be changed later in Settings. The real state is read at every launch, never taken from a saved
   flag: Full Disk Access by opening a file only it opens (no prompt), and each folder macOS allowed before by opening
   it once more (no prompt, since macOS remembers its answer). A refused folder and a folder never asked are not
   opened at launch. The choice is recorded as full only once macOS really gave it.
 
-Observed in a test guest on macOS 27.2, 2026-12-04, with the released build (`docs/shots/guest-first-*.png`):
+Observed in a test guest on macOS 27.2, 2026-12-04, with the released build of that day, which had the choice as a
+screen of its own (`docs/shots/guest-first-*.png`). The card of 2026-12-09 is not checked in a guest yet:
 
 - Folder by folder: exactly three macOS questions, one after another, for Desktop, Documents and Downloads, while the
   Map drew what it could and the line under it named the folder being asked about. Documents was refused; when the
@@ -836,7 +851,7 @@ Observed in a test guest on macOS 27.2, 2026-12-04, with the released build (`do
   in a guest, ad-hoc and Developer ID signed (`docs/MENU-BAR.md`).
 - macOS keeps a disabled record of the menu bar part after the switch is turned off: Login Items lists "oort clean,
   Not running in background" until the app is removed. Nothing runs. Close by: after release (suggested).
-- The waiting screen's relaunch offer comes after 12 s or when the app is active again. In a test guest on macOS 27.2
+- The waiting card's relaunch offer comes after 12 s or when the app is active again. In a test guest on macOS 27.2
   the running app saw Full Disk Access at once and its scan read with it, although macOS's own sheet said it "will
   not have full disk access until it is quit" (the guest steps are below). On other macOS versions this is not
   confirmed, hence the offer.

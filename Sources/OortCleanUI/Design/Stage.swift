@@ -201,7 +201,7 @@ struct Stage<Picture: View, Quiet: View, Filled: View>: View {
 @MainActor public final class StageProbe {
     /// The header, the anchored button row, the middle's room, what the middle's content took of it, and the detail
     /// line under the picture.
-    public enum Part: Sendable { case header, buttons, picture, pictureContent, detail, scanBar }
+    public enum Part: Sendable { case header, buttons, picture, pictureContent, detail, scanBar, card }
     public private(set) var frames: [Part: CGRect] = [:]
     /// Every tick row drawn, by its id: its frame, and whether it can be ticked (TickRow.swift).
     public private(set) var rows: [String: (frame: CGRect, enabled: Bool)] = [:]

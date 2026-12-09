@@ -95,9 +95,9 @@ The clean, put-back, free and Apps timings are not measured; they are set to fee
 | Nothing left that can go | Junk is empty; the Map has no orange |
 | Part of the disk cannot be seen | no Full Disk Access: a larger hatched block, Trash needs access, Documents cannot be opened for Largest, Old and Duplicates |
 | A clean with skipped and failed items | two caches are skipped because their app is open, one build folder fails to move |
-| First launch: the access choice, everything allowed | the choice screen first; "Allow full access" is granted 4 s after System Settings would open, and the hatched part shrinks; folder by folder, each of macOS's three questions takes 1.4 s and is allowed |
+| First launch: the access choice, everything allowed | the card over the app first; "Allow full access" is granted 4 s after System Settings would open, and the hatched part shrinks; folder by folder, each of macOS's three questions takes 1.4 s and is allowed |
 | First launch: folder by folder, Documents refused | the same, with Documents refused: it stays in the hatched part and is never asked again |
-| First launch: every request refused | full access never appears (after 12 s the waiting screen offers "Open again", which only says what it would do), and every folder is refused; the app works on the rest |
+| First launch: every request refused | full access never appears (after 12 s the waiting card offers "Open again", which only says what it would do), and every folder is refused; the app works on the rest |
 
 ## The dev window
 

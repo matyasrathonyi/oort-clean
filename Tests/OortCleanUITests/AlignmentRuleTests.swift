@@ -85,7 +85,6 @@ import Testing
         let allowed: [String: String] = [
             "Sources/OortCleanUI/Design/Controls.swift": "a page's title and its buttons: no mark",
             "Sources/OortCleanUI/Views/TuneUpView.swift": "a tile's picture and its corner state: no text",
-            "Sources/OortCleanUI/Views/AccessView.swift": "two option boxes side by side",
             "Sources/OortCleanUI/Views/BackgroundView.swift": "three tiles side by side, as tall as the tallest",
         ]
         var found: [String] = []
