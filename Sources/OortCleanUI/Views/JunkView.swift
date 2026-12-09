@@ -113,6 +113,9 @@ struct JunkView: View {
         case .pile:
             // The one figure of what can go, as the Overview, the Clean button and the sidebar say it (`CanGo`).
             return CanGo.figure(model)
+        case .empty where model.onlyToolsTicked:
+            // Nothing found, and a tool's own cleanup is due: the pile's words, never "Zero KB can go".
+            return CanGo.toolsOnly
         default:
             return StageFigure(text: Format.bytes(model.total), value: Double(model.total), qualifier: "can go")
         }
@@ -127,7 +130,7 @@ struct JunkView: View {
         case .failed:
             if case .failed(let why) = model.phase { return why }
             return nil
-        case .empty: return nil
+        case .empty: return model.onlyToolsTicked ? Self.toolsLine(model.tickedToolTitles, pile: true) : nil
         case .rule(let id):
             // Why it comes back, then what the person waits for after a clean (`Rule.afterwards`).
             guard let g = group(id) else { return nil }
@@ -261,12 +264,14 @@ struct JunkView: View {
         return s
     }
 
-    /// When only tools' own cleanups are ticked: "Nothing on the pile goes. Unavailable simulators runs its own
-    /// cleanup." on the pile, "Only Unavailable simulators is ticked. Its own tool decides what goes." in Review.
+    /// When only tools' own cleanups are ticked, under the headline "Nothing on the pile" (`CanGo.toolsOnly`):
+    /// "Unavailable simulators runs its own cleanup. Its own tool decides what goes." on the pile, "Only Unavailable
+    /// simulators is ticked. Its own tool decides what goes." in Review. No figure: the tool decides (2026-12-09).
     static func toolsLine(_ titles: [String], pile: Bool) -> String {
         let one = titles.count <= 1, names = Format.list(titles)
-        if pile { return "Nothing on the pile goes. \(names) \(one ? "runs its own cleanup" : "run their own cleanups")." }
-        return "Only \(names) \(one ? "is" : "are") ticked. \(one ? "Its own tool decides" : "Their own tools decide") what goes."
+        let decides = "\(one ? "Its own tool decides" : "Their own tools decide") what goes."
+        if pile { return "\(names) \(one ? "runs its own cleanup" : "run their own cleanups"). " + decides }
+        return "Only \(names) \(one ? "is" : "are") ticked. " + decides
     }
 
     // MARK: groups

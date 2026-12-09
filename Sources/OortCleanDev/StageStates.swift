@@ -172,6 +172,24 @@ public struct StageState: Sendable, CustomStringConvertible {
             m.tab = .junk; await junkReady(m); m.junk.askToClean(); await m.junk.confirmClean(); await m.junk.freeNowAfterClean()
             await m.junk.done()
         },
+        // Tools' own cleanups (2026-12-09): only tools ticked on a first read; a first run of tools alone; the page
+        // after a clean with its tools and Done; and the tools run again with nothing new in their folders.
+        StageState(name: "junk tools due") { m in
+            m.tab = .junk; await m.junk.scan(); m.junk.ticked = []
+        },
+        StageState(name: "junk tools freed") { m in
+            m.tab = .junk; await m.junk.scan(); m.junk.ticked = []; m.junk.askToClean(); await m.junk.confirmClean()
+        },
+        StageState(name: "junk after clean with tools") { m in
+            m.tab = .junk; await m.junk.scan(); m.junk.askToClean(); await m.junk.confirmClean(); await m.junk.done()
+        },
+        StageState(name: "junk tools again freed") { m in
+            m.tab = .junk; await m.junk.scan(); m.junk.askToClean(); await m.junk.confirmClean(); await m.junk.done()
+            // The tools ticked again, as the read after Done ticked them before 2026-12-09, or as a person ticks them.
+            m.junk.ticked = []
+            for g in m.junk.report?.groups ?? [] where g.command?.ticked == true { m.junk.tickedCommands.insert(g.ruleId) }
+            m.junk.askToClean(); await m.junk.confirmClean()
+        },
         // The views of the Overview's Details (2026-12-07, the Files tab merged into the Overview): each lights its
         // files on the one Map and lists them beside it.
         StageState(name: "overview largest") { m in await lens(m, .largest) },

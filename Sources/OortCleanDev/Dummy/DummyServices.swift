@@ -214,6 +214,8 @@ extension DummyDisk {
         // Junk's last read, kept by this disk as the app keeps it in its index folder.
         s.savedJunk = { disk.savedJunk() }
         s.saveJunk = { disk.keepJunk($0) }
+        s.toolRuns = { disk.toolRuns() }
+        s.saveToolRuns = { disk.keepToolRuns($0) }
         s.fullDiskAccess = { disk.fullAccessNow }
         s.access = .memory()
         s.relaunch = { disk.notice("Dummy mode. Would quit oort clean and open it again.") }

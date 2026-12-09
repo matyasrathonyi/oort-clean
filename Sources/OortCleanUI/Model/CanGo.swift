@@ -16,10 +16,18 @@ import OortCleanMenu
         // Found, and nothing of it ticked (after a clean, or the person's own choice): a calm headline, not "Zero KB
         // can go" over a pile of what stays.
         if j.nothingTicked { return StageFigure(text: "Nothing ticked", value: 0) }
-        // Only tools' own cleanups ticked: their folders' size as the scan measured it, as the review says it.
-        if j.onlyToolsTicked { return toolFigure(j) }
+        // Only tools' own cleanups ticked: words, never their folders' size, which the tools may not free at all
+        // (2026-12-09, after a second run of two tools freed nothing under "1.68 GB for its own tool to clean").
+        if j.onlyToolsTicked { return toolsOnly }
         return StageFigure(text: Format.bytes(j.total), value: Double(j.total), qualifier: "can go")
     }
+
+    /// The headline when only tools' own cleanups are ticked: nothing that oort clean deletes goes, and each tool
+    /// decides what goes of its folder, so no figure is promised (2026-12-09; the words are the pile's own sentence).
+    static let toolsOnly = StageFigure(text: "Nothing on the pile", value: 0)
+
+    /// The headline when nothing that rebuilds by itself was found.
+    static let nothingLeft = StageFigure(text: "Nothing left", value: 0, qualifier: "that rebuilds by itself")
 
     /// While a read rule by rule runs (docs/DESIGN.md section 4, "A scan"): what can go of what was read so far, rising
     /// as each rule is read and never falling, with "so far" beside it; "Looking…" until something that can go is found.
@@ -35,15 +43,11 @@ import OortCleanMenu
         return j.readingLine ?? "Reading the rules…"
     }
 
-    /// The figure of Review: what is chosen of what was found, or, when only tools' own cleanups are ticked, their
-    /// folders' size as the pile says it (never "Zero KB chosen" over a ticked tool).
+    /// The figure of Review: what is chosen of what was found, or, when only tools' own cleanups are ticked, the
+    /// pile's words (never "Zero KB chosen" over a ticked tool, and never a tool's folder as what goes).
     static func reviewFigure(_ j: JunkModel) -> StageFigure {
-        if j.onlyToolsTicked { return toolFigure(j) }
+        if j.onlyToolsTicked { return toolsOnly }
         return StageFigure(text: Format.bytes(j.total), value: Double(j.total), qualifier: "chosen of \(Format.bytes(j.found)) found")
-    }
-
-    private static func toolFigure(_ j: JunkModel) -> StageFigure {
-        StageFigure(text: Format.bytes(j.toolBytes), value: Double(j.toolBytes), qualifier: "for its own tool to clean")
     }
 
     /// True when Junk has a result to show: read in this run, saved by an earlier one, or being read again over one.
@@ -63,7 +67,7 @@ import OortCleanMenu
         if j.running != nil { return soFar(j) }
         if hasResult(j) {
             // Nothing that rebuilds by itself was found: Junk's own words for it, never a large "Zero KB".
-            if j.found == 0 { return StageFigure(text: "Nothing left", value: 0, qualifier: "that rebuilds by itself") }
+            if j.found == 0 && !j.onlyToolsTicked { return nothingLeft }
             return figure(j)
         }
         if j.phase == .scanning { return StageFigure(text: "Looking…", value: 0) }
