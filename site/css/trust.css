@@ -1,24 +1,21 @@
 /* oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
    Licensed under the GNU General Public License version 3 or later. See LICENSE. */
 
-/* Trust: the last section before the questions. One composition in three beats on one grid, and a quiet close:
-   - the statement as the heading ("Free. No account.") with four promises, each a small drawn object and a caption;
+/* Trust: the last section before the questions. One heading, four marks, one film, in one grid:
+   - "Free. No catch." with four things you get, each a drawn object with a caption of two words, and the two links
+     that prove "Open source" in a quiet row under them;
    - "A clean never signs you out": a tray of what a browser keeps (a stack of copies of pages in the page's orange,
      and three things in its blue that stay: passwords, sign-ins, cookies) beside a small browser window where you
-     are signed in. js/trust.js takes the copies away on a press; the three stay, the page loads again and you are
-     still signed in;
-   - "What leaves your Mac": your Mac as a box that holds your files, what it scans and what it removes; one
-     question leaves it once a day, carrying what any web request carries; a new version waits on its release page
-     and comes in only when you press Install;
-   - the code and the line for people who build software, as one quiet closing row.
-   The two pieces share one heading size, one layout (words in four columns, the drawing in eight) and one way of
-   drawing: each is made in its own units (--u, the board's width over the design's width), so it scales as one
+     are signed in. js/trust.js plays it by itself: a clean takes the copies, the three stay, the page loads again
+     and you are still signed in; then the browser makes new copies, and again. Pointing holds it; a press on the
+     stack clears it or brings the copies back.
+   The drawing is made in its own units (--u, the board's width over the design's width), so it scales as one
    picture. Objects you could pick up have form (css/shade.css); surfaces are flat. */
 
-/* ---------- the statement: four things you get, each a drawn object with a caption of a few words ----------
-   No subscription: a price tag that reads 0. No account: a sign-up card left empty. No trial: a calendar with no end
-   date, only infinity. Open source: an open box with code coming out of it; its proof, the two links, sits right
-   under the row. */
+/* ---------- the statement: four things you get, each a drawn object with a caption of two words ----------
+   No subscription: a price tag that reads 0. No account: a sign-up card left empty. Open source: an open box with
+   code coming out of it; its proof, the two links, sits right under the row. Nothing uploaded: a Mac with a folder
+   on its screen, at home. */
 .tr-defs{position:absolute;width:0;height:0;overflow:hidden}
 .tr-g-n{--sh-lit:#B9BCC6;--sh-deep:#000}
 .tr-g-o{--sh-lit:#FFB08A;--sh-deep:#A8340A}
@@ -31,12 +28,25 @@
 .tr-m-t{font:700 44px/1 var(--display);letter-spacing:-.03em;fill:#fff}
 .tr-m-ghost{fill:none;stroke:#fff;stroke-width:2.4;stroke-dasharray:4 4;opacity:.75}
 .tr-m-field{fill:#fff;opacity:.28}
-.tr-m-top{fill:var(--blue-deep)}
-.tr-m-ring{fill:var(--blue-soft)}
-.tr-m-inf{fill:none;stroke:#fff;stroke-width:7;stroke-linecap:round;stroke-linejoin:round}
 .tr-m-code{fill:none;stroke:var(--blue-soft);stroke-width:7;stroke-linecap:round;stroke-linejoin:round}
 .tr-m-in{fill:var(--blue-deep)}
 .tr-m-flap{fill:var(--blue)}
+.tr-m-scr{fill:var(--blue-deep)}
+.tr-m-fold{fill:var(--blue-soft)}
+.tr-m-flapin{fill:#fff;opacity:.3}
+/* how a mark arrives: js/trust.js runs --p from 0 to 1 on a soft spring when the row comes into view, and a little
+   past 1 while a pointer is on the mark. At 1 every part stands where its drawing puts it. The tag swings on its
+   hole, the card's fields fill, the box's flaps open and the code comes out, the folder lands on the Mac's screen. */
+.tr-mk{--p:1}
+.tr-mk > svg{opacity:clamp(0, calc(var(--p) * 2.5), 1);translate:0 calc((1 - min(var(--p), 1)) * 16px)}
+.tr-m-tag{transform-box:view-box;transform-origin:42px 60px;transform:translate(.58px,6.6px) rotate(calc(-10deg - (1 - var(--p)) * 42deg))}
+.tr-m-field{transform-box:fill-box;transform-origin:0 50%;transform:scaleX(clamp(0, var(--p), 1.12))}
+.tr-m-ghost{stroke-dashoffset:calc((1 - var(--p)) * 48)}
+.tr-m-fl{transform-box:view-box;transform-origin:30px 58px;transform:rotate(calc(var(--p) * -24deg))}
+.tr-m-fr{transform-box:view-box;transform-origin:130px 58px;transform:rotate(calc(var(--p) * 24deg))}
+.tr-m-code{transform:translateY(calc((1 - var(--p)) * 30px));opacity:clamp(0, calc(var(--p) * 2 - .6), 1)}
+.tr-m-fold,.tr-m-flapin{transform-box:view-box;transform-origin:80px 52px;transform:scale(calc(.45 + .55 * var(--p)))}
+.tr-m-flapin{opacity:calc(.3 * clamp(0, var(--p), 1))}
 @media (min-width:900px){.tr-plain{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media (max-width:699.98px){
   .tr-plain{gap:var(--s6) var(--s4)}
@@ -44,32 +54,22 @@
   .tr-p-h{font-size:20px;white-space:normal}
 }
 
-/* ---------- the two pieces: one layout ---------- */
+/* ---------- the film: words in four columns, the drawing in eight ---------- */
 .tr-beat{display:grid;gap:var(--s6);margin-top:var(--s10)}
 .tr-h{margin:0;font:700 clamp(30px,3.4vw,52px)/1.06 var(--display);letter-spacing:-.024em;text-wrap:balance;text-box:trim-both cap alphabetic}
 .tr-lede{max-width:30em;margin-top:var(--s5);color:var(--on-ground-muted);font-size:18px;line-height:1.5}
-.tr-act{display:none;align-items:center;flex-wrap:wrap;gap:var(--s3) var(--s5);margin-top:var(--s6)}
-.tr-js .tr-act{display:flex}
-.tr-go{display:inline-flex;align-items:center;justify-content:center;flex:none;height:48px;width:232px;margin:0;padding:0 var(--s5);border:0;border-radius:var(--r-pill);
-  background:var(--blue);color:#fff;font:600 17px/1 var(--text);white-space:nowrap;cursor:pointer;-webkit-tap-highlight-color:transparent;
-  transition:background-color .14s var(--ease),color .14s var(--ease),transform .34s cubic-bezier(.34,1.56,.64,1)}
-.tr-go:active{transform:scale(.97);transition:background-color .14s var(--ease),transform .12s var(--ease)}
-.tr-go:focus-visible{outline:2px solid #fff;outline-offset:3px}
-.tr-go.is-quiet{background:var(--raise-hi);color:var(--on-ground)}
-@media (hover:hover) and (pointer:fine){.tr-go:hover{background:var(--blue-hi)}.tr-go.is-quiet:hover{background:#2A2B31}}
-.tr-go-t{transition:opacity .16s var(--ease)}
-.tr-go-t.is-out{opacity:0}
 @media (min-width:1200px){
-  .tr-beat{grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--s5);align-items:end}
-  .tr-say{grid-column:1 / span 4;padding-bottom:var(--s2)}
+  .tr-beat{grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--s5);align-items:center}
+  .tr-say{grid-column:1 / span 4}
   .tr-stage{grid-column:5 / -1}
-  .tr-act{flex-direction:column;align-items:flex-start}
 }
+@media (max-width:1199.98px){.tr-beat{gap:var(--s7)}}
 @media (max-width:699.98px){
-  .tr-beat{margin-top:var(--s9)}
+  .tr-beat{margin-top:var(--s9);gap:var(--s6)}
   .tr-lede{font-size:17px}
-  .tr-go{width:100%}
 }
+/* the stack answers a press: it clears now, or the copies come back */
+.tr-js .tr-copies{cursor:pointer;-webkit-tap-highlight-color:transparent}
 
 /* ---------- the board ---------- */
 .tr-stage{container-type:inline-size;min-width:0}
@@ -161,7 +161,7 @@
 .tr-b{display:block;border-radius:calc(var(--u) * 8);background:#1E2026}
 .tr-b-logo{flex:none;width:calc(var(--u) * 24);height:calc(var(--u) * 24);border-radius:calc(var(--u) * 7);background:#3A4670}
 .tr-b-nav{flex:none;width:calc(var(--u) * 64);height:calc(var(--u) * 9);border-radius:calc(var(--u) * 5)}
-.tr-who{display:flex;align-items:center;gap:calc(var(--u) * 8);margin-left:auto;flex:none;font:600 max(12px, calc(var(--u) * 14))/1 var(--text);color:var(--on-ground);white-space:nowrap}
+.tr-who{display:flex;align-items:center;gap:calc(var(--u) * 13);margin-left:auto;flex:none;font:600 max(12px, calc(var(--u) * 14))/1 var(--text);color:var(--on-ground);white-space:nowrap}
 .tr-av{position:relative;display:block;flex:none;width:calc(var(--u) * 28);height:calc(var(--u) * 28);border-radius:50%;background:var(--blue-hi);color:#fff} /* a circle */
 .tr-av > svg{width:100%;height:100%;padding:calc(var(--u) * 5);fill:currentColor}
 .tr-av::after{content:"";position:absolute;inset:calc(var(--u) * -4);border-radius:50%;box-shadow:0 0 0 calc(var(--u) * 2) var(--blue-soft);opacity:0;transform:scale(.8);
@@ -190,116 +190,15 @@
   transition:opacity .5s var(--ease),transform .7s cubic-bezier(.2,.9,.25,1);transition-delay:var(--d, 0ms)}
 .tr-win{--d:18ms}.tr-k:nth-child(1){--d:36ms}.tr-k:nth-child(2){--d:54ms}.tr-k:nth-child(3){--d:72ms}
 
-/* ---------- what leaves your Mac ----------
-   The question starts behind your Mac's edge (the Mac is above it) and comes out; a new version lands above it.
-   The board: your Mac (a surface holding three objects) at the left, two places on the internet at the right, one
-   lane to each. Side by side the design is 1000 by 440 units; stacked (a narrow board) 560 by 800, with the lanes
-   running down. Each part sits by its top left corner in those units. */
-.ta-board{--dw:1000;--u:calc(100cqw / var(--dw));--ph:max(26px, calc(var(--u) * 32));position:relative;height:calc(var(--u) * 440);
-  --qx:calc(var(--u) * -160);--qy:0px;--px:calc(var(--u) * -351);--py:0px}
-.ta-mac{position:absolute;z-index:2;left:0;top:0;width:calc(var(--u) * 480);height:calc(var(--u) * 440);border-radius:calc(var(--u) * 28);
-  background:var(--raise) url(../assets/grain.webp);background-size:160px 160px}
-.ta-mac-h{position:absolute;left:calc(var(--u) * 26);top:calc(var(--u) * 26);display:flex;align-items:center;gap:calc(var(--u) * 8);margin:0;
-  font:600 max(13px, calc(var(--u) * 17))/1.2 var(--text);color:var(--on-ground);white-space:nowrap}
-.ta-mac-h > .ic{width:max(15px, calc(var(--u) * 20));height:max(15px, calc(var(--u) * 20));color:var(--on-ground-muted)}
-.ta-has{position:absolute;left:calc(var(--u) * 22);right:calc(var(--u) * 22);top:calc(var(--u) * 76);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
-  gap:calc(var(--u) * 12);margin:0;padding:0;list-style:none}
-.ta-o{display:flex;flex-direction:column;align-items:center;gap:calc(var(--u) * 14);padding:calc(var(--u) * 20) calc(var(--u) * 4) calc(var(--u) * 18);
-  border-radius:calc(var(--u) * 18);background:rgba(255,255,255,.03)}
-.ta-obj{display:block;width:calc(var(--u) * 80);height:calc(var(--u) * 80)}
-.ta-obj > svg,.ta-big > svg,.ta-pk-o > svg{width:100%;height:100%;overflow:visible;filter:drop-shadow(0 calc(var(--u) * 4) calc(var(--u) * 8) rgba(0,0,0,.35))}
-.ta-o-n{font:600 max(12px, calc(var(--u) * 16))/1.2 var(--text);color:var(--on-ground);text-align:center;white-space:nowrap}
-.ta-stays{position:absolute;left:calc(var(--u) * 26);top:calc(var(--u) * 272);display:flex;align-items:center;gap:calc(var(--u) * 8);margin:0;
-  font:500 max(12px, calc(var(--u) * 15))/1.2 var(--text);color:var(--on-ground-muted);white-space:nowrap}
-.ta-stays > .ic{width:max(14px, calc(var(--u) * 18));height:max(14px, calc(var(--u) * 18));color:var(--blue-soft)}
-/* where a new version lands, once you press Install */
-.ta-land{position:absolute;left:calc(var(--u) * 339);top:calc(var(--u) * 296);width:calc(var(--u) * 116);height:calc(var(--u) * 120);
-  border-radius:calc(var(--u) * 18);border:1.5px dashed rgba(255,255,255,.16);transition:opacity .3s var(--ease) .9s}
-
-/* the lanes, and what travels on them */
-.ta-lane{position:absolute;display:block;left:calc(var(--u) * 480);width:calc(var(--u) * 372);height:0;border-top:1.5px dashed rgba(255,255,255,.28)}
-.ta-lane-q{top:calc(var(--u) * 96)}
-.ta-lane-v{top:calc(var(--u) * 343)}
-.ta-once{position:absolute;left:calc(var(--u) * 666);top:calc(var(--u) * 54);transform:translateX(-50%);font:500 max(12px, calc(var(--u) * 14))/1.2 var(--text);
-  color:var(--on-ground-muted);white-space:nowrap}
-.ta-q{position:absolute;z-index:1;left:calc(var(--u) * 506);width:calc(var(--u) * 320);top:calc(var(--u) * 96);display:flex;flex-direction:column;align-items:center}
-.ta-pill{display:inline-flex;align-items:center;height:var(--ph);margin-top:calc(var(--ph) / -2);padding:0 calc(var(--u) * 16);border-radius:var(--r-pill); /* a pill */
-  background:var(--blue);color:#fff;font:600 max(12px, calc(var(--u) * 15))/1 var(--text);white-space:nowrap;box-shadow:0 calc(var(--u) * 6) calc(var(--u) * 14) rgba(0,0,0,.35)}
-.ta-tags{display:flex;flex-direction:column;gap:calc(var(--u) * 6);margin-top:calc(var(--u) * 14);padding:calc(var(--u) * 12) calc(var(--u) * 16);
-  border-radius:calc(var(--u) * 16);background:var(--raise);font:500 max(12px, calc(var(--u) * 14))/1.3 var(--text);color:var(--on-ground)}
-.ta-tag-h{margin-bottom:calc(var(--u) * 2);color:var(--on-ground-muted)}
-.ta-end{position:absolute;width:calc(var(--u) * 148);display:flex;flex-direction:column;align-items:center;gap:calc(var(--u) * 10)}
-.ta-site{left:calc(var(--u) * 852);top:calc(var(--u) * 50)}
-.ta-rel{left:calc(var(--u) * 852);top:calc(var(--u) * 297)}
-.ta-big{display:block;width:calc(var(--u) * 92);height:calc(var(--u) * 92)}
-.ta-end-n{font:500 max(12px, calc(var(--u) * 14))/1.2 var(--text);color:var(--on-ground-muted);white-space:nowrap}
-.ta-pk{position:absolute;z-index:3;left:calc(var(--u) * 686);top:calc(var(--u) * 296);width:calc(var(--u) * 116);display:flex;flex-direction:column;align-items:center;
-  gap:calc(var(--u) * 8);padding-top:calc(var(--u) * 10);transition:transform 1.15s cubic-bezier(.3,.85,.25,1)}
-.ta-pk-o{display:block;width:calc(var(--u) * 74);height:calc(var(--u) * 74)}
-.ta-pk-n{font:600 max(12px, calc(var(--u) * 14))/1.2 var(--text);color:var(--on-ground);white-space:nowrap;transition:opacity .16s var(--ease)}
-.ta-pk-n.is-out{opacity:0}
-.ta-only{position:absolute;left:calc(var(--u) * 492);top:calc(var(--u) * 360);max-width:calc(var(--u) * 180);font:500 max(12px, calc(var(--u) * 14))/1.3 var(--text);
-  color:var(--on-ground-muted);text-wrap:balance}
-.tr-o-flap{fill:var(--blue-soft);opacity:.35}
-.tr-o-mid{fill:var(--blue)}
-.tr-o-deep{fill:var(--blue-deep)}
-.tr-o-or{fill:var(--signal)}
-.tr-o-orl{fill:rgba(60,14,0,.22)}
-.tr-o-mer{fill:none;stroke:var(--blue-deep);stroke-width:1.6;opacity:.6}
-.tr-o-grey{fill:#4B4E58}
-.tr-o-gl{fill:rgba(255,255,255,.3)}
-.tr-o-gb{fill:var(--blue-hi)}
-.tr-o-tape{fill:var(--blue-deep);opacity:.45}
-
-/* stacked: your Mac on top, the lanes run down to the two places under it */
-@container (max-width:639.98px){
-  .ta-board{--dw:560;height:calc(var(--u) * 860);--qx:0px;--qy:calc(var(--u) * -110);--px:0px;--py:calc(var(--u) * -322)}
-  .ta-mac{width:calc(var(--u) * 560);height:calc(var(--u) * 384)}
-  .ta-o-n{font-size:max(12px, calc(var(--u) * 18))}
-  .ta-stays{top:calc(var(--u) * 300)}
-  .ta-land{left:calc(var(--u) * 404);top:calc(var(--u) * 268);width:calc(var(--u) * 132);height:calc(var(--u) * 100)}
-  .ta-lane{width:0;height:calc(var(--u) * 336);top:calc(var(--u) * 384);border-top:0;border-left:1.5px dashed rgba(255,255,255,.28)}
-  .ta-lane-q{left:calc(var(--u) * 140)}
-  .ta-lane-v{left:calc(var(--u) * 470)}
-  .ta-once{left:calc(var(--u) * 154);top:calc(var(--u) * 398);transform:none}
-  .ta-q{left:calc(var(--u) * 8);width:calc(var(--u) * 264);top:calc(var(--u) * 452)}
-  .ta-tags{font-size:max(12px, calc(var(--u) * 14))}
-  .ta-site{left:calc(var(--u) * 66);top:calc(var(--u) * 720)}
-  .ta-rel{left:calc(var(--u) * 396);top:calc(var(--u) * 720)}
-  .ta-pk{left:calc(var(--u) * 412);top:calc(var(--u) * 590)}
-  .ta-only{left:calc(var(--u) * 290);top:calc(var(--u) * 440);max-width:calc(var(--u) * 166);text-align:right}
-  .ta-pk-n{font-size:max(12px, calc(var(--u) * 15))}
-}
-
-/* the states (js/trust.js): seen once, then installed by a press */
-.tr-js .ta-mac,.tr-js .ta-end,.tr-js .ta-pk-o{opacity:0;transform:translateY(calc(var(--u) * 22))}
-.tr-js .is-seen .ta-mac,.tr-js .is-seen .ta-end,.tr-js .is-seen .ta-pk-o{opacity:1;transform:none;
-  transition:opacity .5s var(--ease),transform .7s cubic-bezier(.2,.9,.25,1);transition-delay:var(--d, 0ms)}
-.ta-site{--d:18ms}.ta-rel{--d:36ms}.ta-pk-o{--d:54ms}
-.tr-js .ta-q{opacity:0;transform:translate(var(--qx),var(--qy))}
-.tr-js .is-seen .ta-q{opacity:1;transform:none;transition:opacity .35s var(--ease) .45s,transform 1.4s cubic-bezier(.25,.8,.25,1) .45s}
-.is-installed .ta-pk{transform:translate(var(--px),var(--py))}
-.is-installed .ta-land{opacity:0}
-
 /* the proof of "Open source": the two links, one quiet row right under the four objects */
 .tr-links{display:flex;flex-wrap:wrap;gap:var(--s3);margin-top:var(--s6)}
 
 @media (prefers-reduced-motion:reduce){
   .tr-js .tr-tray,.tr-js .tr-win,.tr-js .tr-k{opacity:1;transform:none}
-  .tr-js .ta-mac,.tr-js .ta-end,.tr-js .ta-pk-o,.tr-js .ta-q{opacity:1;transform:none}
-  .ta-pk,.ta-land,.ta-pk-n{transition:none !important}
-  .tr-ghost,.tr-kept,.tr-av::after,.tr-go,.tr-go-t{transition:none !important}
+  .tr-ghost,.tr-kept,.tr-av::after{transition:none !important}
   .is-load .tr-load,.is-load .tr-b{animation:none}
 }
 
-/* under 1200 the piece comes before its button, so a press is made with the drawing in view */
-@media (max-width:1199.98px){
-  .tr-beat{gap:var(--s5)}
-  .tr-say{display:contents}
-  .tr-stage{order:1;margin-top:var(--s3)}
-  .tr-act{order:2;margin-top:var(--s2)}
-  .tr-lede{margin-top:0}
-}
 @container (max-width:639.98px){
   .tr-board{grid-template-rows:calc(var(--u) * 500) calc(var(--u) * 300)}
 }

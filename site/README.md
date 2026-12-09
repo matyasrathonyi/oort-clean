@@ -19,20 +19,25 @@ the rolling digits (`js/digits.js`), the footer's line that gives way under the 
 springs (`js/fx.js`) and the soft form of drawn objects (`css/shade.css`).
 
 The ideas are oort clean's own. No section repeats an object of that website, and none is a picture of the app's
-window. Each section draws one idea and lets the visitor handle it:
+window. Each section draws one idea and plays it by itself when it comes into view: a visitor who reads the heading
+and watches three seconds has the point. The visitor's hand is a layer on top, never a condition: no section has a
+button that starts, stops or replays its picture. No section states a limit of the app.
 
 - The hero: the free space as one large figure beside a heap of what can go, one piece for each thing, as large as
   its size. Pieces fall and stack under gravity; a clean takes the orange ones, their figures fly to the free space,
-  what rested on them falls, and the figure grows into the room they left. Nothing cleans by itself: the clean is
-  the visitor's press.
-- "System Data, explained": one grey block that breaks into three named groups.
-- "Uninstall apps and their leftovers": a waterline. The app floats above it, what it keeps elsewhere hangs below, and the
-  figure goes from what Finder shows to the true size.
-- "Find your biggest files": one set of files, three ways to look at it.
+  what rested on them falls, and the figure grows into the room they left. It plays in a loop; a press on the
+  button or on a piece makes it the visitor's.
+- "System Data, explained": the grey segment of the Storage settings bar lifts out, grows into one grey block and
+  breaks into nine named parts, each as large as its size. Pointing at a part shows its one line.
+- "Uninstall apps and their leftovers": a waterline. The app floats above it, what it keeps elsewhere hangs below,
+  and the figure goes from what Finder shows to the true size. Then one app is dragged to the Trash and what hung
+  below stays, another is removed whole, and the leftovers are cleared. A press on an app removes it whole.
+- "Find your biggest files": a grid of file icons, all one size as in Finder. A sweep passes and each file takes its
+  true size: twelve grow, the others shrink away. A press picks a file; nothing is removed.
 - "Where it all went": the Map, loose on the page, the one true picture of the app. A scan builds it; a press opens
   a part; every block has a face.
-- "Free. No catch.": four drawn marks (no subscription, no account, no trial, open source) and two drawn promises:
-  a clean never signs you out, and your files never leave your Mac.
+- "Free. No catch.": four drawn marks (no subscription, no account, open source, nothing uploaded) and one drawn
+  promise that plays in a loop: a clean never signs you out.
 
 Orange means the same thing everywhere: one press frees this.
 
@@ -52,10 +57,10 @@ of the System Data parts are the app's own (`Sources/OortCleanCore/SystemData/Sy
 | `css/hero.css` | the first screen: masthead, title, button |
 | `css/pile.css`, `js/pile.js` | the hero's piece: the heap and the figure |
 | `css/apps.css`, `js/apps.js` | "Uninstall apps and their leftovers": the waterline |
-| `css/system.css`, `js/system.js` | "System Data, explained": the block and its groups |
-| `css/files.css`, `js/files.js` | "Find your biggest files": the files and their three arrangements |
+| `css/system.css`, `js/system.js` | "System Data, explained": the block and its nine parts |
+| `css/files.css`, `js/files.js` | "Find your biggest files": the grid and the files' true sizes |
 | `css/map.css`, `js/map.js` | "Where it all went": the Map, the scan, the faces, opening a part |
-| `css/trust.css`, `js/trust.js` | "Free. No account.": the promises, the browser piece, what leaves the Mac |
+| `css/trust.css`, `js/trust.js` | "Free. No catch.": the four marks and the browser piece |
 | `css/sections.css` | the footer's line without scripts, the 404 page |
 | `css/faq.css`, `js/faq.js`, `js/faq-early.js`, `js/faq-reserve.js` | the questions' accordion |
 | `css/foot.css`, `js/foot.js` | the footer and its line |
@@ -65,7 +70,8 @@ of the System Data parts are the app's own (`Sources/OortCleanCore/SystemData/Sy
 
 Rules the page keeps: no inline script or style and no `data:` address (`_headers` refuses them), so a script sets
 styles on elements only; every piece says everything in plain text without scripts and stands still under reduced
-motion; frames run only while something moves; nothing plays off screen or under the keyboard's focus.
+motion (the end state, nothing moving by itself); frames run only while something moves; nothing plays off screen
+or under the keyboard's focus.
 
 What the page may say is what `docs/SPEC.md` says the app does. The sections lean on these parts of it: "Junk" and
 "Junk, first groups" (what a clean takes, what is only listed), "System Data by cause" (it names causes and sizes

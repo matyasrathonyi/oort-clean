@@ -1,199 +1,102 @@
 /* oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
    Licensed under the GNU General Public License version 3 or later. See LICENSE. */
 
-/* "Find your biggest files": the sample Mac's own files on a table, each drawn with its own face, and the app's three
-   views of them (Largest, Old, Duplicates). js/files.js draws the files and moves the same twelve between the views.
-   Composition: on a wide screen the words, the views and the figure they change stand in a column at the left, the
-   table at the right; the Photos library sits apart at the column's foot. On a narrow screen: words, views and
-   figure, the table, what is picked, the library.
-   Colour: the person's own files are the page's pale brown (the hero's unticked pieces); picked, they take an orange
-   ring and tick. Without scripts the section is the words and the three views as plain facts. */
+/* "Find your biggest files" (js/files.js). The picture opens as a Finder window's calm grid: about three dozen file
+   icons, all one size, so nothing says which of them fill the disk. A sweep of light passes over the grid and every
+   file takes its true size: the sample Mac's twelve largest files (sample.js FILES) grow, area following their GB on
+   one scale, and settle in rows, largest first, with their names and sizes; every other file shrinks to a speck and
+   falls back. The figure rolls up to their sum.
+   Composition: wide, the words and the figure in a column at the left and the picture at the right; narrow, the
+   words, the picture, the figure. Colour: the person's files are paper-light pages with previews in the blue family
+   of "Your files" on the Map. Without scripts: the words, a plain list of the twelve files and the figure. */
 
-.fl{--fl-c:#6A3A2B;--sh-lit:#B06A52;--sh-deep:#2B140D;--fl-tick:24px}
-.fl-grid{display:grid;grid-template-columns:minmax(0,1fr);row-gap:0}
-.fl-side{display:contents}
-.fl-side > h2{order:1}
-.fl-lede{order:2;max-width:30em;margin-top:var(--s5);color:var(--on-ground-muted);font-size:18px;line-height:1.5}
-.fl-lens{order:3;margin-top:var(--s7)}
-.fl-facts{order:4}
-.fl-stage{order:5}
-.fl-act{order:6}
-.fl-lib{order:7}
+.fs{--fs-paper:#F2F4FB;--fs-fold:#D9E0F3;--fs-edge:rgba(27,47,134,.16);
+  --sh-lit:#FFFFFF;--sh-deep:var(--blue-deep);--sh-lit-a:.5;--sh-dark-a:.22}
+.fs-wrap{display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:"title" "lede" "stage" "list" "fig"}
+.fs-title{grid-area:title}
+#files .fs-title{margin-bottom:0}
+.fs-lede{grid-area:lede;max-width:30em;margin-top:var(--s5);color:var(--on-ground-muted);font-size:18px;line-height:1.5}
+.fs-stage{grid-area:stage}
+.fs-list{grid-area:list}
+.fs-fig{grid-area:fig;margin:var(--s7) 0 0}
+/* the figure waits for the first file to take its size, then rolls up from nothing */
+.fs-fig{transition:opacity .5s var(--ease)}
+.fs.is-grid .fs-fig{opacity:0}
+@media (min-width:1000px){
+  .fs-wrap{grid-template-columns:minmax(0,5fr) minmax(0,7fr);column-gap:var(--s7);
+    grid-template-areas:"title stage" "lede stage" "fig stage" "list list";grid-template-rows:auto auto 1fr auto;align-items:start}
+  .fs-fig{align-self:end;margin-top:var(--s7)}
+}
 
-/* the views and the figure they change, together */
-.fl-views{position:relative;display:none;grid-template-columns:repeat(3,minmax(0,1fr));padding:4px;border-radius:var(--r-pill);
-  background:var(--raise);background-image:url(../assets/grain.webp);background-size:160px 160px;width:min(100%,402px)}
-.fl-js .fl-views{display:grid}
-.fl-v{position:relative;z-index:1;min-height:48px;padding:0 var(--s3);border:0;border-radius:var(--r-pill);background:none;
-  font:600 17px/1 var(--display);letter-spacing:-.005em;color:var(--on-ground-muted);cursor:pointer;-webkit-tap-highlight-color:transparent;
-  transition:color .2s var(--ease)}
-.fl-v[aria-pressed="true"]{color:#000;cursor:default}
-.fl-v:focus-visible{outline:2px solid var(--blue-hi);outline-offset:2px}
-@media (hover:hover) and (pointer:fine){.fl-v[aria-pressed="false"]:hover{color:var(--on-ground)}}
-.fl-thumb{position:absolute;left:4px;top:4px;bottom:4px;width:calc((100% - 8px) / 3);border-radius:var(--r-pill);background:#fff;
-  transition:transform .46s cubic-bezier(.3,1.25,.5,1)}
-.fl[data-view="old"] .fl-thumb{transform:translateX(100%)}
-.fl[data-view="dupes"] .fl-thumb{transform:translateX(200%)}
-/* the figure right under the views: the one thing they change */
-.fl-fig{display:none;align-items:baseline;gap:.06em;margin-top:var(--s6);font:700 clamp(64px,7vw,112px)/1 var(--display);letter-spacing:-.035em;
+/* the figure: one large number and its caption */
+.fs-big{display:flex;align-items:baseline;gap:.06em;font:700 clamp(64px,7vw,112px)/1 var(--display);letter-spacing:-.035em;
   text-box:trim-both cap alphabetic}
-.fl-js .fl-fig{display:flex}
-.fl-u{font-size:.36em;letter-spacing:-.01em}
-.fl-cap{display:none;margin-top:var(--s4);color:var(--on-ground);font-size:19px;line-height:1.35}
-.fl-js .fl-cap{display:block}
+.fs-u{font-size:.36em;letter-spacing:-.01em}
+.fs-cap{margin-top:var(--s4);color:var(--on-ground);font-size:19px;line-height:1.35}
 
-/* without scripts: the three views as three facts */
-.fl-facts{display:grid;gap:var(--s6) var(--s5);margin:var(--s7) 0 0;padding:0;list-style:none}
-.fl-facts > li{display:flex;flex-direction:column;gap:var(--s3)}
-.fl-fact-k{font:600 15px/1.2 var(--text);color:var(--on-ground-muted)}
-.fl-fact-n{font:700 44px/1 var(--display);letter-spacing:-.025em}
-.fl-fact-c{color:var(--on-ground-muted);font-size:17px}
-.fl-js .fl-facts{display:none}
-.fl:not(.fl-js) .fl-lens{display:none}
+/* without scripts: the twelve, plainly */
+.fs-list{margin:var(--s7) 0 0;padding:0;list-style:none;display:grid;gap:var(--s2);color:var(--on-ground-muted);font-size:17px;line-height:1.4}
+.fs-js .fs-list{display:none}
+.fs:not(.fs-js) .fs-stage{display:none}
 
-/* the table: the files are placed by the script (transforms); the script sets its height */
-.fl-stage{position:relative;display:none;margin-top:var(--s7);overflow-x:clip}
-.fl-js .fl-stage{display:block}
-.fl-cards,.fl-extras{position:absolute;inset:0}
-.fl-card{position:absolute;left:0;top:0;display:block;margin:0;padding:10px 0 0;border:0;background:none;color:inherit;
-  font:inherit;text-align:center;cursor:pointer;-webkit-tap-highlight-color:transparent;will-change:transform,opacity}
-.fl-card:disabled{cursor:default}
-.fl-card:focus-visible{outline:none}
-.fl-card:focus-visible .fl-lb{outline:2px solid var(--blue-hi);outline-offset:3px}
-.fl-sheet{position:absolute;left:50%;bottom:100%;max-width:none;overflow:visible;transform-origin:50% 100%;will-change:transform}
+/* the picture: the script places every file with a transform and sets the stage's height */
+.fs-stage{position:relative;margin-top:var(--s7);contain:layout}
+@media (min-width:1000px){.fs-stage{margin-top:0}}
+.fs-files{position:absolute;inset:0}
+/* the sweep: a soft column of light the script moves across (--fs-x), cut to the picture and faded at its ends */
+.fs-sweep{position:absolute;inset:0;overflow:hidden;pointer-events:none;opacity:0;
+  -webkit-mask-image:linear-gradient(transparent,#000 14%,#000 86%,transparent);mask-image:linear-gradient(transparent,#000 14%,#000 86%,transparent)}
+.fs-sweep::before{content:"";position:absolute;top:0;bottom:0;left:0;width:34%;transform:translateX(var(--fs-x,-100%));will-change:transform;
+  background:linear-gradient(90deg,transparent,rgba(142,166,240,.06) 30%,rgba(142,166,240,.2) 49%,rgba(220,228,255,.3) 50%,rgba(142,166,240,.2) 51%,rgba(142,166,240,.06) 70%,transparent)}
+/* a file that fell back: a speck */
+.fs-sp{position:absolute;width:4px;height:4px;border-radius:50%;background:var(--blue-soft);opacity:0;pointer-events:none}
+/* the speck is a circle, the named exception */
 
-/* the faces: drawn in the brown family of the person's own things, with a pale ink */
-.fl-body{fill:var(--fl-c)}
-.fl-card[data-face="prints"] .fl-body{fill:#E6C9B9}
-.fi-ink,.fi-tab{fill:#F2D8CA}
-.fi-soft{opacity:.62}
-.fi-faint{opacity:.3}
-.fi-dark,.fi-band{fill:#2A130C}
-.fi-mid{fill:#8E5340}
-.fi-lit{fill:#B97259}
-.fi-hole{fill:#F2D8CA;opacity:.5}
-.fi-badge{fill:#1A0B06;fill-opacity:.55}
-.fi-fold{fill:#A0604B}
-.fi-back1{fill:#9A5E49}
-.fi-back2{fill:#5C3024}
-/* Old: a file not opened for a long time pales, like a print left in the sun */
-.fl-dust{fill:#EED8CB;opacity:0;transition:opacity .6s var(--ease)}
-.fl[data-view="old"] .fl-dust{opacity:calc(var(--fl-age, 0) * .34)}
-.fl-edge{fill:none;stroke:var(--signal);stroke-width:var(--fl-ew,3px);opacity:0;transition:opacity .16s var(--ease)}
-.fl-card.is-picked .fl-edge{opacity:1}
+/* one file: a box at its slot, the icon standing on the box's icon line, the name and size under it */
+.fs-f{position:absolute;left:0;top:0;display:block;margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;
+  text-align:center;-webkit-tap-highlight-color:transparent;pointer-events:none}
+.fs-f.is-big{pointer-events:auto;cursor:pointer}
+.fs-f:focus-visible{outline:none}
+.fs-f:focus-visible .fs-ic{outline:2px solid var(--blue-hi);outline-offset:4px;border-radius:6px}
+.fs-ic{position:absolute;left:0;top:0;transform-origin:50% 100%;will-change:transform}
+.fs-ic > svg{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 7px 14px rgba(0,0,0,.5))}
+.fs-dot .fs-ic > svg{filter:none}
+.fs-l{position:absolute;left:0;display:flex;flex-direction:column;align-items:center;gap:1px;font:500 var(--fs-lpx,12.5px)/var(--fs-llh,16px) var(--text);
+  letter-spacing:.005em;color:rgba(255,255,255,.92);text-wrap:balance;pointer-events:none;opacity:0}
+.fs-l-n{display:block;max-width:100%;overflow-wrap:anywhere}
+.fs-l-s{display:block;color:var(--on-ground-muted);font-variant-numeric:tabular-nums;opacity:0}
 
-.fl-lb{display:flex;flex-direction:column;gap:2px;padding:2px 4px;border-radius:6px;font-size:13px;line-height:16px}
-.fl-name{color:var(--on-ground);overflow-wrap:break-word;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
-.fl-gb{color:var(--on-ground-muted);font-weight:600;font-variant-numeric:tabular-nums}
-.fl-note{display:none;color:var(--on-ground-muted);font-size:12px;line-height:15px}
-.fl[data-view="old"] .fl-note,.fl-measure .fl-note{display:block}
-.fl[data-view="old"] .fl-card:not(.is-off) .fl-note{color:#E2B7A3}
-.fl-card.is-picked .fl-gb{color:var(--signal)}
+/* what pointing at a file shows: one note from the sample, on the file */
+.fs-note{position:absolute;left:50%;top:0;padding:3px 9px 4px;border-radius:var(--r-pill);background:#fff;color:#11131A;
+  font:600 12px/16px var(--text);white-space:nowrap;pointer-events:none;opacity:0;transform:translate(-50%,-50%) scale(.92);
+  box-shadow:0 6px 16px rgba(0,0,0,.35);transition:opacity .16s var(--ease),transform .3s cubic-bezier(.34,1.4,.64,1)}
+.fs-f.is-note .fs-note{opacity:1;transform:translate(-50%,-50%) scale(1)}
+/* the pill is a pill: its radius is the shape's half height, the exception the design rules name */
 
-/* the tick: an orange coin with the check on the body's upper left corner; placed by the script, it grows in */
-.fl-tick,.fl-keep{position:absolute;left:calc(50% - var(--fl-tick) / 2);top:calc(var(--fl-tick) / -2);height:var(--fl-tick);pointer-events:none}
-.fl-tick{width:var(--fl-tick)}
-.fl-tick > i{display:grid;place-items:center;width:100%;height:100%;border-radius:50%;background:var(--signal);color:#1D1D1F;
-  box-shadow:0 0 0 2px #000;transform:scale(0);opacity:0;transition:transform .34s cubic-bezier(.34,1.56,.64,1),opacity .14s var(--ease)}
-.fl-tick svg{width:16px;height:16px}
-.fl-card.is-picked .fl-tick > i{transform:none;opacity:1}
-/* the copy that stays: a lock in the tick's place (the app's own mark), with the word */
-.fl-keep{display:flex;align-items:center;gap:5px;padding:0 10px 0 7px;border-radius:var(--r-pill);background:#000;box-shadow:0 0 0 1px rgba(255,255,255,.16);
-  font:600 12px/1 var(--text);color:var(--on-ground);white-space:nowrap;opacity:0;transition:opacity .25s var(--ease)}
-.fl-keep > svg{width:13px;height:13px;flex:none}
-.fl-card.is-keep .fl-keep{opacity:1;transition-delay:.25s}
-/* the word reaches away from the copy in front: its right end sits where the tick would */
-.fl-keep{translate:calc(-100% + var(--fl-tick)) 0}
-/* among stacks that stand close the word sits centred on the tick's place, so it does not reach the neighbour */
-@media (min-width:700px){.fl[data-view="dupes"] .fl-keep{translate:calc(-50% + var(--fl-tick) / 2) 0}}
+/* a picked file: a tick on its corner (a circle, the named exception) and a ring */
+.fs-tick{position:absolute;width:24px;height:24px;border-radius:50%;background:var(--blue-hi);color:#fff;
+  box-shadow:0 0 0 2px #000,0 4px 10px rgba(0,0,0,.4);opacity:0;transform:scale(.4);pointer-events:none;
+  transition:opacity .14s var(--ease),transform .36s cubic-bezier(.34,1.56,.64,1)}
+.fs-tick > svg{width:100%;height:100%}
+.fs-f[aria-pressed="true"] .fs-tick{opacity:1;transform:scale(1)}
+.fs-ring{fill:none;stroke:var(--blue-hi);stroke-width:0;vector-effect:non-scaling-stroke;transition:stroke-width .2s var(--ease)}
+.fs-f[aria-pressed="true"] .fs-ring{stroke-width:3px}
 
-/* Old: the line of time and the band of the files not opened in a year; Duplicates: a tag over each set of copies */
-.fl-x{position:absolute;left:0;top:0;opacity:0;transition:opacity .18s var(--ease),transform .5s var(--ease)}
-.fl-x.is-off{display:none}
-.fl[data-view="old"] .fl-x-old,.fl[data-view="dupes"] .fl-x-dupes{opacity:1;transition:opacity .4s var(--ease) .16s,transform .7s var(--ease) .1s}
-.fl-axis{width:2px;border-radius:1px;background:var(--line);transform-origin:50% 0;transform:scaleY(0)}
-.fl[data-view="old"] .fl-axis{transform:none}
-.fl-band{border-radius:var(--r-l);background:var(--raise);background-image:url(../assets/grain.webp);background-size:160px 160px}
-.fl-band-say{translate:-100% 0;font:600 14px/18px var(--text);color:#E2B7A3;white-space:nowrap}
-.fl-t{font-size:13px;line-height:16px;color:var(--on-ground-muted);white-space:nowrap}
-.fl-t.is-year{color:var(--on-ground);font-weight:600}
-.fl-dot{width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:var(--on-ground-muted)}
-.fl-tag{translate:-50% 0;transform:translateY(8px)}
-.fl[data-view="dupes"] .fl-tag{transform:none}
-.fl-tag > span{display:inline-flex;align-items:center;height:26px;padding:0 12px;border-radius:var(--r-pill);background:var(--raise-hi);
-  font:600 13px/1 var(--text);color:var(--on-ground);white-space:nowrap}
+/* the drawing (js/files.js draws each page in an 80 by 100 box) */
+.fs-pg{fill:var(--fs-paper);stroke:var(--fs-edge);stroke-width:.6px;vector-effect:non-scaling-stroke}
+.fs-fold{fill:var(--fs-fold)}
+.fs-fold-s{fill:rgba(27,47,134,.12)}
+.k0{fill:var(--blue-deep)}.k1{fill:#2C4DB4}.k2{fill:var(--blue)}.k3{fill:var(--blue-hi)}.k4{fill:var(--blue-soft)}.k5{fill:#C7D3F7}
+.kp{fill:var(--fs-paper)}
+.ks{fill:none;stroke:var(--blue);stroke-linecap:round}
+.fs-gr{opacity:.55;mix-blend-mode:multiply}
 
-/* what is picked, and the app's end of it: the exact list and its sentence, then what was freed */
-.fl-act{display:none;margin-top:var(--s6);min-height:48px}
-.fl-js .fl-act{display:block}
-.fl-a-hint{color:var(--on-ground-muted);font-size:17px;line-height:1.45}
-.fl-a-pk{font-size:18px;line-height:1.4;color:var(--on-ground-muted)}
-.fl-a-pk b{color:var(--on-ground);font-weight:600}
-.fl-a-go{display:inline-flex;align-items:center;justify-content:center;min-height:48px;margin-top:var(--s4);padding:0 var(--s5);border:0;border-radius:var(--r-pill);
-  background:#fff;color:#000;font:600 17px/1 var(--display);cursor:pointer;-webkit-tap-highlight-color:transparent;
-  transition:background-color .14s var(--ease),transform .34s cubic-bezier(.34,1.56,.64,1)}
-.fl-a-go.is-strong{margin-top:0;background:var(--blue);color:#fff}
-.fl-a-go:active{transform:scale(.97);transition:transform .12s var(--ease)}
-.fl-a-go:focus-visible{outline:2px solid var(--blue-hi);outline-offset:3px}
-@media (hover:hover) and (pointer:fine){.fl-a-go.is-strong:hover{background:var(--blue-hi)}}
-.fl-a-back{margin-top:var(--s4)}
-.fl-act[data-mode="review"],.fl-act[data-mode="done"]{padding:var(--s5);border-radius:var(--r-l);background:var(--raise);
-  background-image:url(../assets/grain.webp);background-size:160px 160px;animation:fl-in .42s var(--ease)}
-@keyframes fl-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-.fl-a-title{font:600 15px/1.3 var(--text);color:var(--on-ground-muted)}
-.fl-a-fig{margin-top:var(--s3);font:700 40px/1 var(--display);letter-spacing:-.025em}
-.fl-a-fig > span{font:500 18px/1 var(--text);letter-spacing:0;color:var(--on-ground-muted)}
-.fl-a-list{margin:var(--s4) 0 0;padding:0;list-style:none;font-size:15px;line-height:1.35}
-.fl-a-list > li{display:flex;justify-content:space-between;gap:var(--s4);padding:var(--s2) 0;border-top:1px solid var(--line)}
-.fl-a-list > li > :last-child{color:var(--on-ground-muted);font-variant-numeric:tabular-nums;white-space:nowrap}
-.fl-a-say{margin-top:var(--s4);color:var(--on-ground);font-size:16px;line-height:1.45}
-.fl-a-row{display:flex;flex-wrap:wrap;gap:var(--s3);margin-top:var(--s5)}
-.fl-a-row .btn-quiet{min-height:48px;padding:0 var(--s5);--q-bg:var(--raise-hi);--q-bg-hi:#26272D}
-
-/* the Photos library: shut, apart from the table */
-.fl-lib{display:flex;align-items:center;gap:var(--s5);margin-top:var(--s8);max-width:34em}
-.fl-lib-pic{width:64px;height:64px;flex:none}
-.fl-lib-b{fill:#2E3038}
-.fl-lib-p{fill:#3A3C45}
-.fl-lib-s{fill:#4A4D57}
-.fl-lib-l{fill:#A3A5AE}
-.fl-lib-k{fill:#1D1E23}
-.fl-lib-say{color:var(--on-ground-muted);font-size:17px;line-height:1.45}
-.fl-lib-say > b{display:block;margin-bottom:var(--s1);color:var(--on-ground);font:700 22px/1.25 var(--display);letter-spacing:-.01em}
-
-/* the two columns, when the table is there */
-@media (min-width:1100px){
-  .fl-js .fl-grid{grid-template-columns:minmax(0,4fr) minmax(0,8fr);column-gap:var(--s8);grid-template-rows:auto 1fr}
-  .fl-js .fl-side{display:block;grid-column:1;grid-row:1}
-  .fl-js .fl-stage{grid-column:2;grid-row:1 / span 2;margin-top:var(--s3);align-self:start}
-  .fl-js .fl-lib{grid-column:1;grid-row:2;align-self:end;margin-top:var(--s7);flex-direction:column;align-items:flex-start;gap:var(--s4)}
-  .fl-js .fl-lede{margin-top:var(--s5)}
-  .fl-js .fl-side > h2{font-size:clamp(56px,5.6vw,88px)}
-  .fl-js .fl-lens{margin-top:var(--s6)}
-  .fl-js .fl-fig{margin-top:var(--s5);font-size:clamp(64px,6vw,96px)}
-  .fl-js .fl-act{margin-top:var(--s5)}
-}
-@media (max-width:699.98px){
-  .fl-lede{font-size:17px}
-  .fl-views{width:100%}
-  .fl-v{padding:0 var(--s2);font-size:16px}
-  .fl-lens{margin-top:var(--s6)}
-  .fl-fig{margin-top:var(--s5)}
-  .fl-cap{font-size:17px}
-  .fl-stage{margin-top:var(--s6)}
-  .fl-lb{padding:2px 0;font-size:12px;line-height:15px}
-  .fl-note-o{display:none}
-  .fl-keep{width:var(--fl-tick);padding:0;justify-content:center;translate:none}
-  .fl-keep > span{display:none}
-  .fl-lib{margin-top:var(--s7);gap:var(--s4)}
-  .fl-lib-pic{width:52px;height:52px}
-  .fl-lib-say{font-size:16px}
-  .fl-lib-say > b{font-size:19px}
-  .fl-act[data-mode="review"],.fl-act[data-mode="done"]{padding:var(--s4)}
-}
-@media (min-width:700px){.fl-facts{grid-template-columns:repeat(3,minmax(0,1fr))}}
-
+/* the rest: a slow breath on the twelve, only while the section is in view and at rest */
+@keyframes fs-breath{0%,100%{translate:0 0}50%{translate:0 -2px}}
+.fs.is-rest .fs-f.is-big .fs-ic > svg{animation:fs-breath 6.4s ease-in-out infinite;animation-delay:calc(var(--i, 0) * -0.53s)}
+@keyframes fs-twinkle{0%,100%{opacity:1}50%{opacity:.45}}
+.fs.is-rest .fs-dot .fs-ic > svg{animation:fs-twinkle 5.2s ease-in-out infinite;animation-delay:calc(var(--i, 0) * -0.37s)}
 @media (prefers-reduced-motion:reduce){
-  .fl-thumb,.fl-x,.fl[data-view] .fl-x,.fl-tick > i,.fl-edge,.fl-dust,.fl-keep{transition:none}
-  .fl-act[data-mode]{animation:none}
+  .fs.is-rest .fs-f .fs-ic > svg{animation:none}
+  .fs-note,.fs-tick,.fs-ring{transition:none}
 }

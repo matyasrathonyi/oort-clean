@@ -82,8 +82,6 @@
 .pl-clean:focus-visible{outline:2px solid #fff;outline-offset:3px}
 .pl-clean[aria-disabled="true"]{background:var(--raise-hi);color:var(--on-ground-muted);cursor:default}
 .pl-clean[aria-disabled="true"]:active{transform:none}
-/* while the heap falls in the button is already lit: it is the next thing to press */
-.pl-clean.is-wait[aria-disabled="true"]{background:var(--signal);color:#1D1D1F}
 .pl-clean.is-quiet{background:var(--raise-hi);color:var(--on-ground)}
 @media (hover:hover) and (pointer:fine){.pl-clean:not([aria-disabled="true"]):not(.is-quiet):hover{background:#FF7440}.pl-clean.is-quiet:not([aria-disabled="true"]):hover{background:#2A2B31}}
 .pl-note{margin:0;min-width:0;font:400 16px/1.4 var(--text);color:var(--on-ground-muted);text-wrap:pretty}

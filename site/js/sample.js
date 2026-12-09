@@ -66,9 +66,9 @@ export const MAP = [
     { name: 'Mail', gb: 11.6 },
     { name: 'macOS updates', gb: 10.8 },
     { name: 'Messages', gb: 8.9 },
-    { name: 'Only macOS can read', gb: 6.4 },
+    { name: 'Tool data in hidden folders', gb: 6.4 },
     { name: 'Sleep image', gb: 5.6 },
-    { name: 'Other system files', gb: 4.6 },
+    { name: 'Virtual machines', gb: 4.6 },
     { name: 'Spotlight index', gb: 3.4 },
   ] },
   { id: 'apps', name: 'Apps', gb: 92.6, kids: [
@@ -84,14 +84,14 @@ export const MAP = [
 export const SYSTEM = 114.7;
 export const CAUSES = [
   { id: 'caches', name: 'Caches and logs', gb: 36.2, what: "Copies that apps make again, and records of what they did.", todo: 'One press frees 30.7 GB of it.', act: 'clean' },
-  { id: 'backups', name: 'iPhone and iPad backups', gb: 27.2, what: "Backups of your devices, made with this Mac.", todo: 'In Finder: the device, then Manage Backups.', act: 'you' },
-  { id: 'mail', name: 'Mail', gb: 11.6, what: "Mail's messages and attachments on this Mac.", todo: 'It stays until you delete messages.', act: 'you' },
+  { id: 'backups', name: 'iPhone and iPad backups', gb: 27.2, what: "Backups of your devices, made with this Mac.", todo: 'Clear them in Finder: the device, then Manage Backups.', act: 'you' },
+  { id: 'mail', name: 'Mail', gb: 11.6, what: "Mail's messages and attachments on this Mac.", todo: 'Delete messages in Mail to shrink it.', act: 'you' },
   { id: 'updates', name: 'macOS updates and installers', gb: 10.8, what: "A macOS update that waits, or an installer app.", todo: 'macOS clears a waiting update when it needs the space.', act: 'macos' },
-  { id: 'messages', name: 'Messages', gb: 8.9, what: "Messages and attachments on this Mac.", todo: 'It goes only if Messages keeps them for 30 days or a year.', act: 'you' },
-  { id: 'unread', name: 'Only macOS can read', gb: 6.4, what: "Folders, bookkeeping and 4 local snapshots that only macOS reads.", todo: 'Nothing to do.', act: 'none' },
-  { id: 'sleep', name: 'Sleep image', gb: 5.6, what: "A copy of memory, so the Mac can sleep safely.", todo: 'Nothing to do.', act: 'none' },
-  { id: 'other', name: 'Other app and system files', gb: 4.6, what: "Named files of apps and macOS that fit no part above.", todo: 'Nothing to do.', act: 'none' },
-  { id: 'spotlight', name: 'Spotlight index', gb: 3.4, what: "The index behind Spotlight search.", todo: 'Nothing to do.', act: 'none' },
+  { id: 'messages', name: 'Messages', gb: 8.9, what: "Messages and attachments on this Mac.", todo: 'Set Messages to keep them for 30 days or a year.', act: 'you' },
+  { id: 'hidden', name: 'Tool data in hidden folders', gb: 6.4, what: "Folders that tools keep hidden in your home folder.", todo: '', act: 'none' },
+  { id: 'sleep', name: 'Sleep image', gb: 5.6, what: "A copy of memory, so the Mac can sleep safely.", todo: '', act: 'none' },
+  { id: 'vms', name: 'Virtual machines and containers', gb: 4.6, what: "Disk images of virtual machines.", todo: '', act: 'none' },
+  { id: 'spotlight', name: 'Spotlight index', gb: 3.4, what: "The index behind Spotlight search.", todo: '', act: 'none' },
 ];
 
 // Apps at their true size: the app itself, and what belongs to it elsewhere (the app's parts, docs/SPEC.md,

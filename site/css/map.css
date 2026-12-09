@@ -3,7 +3,7 @@
 
 /* "Where it all went": the heading with the two figures that matter set large beside it (what is in use, and the
    orange that Clean frees), then the Map across the whole page, loose, with no window around it, and under it one
-   row: the three parts as buttons that open them, the line that names the block pointed at, and "Scan again".
+   row: the three parts as buttons that open them, and the line that names the block pointed at.
    js/map.js lays the blocks out and moves them. The Map is data, so the blocks are flat: no form, no grain. Their
    faces are quiet drawings in each block's own colour. One unit is --u, the Map's width over its design width
    (--mw, set by the script). */
@@ -20,7 +20,7 @@
 .mp-fig-go .mp-num{color:var(--signal)}
 /* while a scan reads, nothing is orange yet: its figure waits, quiet */
 .mp-fig-go{transition:opacity .4s var(--ease)}
-.is-scanning .mp-fig-go{opacity:.35}
+.is-scanning .mp-fig-go{opacity:0}
 .mp-cap{font:400 16px/1.35 var(--text);color:var(--on-ground-muted);max-width:13.5em;text-wrap:pretty}
 
 /* the unit is computed once, on the Map, against the stage: the blocks are containers of their own (for their
@@ -115,7 +115,6 @@
 .mp-quiet[aria-disabled="true"]{opacity:.4;cursor:default}
 .mp-quiet[hidden]{display:none}
 @media (hover:hover) and (pointer:fine){.mp-quiet:not([aria-disabled="true"]):hover{background:var(--raise)}}
-.mp-again{margin-left:auto}
 /* the line that names the block pointed at, or says what a press does */
 .mp-detail{flex:1 1 260px;display:flex;align-items:center;gap:var(--s2);min-width:0;min-height:44px;margin:0 0 0 var(--s4);font:400 16px/1.3 var(--text);color:var(--on-ground-muted);white-space:nowrap}
 .mp-detail > b{font-weight:600;color:var(--on-ground);overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;min-width:0}
@@ -140,7 +139,6 @@
 }
 @media (max-width:899.98px){
   .mp-detail{flex-basis:100%;order:3;margin-left:0}
-  .mp-again{order:2}
   .mp-live{order:4}
 }
 @media (max-width:699.98px){
@@ -157,7 +155,6 @@
   .mp-key > .mp-sw{width:10px;height:10px;border-radius:3px}
   .mp-key > .mp-sz{display:none}
   .mp-detail{flex:1 1 0;order:2;font-size:15px}
-  .mp-again{order:3}
   .mp-lede{font-size:17px;margin-top:var(--s4)}
   .mp-plain{flex-direction:column;height:auto}
   .mp-plain > li{min-height:64px}

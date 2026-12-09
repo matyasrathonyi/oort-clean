@@ -16,14 +16,17 @@
 //   pieces left. A piece that rested on a taken one falls and settles.
 // - A press on a piece ticks or unticks its kind. The button always says what a press would free now. With nothing
 //   ticked and something gone, the button puts the sample back.
-// - Nothing cleans by itself. The heap falls once when the hero comes into view and rests, with the button lit; the
-//   clean is the visitor's press, and so is putting the sample back.
+// - It plays by itself while the heap is in view: the heap falls, rests, a clean takes the ticked kinds, a longer
+//   rest, the sample comes back, and so on. A press on the button or on a piece makes it the visitor's: it waits for
+//   them, and plays on after a quiet spell. It never plays while the keyboard's focus is on it. When the heap comes
+//   back into view after a clean nobody watched, it starts from the whole heap; on a phone, where the first screen
+//   shows only the top of the heap, the clean is told again as soon as the whole heap is in view.
 // Keyboard: one button for each kind (its largest piece); the other pieces follow it.
 // Reduced motion: the heap stands from the start, and a clean lands at once.
 // Frames run only while something moves. They write transforms and opacity.
 
 import { PILE, HEAP, FREE, GO, gb } from './sample.js';
-import { Spring, ticker, still, setDigits, icon, inView, H } from './motion.js';
+import { Spring, ticker, still, setDigits, icon, inView, held, H } from './motion.js';
 
 const root = document.getElementById('pile-demo');
 if (root) init(root);
@@ -31,7 +34,7 @@ if (root) init(root);
 function init(root) {
   const q = (s) => root.querySelector(s);
   const hero = root.closest('.hr-hero'), space = q('.pl-space'), air = q('.pl-air');
-  const num = q('.pl-num'), fig = q('.pl-n'), btn = q('.pl-clean'), tell = q('.pl-tell'), say = q('.pl-say');
+  const num = q('.pl-num'), fig = q('.pl-n'), btn = q('.pl-clean'), tell = q('.pl-tell'), say = q('.pl-say'), cap = q('.pl-cap');
   if (!space || !fig || !btn) return;
   const narrow = matchMedia('(max-width:899.98px)');
 
@@ -202,7 +205,12 @@ function init(root) {
     air.append(el);
     const R = root.getBoundingClientRect(), r = b.el.getBoundingClientRect(), n = num.getBoundingClientRect(), t = el.getBoundingClientRect();
     const from = [r.left + r.width / 2 - R.left - t.width / 2, r.top + r.height / 2 - R.top - t.height / 2];
-    const to = [n.left + Math.min(n.width, 420) * 0.5 - R.left - t.width / 2, n.top - R.top - t.height * 1.15];   // just over the figure
+    let to = [n.left + Math.min(n.width, 420) * 0.5 - R.left - t.width / 2, n.top - R.top - t.height * 1.15];   // just over the figure
+    if (narrow.matches && cap) {                 // on a narrow screen the figure's caption is there: land beside its words
+      const w = document.createRange(); w.selectNodeContents(cap);
+      const c = w.getBoundingClientRect();
+      to = [c.right + 10 - R.left, c.top + c.height / 2 - R.top - t.height / 2];
+    }
     tokens.push({ el, from, to, lift: Math.min(from[1], to[1]) - 60 - Math.abs(from[0] - to[0]) * 0.07, t: 0, gb: b.item.gb });
   }
   const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
@@ -240,7 +248,7 @@ function init(root) {
       // on a narrow screen, over the figure
       const inn = Math.max(0, Math.min(1, (b.y + 6) / 26));
       st.opacity = b.shown ? ((1 - e * e) * inn).toFixed(3) : '0';
-      st.visibility = !b.shown || e >= 1 ? 'hidden' : '';
+      st.visibility = !b.shown || e >= 1 || inn === 0 ? 'hidden' : '';   // above the scene it takes no press either
     }
     for (const k of tokens) {
       const t = ease(k.t), u = 1 - t;
@@ -254,7 +262,7 @@ function init(root) {
 
   // ---- what the button and the line say
   const NOTE = tell.textContent, NOTE_DONE = 'The rest is yours. Press a piece to tick it.';
-  let state = 'idle', noteT = 0;   // idle (the heap is falling in), rest, clean
+  let state = 'idle', mine = false, noteT = 0;   // idle (the heap is falling in), rest, clean; mine: the visitor took it
   const left = (k) => k.bodies.some((b) => !b.gone);
   const ticked = () => kinds.filter((k) => k.ticked && left(k));
   const off = () => btn.getAttribute('aria-disabled') === 'true';
@@ -263,7 +271,6 @@ function init(root) {
     const back = !sum && anyGone;
     btn.textContent = sum ? `Clean ${gb(sum)}` : back ? 'Put the sample back' : 'Nothing is ticked';
     btn.classList.toggle('is-quiet', !sum);
-    btn.classList.toggle('is-wait', state === 'idle');   // lit while the heap falls in, ready when it rests
     btn.setAttribute('aria-disabled', state === 'clean' || state === 'idle' || (!sum && !back) ? 'true' : 'false');
   }
   function note(text) {
@@ -303,7 +310,7 @@ function init(root) {
     if (still.matches) {
       going.forEach((b) => { b.gone = true; b.solid = false; b.shown = false; });
       done(); settle(); setFree(free + sum, { instant: true }); button(); note(); draw(); loop.wake();
-      say.textContent = `${gb(sum)} freed. ${gb(free)} free now.`;
+      if (mine) say.textContent = `${gb(sum)} freed. ${gb(free)} free now.`;
       return;
     }
     state = 'clean'; button();
@@ -314,14 +321,36 @@ function init(root) {
     loop.later((going.length - 1) * GAP + 90 + 700, () => {
       done();
       state = 'rest'; button(); note(); sized();
-      say.textContent = `${gb(sum)} freed. ${gb(free)} free now.`;
+      if (mine) say.textContent = `${gb(sum)} freed. ${gb(free)} free now.`;
     });
   }
 
+  // ---- playing by itself
+  // FIRST counts from the start of the fall (about 2 s): the clean begins inside the first three seconds
+  const FIRST = 2700, REST = 2600, REST_DONE = 7000, QUIET = 14000;
+  let auto = 0, quiet = 0, onScreen = false, started = false;
+  let whole = false, replay = false;              // the heap is wholly in view; a clean began while it was not
+  const stop = () => { clearTimeout(auto); auto = 0; };
+  function play() {
+    stop();
+    if (mine || held(root) || !onScreen || still.matches || document.hidden) return;
+    const done = bodies.some((b) => b.gone);
+    auto = setTimeout(() => {
+      if (held(root) || state !== 'rest') { play(); return; }
+      if (done) { replay = false; stand(); } else { if (!whole) replay = true; clean(); }
+      play();
+    }, done ? (replay && whole ? 900 : REST_DONE) : state === 'idle' ? FIRST : REST);
+  }
+  function theirs() {                             // the visitor took it: wait for them, play on after a quiet spell
+    mine = true; stop();
+    clearTimeout(quiet);
+    quiet = setTimeout(function again() { if (held(root)) { quiet = setTimeout(again, QUIET); return; } mine = false; play(); }, QUIET);
+  }
+
   // ---- the visitor
-  let started = false;
   btn.addEventListener('click', () => {
     if (off()) return;
+    theirs();
     if (ticked().length) clean(); else { say.textContent = ''; stand(); }
   });
   for (const k of kinds) {
@@ -330,6 +359,7 @@ function init(root) {
     for (const b of k.bodies) {
       b.el.addEventListener('click', () => {
         if (!left(k) || state === 'clean' || state === 'idle') return;
+        theirs();
         k.ticked = !k.ticked; label(k); button();
         if (!still.matches) { k.bodies.forEach((o, i) => loop.later(i * 28, () => { o.sq.v += 1.1; })); }
         // a press names the piece too: a phone has no pointer to point with
@@ -357,11 +387,25 @@ function init(root) {
   kinds.forEach(label);
   if (still.matches) stand(true);
   else { bodies.forEach((b) => { b.shown = false; }); setFree(FREE, { instant: true }); button(); draw(); }
-  inView(root, (on) => {
-    if (on && !started) { started = true; if (!still.matches) stand(); }
-  }, 0.35);
+  // the heap is what is watched: on a narrow screen it lies under the figure, and a clean nobody saw tells nothing
+  inView(space, (on) => {
+    onScreen = on;
+    if (!on) { stop(); return; }
+    if (still.matches) return;
+    if (!started || (!mine && state === 'rest' && bodies.some((b) => b.gone))) { started = true; stand(); }
+    play();
+  }, 0.6);
+  // a phone shows only the top of the heap at first: when the whole heap comes into view after a clean that began
+  // without it, the sample comes back at once and the clean is told again, in full
+  inView(space, (on) => {
+    whole = on;
+    if (on && replay && !mine && !still.matches) play();
+  }, 0.97);
+  root.addEventListener('focusin', () => { if (held(root)) stop(); });
+  root.addEventListener('focusout', () => setTimeout(play, 0));
+  document.addEventListener('visibilitychange', () => (document.hidden ? stop() : play()));
   narrow.addEventListener('change', () => { yard = narrow.matches ? YARD.narrow : YARD.wide; if (started) stand(true); else shape(); });
-  still.addEventListener('change', () => { if (still.matches) stand(true); });
+  still.addEventListener('change', () => { stop(); if (still.matches) stand(true); else play(); });
   // a piece's words follow its size on the screen
   let sizeT = 0;
   addEventListener('resize', () => { clearTimeout(sizeT); sizeT = setTimeout(() => { shape(); nudge(); sized(); loop.wake(); }, 120); });

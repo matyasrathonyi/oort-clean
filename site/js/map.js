@@ -20,7 +20,8 @@
 // - The block pointed at is outlined inside its own edge and named on the line under the Map. A press gives.
 // - A press opens the part the block is in. Inside an opened part a press opens the folder pressed, when it holds
 //   anything, and does nothing otherwise. "The whole disk" and Escape go back.
-// The scan plays once, when the Map comes into view, and again on "Scan again". Reduced motion: the Map stands.
+// The scan plays by itself when the Map comes into view, and again each time it comes back into view, unless the
+// visitor has opened a block. Reduced motion: the Map stands.
 // Frames run only while something moves; they write transforms, sizes and opacity.
 
 import { MAP, USED, FREE, DISK, GO, gb } from './sample.js';
@@ -37,8 +38,8 @@ const FACE = {
   'Trash': { mark: 'trash' }, 'Music': { mark: 'mp-wave' }, 'Desktop': { mark: 'folder' },
   'App caches': { mark: 'caches' }, 'Browser caches': { mark: 'globe' }, 'Logs': { pat: 'lines' },
   'iPhone and iPad backups': { mark: 'phone' }, 'macOS itself': { mark: 'drive' }, 'Mail': { mark: 'mp-mail' },
-  'macOS updates': { mark: 'reload' }, 'Messages': { mark: 'mp-bubble' }, 'Only macOS can read': { pat: 'hatch', mark: 'mp-lock' },
-  'Sleep image': { mark: 'mp-moon' }, 'Other system files': { mark: 'tools' }, 'Spotlight index': { mark: 'search' },
+  'macOS updates': { mark: 'reload' }, 'Messages': { mark: 'mp-bubble' }, 'Tool data in hidden folders': { mark: 'terminal' },
+  'Sleep image': { mark: 'mp-moon' }, 'Virtual machines': { mark: 'cube' }, 'Spotlight index': { mark: 'search' },
   '41 more apps': { pat: 'apps' }, 'Music Maker sounds': { mark: 'mp-wave' }, 'Other apps': { mark: 'box' },
 };
 function faceOf(n, parent) {
@@ -297,12 +298,12 @@ function init(root) {
   document.addEventListener('visibilitychange', wake);
 
   // ---- what stands around the Map
-  const readN = q('.mp-n'), goN = q('.mp-g'), readCap = q('.mp-fig .mp-cap'), detail = q('.mp-detail'), again = q('.mp-again'), whole = q('.mp-whole'), live = q('.mp-live');
+  const readN = q('.mp-n'), goN = q('.mp-g'), readCap = q('.mp-fig .mp-cap'), detail = q('.mp-detail'), whole = q('.mp-whole'), live = q('.mp-live');
   const keys = [...root.querySelectorAll('.mp-key')], topOf = (k) => tops.find((t) => t.id === k.dataset.b), keyOf = (t) => keys.find((k) => k.dataset.b === t.id);
   const capRest = readCap.textContent;
   const off = (b) => b.getAttribute('aria-disabled') === 'true';
   // a button that is off keeps the keyboard's focus: it is marked off and ignores the press
-  const enable = (on) => { for (const b of [again, ...keys]) b.setAttribute('aria-disabled', on ? 'false' : 'true'); };
+  const enable = (on) => { for (const b of keys) b.setAttribute('aria-disabled', on ? 'false' : 'true'); };
   const keySize = (t, v) => { const k = keyOf(t); if (k) k.querySelector('.mp-sz').textContent = gb(v); };
 
   // ---- the states
@@ -349,7 +350,7 @@ function init(root) {
   }
 
   // ---- the film of a scan: each part is read over its own stretch of the walk
-  const N = 13, EVERY = 1000 / 6;
+  const N = 13, EVERY = 110;   // the whole Map, with its orange, stands inside three seconds
   const SPAN = { system: [0, 0.45], apps: [0.08, 0.62], files: [0.16, 1] };
   const readAt = (t, p) => { const [a, b] = SPAN[t.id]; return t.gb * Math.min(1, Math.max(0, (p - a) / (b - a))); };
   function film() {
@@ -378,7 +379,7 @@ function init(root) {
       });
     }
     // the end: the folders grow into their parts, the outline leaves, orange lands and its figure rolls up
-    const END = 260 + N * EVERY + 420;
+    const END = 260 + N * EVERY + 300;
     later(END, () => {
       tops.forEach((t) => { go(t, t.rest); t.size.textContent = gb(t.gb); keySize(t, t.gb); });
       if (unread.shown) { unread.leaving = true; go(unread, centre(unread.cur)); moving.add(unread); }
@@ -387,14 +388,14 @@ function init(root) {
       const grow = (b, at) => { jump(b, centre(b.rest)); show(b, true); go(b, b.rest, at); b.kids.slice().sort((x, y) => area(y) - area(x)).forEach((k, j) => grow(k, at + 70 + Math.min(140, 18 * j))); };
       tops.forEach((t) => t.kids.slice().sort((x, y) => area(y) - area(x)).forEach((k) => grow(k, Math.min(140, 18 * i++))));
       setDigits(readN, USED, { last: true });
+      setDigits(goN, GO, { last: true });   // the orange figure shows only now, with its value
       readCap.textContent = capRest;
       root.classList.remove('is-scanning');
       state = 'rest';
       enable(true);
       hint();
     });
-    later(END + 380, () => setDigits(goN, GO, { last: true }));
-    later(END + 520, () => gos.forEach((b) => b.el.classList.add('is-sheen')));
+    later(END + 420, () => gos.forEach((b) => b.el.classList.add('is-sheen')));
   }
   for (const b of gos) b.el.addEventListener('animationend', () => b.el.classList.remove('is-sheen'));
 
@@ -477,7 +478,6 @@ function init(root) {
     if (!zoom && back) keys[0].focus();
   });
   pic.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') root.classList.add('is-pointing'); });
-  again.addEventListener('click', () => { if (off(again)) return; if (still.matches) { zoom = null; restAll(); } else film(); });
   fine.addEventListener?.('change', hint);
 
   // ---- start
@@ -489,7 +489,7 @@ function init(root) {
   inView(pic, (on) => {
     visible = on;
     if (on) { if (!played && !still.matches && !held(root)) { played = true; film(); } wake(); }
-    else if (state === 'film') { restAll(); }
+    else { if (state === 'film') restAll(); if (!zoom && !held(root)) played = false; }
   }, 0.4);
   narrow.addEventListener('change', () => { zoom = null; layout(); restAll(); });
   // a new page width that changes the design width lays the Map out again where it stands

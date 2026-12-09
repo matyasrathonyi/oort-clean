@@ -90,10 +90,10 @@
 
 <!-- SYSTEM START -->
 <section class="section" id="system" aria-labelledby="system-title">
-  <!-- System Data, explained (css/system.css, js/system.js): what Storage settings shows (one grey bar) beside one grey
-       block that breaks into three pieces. Every figure and sentence is sample.js's CAUSES and MAP; the script writes
-       them again from there. -->
-  <svg class="ic-sprite" width="0" height="0" aria-hidden="true" focusable="false"><symbol id="a-mail" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M5.5 4.5L18.5 4.5A3 3 0 0 1 21.5 7.5L21.5 16.5A3 3 0 0 1 18.5 19.5L5.5 19.5A3 3 0 0 1 2.5 16.5L2.5 7.5A3 3 0 0 1 5.5 4.5ZM6.6 7.4A1 1 0 0 0 5.4 9L10.8 13A2 2 0 0 0 13.2 13L18.6 9A1 1 0 0 0 17.4 7.4L12 11.4Z" fill="currentColor"/></symbol></svg>
+  <!-- System Data, explained (css/system.css, js/system.js): the grey System Data of Storage settings lifts out of its
+       bar, grows into one block and breaks into its nine named parts, each as large as its size. Every figure and line
+       is sample.js's; the script writes them again from there. -->
+  <svg class="ic-sprite" width="0" height="0" aria-hidden="true" focusable="false"><symbol id="a-mail" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M5.5 4.5L18.5 4.5A3 3 0 0 1 21.5 7.5L21.5 16.5A3 3 0 0 1 18.5 19.5L5.5 19.5A3 3 0 0 1 2.5 16.5L2.5 7.5A3 3 0 0 1 5.5 4.5ZM6.6 7.4A1 1 0 0 0 5.4 9L10.8 13A2 2 0 0 0 13.2 13L18.6 9A1 1 0 0 0 17.4 7.4L12 11.4Z" fill="currentColor"/></symbol><symbol id="a-moon" viewBox="0 0 24 24"><path d="M20.3 14.6A8.5 8.5 0 1 1 9.4 3.7A7 7 0 0 0 20.3 14.6Z" fill="currentColor"/></symbol></svg>
   <div class="wrap">
     <div class="grid sy" id="system-demo">
       <h2 class="sy-title" id="system-title">System Data, explained</h2>
@@ -112,84 +112,52 @@
         </figure>
       </div>
       <div class="sy-piece">
-        <div class="sy-top">
-          <p class="sy-sum">Three parts, <b class="sy-sum-v"><span class="sy-sum-n" data-digits data-digits-int="3" data-digits-dec="1">114.7</span> GB</b></p>
-          <button class="btn-quiet sy-again" type="button" hidden>Close it</button>
-        </div>
-        <div class="sy-block" role="group" aria-label="What is in System Data">
-          <div class="sy-face sh-box" aria-hidden="true"><span class="sy-face-n">System Data</span><span class="sy-face-v">114.7 GB</span></div>
-          <div class="sy-p sy-p-clean sh-box">
-            <span class="sy-mute sh-box" aria-hidden="true"></span>
-            <button class="sy-t sy-hit" type="button" data-k="caches" aria-describedby="sy-note">
-              <span class="sy-ph"><svg class="sy-mk" aria-hidden="true" focusable="false"><use href="#a-caches"/></svg><span class="sy-pn">Caches and logs</span></span>
-              <span class="sy-pv">36.2 GB</span>
-              <span class="sy-split"><span class="sy-go sh-box sh-small"><span class="sy-go-v">30.7 GB</span><span class="sy-go-t">One press frees it</span></span><span class="sy-rest" aria-hidden="true"></span></span>
-            </button>
-          </div>
-          <div class="sy-p sy-p-you sh-box">
-            <span class="sy-mute sh-box" aria-hidden="true"></span>
-            <div class="sy-in">
-              <p class="sy-gl"><span class="mk-cap">Yours to clear</span><span class="mk-cap sy-gl-v">47.7 GB</span></p>
-              <div class="sy-tiles">
-                <button class="sy-t sy-tile sy-c-backups sh-box sh-small" type="button" data-k="backups" aria-describedby="sy-note"><svg class="sy-mk" aria-hidden="true" focusable="false"><use href="#a-phone"/></svg><span class="sy-tn">iPhone and iPad backups</span><span class="sy-tv">27.2 GB</span></button>
-                <button class="sy-t sy-tile sy-c-mail sh-box sh-small" type="button" data-k="mail" aria-describedby="sy-note"><svg class="sy-mk" aria-hidden="true" focusable="false"><use href="#a-mail"/></svg><span class="sy-tn">Mail</span><span class="sy-tv">11.6 GB</span></button>
-                <button class="sy-t sy-tile sy-c-messages sh-box sh-small" type="button" data-k="messages" aria-describedby="sy-note"><svg class="sy-mk" aria-hidden="true" focusable="false"><use href="#i-message"/></svg><span class="sy-tn">Messages</span><span class="sy-tv">8.9 GB</span></button>
-              </div>
-            </div>
-          </div>
-          <div class="sy-p sy-p-os sh-box">
-            <span class="sy-mute sh-box" aria-hidden="true"></span>
-            <div class="sy-in">
-              <button class="sy-t sy-hit sy-os-face" type="button" data-k="os" aria-describedby="sy-note" aria-expanded="false" aria-controls="sy-os-parts">
-                <span class="sy-ph"><svg class="sy-mk" aria-hidden="true" focusable="false"><use href="#i-system"/></svg><span class="sy-pn">macOS looks after these</span></span>
-                <span class="sy-pv">30.8 GB</span>
-                <span class="sy-os-go">Show the 5 parts</span>
-              </button>
-              <div class="sy-os-parts" id="sy-os-parts">
-                <button class="sy-t sy-os-part sy-c-updates" type="button" data-k="updates" aria-describedby="sy-note"><span class="sy-on">macOS updates and installers</span><span class="sy-ov">10.8 GB</span></button>
-                <button class="sy-t sy-os-part sy-c-unread" type="button" data-k="unread" aria-describedby="sy-note"><span class="sy-on">Only macOS can read</span><span class="sy-ov">6.4 GB</span></button>
-                <button class="sy-t sy-os-part sy-c-sleep" type="button" data-k="sleep" aria-describedby="sy-note"><span class="sy-on">Sleep image</span><span class="sy-ov">5.6 GB</span></button>
-                <button class="sy-t sy-os-part sy-c-other" type="button" data-k="other" aria-describedby="sy-note"><span class="sy-on">Other app and system files</span><span class="sy-ov">4.6 GB</span></button>
-                <button class="sy-t sy-os-part sy-c-spotlight" type="button" data-k="spotlight" aria-describedby="sy-note"><span class="sy-on">Spotlight index</span><span class="sy-ov">3.4 GB</span></button>
-              </div>
-            </div>
-          </div>
-        </div>
-        <div class="sy-note" id="sy-note" hidden>
-          <span class="sy-caret" aria-hidden="true"></span>
-          <p class="sy-nh"><span class="sy-tag"><span class="mk-cap sy-tag-t"></span></span><span class="mk-cap sy-nn"></span><span class="mk-cap sy-nv"></span></p>
-          <p class="sy-nt"></p>
+        <p class="sy-sum" aria-hidden="true">Nine parts, <b class="sy-sum-v">114.7 GB</b></p>
+        <div class="sy-block" aria-hidden="true">
+          <div class="sy-face sh-box"><span class="sy-face-n">System Data</span><span class="sy-face-v">114.7 GB</span></div>
+          <div class="sy-p sy-c-caches sh-box" data-k="caches"><span class="sy-mute sh-box"></span><span class="sy-in"><svg class="sy-mk" focusable="false"><use href="#a-caches"/></svg><span class="sy-pn">Caches and logs</span><span class="sy-pv">36.2 GB</span><span class="sy-go sh-box sh-small"><span class="sy-go-v">30.7 GB</span><span class="sy-go-t">One press frees it</span></span></span></div>
+          <div class="sy-p sy-c-backups sh-box" data-k="backups"><span class="sy-mute sh-box"></span><span class="sy-in"><svg class="sy-mk" focusable="false"><use href="#a-phone"/></svg><span class="sy-pn">iPhone and iPad backups</span><span class="sy-pv">27.2 GB</span></span></div>
+          <div class="sy-p sy-c-mail sh-box" data-k="mail"><span class="sy-mute sh-box"></span><span class="sy-in"><svg class="sy-mk" focusable="false"><use href="#a-mail"/></svg><span class="sy-pn">Mail</span><span class="sy-pv">11.6 GB</span></span></div>
+          <div class="sy-p sy-c-updates sh-box" data-k="updates"><span class="sy-mute sh-box"></span><span class="sy-in"><svg class="sy-mk" focusable="false"><use href="#a-download"/></svg><span class="sy-pn">macOS updates and installers</span><span class="sy-pv">10.8 GB</span></span></div>
+          <div class="sy-p sy-c-messages sh-box" data-k="messages"><span class="sy-mute sh-box"></span><span class="sy-in"><svg class="sy-mk" focusable="false"><use href="#i-message"/></svg><span class="sy-pn">Messages</span><span class="sy-pv">8.9 GB</span></span></div>
+          <div class="sy-p sy-c-hidden sh-box" data-k="hidden"><span class="sy-mute sh-box"></span><span class="sy-in"><svg class="sy-mk" focusable="false"><use href="#a-terminal"/></svg><span class="sy-pn">Tool data in hidden folders</span><span class="sy-pv">6.4 GB</span></span></div>
+          <div class="sy-p sy-c-sleep sh-box" data-k="sleep"><span class="sy-mute sh-box"></span><span class="sy-in"><svg class="sy-mk" focusable="false"><use href="#a-moon"/></svg><span class="sy-pn">Sleep image</span><span class="sy-pv">5.6 GB</span></span></div>
+          <div class="sy-p sy-c-vms sh-box" data-k="vms"><span class="sy-mute sh-box"></span><span class="sy-in"><svg class="sy-mk" focusable="false"><use href="#a-cube"/></svg><span class="sy-pn">Virtual machines and containers</span><span class="sy-pv">4.6 GB</span></span></div>
+          <div class="sy-p sy-c-spotlight sh-box" data-k="spotlight"><span class="sy-mute sh-box"></span><span class="sy-in"><svg class="sy-mk" focusable="false"><use href="#a-search"/></svg><span class="sy-pn">Spotlight index</span><span class="sy-pv">3.4 GB</span></span></div>
+          <div class="sy-note"><p class="sy-nh"><span class="sy-nn"></span> <span class="sy-nv"></span></p><p class="sy-nt"></p></div>
         </div>
         <dl class="sy-all">
           <div><dt>Caches and logs, 36.2 GB</dt><dd>Copies that apps make again, and records of what they did. One press frees 30.7 GB of it.</dd></div>
-          <div><dt>iPhone and iPad backups, 27.2 GB</dt><dd>Backups of your devices, made with this Mac. In Finder: the device, then Manage Backups.</dd></div>
-          <div><dt>Mail, 11.6 GB</dt><dd>Mail's messages and attachments on this Mac. It stays until you delete messages.</dd></div>
-          <div><dt>Messages, 8.9 GB</dt><dd>Messages and attachments on this Mac. It goes only if Messages keeps them for 30 days or a year.</dd></div>
+          <div><dt>iPhone and iPad backups, 27.2 GB</dt><dd>Backups of your devices, made with this Mac. Clear them in Finder: the device, then Manage Backups.</dd></div>
+          <div><dt>Mail, 11.6 GB</dt><dd>Mail's messages and attachments on this Mac. Delete messages in Mail to shrink it.</dd></div>
           <div><dt>macOS updates and installers, 10.8 GB</dt><dd>A macOS update that waits, or an installer app. macOS clears a waiting update when it needs the space.</dd></div>
-          <div><dt>Only macOS can read, 6.4 GB</dt><dd>Folders, bookkeeping and 4 local snapshots that only macOS reads. Nothing to do.</dd></div>
-          <div><dt>Sleep image, 5.6 GB</dt><dd>A copy of memory, so the Mac can sleep safely. Nothing to do.</dd></div>
-          <div><dt>Other app and system files, 4.6 GB</dt><dd>Named files of apps and macOS that fit no part above. Nothing to do.</dd></div>
-          <div><dt>Spotlight index, 3.4 GB</dt><dd>The index behind Spotlight search. Nothing to do.</dd></div>
+          <div><dt>Messages, 8.9 GB</dt><dd>Messages and attachments on this Mac. Set Messages to keep them for 30 days or a year.</dd></div>
+          <div><dt>Tool data in hidden folders, 6.4 GB</dt><dd>Folders that tools keep hidden in your home folder.</dd></div>
+          <div><dt>Sleep image, 5.6 GB</dt><dd>A copy of memory, so the Mac can sleep safely.</dd></div>
+          <div><dt>Virtual machines and containers, 4.6 GB</dt><dd>Disk images of virtual machines.</dd></div>
+          <div><dt>Spotlight index, 3.4 GB</dt><dd>The index behind Spotlight search.</dd></div>
         </dl>
       </div>
     </div>
   </div>
 </section>
+
 <!-- SYSTEM END -->
 
 <!-- APPS START -->
 <section class="section wl" id="apps" aria-labelledby="apps-title">
-  <!-- Apps at their true size: a waterline. The heading, the two figures and the apps share one line: what Finder
-       shows sits on it, the true size hangs under it. Above the line the six apps as Finder shows them, below it what
-       each keeps elsewhere, on one scale; then three removed apps and what they left. css/apps.css, js/apps.js.
-       Without scripts: the heading, the words and the list of apps (.wl-list). -->
+  <!-- Uninstall apps and their leftovers: a waterline that plays by itself. The heading, the two figures and the apps
+       share one line: what Finder shows sits on it, what the apps take in all hangs under it. Then, as a quiet film,
+       one app is dragged to the Trash (what it kept stays), one is removed by oort clean (all of it goes) and the
+       leftovers are cleared. Pointing at an app names it; pressing one removes it. css/apps.css, js/apps.js.
+       Without scripts: the heading, the line and the list of apps (.wl-list). -->
   <div class="wrap">
     <div class="wl-piece" id="apps-demo">
       <div class="wl-sea wl-draw" aria-hidden="true"></div>
       <div class="wl-sea wl-sea-r wl-draw" aria-hidden="true"></div>
+      <h2 id="apps-title">Uninstall apps and their leftovers</h2>
       <div class="wl-side">
         <div class="wl-up">
-          <h2 id="apps-title">Uninstall apps and their leftovers</h2>
           <p class="wl-say">Dragging an app to the Trash leaves the rest behind.</p>
           <p class="wl-fin wl-draw" aria-hidden="true"><span class="wl-fin-n"><span class="wl-finder" data-digits data-digits-int="2" data-digits-dec="1">20.6</span> GB</span> <span class="wl-fin-w">in Finder</span></p>
         </div>
@@ -200,11 +168,6 @@
           <div class="wl-bar">
             <p class="wl-pick" aria-hidden="true"><b class="wl-pick-nm">Video Editor</b> <span class="wl-pick-a">7.4 GB in Finder, 17.2 GB in all.</span></p>
             <p class="wl-parts" aria-hidden="true"><span class="wl-part"><i class="wl-sw wl-sw-sup"></i><span class="mk-cap">App data <b class="wl-part-s">6.1 GB</b></span></span><span class="wl-part"><i class="wl-sw wl-sw-cac"></i><span class="mk-cap">Caches <b class="wl-part-c">3.7 GB</b></span></span></p>
-            <div class="wl-acts">
-              <button type="button" class="btn-quiet wl-act" data-wl="trash"><svg class="ic" viewBox="0 0 24 24" focusable="false" aria-hidden="true"><use href="#a-trash"/></svg>Drag to the Trash</button>
-              <button type="button" class="btn-quiet wl-act wl-act-go" data-wl="remove"><svg class="ic" viewBox="0 0 24 24" focusable="false" aria-hidden="true"><use href="#a-clean"/></svg>Remove with oort clean</button>
-              <button type="button" class="btn-quiet wl-act wl-again" data-wl="again" hidden><svg class="ic" viewBox="0 0 24 24" focusable="false" aria-hidden="true"><use href="#a-reload"/></svg>Start again</button>
-            </div>
             <p class="wl-line vh" aria-live="polite"></p>
           </div>
         </div>
@@ -219,13 +182,13 @@
         <li><b>Leftovers of 3 removed apps</b> <span>7.9 GB</span></li>
       </ul>
       <div class="wl-field wl-draw">
-        <div class="wl-apps" role="radiogroup" aria-label="Six of this Mac's apps">
-          <button type="button" class="wl-col wl-app" role="radio" aria-checked="true" data-id="ve"><span class="wl-top" aria-hidden="true"><span class="wl-nm">Video Editor</span><span class="wl-sz"><span class="wl-n" data-digits data-digits-int="2" data-digits-dec="1">7.4</span> GB</span></span></button>
-          <button type="button" class="wl-col wl-app" role="radio" aria-checked="false" data-id="of"><span class="wl-top" aria-hidden="true"><span class="wl-nm">Office</span><span class="wl-sz"><span class="wl-n" data-digits data-digits-int="1" data-digits-dec="1">4.6</span> GB</span></span></button>
-          <button type="button" class="wl-col wl-app" role="radio" aria-checked="false" data-id="ps"><span class="wl-top" aria-hidden="true"><span class="wl-nm">Photo Studio</span><span class="wl-sz"><span class="wl-n" data-digits data-digits-int="1" data-digits-dec="1">4.1</span> GB</span></span></button>
-          <button type="button" class="wl-col wl-app" role="radio" aria-checked="false" data-id="mm"><span class="wl-top" aria-hidden="true"><span class="wl-nm">Music Maker</span><span class="wl-sz"><span class="wl-n" data-digits data-digits-int="2" data-digits-dec="1">3.2</span> GB</span></span></button>
-          <button type="button" class="wl-col wl-app" role="radio" aria-checked="false" data-id="br"><span class="wl-top" aria-hidden="true"><span class="wl-nm">Browser</span><span class="wl-sz"><span class="wl-n" data-digits data-digits-int="1" data-digits-dec="1">0.8</span> GB</span></span></button>
-          <button type="button" class="wl-col wl-app" role="radio" aria-checked="false" data-id="ch"><span class="wl-top" aria-hidden="true"><span class="wl-nm">Chat</span><span class="wl-sz"><span class="wl-n" data-digits data-digits-int="1" data-digits-dec="1">0.5</span> GB</span></span></button>
+        <div class="wl-apps" role="group" aria-label="Six of this Mac's apps. Press one to remove it with everything it kept.">
+          <button type="button" class="wl-col wl-app" data-id="ve"><span class="wl-top" aria-hidden="true"><span class="wl-nm">Video Editor</span><span class="wl-sz"><span class="wl-n" data-digits data-digits-int="2" data-digits-dec="1">7.4</span> GB</span></span></button>
+          <button type="button" class="wl-col wl-app" data-id="of"><span class="wl-top" aria-hidden="true"><span class="wl-nm">Office</span><span class="wl-sz"><span class="wl-n" data-digits data-digits-int="1" data-digits-dec="1">4.6</span> GB</span></span></button>
+          <button type="button" class="wl-col wl-app" data-id="ps"><span class="wl-top" aria-hidden="true"><span class="wl-nm">Photo Studio</span><span class="wl-sz"><span class="wl-n" data-digits data-digits-int="1" data-digits-dec="1">4.1</span> GB</span></span></button>
+          <button type="button" class="wl-col wl-app" data-id="mm"><span class="wl-top" aria-hidden="true"><span class="wl-nm">Music Maker</span><span class="wl-sz"><span class="wl-n" data-digits data-digits-int="2" data-digits-dec="1">3.2</span> GB</span></span></button>
+          <button type="button" class="wl-col wl-app" data-id="br"><span class="wl-top" aria-hidden="true"><span class="wl-nm">Browser</span><span class="wl-sz"><span class="wl-n" data-digits data-digits-int="1" data-digits-dec="1">0.8</span> GB</span></span></button>
+          <button type="button" class="wl-col wl-app" data-id="ch"><span class="wl-top" aria-hidden="true"><span class="wl-nm">Chat</span><span class="wl-sz"><span class="wl-n" data-digits data-digits-int="1" data-digits-dec="1">0.5</span> GB</span></span></button>
         </div>
         <div class="wl-gone">
           <button type="button" class="wl-col wl-rem" data-id="r1"><span class="wl-top" aria-hidden="true"><span class="wl-nm">Old Game</span><span class="wl-was">removed</span></span></button>
@@ -240,37 +203,32 @@
 <!-- APPS END -->
 
 <!-- FILES START -->
-<section class="section fl" id="files" aria-labelledby="files-title">
-  <div class="wrap fl-grid">
-    <div class="fl-side">
-      <h2 id="files-title">Find your biggest files</h2>
-      <p class="fl-lede">Nothing of yours goes until you say so.</p>
-      <div class="fl-lens">
-        <div class="fl-views" role="group" aria-label="Look at your files by">
-          <span class="fl-thumb" aria-hidden="true"></span>
-          <button type="button" class="fl-v" data-view="largest" aria-pressed="true">Largest</button>
-          <button type="button" class="fl-v" data-view="old" aria-pressed="false" tabindex="-1">Old</button>
-          <button type="button" class="fl-v" data-view="dupes" aria-pressed="false" tabindex="-1">Duplicates</button>
-        </div>
-        <p class="fl-fig"><span class="fl-n" data-digits data-digits-int="1" data-digits-dec="1">85.1</span><span class="fl-u">GB</span></p>
-        <p class="fl-cap">in your 12 largest files</p>
-      </div>
-      <ul class="fl-facts">
-        <li><span class="fl-fact-k">Largest</span><span class="fl-fact-n">85.1 GB</span><span class="fl-fact-c">in the 12 largest files</span></li>
-        <li><span class="fl-fact-k">Old</span><span class="fl-fact-n">71.4 GB</span><span class="fl-fact-c">in files not opened in a year</span></li>
-        <li><span class="fl-fact-k">Duplicates</span><span class="fl-fact-n">17.8 GB</span><span class="fl-fact-c">in extra copies of the same files</span></li>
-      </ul>
-      <div class="fl-act"></div>
+<section class="section fs" id="files" aria-labelledby="files-title">
+  <div class="wrap fs-wrap">
+    <h2 id="files-title" class="fs-title">Find your biggest files</h2>
+    <p class="fs-lede">Nothing of yours goes until you say so.</p>
+    <div class="fs-stage">
+      <div class="fs-sweep" aria-hidden="true"></div>
+      <div class="fs-files" role="group" aria-label="The 12 largest files of the sample Mac"></div>
     </div>
-    <div class="fl-stage">
-      <div class="fl-extras" aria-hidden="true"></div>
-      <div class="fl-cards" role="group" aria-label="The files of a sample Mac"></div>
-    </div>
-    <div class="fl-lib">
-      <svg class="fl-lib-pic" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect class="fl-lib-b" x="9" y="6" width="42" height="52" rx="7"/><rect class="fl-lib-p" x="49" y="10" width="7" height="44" rx="2.5"/><rect class="fl-lib-s" x="6" y="27" width="52" height="11" rx="3.5"/><rect class="fl-lib-l" x="24" y="23" width="16" height="19" rx="4"/><path class="fl-lib-k" d="M32 28.5A2.25 2.25 0 0 1 33.25 32.62V35.5A1.25 1.25 0 0 1 30.75 35.5V32.62A2.25 2.25 0 0 1 32 28.5Z"/></svg>
-      <p class="fl-lib-say"><b>The Photos library is never opened.</b></p>
-    </div>
-    <p class="vh fl-say" aria-live="polite"></p>
+    <ol class="fs-list">
+      <li>Lecture recording.mov, 18.4 GB</li>
+      <li>Old phone backup.zip, 14.1 GB</li>
+      <li>Holiday 2021.mov, 9.6 GB</li>
+      <li>Holiday 2021 copy.mov, 9.6 GB</li>
+      <li>Screen recording.mov, 6.2 GB</li>
+      <li>Family photos export.zip, 5.5 GB</li>
+      <li>Family photos export 2.zip, 5.5 GB</li>
+      <li>Podcast raw.wav, 4.8 GB</li>
+      <li>Thesis scans.pdf, 3.9 GB</li>
+      <li>Presentation final.key, 2.7 GB</li>
+      <li>Presentation final 2.key, 2.7 GB</li>
+      <li>Game capture.mov, 2.1 GB</li>
+    </ol>
+    <figure class="fs-fig">
+      <p class="fs-big"><span class="fs-n" data-digits data-digits-int="1" data-digits-dec="1">85.1</span><span class="fs-u">GB</span></p>
+      <figcaption class="fs-cap" aria-live="polite">in your 12 largest files</figcaption>
+    </figure>
   </div>
 </section>
 <!-- FILES END -->
@@ -311,7 +269,6 @@
         <li><button class="mp-key" type="button" data-b="apps" aria-pressed="false"><i class="mp-sw c-apps"></i>Apps <span class="mp-sz">92.6 GB</span></button></li>
       </ul>
       <p class="mp-detail">Press a block to open it.</p>
-      <button class="mp-quiet mp-again" type="button">Scan again</button>
       <p class="vh mp-live" aria-live="polite"></p>
     </div>
   </div>
@@ -330,7 +287,7 @@
     <ul class="tr-plain" role="list">
       <li class="tr-p">
         <span class="tr-mk" aria-hidden="true"><svg viewBox="0 0 160 120" focusable="false">
-          <g transform="rotate(-10 80 60)"><path class="tr-m-blue" fill-rule="evenodd" d="M50 28h84a12 12 0 0 1 12 12v40a12 12 0 0 1-12 12H50L22 66a8 8 0 0 1 0-12zM42 52a8 8 0 1 0 0 16a8 8 0 0 0 0-16z"/><path class="sh-over" fill="url(#tr-sh)" fill-rule="evenodd" d="M50 28h84a12 12 0 0 1 12 12v40a12 12 0 0 1-12 12H50L22 66a8 8 0 0 1 0-12zM42 52a8 8 0 1 0 0 16a8 8 0 0 0 0-16z"/>
+          <g class="tr-m-tag" transform="rotate(-10 80 60)"><path class="tr-m-blue" fill-rule="evenodd" d="M50 28h84a12 12 0 0 1 12 12v40a12 12 0 0 1-12 12H50L22 66a8 8 0 0 1 0-12zM42 52a8 8 0 1 0 0 16a8 8 0 0 0 0-16z"/><path class="sh-over" fill="url(#tr-sh)" fill-rule="evenodd" d="M50 28h84a12 12 0 0 1 12 12v40a12 12 0 0 1-12 12H50L22 66a8 8 0 0 1 0-12zM42 52a8 8 0 1 0 0 16a8 8 0 0 0 0-16z"/>
           <text class="tr-m-t" x="102" y="78" text-anchor="middle">0</text></g>
         </svg></span>
         <strong class="tr-p-h">No subscription</strong>
@@ -345,22 +302,23 @@
       </li>
       <li class="tr-p">
         <span class="tr-mk" aria-hidden="true"><svg viewBox="0 0 160 120" focusable="false">
-          <rect class="tr-m-blue" x="26" y="20" width="108" height="92" rx="16"/><rect class="sh-over" fill="url(#tr-sh)" x="26" y="20" width="108" height="92" rx="16"/>
-          <path class="tr-m-top" d="M26 36a16 16 0 0 1 16-16h76a16 16 0 0 1 16 16v10H26z"/>
-          <rect class="tr-m-ring" x="50" y="10" width="9" height="20" rx="4.5"/><rect class="tr-m-ring" x="101" y="10" width="9" height="20" rx="4.5"/>
-          <path class="tr-m-inf" d="M80 79c-7-9-13-13-19-13a12 12 0 0 0 0 24c6 0 12-4 19-13s13-13 19-13a12 12 0 0 1 0 24c-6 0-12-4-19-13z"/>
-        </svg></span>
-        <strong class="tr-p-h">No trial</strong>
-      </li>
-      <li class="tr-p">
-        <span class="tr-mk" aria-hidden="true"><svg viewBox="0 0 160 120" focusable="false">
           <path class="tr-m-code" d="M60 14L46 27l14 13M100 14l14 13l-14 13M86 10L74 44"/>
           <rect class="tr-m-in" x="30" y="56" width="100" height="14" rx="4"/>
-          <rect class="tr-m-flap" x="8" y="50" width="40" height="12" rx="5" transform="rotate(-24 30 58)"/>
-          <rect class="tr-m-flap" x="112" y="50" width="40" height="12" rx="5" transform="rotate(24 130 58)"/>
+          <rect class="tr-m-flap tr-m-fl" x="8" y="50" width="40" height="12" rx="5" transform="rotate(-24 30 58)"/>
+          <rect class="tr-m-flap tr-m-fr" x="112" y="50" width="40" height="12" rx="5" transform="rotate(24 130 58)"/>
           <rect class="tr-m-blue" x="28" y="62" width="104" height="46" rx="10"/><rect class="sh-over" fill="url(#tr-sh)" x="28" y="62" width="104" height="46" rx="10"/>
         </svg></span>
         <strong class="tr-p-h">Open source</strong>
+      </li>
+      <li class="tr-p">
+        <span class="tr-mk" aria-hidden="true"><svg viewBox="0 0 160 120" focusable="false">
+          <path class="tr-m-in" d="M66 92h28l5 14H61z"/><rect class="tr-m-flap" x="50" y="104" width="60" height="7" rx="3.5"/>
+          <rect class="tr-m-blue" x="16" y="8" width="128" height="88" rx="14"/><rect class="sh-over" fill="url(#tr-sh)" x="16" y="8" width="128" height="88" rx="14"/>
+          <rect class="tr-m-scr" x="26" y="18" width="108" height="64" rx="7"/>
+          <path class="tr-m-fold" d="M58 38a5 5 0 0 1 5-5h12a4 4 0 0 1 2.8 1.2L82 38h15a5 5 0 0 1 5 5v22a5 5 0 0 1-5 5H63a5 5 0 0 1-5-5z"/>
+          <path class="tr-m-flapin" d="M58 46h44v19a5 5 0 0 1-5 5H63a5 5 0 0 1-5-5z"/>
+        </svg></span>
+        <strong class="tr-p-h">Nothing uploaded</strong>
       </li>
     </ul>
     <p class="tr-links"><a class="btn-quiet" href="https://github.com/matyasrathonyi/oort-clean"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-code"/></svg>Source on GitHub</a><a class="btn-quiet" href="https://github.com/matyasrathonyi/oort-clean/blob/main/docs/SPEC.md"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-documents"/></svg>The rules it keeps</a></p>
@@ -369,10 +327,6 @@
       <div class="tr-say">
         <h3 class="tr-h">A clean never signs you out</h3>
         <p class="tr-lede">Cookies, passwords and sign-ins are never touched.</p>
-        <div class="tr-act">
-          <button class="tr-go" type="button"><span class="tr-go-t">Clear browser caches</span></button>
-        </div>
-        <p class="vh tr-live" aria-live="polite"></p>
       </div>
 
       <div class="tr-stage" aria-hidden="true">
@@ -425,45 +379,7 @@
           </div>
         </div>
       </div>
-      <p class="vh">The drawing shows what a browser keeps: a stack of copies of pages, 9.3 gigabytes, and beside it passwords, sign-ins and cookies. A clean takes the copies of pages. Passwords, sign-ins and cookies stay, and a site open in the browser shows you still signed in.</p>
-    </div>
-
-    <div class="tr-beat tr-ask" id="trust-ask">
-      <div class="tr-say">
-        <h3 class="tr-h">Your files never leave your Mac</h3>
-        <p class="tr-lede">Only one question does, once a day.</p>
-        <div class="tr-act">
-          <button class="tr-go ta-go" type="button"><span class="tr-go-t">Show an update</span></button>
-        </div>
-        <p class="vh ta-live" aria-live="polite"></p>
-      </div>
-
-      <div class="tr-stage" aria-hidden="true">
-        <div class="ta-board">
-          <div class="ta-mac">
-            <p class="ta-mac-h"><svg class="ic" focusable="false"><use href="#a-drive"/></svg><span class="mk-cap">Your Mac</span></p>
-            <ul class="ta-has" role="list">
-              <li class="ta-o"><span class="ta-obj"><svg viewBox="0 0 64 64" focusable="false"><path class="tr-o-body" d="M8 18a5 5 0 0 1 5-5h12.5a4 4 0 0 1 2.8 1.2L32 18h19a5 5 0 0 1 5 5v24a5 5 0 0 1-5 5H13a5 5 0 0 1-5-5z"/><path class="sh-over" fill="url(#tr-sh)" d="M8 18a5 5 0 0 1 5-5h12.5a4 4 0 0 1 2.8 1.2L32 18h19a5 5 0 0 1 5 5v24a5 5 0 0 1-5 5H13a5 5 0 0 1-5-5z"/><path class="tr-o-flap" d="M8 27h48v20a5 5 0 0 1-5 5H13a5 5 0 0 1-5-5z"/></svg></span><span class="ta-o-n">Your files</span></li>
-              <li class="ta-o"><span class="ta-obj"><svg viewBox="0 0 64 64" focusable="false"><rect class="tr-o-body" x="8" y="10" width="28" height="44" rx="5"/><rect class="tr-o-mid" x="39" y="10" width="17" height="21" rx="5"/><rect class="tr-o-deep" x="39" y="34" width="17" height="20" rx="5"/><rect class="sh-over" fill="url(#tr-sh)" x="8" y="10" width="48" height="44" rx="5"/></svg></span><span class="ta-o-n">What it scans</span></li>
-              <li class="ta-o"><span class="ta-obj"><svg viewBox="0 0 64 64" focusable="false"><g transform="rotate(-9 30 32)"><rect class="tr-o-or" x="12" y="10" width="30" height="40" rx="5"/><rect class="sh-over" fill="url(#tr-sh-o)" x="12" y="10" width="30" height="40" rx="5"/></g><g transform="rotate(7 36 34)"><rect class="tr-o-or" x="22" y="14" width="30" height="40" rx="5"/><rect class="sh-over" fill="url(#tr-sh-o)" x="22" y="14" width="30" height="40" rx="5"/><rect class="tr-o-orl" x="27" y="20" width="20" height="12" rx="3"/><rect class="tr-o-orl" x="27" y="37" width="16" height="3" rx="1.5"/><rect class="tr-o-orl" x="27" y="44" width="11" height="3" rx="1.5"/></g></svg></span><span class="ta-o-n">What it removes</span></li>
-            </ul>
-            <p class="ta-stays"><svg class="ic" focusable="false"><use href="#a-check"/></svg><span class="mk-cap">Stays on your Mac</span></p>
-            <span class="ta-land"></span>
-          </div>
-          <i class="ta-lane ta-lane-q"></i>
-          <i class="ta-lane ta-lane-v"></i>
-          <span class="ta-once">Once a day</span>
-          <div class="ta-q">
-            <span class="ta-pill"><span class="mk-cap">Is a new version out?</span></span>
-            <span class="ta-tags"><span class="ta-tag-h">The request carries:</span><span class="ta-tag">The app's version</span><span class="ta-tag">Your Mac's languages</span><span class="ta-tag">Your Mac's internet address</span></span>
-          </div>
-          <div class="ta-end ta-site"><span class="ta-big"><svg viewBox="0 0 64 64" focusable="false"><circle class="tr-o-body" cx="32" cy="32" r="26"/><circle class="sh-over" fill="url(#tr-sh)" cx="32" cy="32" r="26"/><g class="tr-o-mer"><ellipse cx="32" cy="32" rx="11" ry="26"/><path d="M6 32h52M10 19h44M10 45h44M32 6v52"/></g></svg></span><span class="ta-end-n">oortclean.com</span></div>
-          <div class="ta-end ta-rel"><span class="ta-big"><svg viewBox="0 0 64 64" focusable="false"><rect class="tr-o-grey" x="10" y="6" width="44" height="52" rx="7"/><rect class="sh-over" fill="url(#tr-sh-n)" x="10" y="6" width="44" height="52" rx="7"/><rect class="tr-o-gl" x="17" y="14" width="22" height="4" rx="2"/><rect class="tr-o-gl" x="17" y="23" width="30" height="3" rx="1.5"/><rect class="tr-o-gl" x="17" y="30" width="26" height="3" rx="1.5"/><rect class="tr-o-gb" x="17" y="40" width="30" height="11" rx="3"/></svg></span><span class="ta-end-n">GitHub</span></div>
-          <div class="ta-pk"><span class="ta-pk-o"><svg viewBox="0 0 64 64" focusable="false"><rect class="tr-o-body" x="9" y="20" width="46" height="36" rx="6"/><rect class="sh-over" fill="url(#tr-sh)" x="9" y="20" width="46" height="36" rx="6"/><rect class="tr-o-hi" x="6" y="12" width="52" height="13" rx="5"/><rect class="tr-o-tape" x="28" y="12" width="8" height="44" rx="2"/></svg></span><span class="ta-pk-n">New version</span></div>
-          <span class="ta-only">Downloaded only when you press Install</span>
-        </div>
-      </div>
-      <p class="vh">The picture shows your Mac holding your files, what oort clean scans and what it removes; all of it stays on your Mac. Once a day oort clean asks oortclean.com whether a new version is out. The request carries the app's version and your Mac's languages and internet address, nothing about your files. A new version waits on GitHub and downloads only when you press Install.</p>
+      <p class="vh">The drawing shows what a browser keeps: a stack of copies of pages, 9.3 gigabytes, and beside it passwords, sign-ins and cookies. A clean takes the copies of pages. Passwords, sign-ins and cookies stay, and a site open in the browser still shows you signed in. Then the browser makes new copies as you browse.</p>
     </div>
 
   </div>
@@ -493,15 +409,15 @@
         </div>
         <div class="fq-item">
           <h3 class="fq-h"><button class="fq-q" type="button" id="fq-q9" aria-controls="fq-a9"><span data-faq-q>Can it clean System Data?</span><span class="fq-icon" aria-hidden="true"><svg class="ic" focusable="false"><use href="#i-plus"/></svg></span></button></h3>
-          <div class="fq-a" id="fq-a9"><p data-faq-a>It names each part and its size, and it frees the caches in it. For the rest it says what to do, or that nothing needs doing. It never deletes a local snapshot.</p></div>
+          <div class="fq-a" id="fq-a9"><p data-faq-a>Yes. It opens System Data into named parts, each with its size. It frees the caches in it in one press, and for backups, Mail and Messages it shows where to clear them.</p></div>
         </div>
         <div class="fq-item">
           <h3 class="fq-h"><button class="fq-q" type="button" id="fq-q4" aria-controls="fq-a4"><span data-faq-q>What does it do with my browsers?</span><span class="fq-icon" aria-hidden="true"><svg class="ic" focusable="false"><use href="#i-plus"/></svg></span></button></h3>
           <div class="fq-a" id="fq-a4"><p data-faq-a>It clears their caches, each only while that browser is closed. Cookies, sign-ins, passwords, autofill, extensions, bookmarks and settings are never touched. History is offered for Chrome, Edge, Brave, Vivaldi and Arc, and is never ticked for you.</p></div>
         </div>
         <div class="fq-item">
-          <h3 class="fq-h"><button class="fq-q" type="button" id="fq-q12" aria-controls="fq-a12"><span data-faq-q>Will it make my Mac faster or find malware?</span><span class="fq-icon" aria-hidden="true"><svg class="ic" focusable="false"><use href="#i-plus"/></svg></span></button></h3>
-          <div class="fq-a" id="fq-a12"><p data-faq-a>No. It frees space and reports the space gained, as measured. It is not an antivirus.</p></div>
+          <h3 class="fq-h"><button class="fq-q" type="button" id="fq-q12" aria-controls="fq-a12"><span data-faq-q>What does a clean give me?</span><span class="fq-icon" aria-hidden="true"><svg class="ic" focusable="false"><use href="#i-plus"/></svg></span></button></h3>
+          <div class="fq-a" id="fq-a12"><p data-faq-a>Space. It frees what rebuilds by itself and reports the space gained, as measured. It makes no promise of speed and it is not an antivirus.</p></div>
         </div>
         <div class="fq-item">
           <h3 class="fq-h"><button class="fq-q" type="button" id="fq-q5" aria-controls="fq-a5"><span data-faq-q>Does it need Full Disk Access?</span><span class="fq-icon" aria-hidden="true"><svg class="ic" focusable="false"><use href="#i-plus"/></svg></span></button></h3>

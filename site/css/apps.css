@@ -1,20 +1,21 @@
 /* oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
    Licensed under the GNU General Public License version 3 or later. See LICENSE. */
 
-/* Apps at their true size: a waterline. One composition around one line. On the left, the heading and the words,
+/* Uninstall apps and their leftovers: a waterline that plays by itself. One composition around one line. On the left, the heading and the words,
    then what Finder shows sitting on the line ("20.6 GB in Finder") and the true size hanging under it ("61.0 GB
-   really"), with the picked app and the two ways of removing it. On the right the apps float on the same line with
+   in all"), with the pick line that says what happens. On the right the apps float on the same line with
    what each keeps elsewhere hanging below (its data, then its caches), on one scale: a block is var(--gb) times
    var(--u) tall. Then three removed apps: a dotted outline where the icon was, their name, what they left.
    js/apps.js builds the drawn parts, sets the line's height (--la for the apps, --lr for the removed apps) from the
-   words on the left, places the water under it, tells the reveal once and plays the two ways of removing an app.
+   words on the left, places the water under it and plays the film (an app to the Trash, one removed by oort clean,
+   the leftovers cleared, again).
    Under 1200 px the words and figures come first and the field follows; under 700 px the removed apps get a band of
    their own so every name stays readable. */
 
 .wl{--ic:64px;--u:30px;--sink:8px;--ftop:156px;--ftop-r:156px;--la:var(--ftop);--lr:var(--ftop-r);--pad:var(--s7);--abyss:#04070F}
 
 /* ---- without scripts: the heading, the words, the list and the promises */
-.wl-up > h2{margin:0}
+.wl-piece > h2{margin:0}
 .wl-say{margin-top:var(--s6);max-width:30em;color:var(--on-ground-muted);font-size:18px;line-height:1.55}
 .wl-list{margin:var(--s7) 0 0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:var(--s3) var(--s5);max-width:900px}
 .wl-list li{display:flex;flex-direction:column;gap:2px;padding:var(--s4) var(--s5);border-radius:var(--r-m);background:var(--raise);font-size:16px;line-height:22px}
@@ -57,12 +58,6 @@
 .wl-sw{flex:none;width:11px;height:11px;border-radius:3px;background:var(--b);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.18)}
 .wl-sw-sup{--b:color-mix(in oklab,var(--c) 64%,#14213F)}
 .wl-sw-cac{--b:color-mix(in oklab,var(--c) 38%,#1B2540)}
-.wl-acts{display:flex;flex-wrap:wrap;gap:var(--s3);margin-top:var(--s5)}
-.wl-act{border:0}
-.wl-act[hidden]{display:none}
-.wl-act-go{--q-bg:var(--blue);--q-bg-hi:var(--blue-hi);--q-fg:#fff;--q-ic:#fff}
-.wl-act-go[aria-disabled="true"]{--q-fg:var(--on-ground-muted)}
-.wl-again{--q-bg:transparent;--q-bg-hi:var(--raise)}
 
 /* ---- the field: the apps, then the removed apps */
 .wl-field{display:grid;grid-template-columns:minmax(0,6fr) minmax(0,3fr);column-gap:var(--s6);margin-top:var(--s7)}
@@ -91,7 +86,7 @@
 .wl-nm{font-size:13px;line-height:16px;color:var(--on-ground-muted);transition:color .18s var(--ease)}
 .wl-sz{font:600 20px/24px var(--display);letter-spacing:-.01em;color:var(--on-ground-muted);white-space:nowrap;transition:color .18s var(--ease)}
 .wl-was{font-size:13px;line-height:24px;color:rgba(163,165,174,.62)}
-.wl-col[aria-checked="true"] :is(.wl-nm,.wl-sz){color:var(--on-ground)}
+.wl-col.is-pick :is(.wl-nm,.wl-sz){color:var(--on-ground)}
 @media (hover:hover) and (pointer:fine){.wl-app:hover :is(.wl-nm,.wl-sz){color:var(--on-ground)}}
 .wl-col.is-gone .wl-top{opacity:0}
 
@@ -105,6 +100,14 @@
 .wl-wet{position:absolute;left:0;right:0;top:calc(100% - var(--sink));height:calc(var(--sink) + 12px);pointer-events:none;
   background:linear-gradient(180deg,rgba(150,172,240,.42) 0,rgba(150,172,240,.42) 1px,rgba(10,22,58,.5) 1px,rgba(10,22,58,.62))}
 .wl-col:focus-visible :is(.wl-ic,.wl-ghost){outline:2px solid var(--blue-hi);outline-offset:5px}
+
+/* the Trash the film drags an app into: above its column; the icon rises into it (js/apps.js writes its opacity and
+   transform). Its bottom sits where the icon ends, lifted by its own size and --lift and made small. While it flies its name and size are away: the Trash stands where they were. */
+.wl-col.is-fly .wl-top{opacity:0}
+.wl{--bin:34px;--lift:76px}
+.wl-bin{top:calc(var(--line) + var(--sink) - var(--ic) - var(--lift) + 4px - var(--bin));width:var(--bin);height:var(--bin);display:grid;place-items:center;
+  color:var(--on-ground-muted);opacity:0;pointer-events:none;will-change:transform,opacity}
+.wl-bin > svg{width:100%;height:100%}
 
 /* the light the icon makes on the surface */
 .wl-ring{top:calc(var(--line) - 6px);width:calc(var(--ic) * 1.7);height:12px;margin-left:calc(var(--ic) * -.85);pointer-events:none;
@@ -135,7 +138,7 @@
 .wl-bl b{font:600 13px/16px var(--display);color:rgba(255,255,255,.92);letter-spacing:-.005em}
 .wl-b.is-thin .wl-bl{top:3px;left:6px;flex-direction:row;gap:3px;white-space:nowrap;font-size:11px}
 .wl-b.is-thin .wl-bl b{font-size:11px;line-height:14px}
-.wl-col[aria-checked="true"] .wl-b:is(.is-room,.is-thin) .wl-bl,.wl-rem .wl-b:is(.is-room,.is-thin) .wl-bl,.wl-col.is-left .wl-b:is(.is-room,.is-thin) .wl-bl{opacity:1}
+.wl-col.is-pick .wl-b:is(.is-room,.is-thin) .wl-bl,.wl.is-left-in .wl-rem .wl-b:is(.is-room,.is-thin) .wl-bl,.wl-col.is-left .wl-b:is(.is-room,.is-thin) .wl-bl{opacity:1}
 
 /* a removed app: a dotted outline where its icon was, with the mark of an app that is gone */
 .wl-ghost{top:calc(var(--line) - var(--ic) + var(--sink));width:var(--ic);height:var(--ic);margin-left:calc(var(--ic) / -2);border-radius:22.4%;
@@ -155,12 +158,12 @@
 /* the tick on a leftover when it is pressed */
 .wl-tick{position:absolute;right:6px;top:6px;display:none;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--blue);color:#fff}
 .wl-tick > svg{width:14px;height:14px}
-.wl-rem.is-ticked .wl-tick{display:grid}
+.wl-col.is-ticked .wl-tick{display:grid}
 @media (hover:hover) and (pointer:fine){.wl-rem:not(.is-gone):hover .wl-b::before{box-shadow:inset 0 0 0 1px rgba(255,255,255,.3)}}
 .wl-rem.is-gone{cursor:default}
 
 /* what a removal freed: rises from where the app was */
-.wl-plus{top:calc(var(--line) - var(--ic) / 2 + var(--sink) - 11px);transform:translate(-50%,0);font:700 22px/1 var(--display);letter-spacing:-.01em;color:var(--blue-soft);
+.wl-plus{top:calc(var(--line) - var(--ic) / 2 + var(--sink) - 11px);transform:translate(-50%,0);font:700 19px/1 var(--display);letter-spacing:-.01em;color:var(--blue-soft);
   white-space:nowrap;opacity:0;pointer-events:none}
 .wl-plus.is-up{animation:wl-up 1.9s var(--ease) both}
 @keyframes wl-up{0%{opacity:0;transform:translate(-50%,10px)}14%{opacity:1}68%{opacity:1}100%{opacity:0;transform:translate(-50%,var(--rise,-44px))}}
@@ -180,11 +183,13 @@
 /* ---- wide: words and figures on the left, the field on the right, one line through both */
 @media (min-width:1200px){
   .wl-js .wl-piece{grid-template-columns:minmax(0,4fr) minmax(0,8fr);column-gap:var(--s5)}
-  .wl-js .wl-up > h2{width:max-content}
-  .wl-js .wl-side{grid-column:1;grid-row:1 / span 2;align-self:start}
-  .wl-js .wl-field{grid-column:2;grid-row:1;margin-top:0}
-  .wl-up{padding-bottom:12px}
-  .wl-fin{margin-top:var(--s7)}
+  .wl{--ftop:180px;--ftop-r:180px}
+  .wl-js .wl-piece > h2{grid-column:1 / -1;grid-row:1;margin-bottom:var(--s6)}
+  .wl-js .wl-side{grid-column:1;grid-row:2;align-self:start}
+  .wl-js .wl-field{grid-column:2;grid-row:2;margin-top:0}
+  .wl-js .wl-up{display:flex;flex-direction:column;min-height:var(--ftop);padding-bottom:12px}
+  .wl-js .wl-say{margin-top:0}
+  .wl-js .wl-fin{margin-top:auto;padding-top:var(--s5)}
 }
 @media (min-width:1200px) and (max-width:1439.98px){.wl{--ic:54px;--u:28px}.wl-nm{font-size:12px;line-height:15px}.wl-sz{font-size:18px;line-height:22px}}
 
@@ -194,21 +199,25 @@
   .wl-real{font-size:clamp(64px,10vw,104px)}
   .wl-fin{margin-top:var(--s6)}
   .wl-js :is(.wl-side,.wl-down){display:contents}
+  .wl-js .wl-piece > h2{order:-1}
   .wl-js .wl-up{order:0}
   .wl-js :is(.wl-real,.wl-real-cap){order:1}
   .wl-js .wl-real{margin-top:var(--s3)}
-  .wl-js .wl-field{order:2}
-  .wl-js .wl-bar{order:3;margin-top:var(--s5)}
+  .wl-js .wl-bar{order:2;margin-top:var(--s5)}
+  .wl-js .wl-field{order:3;margin-top:var(--s6)}
 }
 @media (max-width:899.98px){.wl{--ic:50px;--u:24px;--ftop:140px;--ftop-r:140px}.wl-nm{font-size:12px;line-height:15px}.wl-sz{font-size:16px;line-height:20px}.wl-bl{display:none}}
 
 /* ---- phone: the six apps in one band, the removed apps in a band of their own, every name readable */
 @media (max-width:699.98px){
-  .wl{--ic:36px;--u:20px;--sink:5px;--ftop:104px;--ftop-r:104px;--pad:var(--s5)}
+  .wl{--ic:36px;--u:14px;--sink:5px;--ftop:104px;--ftop-r:104px;--pad:var(--s5)}
   .wl-say{font-size:17px}
   .wl-fin-n{font-size:28px}
   .wl-fin-w{font-size:17px}
-  .wl-real{font-size:72px}
+  .wl-real{font-size:60px}
+  .wl-parts{display:none}
+  .wl-js .wl-bar{margin-top:var(--s4)}
+  .wl-js .wl-field{margin-top:var(--s5)}
   .wl-real-cap{font-size:16px}
   .wl-field{grid-template-columns:minmax(0,1fr);row-gap:var(--s5)}
   .wl-apps{column-gap:var(--s2)}
@@ -223,16 +232,16 @@
   .wl-drop,.wl-drop > .wl-b:last-of-type,.wl-drop > .wl-b:only-of-type{border-radius:2px 2px 9px 9px}
   .wl-tick{right:50%;margin-right:-9px;top:4px;width:18px;height:18px}
   .wl-tick > svg{width:12px;height:12px}
-  .wl-plus{font-size:15px;top:calc(var(--line) - var(--ic) / 2 + var(--sink) - 8px);--rise:-22px}
+  .wl-plus{font-size:13px;top:calc(var(--line) - var(--ic) / 2 + var(--sink) - 8px);--rise:-22px}
   .wl-rem .wl-plus{--rise:-14px}
   /* the removed apps' total stands beside their blocks */
   .wl-left{grid-column:4 / -1;position:relative;left:auto;right:auto;top:auto;align-self:start;margin-top:calc(var(--line) + var(--s3));
     align-items:flex-end;text-align:right}
   .wl-left-t{font-size:13px;line-height:17px}
   .wl-left-n{font-size:20px;line-height:24px}
-  .wl-pick{font-size:17px}
+  .wl-pick{font-size:17px;min-height:48px}
   .wl-pick-nm{display:block}
-  .wl-acts .btn-quiet{flex:1 1 auto;justify-content:center}
+  .wl{--bin:24px;--lift:46px}
   .wl-col::after{content:"";position:absolute;top:0;bottom:0;left:-4px;right:-4px}
 }
 
