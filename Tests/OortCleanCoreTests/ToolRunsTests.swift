@@ -23,9 +23,12 @@ import Testing
         // A clock set back is not trusted to keep it unticked.
         #expect(r.isDue("sim", folderBytes: 2 * gb, now: t0.addingTimeInterval(-60)))
         // The read after the run measured the folder smaller: growth counts from there.
-        #expect(r.measured("sim", folderBytes: 600_000_000, readAt: t0.addingTimeInterval(30)))
-        #expect(!r.measured("sim", folderBytes: 700_000_000, readAt: t0.addingTimeInterval(40)), "only a smaller size changes it")
-        #expect(!r.measured("sim", folderBytes: 100, readAt: t0.addingTimeInterval(-1)), "a read older than the run measures nothing")
+        let lowered = r.measured("sim", folderBytes: 600_000_000, readAt: t0.addingTimeInterval(30))
+        let larger = r.measured("sim", folderBytes: 700_000_000, readAt: t0.addingTimeInterval(40))
+        let older = r.measured("sim", folderBytes: 100, readAt: t0.addingTimeInterval(-1))
+        #expect(lowered)
+        #expect(!larger, "only a smaller size changes it")
+        #expect(!older, "a read older than the run measures nothing")
         // 100 MB is the least growth that counts; for a large folder, a tenth of it.
         #expect(!r.isDue("sim", folderBytes: 600_000_000 + 99_999_999, now: t0.addingTimeInterval(120)))
         #expect(r.isDue("sim", folderBytes: 700_000_000, now: t0.addingTimeInterval(120)))
