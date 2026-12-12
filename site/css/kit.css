@@ -1,0 +1,39 @@
+/* oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+   Licensed under the GNU General Public License version 3 or later. See LICENSE. */
+
+/* The shared kit, as on the oort website: icons from the sprite at the top of the page, the white "Download for Mac"
+   button (.btn-mac) and the calm button with an icon (.btn-quiet). Sections place these; they do not restyle them. */
+@supports (text-box:trim-both cap alphabetic){.mk-cap{text-box:trim-both cap alphabetic;margin-block:calc((1lh - 1cap) / 2)}}
+.ic{display:inline-block;width:1.25em;height:1.25em;flex-shrink:0;vertical-align:-.25em;overflow:visible}
+.btn-mac{min-height:60px;height:60px;gap:10px;padding:0 28px 0 24px;border-radius:var(--r-pill);
+  font-size:17.5px;font-weight:600;letter-spacing:-.01em;color:#000;background:#fff}
+.btn-mac > .ic{width:20px;height:20px;margin-top:-6px}
+.btn-mac:focus-visible{outline:2px solid var(--ring,var(--blue-hi));outline-offset:3px}
+@media (hover:hover) and (pointer:fine){
+  .btn-mac:hover{background:#fff;transform:translateY(-2px)}
+  .btn-mac:active{transform:scale(.97)}
+}
+@media (max-width:699.98px){
+  .btn-mac{min-height:54px;height:54px;gap:8px;padding:0 22px 0 18px;font-size:16.5px}
+  .btn-mac > .ic{width:18px;height:18px;margin-top:-5px}
+}
+@media (prefers-reduced-motion:reduce){.btn-mac:hover{transform:none}}
+.btn-quiet{display:inline-flex;align-items:center;gap:var(--s2);min-height:44px;padding:0 var(--s4) 0 var(--s3);
+  border-radius:var(--r-pill);background:var(--q-bg,var(--raise));color:var(--q-fg,var(--on-ground));
+  font:500 16px/1 var(--text);text-decoration:none;white-space:nowrap;cursor:pointer;-webkit-tap-highlight-color:transparent;
+  transition:background-color .14s var(--ease),color .14s var(--ease),transform .34s cubic-bezier(.34,1.56,.64,1)}
+.btn-quiet > .ic{color:var(--q-ic,var(--on-ground-muted));transition:color .14s var(--ease)}
+.btn-quiet:active{transform:scale(.97);transition:background-color .14s var(--ease),transform .12s var(--ease)}
+.btn-quiet:focus-visible{outline:2px solid var(--ring,var(--blue-hi));outline-offset:2px}
+@media (hover:hover) and (pointer:fine){
+  .btn-quiet:hover{background:var(--q-bg-hi,var(--raise-hi))}
+  .btn-quiet:hover > .ic{color:var(--q-fg,var(--on-ground))}
+}
+.btn-quiet[aria-disabled="true"]{background:transparent;box-shadow:inset 0 0 0 1px var(--q-line,var(--line));color:var(--q-muted,var(--on-ground-muted));cursor:default}
+.btn-quiet[aria-disabled="true"] > .ic{color:var(--q-muted,var(--on-ground-muted))}
+.btn-quiet[aria-disabled="true"]:active{transform:none}
+@media (hover:hover) and (pointer:fine){
+  .btn-quiet[aria-disabled="true"]:hover{background:transparent}
+  .btn-quiet[aria-disabled="true"]:hover > .ic{color:var(--q-muted,var(--on-ground-muted))}
+}
+@media (prefers-reduced-motion:reduce){.btn-quiet,.btn-quiet:active{transition:background-color .14s var(--ease),color .14s var(--ease)}.btn-quiet:active{transform:none}}

@@ -1,0 +1,27 @@
+/* oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+   Licensed under the GNU General Public License version 3 or later. See LICENSE. */
+
+.ic-sprite{position:absolute}
+.hr-hero{text-align:center;padding-top:var(--s6)}
+.hr-lock{display:flex;align-items:center;justify-content:center;gap:12px}
+.hr-lock .brand{font-size:22px}
+.hr-stage{margin:clamp(64px,11svh,148px) auto 0}
+.hr-stage h1{text-align:center;font-size:clamp(44px,7.9vw,144px);line-height:.98}
+.hr-stage h1 span{white-space:nowrap}
+.hr-sub{color:var(--on-ground-muted);margin:var(--s6) 0 var(--s5)}
+.hr-sub a{text-decoration-color:var(--line)}
+.hr-sub a:hover{color:white}
+.recover{display:grid;grid-template-columns:58% 42%;align-items:center;width:min(100%,1120px);margin:clamp(48px,8svh,100px) auto 0}
+.readout{display:flex;align-items:baseline;justify-content:center;gap:.07em;
+  font:700 clamp(80px,11vw,160px)/1 var(--display);letter-spacing:-.05em}
+.readout small{font-size:.34em;letter-spacing:-.02em}
+.balance{display:block;color:var(--on-ground-muted);margin-top:12px}
+@media(max-width:760px){
+  .hr-stage{margin-top:64px}
+  .hr-stage h1{font-size:14vw}
+  .hr-stage h1 span{display:block}
+  .hr-sub{font-size:16px;margin:24px 0 20px}
+  .recover{grid-template-columns:1fr;gap:24px;width:min(100%,480px)}
+  .balance{font-size:16px;margin-top:6px}
+}
+@media(max-width:350px){.hr-lock .by{display:none}}

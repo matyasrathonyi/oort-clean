@@ -1,0 +1,33 @@
+/* oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+   Licensed under the GNU General Public License version 3 or later. See LICENSE. */
+
+.uninstall{display:grid;grid-template-columns:1fr 1.15fr;align-items:center;gap:var(--s7)}
+.uninstall h2,.tr-say h2{font-size:clamp(36px,4.7vw,80px)}
+.uninstall h2 span{color:var(--blue-soft)}
+.residue{margin-top:var(--s7);color:var(--on-ground-muted)}
+.residue strong{display:block;font:700 clamp(48px,6vw,96px)/1.1 var(--display);letter-spacing:-.04em;color:white;font-variant-numeric:tabular-nums}
+.bundle{aspect-ratio:1.5;font-family:var(--mac);font-weight:500}
+.bundle span{font-size:clamp(13px,3cqw,20px)}
+.editor,.remnant{left:4%;width:32%;top:5%}
+.editor span,.remnant span{position:relative;margin:0 auto 2cqw}
+.editor span{width:52%;aspect-ratio:1;border-radius:5cqw;padding:3cqw;
+  background:linear-gradient(#ff8189,#d52c52);box-shadow:inset 0 .25cqw #ffadb0}
+.bin{aspect-ratio:1;width:16%;right:10%;top:4%;color:#b9bcc6}
+.bundle .collector{width:24%;top:72%;right:6%}
+.remnant{top:58%}
+.remnant span{width:58%;aspect-ratio:1.35;background:linear-gradient(#85dfff,#408be6);border-radius:2cqw}
+.remnant span::before{background:#388dd7;z-index:-1}
+.remnant:not(.trace){color:rgb(255 255 255 / var(--label,1))}
+.remnant b{display:block;color:rgb(163 165 174 / var(--label,1));font-weight:400}
+.cache{left:35%}
+@media(max-width:960px){
+  .uninstall{display:flex;flex-direction:column;align-items:start;gap:32px}
+  .bundle{max-width:560px;align-self:center}
+  .residue{margin-top:20px}
+  .residue strong{display:inline;font-size:32px;margin-right:6px}
+}
+
+.bundle .trace{opacity:0;color:var(--on-ground-muted)}
+.bundle .trace span{background:none;box-shadow:none;outline:2px dashed #515565;outline-offset:-2px}
+.trace span::before,.trace svg,.trace b{visibility:hidden}
+.trace span::after{content:"";position:absolute;inset:30% 34% 44%;border:solid var(--blue-soft);border-width:0 0 .6cqw .6cqw;rotate:-45deg}

@@ -1,0 +1,51 @@
+/* oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+   Licensed under the GNU General Public License version 3 or later. See LICENSE. */
+
+/* Shade: soft form and a fine grain for the drawn things you could pick up (a block of the pile, a file card, an
+   app's icon, the slab of System Data). Data, surfaces, text and the Map stay flat. Taken over from the oort
+   website, where it does the same job.
+   One light for everything, from the upper left. Matte: no gloss, no highlight, no glow, no rim.
+   The object keeps its own flat colour; the form is a layer over it (the light side toward --sh-lit, the dark side
+   toward --sh-deep, clear in the middle). The grain is the page's own tile (assets/grain.webp) at 160 CSS px, fixed
+   to the object so it moves with it; never on a part that stretches.
+
+   Apply, html box: class sh-box (form and grain as background layers over its own background colour); sh-small for
+   a small one. An object in another colour family sets --sh-lit and --sh-deep to that family's light and deep tone.
+   Apply, svg: a linearGradient with class sh-form and stops sh-0, sh-1, sh-2, then the shape again with class
+   sh-over and that gradient as its fill.
+
+   Tokens: --sh-angle the light's direction; --sh-lit the light side's tone; --sh-deep the dark side's;
+   --sh-shade the form's strength (--sh-shade-s for small objects); --sh-grain the grain's (--sh-grain-s small);
+   --sh-lit-a and --sh-dark-a the share of each tone at strength 1; --sh-tile the grain tile's size. */
+:root{
+  --sh-angle:135deg;
+  --sh-lit:var(--blue-soft);--sh-body:var(--blue-hi);--sh-dark:var(--blue);--sh-deep:var(--blue-deep);
+  --sh-shade:1;--sh-depth:1;--sh-grain:1.6;
+  --sh-shade-s:.8;--sh-grain-s:.8;
+  --sh-lit-a:.3;--sh-dark-a:.34;
+  --sh-tile:160px;
+  --sh-s:var(--sh-shade);--sh-g:var(--sh-grain)
+}
+.sh-small{--sh-s:var(--sh-shade-s);--sh-g:var(--sh-grain-s)}
+/* the light side moves one tone up the family from the object's own tone: on --blue-hi (the default) toward
+   --blue-soft; on --blue toward --blue-hi; on --blue-deep halfway to --blue (class on the gradient) */
+.sh-on-blue{--sh-lit:var(--blue-hi)}
+.sh-on-deep{--sh-lit:color-mix(in srgb, var(--blue-deep), var(--blue) 50%)}
+
+.sh-form .sh-0{stop-color:var(--sh-lit);stop-opacity:calc(var(--sh-s) * var(--sh-lit-a))}
+.sh-form .sh-1{stop-color:var(--sh-body);stop-opacity:0}
+.sh-form .sh-2{stop-color:var(--sh-deep);stop-opacity:calc(var(--sh-s) * var(--sh-dark-a))}
+.sh-over,.sh-grain{pointer-events:none}
+.sh-grain{opacity:clamp(0, var(--sh-g), 1)}
+
+.sh-box{background-image:
+  linear-gradient(var(--sh-angle),
+    color-mix(in srgb, var(--sh-lit) calc(var(--sh-s) * var(--sh-lit-a) * 100%), transparent),
+    transparent 45%,
+    color-mix(in srgb, var(--sh-deep) calc(var(--sh-s) * var(--sh-dark-a) * 100%), transparent)),
+  url(../assets/grain.webp);
+  background-size:auto,var(--sh-tile) var(--sh-tile)}
+
+/* The grain in an inline chip: drawn in the chip's units (80 to its height, .8em), the tile 100 units wide, scaled to
+   160 css px. Class sh-tile on the pattern; the svg inherits the heading's font size. */
+.sh-tile{transform:scale(tan(atan2(var(--sh-tile), calc(100 * .8em / 80))))}

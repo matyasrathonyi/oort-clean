@@ -37,6 +37,7 @@ hardened runtime and no entitlements.
 | `Sources/oortclean-shots/` | Draws each screen off screen to PNG for review; opens no window |
 | `App/`, `project.yml` | The app's AppKit shell and the `xcodegen` spec of its Xcode project |
 | `docs/shots/` | Renders and screenshots of the app |
+| `site/` | The website: one static page, its pictures, and the one constant its Download button reads (`site/README.md`) |
 | `Tests/OortCleanCoreTests/` | The core's tests, one or more for each safety rule |
 | `Tests/OortCleanUITests/` | The screens' models with the real engine in temporary folders, and the app's engine configuration |
 | `Tests/OortCleanDevTests/` | Dummy mode touches no disk and stays consistent; the release has no Dev code |
@@ -97,6 +98,10 @@ GPL-3.0. See `LICENSE`. The name "oort clean" and the oort marks are not covered
 
 The app bundles the font Funnel Display, unmodified, under the SIL Open Font License 1.1
 (`Sources/OortCleanUI/Resources/OFL-FunnelDisplay.txt`). The font stays under that licence.
+
+The website (`site/`) carries Funnel Display and Funnel Sans, unmodified, under the same licence
+(`site/fonts/OFL-FunnelDisplay.txt`, `site/fonts/OFL-FunnelSans.txt`). Its look, styles and scripts are taken over from
+the oort website by the same authors.
 
 The released app bundles the updater Sparkle 2.10.1, trimmed to the parts it uses (`scripts/trim-sparkle.sh`) and
 otherwise unmodified, under the MIT License with the BSD notice of bsdiff

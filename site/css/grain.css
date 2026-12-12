@@ -1,0 +1,10 @@
+/* oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+   Licensed under the GNU General Public License version 3 or later. See LICENSE. */
+
+/* Film grain on the black ground and on the page's own dark shapes, as on the oort website. Its own file, so it is
+   easy to adjust or remove (delete this file and assets/grain.webp). */
+html{background-image:url(../assets/grain.webp);background-size:160px 160px}
+body{background:transparent}
+html :is(.fq-item,.hr-hero .hr-box,.hr-hero .hr-bar){
+  background-image:url(../assets/grain.webp);background-size:160px 160px
+}

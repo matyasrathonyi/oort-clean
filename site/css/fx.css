@@ -1,0 +1,9 @@
+/* oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+   Licensed under the GNU General Public License version 3 or later. See LICENSE. */
+
+/* Icon reactions. fx.js runs a damped spring for every data-fx-part inside a data-fx icon and writes its value to
+   --fx-p on that part: 0 at rest, 1 in the hover pose, 2 in the press pose. This file holds the oort mark's reaction:
+   its three discs drift apart along the mark's diagonal. */
+.mark .mark-n{transform:translate(calc(var(--fx-p, 0) * -.8px), calc(var(--fx-p, 0) * .74px))}
+.mark .mark-m{transform:translate(calc(var(--fx-p, 0) * 1.3px), calc(var(--fx-p, 0) * -1.85px))}
+.mark .mark-f{transform:translate(calc(var(--fx-p, 0) * 1.85px), calc(var(--fx-p, 0) * -1.7px))}

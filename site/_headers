@@ -1,0 +1,24 @@
+# oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+# Licensed under the GNU General Public License version 3 or later. See LICENSE.
+#
+# oort clean's site on Cloudflare Pages. Everything the page loads comes from this site itself: the policy below
+# refuses any script, style, picture, font or request from another host.
+/*
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Referrer-Policy: no-referrer
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), interest-cohort=()
+
+/fonts/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# The release constant and the update feed must never be served stale.
+/js/release.js
+  Cache-Control: no-cache
+/appcast.xml
+  Cache-Control: no-cache
+
+# The preview address is not for search engines.
+https://:project.pages.dev/*
+  X-Robots-Tag: noindex

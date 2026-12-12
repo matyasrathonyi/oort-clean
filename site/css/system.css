@@ -1,0 +1,148 @@
+/* oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+   Licensed under the GNU General Public License version 3 or later. See LICENSE. */
+
+/* System Data, explained (js/system.js). The grey System Data segment of Storage settings' bar lifts out, grows into
+   one grey block with form (css/shade.css) and breaks into its nine named parts, each with its mark and its size,
+   each as large as its size. Caches and logs holds the page's orange: the part one press frees.
+   The script places the parts (absolute boxes inside the block, set once per size change): columns on a wide block,
+   rows on a narrow one. A part's words scale with its own box (container queries).
+   A part's one line stands in the row over the block (.sy-note), by itself in turn or for the part pointed at.
+   Without scripts: the heading, the line, Storage settings' bar, and every part listed in words (.sy-all). */
+#system{
+  --sy-gap:8px;--sy-r:var(--r-l);--sy-cut:8px;
+  --sy-slab:#3C3D43;
+  --sy-h:440px;
+}
+.sy{align-items:start}
+.sy-title{grid-column:1 / -1;grid-row:1;margin-bottom:var(--head-gap)}
+.sy-head{grid-column:1 / span 4;grid-row:2;display:flex;flex-direction:column;gap:var(--s7)}
+.sy-piece{grid-column:5 / -1;grid-row:2;min-width:0}
+
+/* ---- before: Storage settings' bar and its legend, drawn dim; System Data is one grey bar with a size */
+.sy-say{font:600 clamp(24px,2.1vw,30px)/1.3 var(--display);letter-spacing:-.012em;color:var(--on-ground-muted);max-width:15em}
+.sy-say-b{color:var(--on-ground)}
+.sy-before{margin:0;padding:var(--s5);border-radius:var(--r-l);background:var(--raise)}
+html .sy-before{background-image:url(../assets/grain.webp);background-size:160px 160px}
+.sy-bf-cap{margin-bottom:var(--s4);color:var(--on-ground-muted);font-size:14px;line-height:20px}
+.sy-bf-h{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s3);margin-bottom:var(--s3);font:600 17px/24px var(--text)}
+.sy-bf-u{color:var(--on-ground-muted);font-weight:500;font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sy-bar{display:flex;gap:2px;height:22px;border-radius:var(--r-pill)}   /* a pill: the exception to continuous corners */
+.sy-bar > span{flex:1 1 0;min-width:0;background:var(--sw)}
+.sy-bar > span:first-child{border-radius:var(--r-pill) 0 0 var(--r-pill)}
+.sy-bar > span:last-child{border-radius:0 var(--r-pill) var(--r-pill) 0}
+.sy-bar-a,.sy-bf-a{--sw:#4F5A78}.sy-bar-b,.sy-bf-b{--sw:#5E5472}.sy-bar-c,.sy-bf-c{--sw:#4D6560}
+.sy-bar > .sy-bar-a{flex-grow:262}.sy-bar > .sy-bar-b{flex-grow:93}.sy-bar > .sy-bar-c{flex-grow:18}.sy-bar > .sy-bar-sd{flex-grow:115}.sy-bar > .sy-bar-f{flex-grow:6}
+.sy-bar > .sy-bar-sd{position:relative;background-color:#6B6D76;--sh-lit:#A3A5AE;--sh-deep:#000}
+.sy-bar > .sy-bar-f{background:transparent;box-shadow:inset 0 0 0 1px var(--line)}
+.sy-bf-l{display:grid;gap:var(--s2);margin:var(--s5) 0 0;padding:0;list-style:none}
+.sy-bf-l > li{display:flex;align-items:center;gap:10px;color:var(--on-ground-muted);font:500 15px/22px var(--text)}
+.sy-bf-v{margin-left:auto;font-variant-numeric:tabular-nums}
+.sy-sw{flex:none;width:12px;height:12px;border-radius:3px;background-color:var(--sw)}
+.sy-bf-l > .sy-bf-sd{margin-top:var(--s2);padding-top:var(--s3);box-shadow:inset 0 1px 0 var(--line);color:var(--on-ground);font:600 17px/24px var(--text)}
+.sy-bf-sd .sy-sw{background-color:#6B6D76;--sh-lit:#A3A5AE;--sh-deep:#000}
+
+/* ---- the sum over the block */
+.sy-sum{min-height:24px;margin-bottom:var(--s4);color:var(--on-ground-muted);font-size:16px;line-height:24px}
+.sy-sum-v{color:var(--on-ground);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sy-js .sy-sum{opacity:0;transition:opacity .4s var(--ease)}
+.sy-js.is-open .sy-sum{opacity:1}
+
+/* ---- the block: the nine parts, placed by the script; the face lies over them while it is whole */
+.sy-block{position:relative;height:var(--sy-h)}
+.sy:not(.sy-js) .sy-block,.sy:not(.sy-js) .sy-sum{display:none}
+.sy-p{position:absolute;left:0;top:0;min-width:0;border-radius:var(--sy-cut);background-color:var(--tone);color:#fff;cursor:default;
+  container-type:size;-webkit-tap-highlight-color:transparent;
+  --sh-lit:color-mix(in srgb, var(--tone), #fff 30%);--sh-deep:color-mix(in srgb, var(--tone), #000 70%);
+  transition:box-shadow .18s var(--ease)}
+.sy-p.is-sel{box-shadow:inset 0 0 0 2px rgba(255,255,255,.92)}
+/* the tones: one family from the page's deep blue through blue to slate, largest first */
+.sy-c-caches{--tone:#1B2F86}
+.sy-c-backups{--tone:#4A72EA}
+.sy-c-mail{--tone:#3E66DD}
+.sy-c-updates{--tone:#5A6CB4}
+.sy-c-messages{--tone:#3459CC}
+.sy-c-hidden{--tone:#4D5A8A}
+.sy-c-sleep{--tone:#46507C}
+.sy-c-vms{--tone:#56628F}
+.sy-c-spotlight{--tone:#3F4A74}
+.sy-mute{position:absolute;inset:-1px;border-radius:inherit;background-color:var(--sy-slab);opacity:0;pointer-events:none;z-index:2;
+  --sh-lit:#7A7C85;--sh-deep:#000}
+
+/* a part's words, scaled to its own box: the mark on top, the name and the size at the foot */
+.sy-in{position:relative;display:flex;flex-direction:column;height:100%;padding:clamp(8px,6cqmin,16px)}
+.sy-mk{flex:none;width:clamp(18px,20cqmin,56px);height:clamp(18px,20cqmin,56px);margin-bottom:auto}
+.sy-pn{margin-top:var(--s2);font:600 clamp(12px,min(7.5cqi,9cqb),17px)/1.25 var(--text)}
+.sy-pv{font:700 clamp(13px,min(12cqi,14cqb),30px)/1.1 var(--display);letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+@container (max-height:84px){
+  .sy-mk{display:none}
+  .sy-pn{margin-top:auto}
+}
+/* Caches and logs: its name and size in one line on top, and the part one press frees, in orange, as large as its
+   share where the part has room (the script sets its height) */
+.sy-c-caches .sy-in{flex-direction:row;align-items:baseline;gap:var(--s2);padding:10px clamp(10px,5cqmin,16px)}
+.sy-c-caches .sy-mk{display:none}
+.sy-c-caches .sy-pn{margin:0;font-size:clamp(13px,4.6cqmin,17px)}
+.sy-c-caches .sy-pv{font-size:clamp(13px,4.6cqmin,17px);color:rgba(255,255,255,.75)}
+.sy-go{position:absolute;left:6px;right:6px;bottom:6px;height:84%;display:flex;flex-direction:column;justify-content:space-between;
+  padding:clamp(10px,5cqmin,16px);border-radius:calc(var(--sy-cut) - 2px);background-color:var(--signal);color:#1D1D1F;
+  transform-origin:50% 100%;--sh-lit:#FFB48F;--sh-deep:#8A2A00}
+.sy-go-v{font:700 clamp(22px,12cqmin,44px)/1 var(--display);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.sy-go-t{font:600 clamp(13px,4.5cqmin,16px)/1.25 var(--text)}
+.sy-block.is-pre .sy-p{visibility:hidden}
+
+/* the face: the grey that flies out of the bar and is whole until it breaks */
+.sy-face{position:absolute;inset:0;z-index:3;border-radius:var(--sy-r);background-color:var(--sy-slab);opacity:0;pointer-events:none;
+  display:flex;flex-direction:column;gap:var(--s2);padding:var(--s6);transform-origin:50% 50%;--sh-lit:#8A8C95;--sh-deep:#000}
+.sy-face > span{font:700 clamp(30px,3.4vw,48px)/1.05 var(--display);letter-spacing:-.02em}
+.sy-face-v{color:rgba(255,255,255,.6);font-variant-numeric:tabular-nums}
+.sy-seam{position:absolute;background:rgba(0,0,0,.55);box-shadow:0 0 0 .5px rgba(255,255,255,.05)}
+
+/* the note: one part's line. It stands in the row over the block, in the sum's place, so it covers nothing; the
+   row keeps the height of two lines. On a phone the row is under the block and keeps three. */
+.sy-cap{display:grid;min-height:48px;margin-bottom:var(--s4);align-items:end}
+.sy-cap > *{grid-area:1 / 1;margin:0}
+.sy-cap .sy-sum{min-height:0;margin-bottom:0}
+.sy-note{color:var(--on-ground-muted);font-size:16px;line-height:24px;text-wrap:pretty;opacity:0;transition:opacity .2s var(--ease)}
+.sy-note.is-on{opacity:1}
+.sy-cap:has(.sy-note.is-on) .sy-sum{opacity:0}
+.sy-nn{color:var(--on-ground);font-weight:600}
+.sy-nv{color:var(--on-ground);font-variant-numeric:tabular-nums;white-space:nowrap}
+.sy:not(.sy-js) .sy-cap{display:none}
+
+/* every part in words: shown without scripts, read by screen readers with them */
+.sy-all{display:grid;gap:var(--s4);margin:0}
+.sy-all dt{font-weight:600}
+.sy-all dd{margin:var(--s1) 0 0;color:var(--on-ground-muted);font-size:16px;line-height:24px}
+.sy-js .sy-all{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+@media (max-width:1199.98px){
+  .sy-head{grid-column:1 / -1;flex-direction:row;align-items:flex-start;gap:var(--s6)}
+  .sy-head > *{flex:1 1 0}
+  .sy-piece{grid-column:1 / -1;grid-row:3;margin-top:var(--s7)}
+}
+@media (max-width:767.98px){
+  .sy-head{flex-direction:column;align-items:stretch;gap:var(--s5)}
+  .sy-head > *{flex:none}
+}
+@media (max-width:699.98px){
+  #system{--sy-gap:6px;--sy-h:540px}
+  .sy-say{font-size:22px}
+  .sy-before{padding:var(--s4)}
+  /* on a phone the bar keeps only System Data in words and the sum goes, so the bar and most of the block share the
+     section's first screen */
+  .sy-bf-l > .sy-bf-a,.sy-bf-l > .sy-bf-b,.sy-bf-l > .sy-bf-c,.sy-bf-h{display:none}
+  .sy-bf-cap{margin-bottom:var(--s3)}
+  .sy-bf-l{margin-top:var(--s3)}
+  .sy-sum{display:none}
+  .sy-piece{display:flex;flex-direction:column}
+  .sy-block{flex:none}
+  .sy-cap{order:2;min-height:72px;margin:var(--s3) 0 0;align-items:start}
+  .sy-note{font-size:15px}
+  .sy-bf-l > .sy-bf-sd{margin:0;padding:0;box-shadow:none}
+  .sy-piece{margin-top:var(--s5)}
+  .sy-face{padding:var(--s5)}
+  .sy-sum{margin-bottom:var(--s3)}
+}
+@media (prefers-reduced-motion:reduce){
+  .sy-js .sy-sum,.sy-note,.sy-p{transition:none}
+}
