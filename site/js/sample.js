@@ -21,27 +21,6 @@ export const PILE = [
   { id: 'installers', name: 'Old installers', gb: 9.2, ticked: false, icon: 'download', what: 'Installers in Downloads that are older than 14 days.' },
   { id: 'leftovers', name: 'Leftovers of removed apps', gb: 7.9, ticked: false, icon: 'app-missing', what: 'What 3 apps you already removed left behind.' },
 ];
-// The same pile, piece by piece, for the hero's heap: each cache named for its app, each installer and each removed
-// app on its own. `kind` is the id of its line in PILE; the pieces of a kind add up to it. `short` is the name on a
-// small piece, `tiny` a still shorter one for where `short` does not fit. The caches agree with APPS below, the leftovers with REMOVED.
-export const HEAP = [
-  { id: 'music', kind: 'caches', name: 'Music Player cache', short: 'Music Player', gb: 5.8, icon: 'music' },
-  { id: 'game', kind: 'caches', name: 'Game Launcher cache', short: 'Game Launcher', gb: 4.3, icon: 'cube' },
-  { id: 'video', kind: 'caches', name: 'Video Editor cache', short: 'Video Editor', gb: 3.7, icon: 'film' },
-  { id: 'player', kind: 'caches', name: 'TV cache', short: 'TV', gb: 2.9, icon: 'film' },
-  { id: 'more', kind: 'caches', name: '3 more app caches', short: '3 more', gb: 1.8, icon: 'caches' },
-  { id: 'photo', kind: 'caches', name: 'Photo Studio cache', short: 'Photo Studio', gb: 1.7, icon: 'image' },
-  { id: 'chat', kind: 'caches', name: 'Chat cache', short: 'Chat', gb: 1.2, icon: 'cloud' },
-  { id: 'safari', kind: 'browsers', name: 'Safari cache', short: 'Safari', gb: 4.7, icon: 'globe' },
-  { id: 'browser', kind: 'browsers', name: 'Browser cache', short: 'Browser', gb: 4.6, icon: 'globe' },
-  { id: 'trash', kind: 'trash', name: 'Trash', short: 'Trash', gb: 13.6, icon: 'trash' },
-  { id: 'dmg1', kind: 'installers', name: 'Video Editor installer', short: 'Video Editor installer', tiny: 'Installer', gb: 4.4, icon: 'download' },
-  { id: 'dmg2', kind: 'installers', name: 'Camera software installer', short: 'Camera software', gb: 2.9, icon: 'download' },
-  { id: 'dmg3', kind: 'installers', name: 'Printer setup installer', short: 'Printer setup', gb: 1.9, icon: 'download' },
-  { id: 'left1', kind: 'leftovers', name: 'Old Game, removed', short: 'Old Game', gb: 4.2, icon: 'app-missing' },
-  { id: 'left2', kind: 'leftovers', name: 'Scanner Tool, removed', short: 'Scanner Tool', gb: 2.3, icon: 'app-missing' },
-  { id: 'left3', kind: 'leftovers', name: 'Trial Editor, removed', short: 'Trial Editor', gb: 1.4, icon: 'app-missing' },
-];
 export const GO = 30.7;            // one press: the ticked part of the pile
 export const FREE_AFTER = 37;      // FREE + GO
 export const GO_ALL = 61.4;        // the whole pile, when the person ticks the rest
@@ -137,7 +116,6 @@ const check = (ok, what) => { if (!ok) console.error(`sample.js: ${what} does no
 check(near(FREE + USED, DISK), 'free and used');
 check(near(sum(PILE.filter((p) => p.ticked)), GO), 'the ticked pile');
 check(near(sum(PILE), GO_ALL), 'the whole pile');
-for (const p of PILE) check(near(sum(HEAP.filter((h) => h.kind === p.id)), p.gb), `the heap's ${p.name}`);
 check(near(FREE + GO, FREE_AFTER) && near(FREE + GO_ALL, FREE_ALL), 'free after a clean');
 check(near(sum(MAP), USED), 'the Map');
 (function walk(list) { for (const b of list) if (b.kids) { check(near(sum(b.kids), b.gb), `the Map's ${b.name}`); walk(b.kids); } })(MAP);

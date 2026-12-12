@@ -92,6 +92,7 @@ function start() {
   function page(kind, big) {
     const id = `fs${++uid}`;
     const s = document.createElementNS(NS, 'svg');
+    s.classList.add('preview-' + kind);
     s.setAttribute('viewBox', `0 0 ${PW} ${PH}`); s.setAttribute('aria-hidden', 'true'); s.setAttribute('focusable', 'false');
     s.innerHTML = `<path class="fs-pg" d="${PAGE}"/>${PREVIEW[kind]().replaceAll('ID-', `${id}-`)}`
       + `<path class="fs-fold-s" d="${FOLDS}"/><path class="fs-fold" d="${FOLDP}"/>`
@@ -170,7 +171,7 @@ function start() {
     const g = phone ? 34 : W < 820 ? 42 : 46;
     const cols = Math.max(5, Math.min(10, Math.floor(W / (g * 1.82))));
     const rows = cols < 8 ? 5 : 4, N = cols * rows, cw = W / cols;
-    const nameH = 2 * lh + 6, rowH = g * 1.25 + 8 + nameH + (phone ? 4 : 10);
+    const nameH = (cw < 70 ? 3 : 2) * lh + 6, rowH = g * 1.25 + 8 + nameH + (phone ? 4 : 10);
     const gridH = rows * rowH;
     // which cells hold the twelve: a few in the named first row, the others spread over the rest, never two touching
     const n1 = cols >= 8 ? 4 : 3, cells = new Map();
@@ -261,12 +262,16 @@ function start() {
       if (d.kind !== kind) { d.kind = kind; d.ic.replaceChildren(page(kind, false)); }
     });
     box.replaceChildren(...dots.map((d) => d.el), ...big.map((o) => o.el));
+    for (const o of big) o.halfNote = o.note.offsetWidth / 2;
     for (const o of big) {
       const p = L.place.get(o.f.id);
       o.bw = p.w; o.bh = p.h; o.sw = p.sw; o.cell = L.cells.get(o.f.id);
       o.el.style.width = `${n2(p.sw)}px`; o.el.style.height = `${n2(p.h + 8 + 3 * L.lh + 1)}px`;
       sizeIc(o, p.w, p.h);
       o.tick.style.left = `${n2((p.sw - p.w) / 2 - 9)}px`; o.tick.style.top = '-9px';
+      const half = o.halfNote;
+      const centre = Math.max(half, Math.min(L.W - half, p.cx));
+      o.note.style.left = `${n2(centre - p.cx + p.sw / 2)}px`;
       o.note.style.top = `${n2(Math.min(p.h * 0.5, 22))}px`;
     }
     const used = {};

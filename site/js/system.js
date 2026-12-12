@@ -164,7 +164,8 @@ function init(root) {
     for (const w of faceWords) w.style.opacity = Math.max(0, Math.min(1, words.x)).toFixed(3);
     block.style.transform = g.x !== 1 ? `scale(${g.x.toFixed(4)})` : '';
     seams.style.opacity = seamOp.x.toFixed(3);
-    if (goEl) goEl.style.transform = o.x !== 1 ? `scaleY(${Math.max(0, o.x).toFixed(4)})` : '';
+    // Reveal the orange fill from below without distorting its type.
+    if (goEl) goEl.style.clipPath = o.x >= 1 ? '' : `inset(${100 * (1 - o.x)}% 0 0)`;
   }
 
   // ---- the states

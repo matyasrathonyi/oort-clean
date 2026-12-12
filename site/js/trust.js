@@ -1,7 +1,7 @@
 // oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 
-// Trust: the four marks (at the end of the imports' block, `marks`) and "A clean never signs you out"
+// Trust: "A clean never signs you out"
 // (css/trust.css), a film that plays by itself.
 //
 // What it shows: a tray of what a browser keeps. A stack of copies of pages (the browser caches of the sample Mac,
@@ -31,46 +31,6 @@ const FULL = 4400;           // ms from browsing's start to the next clean
 const root = document.getElementById('trust');
 const demo = root && root.querySelector('.tr-promise');
 if (demo) init();
-const row = root && root.querySelector('.tr-plain');
-if (row) marks(row);
-
-// The four marks under the heading. Each arrives by itself when the row comes into view, one after another, on a
-// soft spring that runs its --p from 0 to 1 (css/trust.css turns it into the mark's own move), and again when the
-// row comes back into view. Then, while the row is in view, the marks take turns: every BEAT ms the next one gets a
-// small push and plays its move again. The visitor's hand, optional: pointing at a mark leans it a little further,
-// a press gives it a push. Reduced motion: the marks stand.
-function marks(row) {
-  const all = [...row.querySelectorAll('.tr-p')].map((li) => ({ li, mk: li.querySelector('.tr-mk'), s: new Spring(1, 7, 0.34), out: '' }));
-  if (all.some((m) => !m.mk)) return;
-  const tk = ticker(() => { let busy = false; for (const m of all) if (!m.s.step()) busy = true; return busy; }, () => {
-    for (const m of all) { const o = m.s.x.toFixed(3); if (o !== m.out) { m.out = o; m.mk.style.setProperty('--p', o); } }
-  });
-  const away = () => { tk.clear(); all.forEach((m) => m.s.jump(0)); tk.wake(); };
-  const stand = () => { tk.clear(); all.forEach((m) => m.s.jump(1)); tk.wake(); };
-  const BEAT = 2200;
-  let here = false, turn = 0, beatT = 0;
-  const beat = () => {
-    beatT = setTimeout(beat, BEAT);
-    if (!here || still.matches || document.hidden) return;
-    const m = all[turn++ % all.length];
-    if (m.s.to === 1) { m.s.v += 5; tk.wake(); }
-  };
-  if (!still.matches) away();
-  inView(row, (on) => {
-    here = on;
-    clearTimeout(beatT);
-    row.classList.toggle('is-here', on && !still.matches);
-    if (still.matches) return;
-    if (on) { all.forEach((m, i) => tk.later(i * 220, () => { m.s.to = 1; })); turn = 0; beatT = setTimeout(beat, BEAT + 900); } else away();
-  }, 0.3);
-  for (const m of all) {
-    m.li.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && here && !still.matches && m.s.to >= 1) { m.s.to = 1.3; tk.wake(); } });
-    m.li.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && m.s.to > 1) { m.s.to = 1; tk.wake(); } });
-    m.li.addEventListener('click', () => { if (here && !still.matches && m.s.to >= 1) { m.s.v += 5; tk.wake(); } });
-  }
-  still.addEventListener('change', () => { row.classList.toggle('is-here', here && !still.matches); if (still.matches || here) stand(); else away(); });
-}
-
 function init() {
   const q = (s) => demo.querySelector(s);
   const BR = PILE.find((p) => p.id === 'browsers').gb;

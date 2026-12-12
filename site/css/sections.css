@@ -11,3 +11,18 @@
 .nf{min-height:100svh;display:flex;align-items:center}
 .nf-title{font-size:var(--h2);line-height:1.04;letter-spacing:-.026em;margin-left:-.04em}
 .nf-say{margin-top:var(--s5);color:var(--on-ground-muted)}
+
+:root{--sec-gap:112px}
+@media(min-width:900px){:root{--sec-gap:160px}}
+.section .wrap{max-width:1420px}
+@media(min-width:1200px){
+  .sy-title{grid-column:1 / 5;align-self:end;font-size:clamp(42px,4.35vw,62px);margin-bottom:32px}
+  .sy-piece{grid-row:1 / 3;align-self:center}
+  .sy-head{align-self:start}
+}
+@media(min-width:1000px){
+  .fs-wrap{grid-template-columns:minmax(0,7fr) minmax(0,5fr);
+    grid-template-areas:"stage title" "stage fig" "list list";grid-template-rows:1fr 1fr auto}
+  .fs-title{align-self:end}
+  .fs-fig{align-self:start}
+}

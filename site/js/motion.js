@@ -78,3 +78,45 @@ export function icon(name) {
 
 // True while the keyboard's focus is inside el: nothing may change under it by itself.
 export const held = (el) => !!el.querySelector(':focus-visible');
+
+// A shared playhead. Keep time only while the scene is visible. A press
+// advances to the next act and holds the result before autoplay resumes.
+export const progress = (t, start, duration) => Math.min(1, Math.max(0, (t - start) / duration));
+export const smooth = x => x * x * (3 - 2 * x);
+export function play(el, draw, end, reset, duration) {
+  el.disabled = false;
+  let visible = false, frame, last, time = 0, target = 0;
+  function tick(now) {
+    const dt = Math.min(now - last, 60);
+    last = now;
+    const next = time + dt * (time < target ? 3 : 1);
+    if (next >= target) target = 0;
+    const before = time;
+    time = next % duration;
+    if (before < end || time >= reset || time < before) draw(time);
+    if (el.matches(':focus-visible') && !target) return;
+    frame = requestAnimationFrame(tick);
+  }
+  function sync() {
+    cancelAnimationFrame(frame);
+    last = performance.now();
+    if (still.matches) time = end;
+    draw(time);
+    if (visible && !document.hidden && !still.matches) frame = requestAnimationFrame(tick);
+  }
+  el.addEventListener('blur', sync);
+  el.addEventListener('click', () => {
+    if (still.matches) {
+      time = time === end ? 0 : end;
+      draw(time);
+    } else if (time < end) target = end;
+    else {
+      time = Math.max(reset, time);
+      target = duration;
+    }
+    if (!still.matches) sync();
+  });
+  document.addEventListener('visibilitychange', sync);
+  still.addEventListener('change', sync);
+  inView(el, on => { visible = on; sync(); }, .25);
+}

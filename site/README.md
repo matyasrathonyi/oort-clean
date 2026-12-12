@@ -21,29 +21,24 @@ springs (`js/fx.js`) and the soft form of drawn objects (`css/shade.css`).
 The ideas are oort clean's own. No section repeats an object of that website, and none is a picture of the app's
 window. Each section draws one idea and plays it by itself when it comes into view: a visitor who reads the heading
 and watches three seconds has the point. After its first play a picture does not stand dead: it loops (the hero,
-the waterline, the browser piece) or a tour names its parts in turn (System Data, the files, the Map). The
+the uninstall, the browser piece) or a tour names its parts in turn (System Data, the files, the Map). The
 visitor's hand is a layer on top, never a condition: a pointer or a press takes a picture over and it plays on
 after a quiet spell; no section has a button that starts, stops or replays its picture. No section states a limit
 of the app.
 
-- The hero: the free space as one large figure beside a heap of what can go, one piece for each thing, as large as
-  its size. Pieces fall and stack under gravity; a clean takes the orange ones, their figures fly to the free space,
-  what rested on them falls, and the figure grows into the room they left. It plays in a loop; a press on the
-  button or on a piece makes it the visitor's.
+- The hero: a folder keeps its files while orange cache tiles fly into the app. The free space rises from 6.3 to
+  37 GB. A press advances the animation. The icon is a smaller copy of the app's own icon.
 - "System Data, explained": the grey segment of the Storage settings bar lifts out, grows into one grey block and
   breaks into nine named parts, each as large as its size. Then part after part is outlined and its one line
   stands in the row over the block.
-- "Uninstall apps and their leftovers": a waterline, one act and one figure. The apps float on the line, what each
-  keeps elsewhere hangs under it. One app is dragged to the Trash: its part stays, grey, and the figure says how
-  much is left behind. Then oort clean takes it and the figure goes back to 0.0. Round after round, the next app.
-  A press on an app drags it to the Trash; a press on what stayed lets oort clean take it.
+- Uninstall: Video Editor goes to the Trash. Two folders stay. The app takes them and the leftover size falls
+  to zero. A press advances the animation.
 - "Find your biggest files": a grid of file icons, all one size as in Finder. A sweep passes and each file takes its
   true size: twelve grow, the others shrink away. Then one file after another lifts and shows its note. A press
   picks a file; nothing is removed.
-- "Where it all went": the Map, loose on the page, the one true picture of the app. A scan builds it, then block
+- "Your disk at a glance": the Map, loose on the page, the one true picture of the app. A scan builds it, then block
   after block is outlined and named; a press opens a part; every block has a face.
-- "Free. No catch.": four drawn marks (no subscription, no account, open source, nothing uploaded), each acting out
-  its words, and one drawn promise that plays in a loop: a clean never signs you out.
+- Browser: copies of pages disappear while the page reloads. The account stays signed in.
 
 Orange means the same thing everywhere: one press frees this.
 
@@ -61,12 +56,12 @@ of the System Data parts are the app's own (`Sources/OortCleanCore/SystemData/Sy
 | `js/motion.js` | the spring, the fixed-step loop and the small helpers every piece uses |
 | `css/digits.css`, `js/digits.js`, `assets/dg-grain-*.png` | the one number transition of the page |
 | `css/hero.css` | the first screen: masthead, title, button |
-| `css/pile.css`, `js/pile.js` | the hero's piece: the heap and the figure |
-| `css/apps.css`, `js/apps.js` | "Uninstall apps and their leftovers": the waterline |
+| `css/scene.css`, `js/scene.js` | the folder and the free space |
+| `css/apps.css`, `js/apps.js` | the app and its two folders |
 | `css/system.css`, `js/system.js` | "System Data, explained": the block and its nine parts |
 | `css/files.css`, `js/files.js` | "Find your biggest files": the grid and the files' true sizes |
-| `css/map.css`, `js/map.js` | "Where it all went": the Map, the scan, the faces, opening a part |
-| `css/trust.css`, `js/trust.js` | "Free. No catch.": the four marks and the browser piece |
+| `css/map.css`, `js/map.js` | "Your disk at a glance": the Map, the scan, the faces, opening a part |
+| `css/trust.css`, `js/trust.js` | the browser and its caches |
 | `css/sections.css` | the footer's line without scripts, the 404 page |
 | `css/faq.css`, `js/faq.js`, `js/faq-early.js`, `js/faq-reserve.js` | the questions' accordion |
 | `css/foot.css`, `js/foot.js` | the footer and its line |
@@ -87,8 +82,8 @@ and removes nothing new), "Apps" (true size, an app goes with what belongs to it
 ## The download
 
 `js/release.js` holds one constant, `RELEASE`: the version, the build, the address of the DMG and its SHA-256. While
-its `url` is null the page says that oort clean is not released yet and both buttons read "Coming soon". A release
-sets the four values and changes nothing else: the line at the top goes, both buttons lead to the DMG, and the fine
+its `url` is null both buttons read "Coming soon". A release
+sets the four values and changes nothing else: both buttons lead to the DMG, and the fine
 print shows the version and the checksum. A release with a missing or malformed value counts as no release.
 
 The update feed's place is `site/appcast.xml`, served as `/appcast.xml`. The file is not here yet; `_headers` already

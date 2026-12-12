@@ -1,7 +1,7 @@
 // oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
 // Licensed under the GNU General Public License version 3 or later. See LICENSE.
 
-// The page's own script: the Download buttons (the hero's heap is js/pile.js). It sends nothing and stores
+// The page's own script: the Download buttons. It sends nothing and stores
 // nothing.
 import { RELEASE, UPDATES_SAY } from './release.js';
 
@@ -17,7 +17,6 @@ const released = typeof RELEASE.url === 'string' && /^https:\/\//.test(RELEASE.u
   && typeof RELEASE.version === 'string' && RELEASE.version !== ''
   && typeof RELEASE.sha256 === 'string' && /^[0-9a-f]{64}$/i.test(RELEASE.sha256);
 if (released) {
-  document.querySelector('[data-unreleased]')?.remove();
   for (const el of document.querySelectorAll('[data-released]')) el.hidden = false;
   for (const a of document.querySelectorAll('[data-download]')) {
     a.href = RELEASE.url;

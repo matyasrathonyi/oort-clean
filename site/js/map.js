@@ -406,11 +406,7 @@ function init(root) {
   function hint() {
     if (hot) return;
     detail.classList.remove('is-on');
-    detail.textContent = !zoom
-      ? 'Press a block to open it.'
-      : zoom.kids.some((k) => k.kids.length)
-        ? 'Press a folder to open it.'
-        : (fine.matches ? 'Point at a block to name it.' : `${zoom.name}, ${gb(zoom.gb)}.`);
+    detail.textContent = zoom ? `${zoom.name}, ${gb(zoom.gb)}` : '';
   }
   function point(b) {
     if (b === hot) return;

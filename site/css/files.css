@@ -67,10 +67,10 @@
 .fs-l-s{display:block;color:var(--on-ground-muted);font-variant-numeric:tabular-nums;opacity:0}
 
 /* what pointing at a file shows: one note from the sample, on the file */
-.fs-note{position:absolute;left:50%;top:0;padding:3px 9px 4px;border-radius:var(--r-pill);background:#fff;color:#11131A;
+.fs-note{visibility:hidden;position:absolute;left:50%;top:0;padding:3px 9px 4px;border-radius:var(--r-pill);background:#fff;color:#11131A;
   font:600 12px/16px var(--text);white-space:nowrap;pointer-events:none;opacity:0;transform:translate(-50%,-50%) scale(.92);
   box-shadow:0 6px 16px rgba(0,0,0,.35);transition:opacity .16s var(--ease),transform .3s cubic-bezier(.34,1.4,.64,1)}
-.fs-f.is-note .fs-note{opacity:1;transform:translate(-50%,-50%) scale(1)}
+.fs-f.is-note .fs-note{visibility:visible;opacity:1;transform:translate(-50%,-50%) scale(1)}
 /* the pill is a pill: its radius is the shape's half height, the exception the design rules name */
 
 /* a picked file: a tick on its corner (a circle, the named exception) and a ring */
@@ -100,3 +100,12 @@
   .fs.is-rest .fs-f .fs-ic > svg{animation:none}
   .fs-note,.fs-tick,.fs-ring{transition:none}
 }
+
+/* Colour follows the contents, so pairs of files keep their identity through the sort. */
+.preview-film .k4,.preview-photo .k4{fill:#ffb16e}
+.preview-film .k2,.preview-photo .k2{fill:#d26949}
+.preview-film .k1,.preview-photo .k1{fill:#74384b}
+.preview-wave :is(.k1,.k2){fill:#d42c55}
+.preview-wave .k3{fill:#ff8189}
+.preview-sheet .k3,.preview-slides .k3{fill:#2a8371}
+.preview-zip :is(.k0,.k1){fill:#535b74}

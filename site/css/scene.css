@@ -1,0 +1,32 @@
+/* oort clean, a free Mac cleaner. Copyright (C) 2026 the oort clean authors.
+   Licensed under the GNU General Public License version 3 or later. See LICENSE. */
+
+/* The drawings use a common coordinate system relative to their own width. */
+.scene,.bundle{position:relative;display:block;width:100%;container-type:inline-size;
+  background:none;color:inherit;padding:0;border:none;font:inherit;cursor:pointer;isolation:isolate}
+.scene{aspect-ratio:2.2}
+.scene span,.bundle span,.collector{position:absolute;display:block}
+.scene svg,.bundle svg{width:100%;height:100%;fill:currentColor}
+.scene *,.bundle *{pointer-events:none}
+.collector{width:26%;top:50%;right:0;translate:0 -50%;transition:filter .2s var(--ease)}
+@media(hover:hover){:is(.scene,.bundle):hover .collector{filter:brightness(1.13)}}
+.folder{left:3%;top:12%;width:43%;height:76%;perspective:90cqw}
+.folder span,.remnant span,.remnant span::before,.editor span,.scrap{corner-shape:squircle}
+.back,.front{bottom:0;width:100%;border-radius:3cqw}
+.back{height:83%;background:#2460bd}
+.back::before,.remnant span::before{content:"";position:absolute;left:0;top:-11%;height:24%;width:44%;border-radius:2cqw;corner-shape:squircle;background:inherit}
+.front{height:70%;transform-origin:bottom;transform:rotateX(-14deg);
+  background:linear-gradient(#86dcff,#3789ed);box-shadow:inset 0 .27cqw #b6ecff,0 -1cqw 2cqw #00164333}
+.folder .front{display:grid;place-items:center;color:#103e76;font:650 4cqw/1 var(--display)}
+.scene:disabled,.bundle:disabled{cursor:default}
+.scene .scrap[hidden]{display:none}
+.photo,.paper,.song{transform-origin:bottom center;box-shadow:0 .4cqw 1cqw #08123850}
+.photo{width:62%;top:-6%;left:10%;rotate:-15deg;background:white;padding:1cqw;border-radius:1.4cqw}
+.photo svg{height:auto}
+.paper{background:#f5f5ff;width:45%;height:74%;left:32%;top:-10%;rotate:3deg;border-radius:1.5cqw}
+.paper::before{content:"";position:absolute;inset:14% 15%;background:repeating-linear-gradient(#a6bbe1 0 5%,transparent 5% 16%)}
+.song{color:white;top:3%;left:58%;width:36%;aspect-ratio:1;rotate:15deg;
+  background:linear-gradient(#ff6884,#d42c55);padding:2.5cqw;border-radius:4cqw}
+.stream{inset:0;z-index:-1}
+.scrap{width:8%;aspect-ratio:1;top:50%;left:0;translate:-50% -50%;border-radius:2cqw;
+  background:linear-gradient(#ff9a54,var(--signal));color:#812909;padding:1.7cqw;box-shadow:inset 0 .2cqw #ffb677}
